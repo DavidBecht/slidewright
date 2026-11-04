@@ -1,0 +1,21 @@
+# Erzeugte Artefakte
+*.pdf
+*.vsix
+dist/
+build/
+__pycache__/
+*.pyc
+
+# Tauri baut hierhin
+host/tauri/target/
+host/tauri/gen/
+
+# Nie ins Repository: Schluessel und lokale Einstellungen
+.env
+*.schluessel
+werkstatt-lokal.json
+
+# Betriebssystem
+Thumbs.db
+desktop.ini
+.DS_Store

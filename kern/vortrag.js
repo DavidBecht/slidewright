@@ -1,0 +1,385 @@
+/* Slidewright - Ablaufsteuerung.
+
+   Erwartet window.FOLIEN aus der folien.js des Vortrags. Kein Framework,
+   kein Build, keine Abhaengigkeit ausser den Google-Schriften.
+
+   Diese Datei wird nie je Vortrag angepasst. Alles Thematische kommt ueber
+   die Folienobjekte herein - auch die Landkarte in der Ecke, die eine Folie
+   als f.karte liefert. Die Laenge fuer die Uhr steht in
+   window.VORTRAG_DAUER (Minuten, Standard 50). */
+
+(function () {
+  'use strict';
+
+  var folien = window.FOLIEN;
+  var buehne = document.getElementById('buehne');
+  var balken = document.getElementById('balken');
+  var marke = document.getElementById('marke');
+  var notizen = document.getElementById('notizen');
+  var uebersicht = document.getElementById('uebersicht');
+  var uhr = document.getElementById('uhr');
+  var rahmen = document.getElementById('rahmen');
+  var minikarte = document.getElementById('minikarte');
+
+  var DAUER_MIN = window.VORTRAG_DAUER || 50;
+
+  var jetzt = 0;         // Index der aktuellen Folie
+  var schritt = 0;       // aktueller Schritt innerhalb der Folie
+  var knoten = [];       // die gebauten <section>-Elemente
+  var aufraeumen = null; // Stoppfunktion der laufenden Folienanimation
+  var tippPuffer = '';
+  var tippZeit = 0;
+
+  /* ---------------------------------------------------------- Folien bauen */
+
+  folien.forEach(function (f, i) {
+    var s = document.createElement('section');
+    s.className = 'folie' + (f.klasse ? ' ' + f.klasse : '');
+    s.setAttribute('data-nr', i + 1);
+    var teile = [];
+    if (f.kicker) teile.push('<p class="kicker">' + f.kicker + '</p>');
+    if (f.titel) teile.push('<h1>' + f.titel + '</h1>');
+    if (f.lead) teile.push('<p class="lead">' + f.lead + '</p>');
+    teile.push(typeof f.inhalt === 'function' ? f.inhalt() : (f.inhalt || ''));
+    if (f.fuss) teile.push('<p class="fuss">' + f.fuss + '</p>');
+    s.innerHTML = teile.join('\n');
+    buehne.appendChild(s);
+    knoten.push(s);
+  });
+
+  // Die Zahl der Schritte zaehlt die Engine selbst: der hoechste data-ab-Wert.
+  folien.forEach(function (f, i) {
+    var hoechster = 0;
+    knoten[i].querySelectorAll('[data-ab]').forEach(function (el) {
+      hoechster = Math.max(hoechster, parseInt(el.getAttribute('data-ab'), 10) || 0);
+    });
+    f._schritte = Math.max(f.schritte || 0, hoechster);
+  });
+
+  /* -------------------------------------------------------------- Anzeigen */
+
+  function zeige(index, startSchritt) {
+    index = Math.max(0, Math.min(folien.length - 1, index));
+    if (aufraeumen) { try { aufraeumen(); } catch (e) {} aufraeumen = null; }
+
+    knoten[jetzt].classList.remove('aktiv');
+    jetzt = index;
+    var f = folien[jetzt];
+    var el = knoten[jetzt];
+    el.classList.add('aktiv');
+
+    document.body.classList.toggle('nacht-chrome', /nacht/.test(f.klasse || ''));
+    marke.textContent = f.akt ? f.akt + ' · ' + (jetzt + 1) + ' / ' + folien.length
+                              : (jetzt + 1) + ' / ' + folien.length;
+    balken.style.width = ((jetzt + 1) / folien.length * 100) + '%';
+
+    var karte = typeof f.karte === 'function' ? f.karte() : f.karte;
+    minikarte.innerHTML = karte || '';
+    minikarte.classList.toggle('da', !!karte);
+    buehne.classList.toggle('hat-karte', !!karte);
+
+    // erst aufbauen, dann die Schritte setzen - sonst laeuft schritt() vor start()
+    if (typeof f.start === 'function') aufraeumen = f.start(el, api) || null;
+
+    schritt = startSchritt === 'ende' ? f._schritte
+                                      : Math.min(f._schritte, parseInt(startSchritt, 10) || 0);
+    setzeSchritt(schritt, true);
+
+    zeigeNotiz();
+    merkeHash();
+    markiereUebersicht();
+  }
+
+  /** Adresszeile: #12 fuer die Folie, #12.3 fuer Folie 12 im dritten Schritt. */
+  function merkeHash() {
+    var h = '#' + (jetzt + 1) + (schritt > 0 ? '.' + schritt : '');
+    if (location.hash !== h) history.replaceState(null, '', h);
+  }
+
+  function setzeSchritt(n, sofort) {
+    schritt = n;
+    var el = knoten[jetzt];
+    el.querySelectorAll('[data-ab]').forEach(function (e) {
+      var ab = parseInt(e.getAttribute('data-ab'), 10);
+      var bis = e.getAttribute('data-bis');
+      if (sofort) {
+        e.style.transition = 'none';
+        requestAnimationFrame(function () { e.style.transition = ''; });
+      }
+      e.classList.toggle('sichtbar', schritt >= ab);
+      e.classList.toggle('weg', bis !== null && bis !== undefined && schritt > parseInt(bis, 10));
+    });
+    var f = folien[jetzt];
+    if (typeof f.schritt === 'function') f.schritt(el, schritt, api);
+    merkeHash();
+  }
+
+  function weiter() {
+    if (schritt < folien[jetzt]._schritte) setzeSchritt(schritt + 1);
+    else if (jetzt < folien.length - 1) zeige(jetzt + 1, 0);
+  }
+
+  function zurueck() {
+    if (schritt > 0) setzeSchritt(schritt - 1);
+    else if (jetzt > 0) zeige(jetzt - 1, 'ende');
+  }
+
+  function nochmal() { zeige(jetzt, 0); }
+
+  var api = { weiter: weiter, zurueck: zurueck, zeige: zeige, nochmal: nochmal };
+
+  /* ----------------------------------------------------------------- Druck */
+
+  /**
+   * Baut jede Folie einmal vollstaendig auf.
+   *
+   * Vor dem Drucken noetig: Die Druckansicht blendet zwar alle data-ab-Stufen
+   * ein, aber was eine Folie erst in start() erzeugt (der Baukasten) oder in
+   * schritt() sichtbar macht (Pfeile in einer SVG-Zeichnung, per Attribut
+   * statt per CSS), gibt es bis dahin gar nicht. Solche Folien kaemen leer
+   * oder halbfertig aufs Papier.
+   *
+   * Laufende Animationen werden sofort wieder gestoppt - was sie gezeichnet
+   * haben, bleibt stehen.
+   */
+  function druckVorbereiten() {
+    folien.forEach(function (f, i) {
+      var el = knoten[i];
+      // Die aktuelle Folie laeuft schon; sie ein zweites Mal zu starten wuerde
+      // ihre Animation abwuergen.
+      if (i !== jetzt && typeof f.start === 'function') {
+        var stopp = null;
+        try { stopp = f.start(el, api); } catch (e) {}
+        if (typeof stopp === 'function') { try { stopp(); } catch (e) {} }
+      }
+      if (typeof f.schritt === 'function') {
+        try { f.schritt(el, f._schritte, api); } catch (e) {}
+      }
+    });
+  }
+
+  api.druck = druckVorbereiten;
+
+  /**
+   * Misst jede Folie und legt den Befund als JSON in die Seite.
+   *
+   * Fuer werkzeug/vorschau.py --pruefen: Ob der Inhalt unten aus der Buehne
+   * laeuft, sieht man im Code nicht und im Browser nur, wenn man jede Folie
+   * aufschlaegt. Hier wird es gemessen. Im Vortrag selbst passiert nichts -
+   * die Funktion laeuft nur mit ?pruefen in der Adresse.
+   */
+  function pruefbefund() {
+    var merker = jetzt;
+    var befunde = folien.map(function (f, i) {
+      var el = knoten[i];
+      var warAktiv = el.classList.contains('aktiv');
+      el.classList.add('aktiv');              // nur sichtbar hat sie eine Hoehe
+      var ueberstand = Math.max(0, el.scrollHeight - 720);
+      var text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (!warAktiv) el.classList.remove('aktiv');
+      return {
+        nr: i + 1,
+        titel: (f.titel || f.kurz || f.akt || '').replace(/<[^>]+>/g, ''),
+        ueberstand: ueberstand,
+        leer: text.length < 3,
+        ohneNotizen: !f.notizen,
+        ohneMaterial: !f.material,
+        schritte: f._schritte
+      };
+    });
+    var kasten = document.createElement('pre');
+    kasten.id = 'pruefbefund';
+    kasten.style.display = 'none';
+    kasten.textContent = JSON.stringify(befunde);
+    document.body.appendChild(kasten);
+    zeige(merker, 'ende');
+  }
+
+  window.addEventListener('beforeprint', druckVorbereiten);
+  // Nach dem Drucken steht die aktuelle Folie sonst auf ihrem letzten Schritt
+  window.addEventListener('afterprint', function () { zeige(jetzt, schritt); });
+
+  /* ------------------------------------------------------------ Skalierung */
+
+  function skaliere() {
+    var hoeheAbzug = notizen.classList.contains('offen') ? notizen.offsetHeight : 0;
+    var b = window.innerWidth;
+    var h = window.innerHeight - hoeheAbzug;
+    buehne.style.transform = 'scale(' + Math.min(b / 1280, h / 720) + ')';
+    rahmen.style.height = h + 'px';
+  }
+
+  window.addEventListener('resize', skaliere);
+
+  /* ------------------------------------------------------- Sprechernotizen */
+
+  function zeigeNotiz() {
+    var f = folien[jetzt];
+    var naechste = folien[jetzt + 1];
+    function nurText(s) { return (s || '').replace(/<[^>]+>/g, ''); }
+    notizen.innerHTML =
+      '<h4>Folie ' + (jetzt + 1) + ' · ' + (f.titel ? nurText(f.titel) : f.akt || '') + '</h4>' +
+      (f.notizen || '<p><em>Nichts sagen.</em></p>') +
+      (f.material ? '<p class="material">Material: ' + f.material + '</p>' : '') +
+      (naechste ? '<p class="material">Danach: ' +
+        nurText(naechste.titel || naechste.kurz || naechste.akt) + '</p>' : '');
+  }
+
+  function notizenUmschalten() {
+    notizen.classList.toggle('offen');
+    skaliere();
+  }
+
+  /* ------------------------------------------------------------- Uebersicht */
+
+  var liste = document.createElement('ol');
+  var letzterAkt = null;
+  folien.forEach(function (f, i) {
+    if (f.akt && f.akt !== letzterAkt) {
+      var kopf = document.createElement('li');
+      kopf.className = 'akttrenner';
+      kopf.textContent = f.akt;
+      liste.appendChild(kopf);
+      letzterAkt = f.akt;
+    }
+    var li = document.createElement('li');
+    li.innerHTML = '<b>' + (i + 1) + '</b> <span>' +
+      ((f.titel || f.kurz || '').replace(/<[^>]+>/g, '') || '—') + '</span>';
+    li.addEventListener('click', function () {
+      uebersicht.classList.remove('offen');
+      zeige(i, 0);
+    });
+    liste.appendChild(li);
+  });
+  uebersicht.querySelector('#liste').appendChild(liste);
+  var liEintraege = Array.prototype.filter.call(liste.children, function (el) {
+    return !el.classList.contains('akttrenner');
+  });
+
+  function markiereUebersicht() {
+    liEintraege.forEach(function (el, i) { el.classList.toggle('hier', i === jetzt); });
+  }
+
+  /* ------------------------------------------------------------------- Uhr */
+
+  var uhrStart = null;
+  var uhrLaeuft = false;
+
+  function uhrUmschalten() {
+    if (!uhrLaeuft) { uhrStart = Date.now(); uhrLaeuft = true; uhr.classList.add('an'); }
+    else { uhrLaeuft = false; uhr.classList.remove('an'); }
+  }
+
+  function zweistellig(n) { return (n < 10 ? '0' : '') + n; }
+
+  setInterval(function () {
+    if (!uhrLaeuft) return;
+    var s = Math.floor((Date.now() - uhrStart) / 1000);
+    var m = Math.floor(s / 60);
+    uhr.textContent = zweistellig(m) + ':' + zweistellig(s % 60) +
+      '  von ' + zweistellig(DAUER_MIN) + ':00';
+    uhr.classList.toggle('knapp', m >= DAUER_MIN);
+  }, 1000);
+
+  /* --------------------------------------------------------------- Eingaben */
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var t = e.key;
+    // Pfeiltasten auf einem Schieberegler gehoeren dem Schieberegler
+    if (e.target.closest && e.target.closest('input, select, textarea') &&
+        /^(Arrow|Page|Home|End| )/.test(t)) return;
+
+    if (t >= '0' && t <= '9') {
+      if (Date.now() - tippZeit > 1200) tippPuffer = '';
+      tippPuffer += t;
+      tippZeit = Date.now();
+      return;
+    }
+    if (t === 'Enter' && tippPuffer) {
+      var n = parseInt(tippPuffer, 10);
+      tippPuffer = '';
+      if (n >= 1 && n <= folien.length) zeige(n - 1, 0);
+      return;
+    }
+
+    switch (t) {
+      case 'ArrowRight': case ' ': case 'PageDown': case 'Enter':
+        e.preventDefault(); weiter(); break;
+      case 'ArrowLeft': case 'PageUp': case 'Backspace':
+        e.preventDefault(); zurueck(); break;
+      case 'ArrowDown':
+        e.preventDefault(); zeige(jetzt + 1, 0); break;
+      case 'ArrowUp':
+        e.preventDefault(); zeige(jetzt - 1, 0); break;
+      case 'Home': zeige(0, 0); break;
+      case 'End': zeige(folien.length - 1, 'ende'); break;
+      case 'r': case 'R': nochmal(); break;
+      case 'n': case 'N': notizenUmschalten(); break;
+      case 't': case 'T': uhrUmschalten(); break;
+      case 'o': case 'O':
+        uebersicht.classList.toggle('offen'); markiereUebersicht(); break;
+      case 'Escape':
+        if (uebersicht.classList.contains('offen')) uebersicht.classList.remove('offen');
+        else { uebersicht.classList.add('offen'); markiereUebersicht(); }
+        break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen();
+        break;
+    }
+  });
+
+  // Bedienelemente schlucken den Klick. Wichtig beim Schieberegler: Wer zieht
+  // und ausserhalb loslaesst, erzeugt einen click auf dem gemeinsamen
+  // Elternelement - deshalb zaehlt, wo die Maus gedrueckt wurde.
+  var BEDIENUNG = 'button, a, input, select, textarea, label, .kein-klick';
+  var gedruecktAufBedienung = false;
+  rahmen.addEventListener('pointerdown', function (e) {
+    gedruecktAufBedienung = !!e.target.closest(BEDIENUNG);
+  });
+  rahmen.addEventListener('click', function (e) {
+    var ignorieren = gedruecktAufBedienung || e.target.closest(BEDIENUNG);
+    gedruecktAufBedienung = false;
+    if (ignorieren) return;
+    if (e.shiftKey) zurueck(); else weiter();
+  });
+
+  var tippX = null;
+  rahmen.addEventListener('touchstart', function (e) { tippX = e.touches[0].clientX; }, { passive: true });
+  rahmen.addEventListener('touchend', function (e) {
+    if (tippX === null) return;
+    var d = e.changedTouches[0].clientX - tippX;
+    if (Math.abs(d) > 50) { d < 0 ? weiter() : zurueck(); }
+    tippX = null;
+  }, { passive: true });
+
+  document.getElementById('b-weiter').addEventListener('click', weiter);
+  document.getElementById('b-zurueck').addEventListener('click', zurueck);
+  document.getElementById('b-nochmal').addEventListener('click', nochmal);
+  document.getElementById('b-notizen').addEventListener('click', notizenUmschalten);
+  document.getElementById('b-uebersicht').addEventListener('click', function () {
+    uebersicht.classList.toggle('offen'); markiereUebersicht();
+  });
+  uebersicht.addEventListener('click', function (e) {
+    if (e.target === uebersicht) uebersicht.classList.remove('offen');
+  });
+
+  /* -------------------------------------------------------------- Loslegen */
+
+  skaliere();
+  var adresse = (location.hash || '').slice(1).split('.');
+  var startFolie = parseInt(adresse[0], 10);
+  var startSchritt = parseInt(adresse[1], 10);
+  knoten[0].classList.add('aktiv');
+  zeige(isNaN(startFolie) ? 0 : startFolie - 1, isNaN(startSchritt) ? 0 : startSchritt);
+
+  // index.html?druck baut gleich beim Laden alles auf. Dafuer gedacht, dass
+  // ein Programm die Seite druckt und kein Mensch: beforeprint kommt beim
+  // Drucken aus der Kommandozeile nicht zuverlaessig an.
+  // ?pruefen misst zusaetzlich jede Folie, siehe pruefbefund().
+  if (/(^|[?&])(druck|pruefen)($|[=&])/.test(location.search)) druckVorbereiten();
+  if (/(^|[?&])pruefen($|[=&])/.test(location.search)) pruefbefund();
+
+  window.VORTRAG = api;
+})();

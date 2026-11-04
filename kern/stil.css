@@ -1,0 +1,864 @@
+/* Slidewright - Stil.
+   Feste Buehne 1280x720, per Transform auf das Fenster skaliert.
+
+   Hier steht das Geruest und der Satz an Mustern, der in fast jedem Vortrag
+   vorkommt. Was nur ein einzelner Vortrag braucht, gehoert in seine eigen.css;
+   diese Datei wird nicht je Vortrag angepasst. */
+
+:root {
+  --papier: #f4f2fa;
+  --karte: #ffffff;
+  --tinte: #15131f;
+  --leise: #6a6680;
+  --linie: #e2defa;
+  --primaer: #4b3fd4;
+  --primaer-weich: #ebe8fd;
+  --gut: #11926b;
+  --gut-weich: #e2f4ee;
+  --schlecht: #d33b57;
+  --schlecht-weich: #fce9ec;
+  --warn: #c27608;
+  --warn-weich: #fdf1dd;
+  --nacht: #141228;
+  --nacht-tinte: #f2f0ff;
+  --nacht-leise: #9d96c4;
+  --nacht-akzent: #a99cff;
+
+  --serifenlos: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fest: "JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  --takt: 0.5s;
+  --kurve: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0d0c16;
+  font-family: var(--serifenlos);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: light) {
+  html, body { background: #26233c; }
+}
+
+/* ------------------------------------------------------------------ Buehne */
+
+#rahmen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#buehne {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  transform-origin: center center;
+  background: var(--papier);
+  color: var(--tinte);
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+
+.folie {
+  position: absolute;
+  inset: 0;
+  padding: 50px 72px 64px;
+  display: none;
+  flex-direction: column;
+  background: var(--papier);
+}
+
+.folie.aktiv { display: flex; }
+
+.folie.nacht {
+  background: var(--nacht);
+  color: var(--nacht-tinte);
+}
+
+.folie.mitte {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------- Typografie */
+
+.kicker {
+  font-family: var(--fest);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--leise);
+  margin: 0 0 14px;
+}
+
+.nacht .kicker { color: var(--nacht-leise); }
+
+.kicker em {
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+h1 {
+  font-size: 46px;
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 0 0 16px;
+  max-width: 1000px;
+}
+
+.folie.mitte h1 { max-width: 1060px; }
+
+.lead {
+  font-size: 19px;
+  line-height: 1.55;
+  color: #3a3650;
+  margin: 0 0 8px;
+  max-width: 920px;
+}
+
+.nacht .lead { color: var(--nacht-leise); }
+
+.riesig {
+  font-size: 62px;
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+  max-width: 1080px;
+}
+
+.gross {
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  max-width: 1060px;
+}
+
+.fest { font-family: var(--fest); }
+
+.hervor { color: var(--primaer); }
+.nacht .hervor { color: var(--nacht-akzent); }
+.gut { color: var(--gut); }
+.schlecht { color: var(--schlecht); }
+.warn { color: var(--warn); }
+
+mark {
+  background: var(--primaer-weich);
+  color: var(--primaer);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.nacht mark { background: rgba(169, 156, 255, 0.18); color: var(--nacht-akzent); }
+
+.buehnenbild {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin-top: 6px;
+}
+
+.buehnenbild.mittig {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.buehnenbild.oben { align-items: flex-start; }
+
+.fuss {
+  font-family: var(--fest);
+  font-size: 13px;
+  color: var(--leise);
+  margin-top: 10px;
+}
+
+.nacht .fuss { color: var(--nacht-leise); }
+
+/* ---------------------------------------------------------------- Schritte */
+
+[data-ab] {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity var(--takt) var(--kurve), transform var(--takt) var(--kurve);
+}
+
+[data-ab].sichtbar {
+  opacity: 1;
+  transform: none;
+}
+
+[data-ab].weg {
+  opacity: 0.18;
+  filter: grayscale(1);
+}
+
+/* Fuer Elemente, die nicht hereinwandern sollen - etwa Teile einer Zeichnung */
+.ruhig[data-ab] { transform: none; }
+
+/* ------------------------------------------------------------------ Karten */
+
+.karte {
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 14px;
+  padding: 22px 24px;
+  /* Karten lesen sich linksbuendig besser, auch wenn sie in einem
+     zentrierten Buehnenbild stehen. */
+  text-align: left;
+}
+
+.nacht .karte {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.spalten {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+}
+
+.spalten.zwei { grid-template-columns: repeat(2, 1fr); }
+.spalten.drei { grid-template-columns: repeat(3, 1fr); }
+.spalten.vier { grid-template-columns: repeat(4, 1fr); }
+.spalten.fuenf { grid-template-columns: repeat(5, 1fr); }
+
+.karte h3 {
+  font-size: 21px;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+
+.karte p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--leise);
+}
+
+.karte p + p { margin-top: 8px; }
+
+.karte .nummer {
+  font-family: var(--fest);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--primaer);
+  display: block;
+  margin-bottom: 10px;
+}
+
+.karte.betont {
+  border-color: var(--primaer);
+  box-shadow: 0 14px 34px rgba(75, 63, 212, 0.16);
+}
+
+.karte.gut-rand { border-color: var(--gut); }
+.karte.schlecht-rand { border-color: var(--schlecht); }
+
+.karte p.gut { color: var(--gut); }
+.karte p.schlecht { color: var(--schlecht); }
+.karte p.warn { color: var(--warn); }
+.karte p.hervor { color: var(--primaer); }
+
+.karte p.bsp {
+  font-size: 13px;
+  font-family: var(--fest);
+  color: var(--primaer);
+}
+
+.vokabel {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  align-items: baseline;
+  gap: 18px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+.vokabel:last-child { border-bottom: 0; }
+
+.vokabel b {
+  font-size: 23px;
+  letter-spacing: -0.01em;
+}
+
+.vokabel span {
+  font-size: 16px;
+  color: var(--leise);
+}
+
+/* ------------------------------------------------------------------- Code */
+
+pre.code {
+  font-family: var(--fest);
+  font-size: 18px;
+  line-height: 1.7;
+  background: #1b1930;
+  color: #e8e5ff;
+  border-radius: 12px;
+  padding: 22px 26px;
+  margin: 0;
+  text-align: left;
+  overflow: hidden;
+}
+
+pre.code .kom { color: #8d86b8; }
+pre.code .schl { color: #ff9ec2; }
+pre.code .zahl { color: #9ad8b4; }
+pre.code .txt { color: #ffd9a0; }
+pre.code .reg { color: #8fd4ff; }
+pre.code b { color: #fff; font-weight: 600; }
+
+pre.code.mini { font-size: 13px; line-height: 1.6; padding: 10px 12px; margin: 12px 0 10px; }
+pre.code.klein { font-size: 15px; line-height: 1.6; padding: 16px 20px; }
+pre.code.gross-code { font-size: 21px; }
+
+.formel {
+  font-family: var(--fest);
+  font-size: 34px;
+  letter-spacing: -0.01em;
+  display: inline-block;
+}
+
+.formel .teil { transition: color 0.4s, background 0.4s; padding: 2px 6px; border-radius: 6px; }
+.formel .teil.an { background: var(--primaer-weich); color: var(--primaer); }
+.nacht .formel .teil.an { background: rgba(169, 156, 255, 0.2); color: var(--nacht-akzent); }
+
+/* ------------------------------------------------------------------- SVG */
+
+svg { display: block; overflow: visible; }
+
+text {
+  font-family: var(--fest);
+  font-size: 13px;
+  fill: var(--tinte);
+}
+
+.nacht text { fill: var(--nacht-tinte); }
+
+text.leise { fill: var(--leise); }
+.nacht text.leise { fill: var(--nacht-leise); }
+text.titelchen { font-size: 14px; font-weight: 600; }
+text.zahl { font-size: 15px; }
+
+.kasten {
+  fill: var(--karte);
+  stroke: var(--primaer);
+  stroke-width: 2;
+}
+
+.nacht .kasten { fill: rgba(255, 255, 255, 0.05); }
+
+.linie-weich { stroke: var(--linie); stroke-width: 1.5; fill: none; }
+
+/* ----------------------------------------------------------------- Chrome */
+
+#balken {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  background: var(--primaer);
+  transition: width 0.4s var(--kurve);
+  z-index: 40;
+}
+
+#steuerung {
+  position: absolute;
+  bottom: 18px;
+  right: 28px;
+  display: flex;
+  gap: 8px;
+  z-index: 30;
+}
+
+#steuerung button {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--linie);
+  background: var(--karte);
+  color: var(--tinte);
+  font-size: 15px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.2s, border-color 0.2s, opacity 0.2s;
+  opacity: 0.55;
+  font-family: var(--serifenlos);
+}
+
+#steuerung:hover button { opacity: 1; }
+#steuerung button:hover { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+#steuerung button.letzte { background: var(--primaer); border-color: var(--primaer); color: #fff; opacity: 0.85; }
+
+.nacht-chrome #steuerung button {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--nacht-tinte);
+}
+
+/* Die Landkarte in der Ecke: wo stehen wir gerade? */
+#minikarte {
+  position: absolute;
+  top: 22px;
+  right: 30px;
+  z-index: 25;
+  opacity: 0;
+  transition: opacity 0.4s var(--kurve);
+  pointer-events: none;
+}
+
+#minikarte.da { opacity: 1; }
+
+.nacht-chrome #minikarte { filter: invert(1) hue-rotate(180deg) saturate(1.4); }
+
+/* Sitzt die Landkarte oben rechts, darf der Kopf nicht darunter laufen. */
+#buehne.hat-karte .folie:not(.mitte) .kicker,
+#buehne.hat-karte .folie:not(.mitte) h1 { max-width: 880px; }
+#buehne.hat-karte .folie:not(.mitte) .lead { max-width: 900px; }
+
+#marke {
+  position: absolute;
+  left: 72px;
+  bottom: 24px;
+  font-family: var(--fest);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--leise);
+  z-index: 30;
+}
+
+.nacht-chrome #marke { color: var(--nacht-leise); }
+
+/* ------------------------------------------------------------- Sprechzettel */
+
+#notizen {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 44vh;
+  overflow-y: auto;
+  background: #0f0e1b;
+  color: #e9e6ff;
+  border-top: 2px solid var(--primaer);
+  padding: 20px 28px 24px;
+  font-size: 17px;
+  line-height: 1.6;
+  transform: translateY(101%);
+  transition: transform 0.35s var(--kurve);
+  z-index: 80;
+}
+
+#notizen.offen { transform: none; }
+
+#notizen h4 {
+  font-family: var(--fest);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nacht-akzent);
+  margin: 0 0 8px;
+}
+
+#notizen p { margin: 0 0 10px; max-width: 1100px; }
+#notizen code { font-family: var(--fest); color: #ffd9a0; }
+#notizen .material {
+  font-family: var(--fest);
+  font-size: 13px;
+  color: #8d86b8;
+}
+
+/* --------------------------------------------------------------- Uebersicht */
+
+#uebersicht {
+  position: fixed;
+  inset: 0;
+  background: #0f0e1bf2;
+  color: #fff;
+  padding: 36px 44px;
+  overflow-y: auto;
+  display: none;
+  z-index: 90;
+}
+
+#uebersicht.offen { display: block; }
+
+#uebersicht h2 {
+  font-size: 20px;
+  margin: 0 0 20px;
+  font-family: var(--fest);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--nacht-akzent);
+}
+
+#uebersicht ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+#uebersicht li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 15px;
+}
+
+#uebersicht li:hover { background: rgba(169, 156, 255, 0.18); }
+#uebersicht li.hier { background: var(--primaer); }
+#uebersicht li b { font-family: var(--fest); font-size: 12px; color: var(--nacht-akzent); }
+#uebersicht li.hier b { color: #fff; }
+#uebersicht .akttrenner {
+  grid-column: 1 / -1;
+  font-family: var(--fest);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8d86b8;
+  padding: 14px 0 2px;
+  border: 0;
+}
+
+#hilfe {
+  margin-top: 26px;
+  font-family: var(--fest);
+  font-size: 13px;
+  color: #8d86b8;
+  line-height: 2;
+}
+
+#hilfe kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+  padding: 2px 7px;
+  margin-right: 6px;
+  color: #e9e6ff;
+}
+
+/* ------------------------------------------------------------------- Uhr */
+
+#uhr {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--fest);
+  font-size: 14px;
+  color: #fff;
+  background: #0f0e1bcc;
+  border-radius: 999px;
+  padding: 6px 16px;
+  z-index: 85;
+  display: none;
+}
+
+#uhr.an { display: block; }
+#uhr.knapp { background: var(--schlecht); }
+
+/* --------------------------------------------------------------- Knoepfe */
+
+.zeitknopf {
+  margin-top: 30px;
+  padding: 14px 30px;
+  border-radius: 12px;
+  border: 2px solid var(--primaer);
+  background: var(--karte);
+  color: var(--primaer);
+  font-family: var(--fest);
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zeitknopf.laeuft { background: var(--primaer); color: #fff; font-size: 26px; }
+
+
+/* ====================================================== Wiederkehrende Muster
+
+   Was in fast jedem Vortrag vorkommt. Eine Folie benutzt davon, was sie
+   braucht; nichts davon muss je Vortrag angepasst werden.
+   ========================================================================= */
+
+/* ------------------------------------------------- Begriff und Erklaerung */
+
+/* Begriff links, Erklaerung rechts - fuer Vokabellisten */
+.vokabelliste { width: 100%; max-width: 1000px; margin: 0 auto; text-align: left; }
+
+/* Nummerierte Merksaetze */
+.merkliste { width: 100%; max-width: 980px; margin: 0 auto; text-align: left; }
+
+.merkzeile {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--linie);
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.merkzeile:last-child { border-bottom: 0; }
+
+.merkzeile > b {
+  font-family: var(--fest);
+  font-size: 14px;
+  color: var(--primaer);
+  text-align: right;
+}
+
+/* Formelzeichen links, Bedeutung rechts */
+.erklaerzeile {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 20px;
+  align-items: baseline;
+  text-align: left;
+  max-width: 880px;
+  margin: 0 auto 10px;
+  font-size: 16px;
+  color: var(--leise);
+}
+
+.erklaerzeile > b { font-family: var(--fest); font-size: 22px; text-align: right; }
+
+/* ------------------------------------------------------ Vergleichstabelle */
+
+.vergleichstabelle {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  font-size: 15px;
+  text-align: left;
+}
+
+.vzeile {
+  display: grid;
+  grid-template-columns: 300px 1fr 1fr;
+  padding: 8px 14px;
+  border-radius: 7px;
+  align-items: baseline;
+}
+
+.vzeile.vkopf {
+  font-family: var(--fest);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--leise);
+}
+
+.vzeile:nth-child(odd) { background: var(--karte); }
+.vzeile > b { font-weight: 600; }
+.vzeile > span { color: var(--leise); padding-right: 14px; }
+.vzeile .hebt { color: var(--tinte); font-weight: 600; }
+
+/* --------------------------------------------------------- Grosse Zahlen */
+
+.zahlkarte { text-align: center; }
+
+.zahlgross {
+  display: block;
+  font-size: 62px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin-bottom: 12px;
+  color: var(--primaer);
+}
+
+/* ------------------------------------------------------------ Stationen */
+
+/* Kette aus Schritten, durch Pfeile verbunden */
+.kette { display: flex; align-items: center; gap: 8px; width: 100%; }
+
+.station {
+  flex: 1;
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 12px;
+  padding: 16px 12px;
+  text-align: center;
+}
+
+.station b { font-size: 12px; color: var(--primaer); letter-spacing: 0.1em; }
+.station h3 { font-size: 17px; margin: 8px 0 4px; }
+.station p { font-size: 12px; color: var(--leise); margin: 0; }
+.kettenpfeil { color: var(--primaer); font-size: 20px; }
+
+/* ------------------------------------------------------------- Zaesuren */
+
+/* Die Folie, nach der gearbeitet wird. Gehoert auf eine .nacht .mitte-Folie. */
+.zaesur { text-align: center; }
+
+.zaesur .aufgabe {
+  display: inline-block;
+  font-family: var(--fest);
+  font-size: 15px;
+  color: var(--nacht-akzent);
+  border: 1px solid rgba(169, 156, 255, 0.4);
+  border-radius: 999px;
+  padding: 8px 20px;
+  margin-top: 30px;
+}
+
+/* Drei Schlagworte am Schluss, auf dunklem Grund */
+.dreierliste {
+  display: flex;
+  gap: 40px;
+  margin-top: 44px;
+  font-family: var(--fest);
+  font-size: 17px;
+  justify-content: center;
+}
+
+.dreierliste span { color: var(--nacht-akzent); }
+.dreierliste .erledigt { opacity: 0.4; text-decoration: line-through; }
+
+/* ----------------------------------------------------------------- Video */
+
+/* Klick oeffnet einen neuen Tab. Eingebettet abspielen scheitert von file://
+   aus regelmaessig mit "Fehler bei der Konfiguration des Videoplayers". */
+.videoblock { text-align: center; }
+
+.videokarte {
+  width: 780px;
+  height: 400px;
+  border-radius: 16px;
+  border: 2px solid var(--linie);
+  background: #1b1930;
+  color: #fff;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  cursor: pointer;
+  font-family: var(--serifenlos);
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.videokarte:hover { border-color: var(--primaer); transform: translateY(-2px); }
+
+.abspielen {
+  width: 0;
+  height: 0;
+  border-left: 30px solid var(--nacht-akzent);
+  border-top: 19px solid transparent;
+  border-bottom: 19px solid transparent;
+  margin: 0 auto 14px;
+}
+
+.videotitel { font-size: 24px; font-weight: 600; }
+.videoquelle { font-family: var(--fest); font-size: 13px; color: var(--nacht-leise); }
+.videofuss { font-family: var(--fest); font-size: 13px; color: var(--leise); margin: 14px 0 0; }
+.videofuss a { color: var(--primaer); }
+
+/* ------------------------------------------------------- Schieberegler */
+
+/* Fuer Folien zum Anfassen. Der Behaelter braucht die Klasse kein-klick,
+   sonst blaettert ein Zug am Regler die Folie weiter. */
+.regler { display: flex; flex-direction: column; gap: 14px; }
+
+.regel {
+  display: block;
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 12px;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.regelkopf {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--fest);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.regelkopf i { font-style: normal; color: var(--primaer); font-weight: 600; }
+.regel input[type=range] { width: 100%; accent-color: var(--primaer); margin: 2px 0 5px; }
+.regeltext { font-size: 12.5px; color: var(--leise); line-height: 1.45; display: block; }
+
+/* ---------------------------------------------------------------- Kurven */
+
+/* Eine Kurve zeichnet sich selbst, sobald sie die Klasse "gezeichnet"
+   bekommt - H.zeichne(el) setzt sie. Braucht pathLength="1" am Pfad. */
+.kurve { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.kurve.gezeichnet { stroke-dashoffset: 0; transition: stroke-dashoffset 2.4s linear; }
+
+.diagrammtitel { font-size: 14px; font-weight: 600; margin: 0 0 8px; text-align: center; }
+
+/* ------------------------------------------------------------------ Druck */
+
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  html, body { overflow: visible; background: #fff; height: auto; }
+  #rahmen { position: static; display: block; }
+  #buehne {
+    width: 1280px;
+    height: auto;
+    transform: none !important;
+    box-shadow: none;
+  }
+  .folie {
+    display: flex !important;
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    page-break-after: always;
+    break-after: page;
+  }
+  [data-ab] { opacity: 1 !important; transform: none !important; filter: none !important; }
+
+  /* Die Bedienung gehoert nicht aufs Papier. Balken, Landkarte und Marke
+     haengen an #buehne, nicht an der einzelnen Folie - sie wuerden sonst
+     einmal fuer das ganze Dokument gezeichnet und landeten irgendwo. */
+  #notizen, #uebersicht, #steuerung, #uhr, #balken, #minikarte, #marke {
+    display: none !important;
+  }
+
+  /* Dafuer bekommt jede Seite ihre Foliennummer. */
+  .folie::after {
+    content: attr(data-nr);
+    position: absolute;
+    left: 72px;
+    bottom: 24px;
+    font-family: var(--fest);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--leise);
+  }
+  .folie.nacht::after { color: var(--nacht-leise); }
+}

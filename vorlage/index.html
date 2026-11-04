@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slidewright: Vorlage</title>
+<meta name="description" content="Vorlage fuer einen Slidewright-Vortrag - zeigt jedes Bauteil einmal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../kern/stil.css">
+<link rel="stylesheet" href="eigen.css">
+</head>
+<body>
+
+<!-- Pfeilspitzen zentral, damit jede SVG-Zeichnung sie benutzen kann.
+     H.pfeil(x1, y1, x2, y2, farbe, 'p') verweist mit url(#spitze-p) hierher. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="spitze-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#4b3fd4"/></marker>
+  <marker id="spitze-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#11926b"/></marker>
+  <marker id="spitze-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#6a6680"/></marker>
+  <marker id="spitze-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#c27608"/></marker>
+  <marker id="spitze-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#d33b57"/></marker>
+</defs></svg>
+
+<div id="rahmen">
+  <div id="buehne">
+    <div id="balken"></div>
+    <div id="steuerung">
+      <button id="b-uebersicht" title="Übersicht (O)">☰</button>
+      <button id="b-notizen" title="Sprechzettel (N)">✎</button>
+      <button id="b-nochmal" title="Animation noch einmal (R)">↻</button>
+      <button id="b-zurueck" title="Zurück (←)">‹</button>
+      <button id="b-weiter" class="letzte" title="Weiter (→)">›</button>
+    </div>
+    <div id="minikarte"></div>
+    <div id="marke"></div>
+    <!-- die Folien werden hier von folien.js eingehängt -->
+  </div>
+</div>
+
+<div id="uhr">00:00</div>
+
+<div id="notizen"></div>
+
+<div id="uebersicht">
+  <h2>Alle Folien</h2>
+  <div id="liste"></div>
+  <div id="hilfe">
+    <kbd>→</kbd> weiter &nbsp; <kbd>←</kbd> zurück &nbsp; <kbd>↓</kbd><kbd>↑</kbd> ganze Folie &nbsp;
+    <kbd>Zahl</kbd>+<kbd>Enter</kbd> springen<br>
+    <kbd>R</kbd> Animation noch einmal &nbsp; <kbd>N</kbd> Sprechzettel &nbsp; <kbd>T</kbd> Uhr &nbsp;
+    <kbd>F</kbd> Vollbild &nbsp; <kbd>O</kbd> diese Übersicht<br>
+    Drucken (<kbd>Strg</kbd>+<kbd>P</kbd>) ergibt ein PDF mit einer Folie pro Seite.
+  </div>
+</div>
+
+<noscript>
+  <p style="color:#fff;padding:40px;font-family:sans-serif">Dieser Vortrag braucht JavaScript.</p>
+</noscript>
+
+<!-- Reihenfolge zählt: helfer, dann die eigenen Dateien, zuletzt vortrag.js -->
+<script src="../kern/helfer.js"></script>
+<script src="bilder.js"></script>
+<script src="folien.js"></script>
+<script src="../kern/vortrag.js"></script>
+</body>
+</html>

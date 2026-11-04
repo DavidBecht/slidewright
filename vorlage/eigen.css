@@ -1,0 +1,41 @@
+/* Was nur dieser Vortrag braucht.
+   Das Geruest und die wiederkehrenden Muster stehen in ../kern/stil.css -
+   dort wird nichts angepasst.
+
+   Faustregel: Erst in kern/stil.css nachsehen, ob es die Klasse schon gibt.
+   Was hier dreimal in verschiedenen Vortraegen auftaucht, gehoert nach
+   kern/stil.css hinauf. */
+
+/* Beispiel: die Bitreihe aus H.bitreihe() weich einfaerbbar machen */
+.bitzelle rect,
+.bitzelle text { transition: fill 0.3s, stroke 0.3s; }
+
+/* Beispiel: eine Folie, auf der links Regler und rechts ein Bild steht */
+.werkbank {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 30px;
+  width: 100%;
+  align-items: start;
+}
+
+.werkbank .ergebnis { text-align: center; }
+/* Ein SVG ist ein Block mit eigener Breite - text-align zentriert es nicht */
+.werkbank .ergebnis svg { margin: 0 auto; }
+
+.werkbank .ablesung {
+  font-family: var(--fest);
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--primaer);
+  margin: 18px 0 0;
+}
+
+.werkbank .ablesung small {
+  display: block;
+  font-family: var(--serifenlos);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--leise);
+  margin-top: 6px;
+}
