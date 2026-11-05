@@ -1,5 +1,33 @@
 # Änderungen
 
+## 0.2.1 — 5. November 2026
+
+**Das Tauri-Gehäuse ist gebaut und gelaufen.** Bisher war es Quelltext, den
+nie ein Compiler gesehen hatte.
+
+Auf dem Rechner ist kein Administrator angemeldet, die Visual-Studio-Build-
+Tools fallen damit aus. Der Weg führte über MinGW-w64, das sich im
+Benutzerordner installieren lässt: Rust 1.99.1, `stable-x86_64-pc-windows-gnu`,
+WinLibs mit MSVCRT-Laufzeit. 4,4 MB, Fenster steht, Dienst antwortet.
+
+Dabei kamen zwei Dinge heraus, die beide im Programm bleiben mussten:
+
+- **`windres` zerbricht an „OneDrive - HTL-Rankweil".** Der Pfad geht
+  unzitiert an gcc, das `-` wird zur Option. `bauen.py` baut deshalb in
+  einen Ordner ohne Leerzeichen und sagt, wohin.
+- **Tauris Anwendungsmanifest fällt beim Binden weg**, MinGWs
+  Standardmanifest gewinnt. Ohne Gegenmaßnahme wäre die Werkstatt am
+  HiDPI-Bildschirm unscharf. `main()` setzt das DPI-Bewusstsein jetzt
+  selbst; nachgemessen am laufenden Prozess.
+
+`bauen.py` erkennt beide Werkzeugketten, wählt selbst und nennt die fehlenden
+Befehle. Die MSVC-Erkennung fragt `vswhere` nach dem Baustein
+`VC.Tools.x86.x64` — ein Visual Studio ohne C++-Arbeitslast hatte sie vorher
+fälschlich für einen Linker gehalten.
+
+Offen: der **Installer** (`.msi`/`.exe`-Setup) braucht die Tauri-CLI, und der
+Bau gegen **MSVC** ist noch nie gelaufen.
+
 ## 0.2.0 — 5. November 2026
 
 Sechs Punkte aus der ersten Benutzung, der Reihe nach.

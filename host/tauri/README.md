@@ -3,37 +3,73 @@
 Dieselbe Oberfläche wie in VS Code, nur in einem eigenen Fenster — für alle,
 die kein VS Code benutzen.
 
-> **Stand: übersetzt noch nicht geprüft.** Auf dem Entwicklungsrechner ist
-> kein Rust installiert, und einen Compiler-Toolchain nachts unbeaufsichtigt
-> nachzuinstallieren war nicht angebracht. Der Quelltext ist vollständig und
-> so geschrieben, dass `python host/tauri/bauen.py` ihn baut, sobald die
-> Werkzeuge da sind — aber niemand hat den Compiler bisher darüber laufen
-> lassen. Mit den ersten Fehlermeldungen ist zu rechnen.
->
-> **Wer heute ein Fenster will, nimmt `host/lokal/werkstatt.py`.** Dieselbe
-> Oberfläche, dieselben Funktionen, ohne Adresszeile — nur eben in einem
-> Edge-Fenster statt in einem eigenen Programm, und ohne Installer.
+**Stand: gebaut und gelaufen.** Rust 1.99.1, GNU-Werkzeugkette, 4,4 MB.
+Fenster steht, Dienst antwortet, DPI-bewusst. Ein **Installer** ist es noch
+nicht — dafür fehlt die Tauri-CLI.
 
 ## Bauen
-
-Gebraucht wird:
-
-| | |
-| --- | --- |
-| Rust | <https://rustup.rs> — `rustup-init.exe` |
-| Build Tools | „Desktopentwicklung mit C++" aus den Visual Studio Build Tools; Rust braucht unter Windows einen Linker |
-| WebView2 | auf Windows 10/11 bereits vorhanden |
-
-Dann:
 
 ```bash
 python host/tauri/bauen.py --pruefen   # nur übersetzen
 python host/tauri/bauen.py --starten   # bauen und starten
-python host/tauri/bauen.py             # Installer (msi und nsis)
+python host/tauri/bauen.py             # Programm, mit Tauri-CLI auch Installer
 ```
 
-Das Skript prüft vorher, ob Compiler und Linker da sind, und sagt sonst, was
-fehlt. Es installiert **nichts** von selbst.
+Das Skript sucht sich die Werkzeugkette selbst und sagt sonst, was fehlt. Es
+installiert **nichts** von selbst.
+
+### Die zwei Wege zu einem Linker
+
+Rust braucht unter Windows einen Linker. WebView2 ist auf Windows 10/11
+ohnehin da.
+
+| | Linker | Administrator | |
+| --- | --- | --- | --- |
+| **MSVC** | Visual Studio Build Tools, „Desktopentwicklung mit C++" | **ja** | der von Tauri empfohlene Weg |
+| **GNU** | MinGW-w64 | nein | läuft, mit den zwei Fußnoten unten |
+
+Ohne Administratorrechte:
+
+```powershell
+winget install Rustlang.Rustup
+winget install BrechtSanders.WinLibs.POSIX.MSVCRT --scope user
+rustup toolchain install stable-x86_64-pc-windows-gnu
+```
+
+Die **MSVCRT**-Variante von WinLibs, nicht UCRT: Rusts Ziel
+`x86_64-pc-windows-gnu` bindet gegen `msvcrt.dll`. Rustup bringt zwar die
+Importbibliotheken mit, aber weder `dlltool` noch `windres` — ohne MinGW
+bricht der Bau nach Minuten ab.
+
+Mit Administrator, für den MSVC-Weg:
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override `
+  "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Ein installiertes Visual Studio allein genügt nicht — die C++-Arbeitslast
+muss dabei sein. `bauen.py` fragt deshalb `vswhere` nach genau dem Baustein
+`VC.Tools.x86.x64` und nicht danach, ob es den Ordner gibt.
+
+### Zwei Fußnoten zum GNU-Weg
+
+**Der Bauordner darf kein Leerzeichen enthalten.** `windres` reicht den Pfad
+unzitiert an gcc weiter; aus `OneDrive - HTL-Rankweil` wird dort die
+unbekannte Option `-\`, und `tauri-build` bricht ab. `bauen.py` erkennt das
+und setzt `CARGO_TARGET_DIR` auf einen Ordner im Temp-Verzeichnis — es sagt
+beim Bauen, wohin.
+
+**Das Anwendungsmanifest von Tauri fällt weg.** Der Linker meldet `.rsrc
+merge failure: multiple non-default manifests`, und das Standardmanifest von
+MinGW gewinnt; nachgesehen mit `FindResource(RT_MANIFEST)` — in der fertigen
+`.exe` steht nur noch die Common-Controls-Zeile. Damit wäre das Fenster
+nicht DPI-bewusst und am HiDPI-Bildschirm unscharf, ausgerechnet bei einem
+Werkzeug für Präsentationen. `main()` ruft deshalb selbst
+`SetProcessDpiAwarenessContext(PER_MONITOR_V2)`, bevor das erste Fenster
+entsteht. Nachgemessen am laufenden Prozess mit `GetProcessDpiAwareness`:
+`PER_MONITOR_DPI_AWARE`. Beim MSVC-Weg schadet der Aufruf nichts — er
+scheitert dann einfach, weil das Manifest es schon gesagt hat.
 
 ## Wie es aufgebaut ist
 
@@ -63,18 +99,23 @@ Die Symbole in `icons/` erzeugt `symbole_erzeugen.py` — ein gerundetes
 Quadrat im Hausviolett, direkt aus Python geschrieben, damit auch dafür kein
 Node nötig ist.
 
-## Wenn es nicht übersetzt
+## Was beim ersten Bau geprüft wurde
 
-Die wahrscheinlichsten Stellen, weil sie niemand gegen einen echten Compiler
-gehalten hat:
+Gebaut gegen Tauri 2.12.5, tao 0.37.2, webview2-com 0.39.1, tiny_http 0.12.
+Die drei Stellen, auf die hier früher als wahrscheinliche Fehlerquellen
+hingewiesen wurde — `WebviewWindowBuilder`/`WebviewUrl`, `tauri::Url`,
+`tiny_http::Server::server_addr()` — haben unverändert übersetzt.
 
-1. **`tauri::WebviewWindowBuilder` / `tauri::WebviewUrl`** in `src/main.rs` —
-   die Namen haben sich zwischen Tauri 1 und 2 verschoben.
-2. **`tauri::Url`** — je nach Version heißt es `tauri::Url` oder es muss
-   `url::Url` als eigene Abhängigkeit dazu.
-3. **`tiny_http::Server::server_addr()`** — der Rückgabetyp hat sich in
-   0.12 geändert; notfalls `.to_ip().unwrap().port()`.
+Nachgewiesen am laufenden Programm, nicht nur am Exitcode:
 
-Alles drei sind Einzeiler. Die Logik darunter — Pfadprüfung, Klammerbilanz,
-Schreiben über eine Nebendatei — ist dieselbe wie in der Python-Fassung, und
-die ist geprüft.
+| | |
+| --- | --- |
+| Prozess lebt nach 6 s | Fenstertitel „Slidewright Werkstatt - vorlage" |
+| Dienst antwortet | `GET /api/folien?vortrag=vorlage` → **200**, 15791 Zeichen |
+| Oberfläche kommt | `GET /werkstatt/ui/index.html` → **200** |
+| DPI | `GetProcessDpiAwareness` → `PER_MONITOR_DPI_AWARE` |
+
+Was noch aussteht: der **Installer**. `cargo install tauri-cli --version ^2`,
+dann `bauen.py` noch einmal — dann entstehen `.msi` und `.exe`-Setup. Und
+der Bau gegen **MSVC** ist noch nie gelaufen; erst der zeigt, ob die beiden
+Fußnoten oben wirklich nur den GNU-Weg betreffen.

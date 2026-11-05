@@ -15,7 +15,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 
@@ -335,7 +334,37 @@ fn dienst_starten(wurzel: PathBuf) -> std::io::Result<u16> {
     Ok(port)
 }
 
+/// Sagt Windows, dass wir mit der Bildschirmaufloesung selbst zurechtkommen.
+///
+/// Ohne das skaliert Windows das Fenster als Bitmap hoch, und die Werkstatt
+/// ist am HiDPI-Bildschirm unscharf - ausgerechnet bei einem Werkzeug fuer
+/// Praesentationen.
+///
+/// Eigentlich steht das in Tauris Anwendungsmanifest. Beim Bau mit MinGW
+/// gewinnt aber dessen Standardmanifest ("multiple non-default manifests"
+/// meldet der Linker), und Tauris Fassung faellt weg. Hier ausdruecklich
+/// gesetzt, gilt es bei beiden Werkzeugketten. Steht es schon im Manifest,
+/// scheitert der zweite Aufruf einfach - das ist in Ordnung.
+#[cfg(windows)]
+fn dpi_bewusstsein() {
+    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    const PER_MONITOR_V2: isize = -4;
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetProcessDpiAwarenessContext(kontext: isize) -> i32;
+    }
+    unsafe {
+        SetProcessDpiAwarenessContext(PER_MONITOR_V2);
+    }
+}
+
+#[cfg(not(windows))]
+fn dpi_bewusstsein() {}
+
 fn main() {
+    // Muss vor dem ersten Fenster kommen, sonst wirkt es nicht mehr
+    dpi_bewusstsein();
+
     let wurzel = match wurzel_finden() {
         Some(w) => w,
         None => {

@@ -38,7 +38,7 @@ Geändert wird er rechts im Feld *Sprechzettel*, als Markdown.
 | --- | --- | --- |
 | **VS Code** | `python host/vscode/bauen.py`, dann *Slidewright: Werkstatt öffnen* | läuft |
 | **lokal** | `python host/lokal/werkstatt.py <vortrag>` | läuft |
-| **Tauri** | `python host/tauri/bauen.py` | Quelltext fertig, Bau ungeprüft |
+| **Tauri** | `python host/tauri/bauen.py` | läuft; Installer fehlt noch |
 
 `ui/werkstatt.js` weiß nicht, wo es läuft. Alles Äußere geht durch
 `window.HOST`:

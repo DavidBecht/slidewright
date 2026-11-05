@@ -2,7 +2,7 @@
   "name": "slidewright-werkstatt",
   "displayName": "Slidewright Werkstatt",
   "description": "Folien von Slidewright-Vorträgen neben dem Code bearbeiten: Live-Vorschau, Folienliste, Textfelder.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "htl-rankweil",
   "license": "MIT",
   "engines": { "vscode": "^1.80.0" },

@@ -70,7 +70,7 @@ werkstatt/         der Editor
 host/              die Gehäuse, je ein host.js plus das Dahinter
   vscode/          Erweiterung, CommonJS, gepackt von bauen.py
   lokal/           Python-Dienst plus Fenster ohne Adresszeile
-  tauri/           eigenständiges Programm (Quelltext fertig, Bau ungeprüft)
+  tauri/           eigenständiges Programm (gebaut, läuft; kein Installer)
 werkzeug/
   pdf_erzeugen.py  Vortrag als PDF, headless
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
