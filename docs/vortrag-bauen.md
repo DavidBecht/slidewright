@@ -54,7 +54,10 @@ eine Folie" bricht später einen anderen.
    Soll der Vortrag in einem anderen Repository liegen, wandert `kern/` mit —
    ein Vortragsordner allein ist nicht lauffähig.
 2. **`index.html`** anpassen: `<title>`, `<meta name="description">`. Sonst
-   nichts; die Pfeilspitzen und das Gerüst bleiben, wie sie sind.
+   nichts; die Pfeilspitzen und das Gerüst bleiben, wie sie sind — besonders
+   der kleine Lader am Dateiende, der `location.search` an jede Skriptdatei
+   weiterreicht. Ohne ihn zeigt die Werkstatt nach dem Speichern die alte
+   `folien.js` aus dem Cache.
 3. **`folien.js`** neu schreiben. Das ist die eigentliche Arbeit.
 4. **`bilder.js`** für die Zeichnungen zum Thema, **`eigen.css`** für die
    Klassen, die nur dieser Vortrag braucht. Beide dürfen leer bleiben.
@@ -74,7 +77,7 @@ folien.push({
   lead: 'Ein Satz darunter.',
   inhalt: '<div class="buehnenbild">…</div>',   // Text ODER Funktion
   fuss: 'Quelle, klein und grau',
-  notizen: '<p>Was gesagt wird.</p>',           // Sprechzettel, Taste N
+  notizen: 'Was gesagt wird. **Markdown.**',    // Sprechzettel, Taste N
   material: 'woher es kommt',                   // steht unter dem Sprechzettel
   kurz: 'Titelfolie',               // Name in der Übersicht, wenn es keinen titel gibt
   klasse: 'nacht mitte',            // nacht = dunkel, mitte = zentriert
@@ -88,6 +91,28 @@ Pflicht ist nichts. `data-ab="n"` an einem Element heißt: erscheint ab Klick
 *n*. **Die Zahl der Schritte zählt die Engine selbst** aus dem höchsten
 `data-ab`; `schritte` erhöht sie nur, wenn eine Folie Klicks braucht, die
 `data-ab` nicht verrät.
+
+### Der Sprechzettel ist Markdown
+
+`notizen` wird von `H.markdown()` gesetzt. Es kann wenig, und das mit
+Absicht: Absätze durch Leerzeilen, `#` bis `###`, `-` und `1.` für Listen,
+`>` für Zitate, `**fett**`, `*kursiv*`, `` `code` `` und `[Text](Adresse)`.
+HTML dazwischen bleibt stehen, `<kbd>N</kbd>` schreibt man also weiter so.
+
+In `` `code` `` darf endlich `<p class="riesig">` stehen statt `&lt;p&gt;` —
+dort wird maskiert, sonst nirgends.
+
+Mehrere Absätze im Quelltext:
+
+```js
+notizen: '**So ist das gebaut:** `klasse: "nacht"` macht die Folie dunkel.\n\n' +
+  'Zweiter Absatz. Die Werkstatt zeigt das als ein Textfeld und schreibt ' +
+  'es auch wieder so zurück.',
+```
+
+**Alte Zettel bleiben.** Fängt der Text mit einem HTML-Blockelement an
+(`<p>`, `<ul>`, `<div>` …), geht er unverändert durch. Ein Vortrag, dessen
+Sprechzettel in HTML geschrieben sind, muss nicht angefasst werden.
 
 `window.VORTRAG_DAUER = 50;` am Anfang der Datei stellt die Uhr.
 

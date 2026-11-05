@@ -1,14 +1,36 @@
 # Die Werkstatt
 
-Der Editor: Live-Vorschau, Folienliste, Textfelder — neben dem Code, nicht
-statt ihm.
+Der Editor: Live-Vorschau, Folienliste, Textfelder, Sprechzettel — neben dem
+Code, nicht statt ihm.
 
 ```
 werkstatt/
   kern/folien_quelle.js   liest und ändert folien.js
   ui/                     die Oberfläche, kennt ihr Gehäuse nicht
-  test/                   Prüfstand für den Parser
+  test/                   Prüfstand: test.html für den Parser,
+                          fern.html für die Fernsteuerung
 ```
+
+Die Oberfläche steht **einmal** in `ui/index.html`. Das VS-Code-Gehäuse
+liest den Rumpf daraus und baut nur das Drumherum — CSP, Nonce, Adressen —
+selbst. Es gibt keine zweite Fassung, die veralten könnte.
+
+## Element wählen
+
+*Element wählen* schaltet die Vorschau um: Zeigen umrandet, was ein Klick
+treffen würde, Klicken hält es fest. Beides steht rechts oben unter
+**Auswahl** — nicht als Einblendung, die wieder verschwindet. *Im Code*
+schlägt die Folie im Editor auf.
+
+Das Umranden ist keine Zierde: Welcher Kasten getroffen wird, sieht man
+einer Folie nicht an. Karten liegen ineinander, SVG-Gruppen decken sich.
+
+## Sprechzettel
+
+Unter der Folie, wie in PowerPoint, mit **N** oder dem Knopf umschaltbar.
+Gesetzt wird er im Vortrag selbst (`H.markdown()`) und fertig an die
+Werkstatt geschickt — die Oberfläche kennt keinen Markdown-Wandler.
+Geändert wird er rechts im Feld *Sprechzettel*, als Markdown.
 
 ## Drei Gehäuse, eine Oberfläche
 
@@ -29,6 +51,7 @@ HOST.lesen()        -> Promise<string>   Inhalt von folien.js
 HOST.schreiben(t)   -> Promise<void>     folien.js schreiben
 HOST.dunkel()       -> bool              dunkles Thema?        (freiwillig)
 HOST.beiAenderung(f) f rufen, wenn die Datei von außen geändert wurde
+HOST.imCodeOeffnen(stelle)  im Editor aufschlagen              (freiwillig)
 ```
 
 Jedes Gehäuse liefert sein eigenes `host.js` unter `/werkstatt/ui/host.js`
@@ -36,12 +59,19 @@ aus. Ein neues Gehäuse ist diese eine Datei plus das, was dahinter liegt.
 
 ## Was sie ändern darf
 
-Nur Felder, die im Quelltext **eine einzelne Zeichenkette** sind: `kicker`,
-`titel`, `lead`, `fuss`, `notizen`, `material`, `kurz`, `klasse`, `akt`.
+Felder, die im Quelltext **reiner Text** sind: `kicker`, `titel`, `lead`,
+`fuss`, `notizen`, `material`, `kurz`, `klasse`, `akt`.
 
-Ein zusammengesetzter Wert (`'Text ' + variable`) wird angezeigt und als
-*nur im Code änderbar* gekennzeichnet. Geraten wird nicht — lieber eine
-Funktion weniger als eine zerstörte Datei.
+Reiner Text heißt: eine Zeichenkette — oder mehrere, nur mit `+` aneinander
+gehängt. Ein langer Sprechzettel steht im Quelltext immer so da, und ihn
+deswegen zu sperren wäre unsinnig; zusammengesetzt ist er nur wegen des
+Zeilenumbruchs. Beim Zurückschreiben bricht die Werkstatt ihn wieder um,
+damit die Datei lesbar bleibt.
+
+Sobald etwas anderes als Text dabei ist — `'Seite ' + n`, eine Schablone,
+ein Funktionsaufruf — wird der Wert angezeigt und als *nur im Code änderbar*
+gekennzeichnet. Geraten wird nicht: lieber eine Funktion weniger als eine
+zerstörte Datei.
 
 Dazu: Folien umsortieren. Kommentarköpfe zwischen den Folien bleiben dabei
 stehen; ob ein Kommentar zur Folie darunter gehört oder einen Abschnitt
@@ -70,11 +100,18 @@ python werkstatt/test/pruefe.py                       # Vorlage
 python werkstatt/test/pruefe.py ../pfad/zu/folien.js  # und weitere
 ```
 
-49 Prüfungen gegen echte Dateien: Blockgrenzen, Felder lesen und setzen,
-Umsortieren, zusammengesetzte Werte, Klammern und `push`-Aufrufe in
-Zeichenketten und Kommentaren, reguläre Ausdrücke, kaputte Eingaben.
+84 Prüfungen gegen echte Dateien, in zwei Durchgängen:
 
-Es läuft im headless Chrome, weil es auf diesem Rechner kein Node gibt —
+- **`test.html`** — Blockgrenzen, Felder lesen und setzen, mehrzeilige
+  Sprechzettel hin und zurück, Umsortieren, zusammengesetzte Werte,
+  Maskierungen, Klammern und `push`-Aufrufe in Zeichenketten und
+  Kommentaren, reguläre Ausdrücke, kaputte Eingaben, `H.markdown()`.
+- **`fern.html`** — das Nachrichtenprotokoll von `kern/vortrag.js`: Die
+  Vorlage läuft in einem iframe, der Prüflauf bewegt einen echten
+  Mauszeiger darin und sieht nach, ob Umranden, Auswählen und das
+  Aufräumen danach stimmen.
+
+Beides läuft im headless Chrome, weil es auf diesem Rechner kein Node gibt —
 das Ergebnis landet im DOM und wird per `--dump-dom` zurückgelesen.
 
 Syntax aller `.js`-Dateien:

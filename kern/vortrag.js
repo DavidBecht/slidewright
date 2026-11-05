@@ -211,9 +211,13 @@
      und nicht in einem Werkzeug: Es gehoert zum Vortrag, nicht zum Editor.
 
      Herein:  {sw:'gehe', folie, schritt} · {sw:'weiter'} · {sw:'zurueck'}
-              {sw:'nochmal'} · {sw:'wahlmodus', an}
-     Hinaus:  {sw:'bereit', anzahl} · {sw:'stand', folie, schritt, …}
-              {sw:'wahl', folie, beschreibung}   (nur im Wahlmodus)   */
+              {sw:'nochmal'} · {sw:'wahlmodus', an} · {sw:'stand?'}
+     Hinaus:  {sw:'bereit', anzahl}
+              {sw:'stand', folie, schritt, schritte, anzahl, titel,
+                           notizen, notizenHtml, material}
+              {sw:'ueber', folie, element, beschreibung, schrittAb}
+              {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb}
+     'ueber' und 'wahl' gibt es nur im Wahlmodus.   */
 
   var wahlmodus = false;
 
@@ -236,7 +240,11 @@
       schritte: f._schritte,
       anzahl: folien.length,
       titel: (f.titel || f.kurz || f.akt || '').replace(/<[^>]+>/g, ''),
-      notizen: f.notizen || ''
+      notizen: f.notizen || '',
+      // fertig gesetzt, damit ein Gehaeuse den Zettel zeigen kann, ohne
+      // den Markdown-Wandler zu kennen
+      notizenHtml: notizHtml(f),
+      material: f.material || ''
     });
   }
 
@@ -254,29 +262,77 @@
       case 'wahlmodus':
         wahlmodus = !!d.an;
         document.body.classList.toggle('wahlmodus', wahlmodus);
+        if (!wahlmodus) zeigerMerken(null);
         break;
       case 'stand?': standMelden(); break;
     }
   });
 
-  /* Im Wahlmodus meldet ein Klick, was getroffen wurde, statt zu blaettern.
+  /* Im Wahlmodus zeigt die Folie unter dem Zeiger, was ein Klick treffen
+     wuerde, und meldet es laufend hinaus. Klicken friert die Wahl ein.
+
+     Erst zeigen, dann waehlen: Welcher Kasten getroffen wird, sieht man
+     einer Folie nicht an - Karten liegen ineinander, SVG-Gruppen decken
+     sich. Ohne Umriss waehlt man blind.
+
      Die Beschreibung ist fuer Menschen und fuer ein Sprachmodell gedacht -
      sie soll die Stelle wiedererkennbar machen, nicht adressieren. */
+
+  var WAEHLBAR = '[data-ab], .karte, .vokabel, .merkzeile, .schritt, ' +
+                 'li, td, svg, h1, h2, h3, p, img';
+  var unterZeiger = null;
+
+  /** Was an dieser Stelle gewaehlt wuerde - oder null. */
+  function waehlbaresBei(ziel) {
+    if (!ziel || !ziel.closest) return null;
+    if (ziel.closest('#steuerung, #uebersicht, #notizen, #uhr')) return null;
+    var el = ziel.closest(WAEHLBAR);
+    // Die ganze Folie ist keine Wahl - dafuer gibt es die Folienliste
+    return el && el.closest('.folie') ? el : null;
+  }
+
+  function beschreibe(el) {
+    return {
+      element: el.tagName.toLowerCase() +
+        (el.className && el.className.baseVal === undefined
+          ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''),
+      beschreibung: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+      schrittAb: el.hasAttribute && el.hasAttribute('data-ab')
+        ? parseInt(el.getAttribute('data-ab'), 10) : null
+    };
+  }
+
+  function zeigerMerken(el) {
+    if (el === unterZeiger) return;
+    if (unterZeiger) unterZeiger.classList.remove('sw-ueber');
+    unterZeiger = el;
+    if (!el) { hinaus({ sw: 'ueber', folie: jetzt + 1, leer: true }); return; }
+    el.classList.add('sw-ueber');
+    var d = beschreibe(el);
+    d.sw = 'ueber';
+    d.folie = jetzt + 1;
+    hinaus(d);
+  }
+
+  document.addEventListener('mousemove', function (e) {
+    if (!wahlmodus) return;
+    zeigerMerken(waehlbaresBei(e.target));
+  }, true);
+
+  document.addEventListener('mouseleave', function () {
+    if (wahlmodus) zeigerMerken(null);
+  });
+
   document.addEventListener('click', function (e) {
     if (!wahlmodus) return;
     e.preventDefault();
     e.stopPropagation();
-    var el = e.target.closest('[data-ab], .karte, .vokabel, .merkzeile, svg, h1, p');
-    var text = ((el || e.target).textContent || '').replace(/\s+/g, ' ').trim();
-    hinaus({
-      sw: 'wahl',
-      folie: jetzt + 1,
-      schritt: schritt,
-      element: el ? (el.tagName.toLowerCase() +
-        (el.className && el.className.baseVal === undefined
-          ? '.' + String(el.className).trim().split(/\s+/).join('.') : '')) : '?',
-      beschreibung: text.slice(0, 160)
-    });
+    var el = waehlbaresBei(e.target) || e.target;
+    var d = beschreibe(el);
+    d.sw = 'wahl';
+    d.folie = jetzt + 1;
+    d.schritt = schritt;
+    hinaus(d);
   }, true);
 
   /* ------------------------------------------------------------ Skalierung */
@@ -293,13 +349,28 @@
 
   /* ------------------------------------------------------- Sprechernotizen */
 
+  /**
+   * Der Sprechzettel einer Folie als HTML.
+   *
+   * Geschrieben wird er in Markdown - dafuer gibt es H.markdown(). Wer ihn
+   * in HTML geschrieben hat, bekommt ihn unveraendert zurueck; das erkennt
+   * der Wandler selbst. Ohne helfer.js bleibt der Text, wie er ist: Der
+   * Vortrag soll an einer fehlenden Datei nicht scheitern, sondern haesslich
+   * werden.
+   */
+  function notizHtml(f) {
+    var roh = f && f.notizen;
+    if (!roh) return '';
+    return (window.H && H.markdown) ? H.markdown(roh) : roh;
+  }
+
   function zeigeNotiz() {
     var f = folien[jetzt];
     var naechste = folien[jetzt + 1];
     function nurText(s) { return (s || '').replace(/<[^>]+>/g, ''); }
     notizen.innerHTML =
       '<h4>Folie ' + (jetzt + 1) + ' · ' + (f.titel ? nurText(f.titel) : f.akt || '') + '</h4>' +
-      (f.notizen || '<p><em>Nichts sagen.</em></p>') +
+      (notizHtml(f) || '<p><em>Nichts sagen.</em></p>') +
       (f.material ? '<p class="material">Material: ' + f.material + '</p>' : '') +
       (naechste ? '<p class="material">Danach: ' +
         nurText(naechste.titel || naechste.kurz || naechste.akt) + '</p>' : '');

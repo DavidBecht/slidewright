@@ -64,10 +64,22 @@
   <p style="color:#fff;padding:40px;font-family:sans-serif">Dieser Vortrag braucht JavaScript.</p>
 </noscript>
 
-<!-- Reihenfolge zählt: helfer, dann die eigenen Dateien, zuletzt vortrag.js -->
-<script src="../kern/helfer.js"></script>
-<script src="bilder.js"></script>
-<script src="folien.js"></script>
-<script src="../kern/vortrag.js"></script>
+<!-- Reihenfolge zählt: helfer, dann die eigenen Dateien, zuletzt vortrag.js.
+
+     Geschrieben statt fest eingetragen, damit die Adresszeile mitwandert:
+     Die Werkstatt lädt die Vorschau als index.html?w=<Zeitstempel>, und nur
+     wenn jede Datei denselben Anhang bekommt, holt der Browser die geänderte
+     folien.js wirklich neu statt aus seinem Cache. Ohne das ändert sich die
+     Vorschau nach dem Speichern scheinbar nicht.
+
+     Beim Doppelklick auf die Datei ist location.search leer — dann lädt
+     genau dasselbe wie vorher. -->
+<script>
+(function () {
+  var q = location.search;
+  ['../kern/helfer.js', 'bilder.js', 'folien.js', '../kern/vortrag.js']
+    .forEach(function (d) { document.write('<script src="' + d + q + '"><\/script>'); });
+})();
+</script>
 </body>
 </html>

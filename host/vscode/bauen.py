@@ -82,9 +82,9 @@ def zusammenstellen():
     shutil.copytree(os.path.join(WURZEL, "werkstatt", "ui"), os.path.join(ziel, "ui"))
     shutil.copytree(os.path.join(WURZEL, "werkstatt", "kern"), os.path.join(ziel, "kern"))
     shutil.copy2(os.path.join(HIER, "host.js"), os.path.join(ziel, "ui", "host.js"))
-    # Die eigenstaendige index.html braucht die Erweiterung nicht - sie baut
-    # das HTML selbst, damit die CSP und die Ressourcenadressen stimmen.
-    os.remove(os.path.join(ziel, "ui", "index.html"))
+    # ui/index.html bleibt drin: Die Erweiterung liest den Rumpf daraus und
+    # baut nur das Drumherum selbst - CSP, Nonce, Ressourcenadressen. So gibt
+    # es das Geruest genau einmal.
 
     shutil.copy2(os.path.join(HIER, "README.md"), ziel)
     return ziel

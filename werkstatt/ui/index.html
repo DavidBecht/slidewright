@@ -8,11 +8,15 @@
 </head>
 <body>
 
+<!-- Dieses Geruest ist die einzige Quelle: Das VS-Code-Gehaeuse liest den
+     Rumpf aus dieser Datei und baut seine Webview-Seite darum. Es gibt also
+     keine zweite Fassung, die veralten koennte. -->
+
 <div id="leiste">
   <span class="marke">Slidewright</span>
   <span id="vortragname">—</span>
   <span class="luecke"></span>
-  <button id="b-wahl" title="Element auf der Folie anklicken">Element wählen</button>
+  <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
   <span id="stand">bereit</span>
 </div>
@@ -27,14 +31,33 @@
 
   <main id="buehne">
     <div id="rahmen"><iframe id="vorschau" title="Vorschau"></iframe></div>
+
     <div id="schrittleiste">
-      <button id="b-zurueck" title="Schritt zurück">‹</button>
-      <span id="schrittanzeige">—</span>
-      <button id="b-weiter" title="Schritt weiter">›</button>
+      <span class="luecke"></span>
+      <span class="mitte">
+        <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
+        <span id="schrittanzeige">—</span>
+        <button id="b-weiter" title="Schritt weiter (→)">›</button>
+      </span>
+      <button id="b-zettel" title="Sprechzettel ein- und ausblenden (N)">✎ Sprechzettel</button>
+    </div>
+
+    <div id="zettel">
+      <div id="zettelinhalt"></div>
+      <p class="hinweis">Zum Ändern rechts das Feld <b>Sprechzettel</b> — Markdown.</p>
     </div>
   </main>
 
   <aside id="felder">
+    <div id="auswahl">
+      <h2>Auswahl</h2>
+      <p id="auswahltext">—</p>
+      <div id="auswahlfuss">
+        <code id="auswahlelement"></code>
+        <button id="b-code" title="Die Folie im Editor aufschlagen">Im Code</button>
+      </div>
+    </div>
+
     <h2>Folie <span id="feldernr">—</span></h2>
     <div id="feldliste"></div>
     <p class="hinweis" id="felderhinweis"></p>

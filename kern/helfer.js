@@ -352,9 +352,105 @@ window.H = (function () {
       (hinweis ? ' · ' + hinweis : '') + '</p></div>';
   }
 
+  /* ------------------------------------------------------------- Markdown */
+
+  /**
+   * Markdown zu HTML. Klein mit Absicht: genau das, was in einem
+   * Sprechzettel vorkommt.
+   *
+   *   Absaetze durch Leerzeilen · # bis ### als Zwischenueberschrift
+   *   - oder * fuer Listen · 1. fuer nummerierte · > fuer Zitate
+   *   **fett** · *kursiv* · `code` · [Text](Adresse)
+   *
+   * Eingebettetes HTML bleibt stehen - <kbd>N</kbd> schreibt man weiter so.
+   * Deshalb wird auch nichts maskiert: Der Text stammt von der vortragenden
+   * Person, nicht aus dem Netz. Nur in `code` wird maskiert - damit man dort
+   * endlich <p class="riesig"> schreiben kann statt &lt;p&gt;.
+   *
+   * Faengt der Text mit einem HTML-Blockelement an, geht er unveraendert
+   * durch. Die Sprechzettel aelterer Vortraege sind in HTML geschrieben und
+   * sollen bleiben, wie sie sind.
+   */
+  var HTML_BLOCK = /^\s*<(p|div|ul|ol|h[1-6]|table|blockquote|pre|figure|section)\b/i;
+
+  function maskieren(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function inline(s) {
+    // `code` zuerst herausnehmen, sonst wirken die Regeln auch darin
+    var code = [];
+    s = s.replace(/`([^`]+)`/g, function (_, inhalt) {
+      return '\u0000' + (code.push('<code>' + maskieren(inhalt) + '</code>') - 1) + '\u0000';
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/(^|[^_\w])_([^_\n]+)_/g, '$1<em>$2</em>');
+    return s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return code[+i]; });
+  }
+
+  function markdown(text) {
+    text = String(text === null || text === undefined ? '' : text);
+    if (!text.trim()) return '';
+    if (HTML_BLOCK.test(text)) return text;
+
+    var aus = [];
+    var zeilen = text.replace(/\r\n?/g, '\n').split('\n');
+    var liste = null;            // 'ul' | 'ol' | null
+    var absatz = [];
+
+    function absatzSchliessen() {
+      if (!absatz.length) return;
+      aus.push('<p>' + inline(absatz.join(' ')) + '</p>');
+      absatz = [];
+    }
+    function listeSchliessen() {
+      if (liste) { aus.push('</' + liste + '>'); liste = null; }
+    }
+    function beidesSchliessen() { absatzSchliessen(); listeSchliessen(); }
+
+    for (var i = 0; i < zeilen.length; i++) {
+      var z = zeilen[i];
+      if (!z.trim()) { beidesSchliessen(); continue; }
+
+      var ueberschrift = z.match(/^(#{1,3})\s+(.*)$/);
+      if (ueberschrift) {
+        beidesSchliessen();
+        var stufe = Math.min(6, ueberschrift[1].length + 3);
+        aus.push('<h' + stufe + '>' + inline(ueberschrift[2]) + '</h' + stufe + '>');
+        continue;
+      }
+
+      var zitat = z.match(/^\s*>\s?(.*)$/);
+      if (zitat) {
+        beidesSchliessen();
+        aus.push('<blockquote>' + inline(zitat[1]) + '</blockquote>');
+        continue;
+      }
+
+      var punkt = z.match(/^\s*[-*+]\s+(.*)$/);
+      var nummer = z.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (punkt || nummer) {
+        absatzSchliessen();
+        var art = punkt ? 'ul' : 'ol';
+        if (liste !== art) { listeSchliessen(); aus.push('<' + art + '>'); liste = art; }
+        aus.push('<li>' + inline((punkt || nummer)[1]) + '</li>');
+        continue;
+      }
+
+      listeSchliessen();
+      absatz.push(z.trim());
+    }
+    beidesSchliessen();
+    return aus.join('\n');
+  }
+
   return {
     F: F,
     weich: weich,
+    markdown: markdown,
     folge: folge,
     takt: takt,
     stoppAlle: stoppAlle,

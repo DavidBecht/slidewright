@@ -218,32 +218,95 @@
     return null;
   }
 
-  /** Ist der Wert eine einzelne Zeichenkette? Dann duerfen wir ihn aendern. */
-  function einzelneZeichenkette(roh) {
-    var s = roh.trim();
-    if (s.length < 2) return false;
-    var q = s[0];
-    if (q !== '"' && q !== "'") return false;
-    if (s[s.length - 1] !== q) return false;
-    // Keine zweite Zeichenkette dahinter (Verkettung mit +)
-    for (var i = 1; i < s.length - 1; i++) {
-      if (s[i] === '\\') { i++; continue; }
-      if (s[i] === q) return false;
+  /* Eine Zeichenkette, wie sie im Quelltext steht - ohne Zeilenumbruch
+     darin, denn den gibt es in JavaScript nur in Schablonen. */
+  var EIN_TEIL = /^(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/;
+
+  /**
+   * Zerlegt 'eins ' + 'zwei' in seine Teile - oder liefert null.
+   *
+   * Nur Text, Leerraum und + sind erlaubt. Ein laengerer Sprechzettel steht
+   * im Quelltext immer so da, und ihn deswegen fuer "nur im Code aenderbar"
+   * zu erklaeren, waere unsinnig: Zusammengesetzt ist er nur fuer den
+   * Zeilenumbruch, nicht dem Sinn nach.
+   *
+   * Alles mit einer Variablen darin - 'Seite ' + n - faellt durch, und das
+   * soll es auch. Wir raten nicht, was daraus wird.
+   */
+  function zeichenkettenTeile(roh) {
+    var rest = roh.trim();
+    if (!rest) return null;
+    var teile = [];
+    while (true) {
+      var m = EIN_TEIL.exec(rest);
+      if (!m) return null;
+      teile.push(m[0]);
+      rest = rest.slice(m[0].length).replace(/^\s+/, '');
+      if (!rest.length) return teile;
+      if (rest[0] !== '+') return null;
+      rest = rest.slice(1).replace(/^\s+/, '');
+      if (!rest.length) return null;                 // endet mit einem +
     }
-    return true;
+  }
+
+  /** Der Text eines Wertes, oder null, wenn es keiner ist. */
+  function textWert(roh) {
+    var teile = zeichenkettenTeile(roh);
+    if (!teile) return null;
+    return teile.map(entkleiden).join('');
   }
 
   function entkleiden(roh) {
-    var s = roh.trim();
-    var inner = s.slice(1, -1);
-    return inner.replace(/\\(['"\\])/g, '$1').replace(/\\n/g, '\n');
+    var inner = roh.trim().slice(1, -1);
+    // In einem Durchgang: \\n ist ein Backslash und ein n, kein Umbruch
+    return inner.replace(/\\(.)/g, function (_, c) {
+      return c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c;
+    });
   }
 
-  function ankleiden(wert) {
-    return "'" + String(wert)
+  /**
+   * Text zu Quelltext. Mit Einzug wird lang gewordener Text auf mehrere
+   * Zeilen verteilt - eine folien.js soll man danach noch lesen koennen,
+   * und eine 600 Zeichen lange Zeile kann das niemand.
+   */
+  function ankleiden(wert, einzug) {
+    var roh = String(wert)
       .replace(/\\/g, '\\\\')
       .replace(/'/g, "\\'")
-      .replace(/\r?\n/g, '\\n') + "'";
+      .replace(/\r/g, '\\r')
+      .replace(/\t/g, '\\t')
+      .replace(/\n/g, '\\n');
+    var platz = 78 - (einzug ? einzug.length : 0) - 4;
+    if (einzug === undefined || roh.length <= platz) return "'" + roh + "'";
+
+    var zeilen = [];
+    var laufend = '';
+    // Nach einem Absatz darf umgebrochen werden, sonst an Leerzeichen
+    var absaetze = roh.split('\\n\\n');
+    absaetze.forEach(function (stueck, si) {
+      stueck.split(' ').forEach(function (w) {
+        if (laufend && laufend.length + 1 + w.length > platz) {
+          zeilen.push(laufend + ' ');
+          laufend = w;
+        } else {
+          laufend = laufend ? laufend + ' ' + w : w;
+        }
+      });
+      if (si < absaetze.length - 1) {
+        zeilen.push(laufend + '\\n\\n');
+        laufend = '';
+      }
+    });
+    if (laufend) zeilen.push(laufend);
+
+    return zeilen.map(function (z) { return "'" + z + "'"; })
+                 .join(' +\n' + einzug);
+  }
+
+  /** Der Einzug der Zeile, in der eine Stelle liegt, plus zwei Schritte. */
+  function fortsetzungsEinzug(text, stelle) {
+    var anfang = text.lastIndexOf('\n', stelle) + 1;
+    return text.slice(anfang, stelle).match(/^\s*/)[0] + '  ';
   }
 
   /* ------------------------------------------------------------- Oeffentlich */
@@ -260,10 +323,10 @@
         var st = feldStelle(text, maske, b.objStart, b.objEnde, name);
         if (!st) return;
         var roh = text.slice(st.wertStart, st.wertEnde);
-        var rein = einzelneZeichenkette(roh);
+        var wert = textWert(roh);
         felder[name] = {
-          wert: rein ? entkleiden(roh) : roh,
-          aenderbar: rein
+          wert: wert === null ? roh : wert,
+          aenderbar: wert !== null
         };
       });
       return {
@@ -290,17 +353,19 @@
     var st = feldStelle(text, maske, b.objStart, b.objEnde, name);
     if (st) {
       var roh = text.slice(st.wertStart, st.wertEnde);
-      if (!einzelneZeichenkette(roh)) {
+      if (textWert(roh) === null) {
         throw new Error('Das Feld ' + name + ' der Folie ' + (folieNr + 1) +
           ' ist kein einfacher Text. Es muss im Code geaendert werden.');
       }
-      return text.slice(0, st.wertStart) + ankleiden(neuerWert) + text.slice(st.wertEnde);
+      return text.slice(0, st.wertStart) +
+             ankleiden(neuerWert, fortsetzungsEinzug(text, st.schluesselStart)) +
+             text.slice(st.wertEnde);
     }
 
     // Feld fehlt: hinter der oeffnenden Klammer einfuegen, Einrueckung raten
-    var zeilenAnfang = text.lastIndexOf('\n', b.start) + 1;
-    var einzug = text.slice(zeilenAnfang, b.start).match(/^\s*/)[0] + '  ';
-    var einfuegung = '\n' + einzug + name + ': ' + ankleiden(neuerWert) + ',';
+    var einzug = fortsetzungsEinzug(text, b.start);
+    var einfuegung = '\n' + einzug + name + ': ' +
+                     ankleiden(neuerWert, einzug + '  ') + ',';
     return text.slice(0, b.objStart + 1) + einfuegung + text.slice(b.objStart + 1);
   }
 

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Slidewright - Fernsteuerung prüfen</title>
+<style>
+  body { margin: 0; font-family: monospace; }
+  #v { width: 1280px; height: 720px; border: 0; position: absolute; left: -4000px; }
+</style>
+</head>
+<body>
+<!-- Prueft, was kern/vortrag.js nach aussen anbietet: das Nachrichten-
+     protokoll, mit dem die Werkstatt die Vorschau bedient. Ohne das hier
+     faellt ein Fehler darin erst auf, wenn jemand die Werkstatt oeffnet.
+
+     Der Vortrag laeuft in einem iframe. Gleicher Ursprung ist noetig, damit
+     der Prueflauf einen echten Mauszeiger darin bewegen kann - dafuer
+     startet pruefe.py den Browser mit --allow-file-access-from-files. -->
+<pre id="ergebnis">laeuft …</pre>
+<iframe id="v" title="Vortrag"></iframe>
+
+<script>
+(function () {
+  'use strict';
+
+  var zeilen = [];
+  var fehler = 0;
+  var rahmen = document.getElementById('v');
+  var letzte = {};                 // sw -> zuletzt empfangene Nachricht
+
+  function pruefe(name, bedingung, zusatz) {
+    if (bedingung) zeilen.push('OK   ' + name);
+    else { fehler++; zeilen.push('FEHL ' + name + (zusatz ? '  -> ' + zusatz : '')); }
+  }
+
+  function hin(n) { rahmen.contentWindow.postMessage(n, '*'); }
+
+  window.addEventListener('message', function (e) {
+    if (e.data && typeof e.data === 'object' && e.data.sw) letzte[e.data.sw] = e.data;
+  });
+
+  function fertig() {
+    zeilen.unshift(fehler === 0
+      ? 'ERGEBNIS: alle Pruefungen bestanden'
+      : 'ERGEBNIS: ' + fehler + ' Pruefung(en) fehlgeschlagen');
+    document.getElementById('ergebnis').textContent = zeilen.join('\n');
+    document.title = fehler === 0 ? 'GRUEN' : 'ROT';
+  }
+
+  /** Die Schritte nacheinander, mit Pause dazwischen. */
+  function ablauf(schritte) {
+    (function naechster(i) {
+      if (i >= schritte.length) return fertig();
+      try { schritte[i](); } catch (err) {
+        fehler++;
+        zeilen.push('FEHL Schritt ' + (i + 1) + ' warf: ' + err);
+      }
+      setTimeout(function () { naechster(i + 1); }, 120);
+    })(0);
+  }
+
+  function dok() { return rahmen.contentDocument; }
+  function imZiel() {
+    var d = dok();
+    return d.querySelector('.folie.aktiv p') || d.querySelector('.folie.aktiv h1');
+  }
+  function maus(el, art) {
+    el.dispatchEvent(new MouseEvent(art, { bubbles: true, cancelable: true }));
+  }
+
+  var par = new URLSearchParams(location.search);
+  rahmen.src = par.get('vortrag') || '../../vorlage/index.html';
+
+  rahmen.addEventListener('load', function () {
+    setTimeout(function () {
+      ablauf([
+        function () {
+          zeilen.push('== Fernsteuerung');
+          pruefe('meldet sich mit bereit', !!letzte.bereit,
+                 'keine Nachricht bekommen');
+          pruefe('nennt die Folienzahl', letzte.bereit && letzte.bereit.anzahl > 1,
+                 letzte.bereit && String(letzte.bereit.anzahl));
+        },
+
+        function () { hin({ sw: 'gehe', folie: 2, schritt: 0 }); },
+        function () {
+          var s = letzte.stand || {};
+          pruefe('gehe landet auf Folie 2', s.folie === 2, String(s.folie));
+          pruefe('meldet die Schrittzahl', typeof s.schritte === 'number');
+          pruefe('meldet einen Titel', !!s.titel, JSON.stringify(s.titel));
+        },
+
+        function () { hin({ sw: 'weiter' }); },
+        function () {
+          pruefe('weiter zaehlt den Schritt hoch',
+                 letzte.stand && letzte.stand.schritt === 1,
+                 letzte.stand && String(letzte.stand.schritt));
+        },
+
+        function () { hin({ sw: 'gehe', folie: 1, schritt: 0 }); },
+        function () {
+          var s = letzte.stand || {};
+          // Der Sprechzettel kommt fertig gesetzt heraus - das braucht die
+          // Werkstatt, die keinen Markdown-Wandler hat.
+          pruefe('liefert den Sprechzettel als HTML',
+                 /<p>/.test(s.notizenHtml || ''), (s.notizenHtml || '').slice(0, 60));
+          pruefe('kein Markdown-Rest im Sprechzettel',
+                 (s.notizenHtml || '').indexOf('**') < 0,
+                 (s.notizenHtml || '').slice(0, 80));
+          pruefe('roher Sprechzettel kommt mit',
+                 typeof s.notizen === 'string' && s.notizen.length > 0);
+        },
+
+        // --- Wahlmodus: zeigen, dann waehlen --------------------------
+        function () { hin({ sw: 'wahlmodus', an: true }); },
+        function () {
+          pruefe('Wahlmodus faerbt den Koerper',
+                 dok().body.classList.contains('wahlmodus'));
+          maus(imZiel(), 'mousemove');
+        },
+        function () {
+          pruefe('Zeigen meldet ueber', !!letzte.ueber, 'keine Nachricht');
+          pruefe('ueber hat eine Beschreibung',
+                 !!(letzte.ueber && letzte.ueber.beschreibung),
+                 JSON.stringify(letzte.ueber));
+          pruefe('Element unter dem Zeiger ist markiert',
+                 !!dok().querySelector('.sw-ueber'),
+                 'keine Klasse sw-ueber gesetzt');
+          pruefe('markiert ist, worueber gezeigt wurde',
+                 dok().querySelector('.sw-ueber') === imZiel());
+        },
+
+        function () { maus(imZiel(), 'click'); },
+        function () {
+          pruefe('Klicken meldet wahl', !!letzte.wahl, 'keine Nachricht');
+          pruefe('wahl nennt die Folie', letzte.wahl && letzte.wahl.folie === 1,
+                 letzte.wahl && String(letzte.wahl.folie));
+          pruefe('wahl nennt das Element',
+                 !!(letzte.wahl && letzte.wahl.element),
+                 JSON.stringify(letzte.wahl));
+          // Im Wahlmodus darf ein Klick nicht weiterblaettern
+          pruefe('Klicken blaettert nicht weiter',
+                 letzte.stand && letzte.stand.folie === 1 && letzte.stand.schritt === 0,
+                 JSON.stringify(letzte.stand && [letzte.stand.folie, letzte.stand.schritt]));
+        },
+
+        function () { hin({ sw: 'wahlmodus', an: false }); },
+        function () {
+          pruefe('Wahlmodus aus raeumt die Markierung weg',
+                 !dok().querySelector('.sw-ueber'));
+          pruefe('Wahlmodus aus nimmt die Klasse weg',
+                 !dok().body.classList.contains('wahlmodus'));
+        },
+
+        function () { maus(imZiel(), 'click'); },
+        function () {
+          pruefe('ohne Wahlmodus blaettert der Klick wieder',
+                 letzte.stand && (letzte.stand.folie > 1 || letzte.stand.schritt > 0),
+                 JSON.stringify(letzte.stand && [letzte.stand.folie, letzte.stand.schritt]));
+        }
+      ]);
+    }, 300);
+  });
+})();
+</script>
+</body>
+</html>

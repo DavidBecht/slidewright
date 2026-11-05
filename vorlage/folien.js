@@ -49,13 +49,13 @@
       'die eine <span class="hervor">Webseite</span> ist.</p>' +
       '<p class="lead" data-ab="1" style="margin-top:46px">Kein PowerPoint, kein Node, ' +
       'kein Build. Eine Datei pro Vortrag, der Rest ist geteilt.</p>',
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>klasse: "nacht mitte"</code> macht ' +
-      'sie dunkel und zentriert. <code>&lt;p class="riesig"&gt;</code> ist die größte ' +
-      'Schriftgröße, <code>.hervor</code> färbt ein Wort ein.</p>' +
-      '<p>Der zweite Absatz trägt <code>data-ab="1"</code> und erscheint deshalb erst ' +
-      'beim ersten Klick. Mehr muss man für eine Titelfolie nicht tun.</p>' +
-      '<p>Das hier ist der Sprechzettel. Er wird nicht mitprojiziert — ' +
-      '<kbd>N</kbd> blendet ihn ein und aus.</p>',
+    notizen: '**So ist diese Folie gebaut:** `klasse: "nacht mitte"` macht sie ' +
+      'dunkel und zentriert. `<p class="riesig">` ist die größte ' +
+      'Schriftgröße, `.hervor` färbt ein Wort ein.\n\n' +
+      'Der zweite Absatz trägt `data-ab="1"` und erscheint deshalb erst ' +
+      'beim ersten Klick. Mehr muss man für eine Titelfolie nicht tun.\n\n' +
+      'Das hier ist der Sprechzettel. Er wird nicht mitprojiziert — ' +
+      '<kbd>N</kbd> blendet ihn ein und aus.',
     material: 'Vorlage'
   });
 
@@ -83,12 +83,12 @@
         'der sagt, <span class="hervor">worauf es ankommt</span>.</p>';
     },
     schritte: 3,
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>inhalt</code> darf auch eine ' +
-      'Funktion sein. Das lohnt sich, sobald sich etwas wiederholt — hier werden drei ' +
-      'gleich gebaute Karten aus einer Liste erzeugt.</p>' +
-      '<p>Oben rechts sitzt die <b>Landkarte</b>: <code>karte: karte("text")</code>. ' +
-      'Sie zeigt, in welchem Teil wir gerade sind, und kommt aus ' +
-      '<code>H.landkarte(TEILE, aktiv)</code>.</p>',
+    notizen: '**So ist diese Folie gebaut:** `inhalt` darf auch eine Funktion ' +
+      'sein. Das lohnt sich, sobald sich etwas wiederholt — hier werden ' +
+      'drei gleich gebaute Karten aus einer Liste erzeugt.\n\n' +
+      'Oben rechts sitzt die **Landkarte**: `karte: karte("text")`. Sie ' +
+      'zeigt, in welchem Teil wir gerade sind, und kommt aus ' +
+      '`H.landkarte(TEILE, aktiv)`.',
     material: 'Vorlage'
   });
 
@@ -111,15 +111,14 @@
       'wie der Text.</p>';
     },
     schritte: 3,
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>BILD.ablauf(...)</code> steht in ' +
-      '<code>bilder.js</code> und liefert SVG als Text zurück. Die Kästen kommen von ' +
-      '<code>H.kasten()</code>, die Pfeile von <code>H.pfeil()</code>.</p>' +
-      '<p>Jede Gruppe im SVG trägt <code>data-ab</code> und zusätzlich ' +
-      '<code>class="ruhig"</code>. <b>ruhig</b> heißt: einblenden, aber nicht ' +
-      'hereinwandern — eine Zeichnung soll nicht verrutschen.</p>' +
-      '<p>Die Pfeilspitzen sind einmal in <code>index.html</code> definiert und heißen ' +
-      '<code>spitze-p</code>, <code>-g</code>, <code>-s</code>, <code>-w</code>, ' +
-      '<code>-r</code> für die fünf Farben.</p>',
+    notizen: '**So ist diese Folie gebaut:** `BILD.ablauf(...)` steht in ' +
+      '`bilder.js` und liefert SVG als Text zurück. Die Kästen kommen von ' +
+      '`H.kasten()`, die Pfeile von `H.pfeil()`.\n\n' +
+      'Jede Gruppe im SVG trägt `data-ab` und zusätzlich `class="ruhig"`. ' +
+      '**ruhig** heißt: einblenden, aber nicht hereinwandern — eine ' +
+      'Zeichnung soll nicht verrutschen.\n\n' +
+      'Die Pfeilspitzen sind einmal in `index.html` definiert und heißen ' +
+      '`spitze-p`, `-g`, `-s`, `-w`, `-r` für die fünf Farben.',
     material: 'Vorlage'
   });
 
@@ -164,13 +163,13 @@
       // mit dem letzten Schritt. Deshalb hier noch einmal, ohne Umweg.
       if (n >= 3) H.zeichne(el);
     },
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>start(el)</code> läuft, sobald die ' +
-      'Folie aufgeht. Was es zurückgibt, wird beim Verlassen aufgerufen — so räumt man ' +
-      'Timer und Intervalle wieder weg. <b>Das ist wichtig:</b> Ohne Stoppfunktion läuft ' +
-      'eine Animation im Hintergrund weiter.</p>' +
-      '<p><kbd>R</kbd> spielt die Folie noch einmal ab.</p>' +
-      '<p>Die Werte sind hier ausgerechnet. Bei echten Messdaten gehören sie in eine ' +
-      'eigene Datei — und in den Sprechzettel, woher sie kommen.</p>',
+    notizen: '**So ist diese Folie gebaut:** `start(el)` läuft, sobald die Folie ' +
+      'aufgeht. Was es zurückgibt, wird beim Verlassen aufgerufen — so ' +
+      'räumt man Timer und Intervalle wieder weg. **Das ist wichtig:** Ohne ' +
+      'Stoppfunktion läuft eine Animation im Hintergrund weiter.\n\n' +
+      '<kbd>R</kbd> spielt die Folie noch einmal ab.\n\n' +
+      'Die Werte sind hier ausgerechnet. Bei echten Messdaten gehören sie ' +
+      'in eine eigene Datei — und in den Sprechzettel, woher sie kommen.',
     material: 'Vorlage'
   });
 
@@ -208,13 +207,14 @@
         }
       });
     },
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>schritt(el, n)</code> läuft bei ' +
-      'jedem Klick und bekommt die aktuelle Schrittzahl.</p>' +
-      '<p><b>Die Regel dabei:</b> erst alles zurücksetzen, dann den Zustand für <i>n</i> ' +
-      'herstellen. Dann stimmt es auch, wenn jemand zurückblättert — und beim Drucken, ' +
-      'wo die Funktion einmal mit dem letzten Schritt aufgerufen wird.</p>' +
-      '<p>Die Reihe kommt aus <code>H.bitreihe()</code>. Jedes Kästchen hat die id ' +
-      '<code>zelle-0</code>, <code>zelle-1</code> … von links.</p>',
+    notizen: '**So ist diese Folie gebaut:** `schritt(el, n)` läuft bei jedem ' +
+      'Klick und bekommt die aktuelle Schrittzahl.\n\n' +
+      '**Die Regel dabei:** erst alles zurücksetzen, dann den Zustand für ' +
+      '*n* herstellen. Dann stimmt es auch, wenn jemand zurückblättert — ' +
+      'und beim Drucken, wo die Funktion einmal mit dem letzten Schritt ' +
+      'aufgerufen wird.\n\n' +
+      'Die Reihe kommt aus `H.bitreihe()`. Jedes Kästchen hat die id ' +
+      '`zelle-0`, `zelle-1` … von links.',
     material: 'Vorlage'
   });
 
@@ -257,13 +257,13 @@
       zeichnen();
       return function () {};   // nichts laeuft weiter, aber die Form stimmt
     },
-    notizen: '<p><b>So ist diese Folie gebaut:</b> Die Bedienelemente stehen im HTML, ' +
-      '<code>start(el)</code> hängt die Ereignisse ein und zeichnet einmal.</p>' +
-      '<p><b>Der Behälter braucht <code>class="kein-klick"</code>.</b> Sonst blättert ein ' +
-      'Zug am Regler die Folie weiter — ein Klick irgendwo auf der Bühne geht nämlich ' +
-      'vorwärts.</p>' +
-      '<p>Beim Drucken wird <code>start()</code> für jede Folie einmal aufgerufen, damit ' +
-      'auch solche Folien im PDF etwas zeigen statt leer zu bleiben.</p>',
+    notizen: '**So ist diese Folie gebaut:** Die Bedienelemente stehen im HTML, ' +
+      '`start(el)` hängt die Ereignisse ein und zeichnet einmal.\n\n' +
+      '**Der Behälter braucht `class="kein-klick"`.** Sonst blättert ein ' +
+      'Zug am Regler die Folie weiter — ein Klick irgendwo auf der Bühne ' +
+      'geht nämlich vorwärts.\n\n' +
+      'Beim Drucken wird `start()` für jede Folie einmal aufgerufen, damit ' +
+      'auch solche Folien im PDF etwas zeigen statt leer zu bleiben.',
     material: 'Vorlage'
   });
 
@@ -295,12 +295,12 @@
         'alle in kern/stil.css.</p>';
     },
     schritte: 3,
-    notizen: '<p><b>So ist diese Folie gebaut:</b> <code>.vergleichstabelle</code> mit ' +
-      '<code>.vzeile</code> je Zeile, drei Spalten. <code>.hebt</code> macht eine Zelle ' +
-      'kräftiger — damit lenkt man den Blick auf die zwei, drei Zeilen, um die es ' +
-      'wirklich geht.</p>' +
-      '<p>Zwei Zeilen teilen sich einen Klick. Das hält die Zahl der Schritte klein; ' +
-      'zehn Klicks für eine Tabelle langweilen.</p>',
+    notizen: '**So ist diese Folie gebaut:** `.vergleichstabelle` mit `.vzeile` je ' +
+      'Zeile, drei Spalten. `.hebt` macht eine Zelle kräftiger — damit ' +
+      'lenkt man den Blick auf die zwei, drei Zeilen, um die es wirklich ' +
+      'geht.\n\n' +
+      'Zwei Zeilen teilen sich einen Klick. Das hält die Zahl der Schritte ' +
+      'klein; zehn Klicks für eine Tabelle langweilen.',
     material: 'Vorlage'
   });
 
@@ -315,11 +315,12 @@
       'Arbeitsblatt · Aufgabe 1</span></div>' +
       '<p class="lead" data-ab="2" style="margin-top:34px">Nach jedem Teil eine ' +
       'Arbeitsphase. Welche Aufgabe gemeint ist, steht im Sprechzettel.</p>',
-    notizen: '<p><b>Die Zäsur-Folie.</b> Dunkel, zentriert, ein Satz. Auf der Folie selbst ' +
-      'steht keine Aufgabennummer mehr als nötig — die Einzelheiten gehören hierher in ' +
-      'den Sprechzettel, dann funktioniert der Vortrag auch ohne das Übungsmaterial.</p>' +
-      '<p>So eine Folie alle 15 bis 20 Minuten: Das gliedert den Vortrag und macht aus ' +
-      'einem Block ein Gerüst für mehrere Einheiten.</p>',
+    notizen: '**Die Zäsur-Folie.** Dunkel, zentriert, ein Satz. Auf der Folie ' +
+      'selbst steht keine Aufgabennummer mehr als nötig — die Einzelheiten ' +
+      'gehören hierher in den Sprechzettel, dann funktioniert der Vortrag ' +
+      'auch ohne das Übungsmaterial.\n\n' +
+      'So eine Folie alle 15 bis 20 Minuten: Das gliedert den Vortrag und ' +
+      'macht aus einem Block ein Gerüst für mehrere Einheiten.',
     material: 'Vorlage'
   });
 
@@ -335,9 +336,9 @@
       '<span>folien.js</span><span>bilder.js</span><span>eigen.css</span></div>' +
       '<p class="lead" data-ab="2" style="margin-top:40px">Alles Weitere steht in ' +
       '<span class="fest">CLAUDE.md</span> eine Ebene höher.</p>',
-    notizen: '<p>Schlussfolie: zurück zum Anfang, mit der Antwort.</p>' +
-      '<p>Die drei Wörter unten sind <code>.dreierliste</code> — gut geeignet für das, ' +
-      'was hängenbleiben soll.</p>',
+    notizen: 'Schlussfolie: zurück zum Anfang, mit der Antwort.\n\n' +
+      'Die drei Wörter unten sind `.dreierliste` — gut geeignet für das, ' +
+      'was hängenbleiben soll.',
     material: 'Vorlage'
   });
 

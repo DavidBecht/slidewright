@@ -12,6 +12,7 @@
 
 const vscode = require('vscode');
 const path = require('path');
+const fs = require('fs');
 
 /* ------------------------------------------------------------- Hilfsmittel */
 
@@ -103,7 +104,7 @@ async function werkstattOeffnen(kontext) {
 <body class="${vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark ||
                vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast
                ? 'dunkel' : ''}">
-${rumpf()}
+${rumpf(kontext)}
 <script nonce="${n}">window.SW_START = ${JSON.stringify({
     vortrag: vortrag,
     vorschauUrl: vorschauUrl.toString()
@@ -160,38 +161,20 @@ ${rumpf()}
   kontext.subscriptions.push(wache);
 }
 
-/** Das Geruest der Oberflaeche. Gleich wie werkstatt/ui/index.html. */
-function rumpf() {
-  return `
-<div id="leiste">
-  <span class="marke">Slidewright</span>
-  <span id="vortragname">—</span>
-  <span class="luecke"></span>
-  <button id="b-wahl" title="Element auf der Folie anklicken">Element wählen</button>
-  <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
-  <span id="stand">bereit</span>
-</div>
-<div id="raum">
-  <aside id="liste">
-    <h2>Folien</h2>
-    <ol id="folienliste"></ol>
-    <p class="hinweis" id="listehinweis"></p>
-  </aside>
-  <main id="buehne">
-    <div id="rahmen"><iframe id="vorschau" title="Vorschau"></iframe></div>
-    <div id="schrittleiste">
-      <button id="b-zurueck" title="Schritt zurück">‹</button>
-      <span id="schrittanzeige">—</span>
-      <button id="b-weiter" title="Schritt weiter">›</button>
-    </div>
-  </main>
-  <aside id="felder">
-    <h2>Folie <span id="feldernr">—</span></h2>
-    <div id="feldliste"></div>
-    <p class="hinweis" id="felderhinweis"></p>
-  </aside>
-</div>
-<div id="meldung"></div>`;
+/**
+ * Das Geruest der Oberflaeche - gelesen aus ui/index.html.
+ *
+ * Nicht abgeschrieben: Eine zweite Fassung desselben HTML veraltet beim
+ * ersten Knopf, den jemand nur an einer Stelle einbaut. Die Skripte werden
+ * herausgenommen und spaeter mit Nonce wieder eingesetzt, sonst sperrt die
+ * CSP des Webviews sie aus.
+ */
+function rumpf(kontext) {
+  const datei = path.join(kontext.extensionPath, 'ui', 'index.html');
+  const html = fs.readFileSync(datei, 'utf8');
+  const koerper = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  if (!koerper) throw new Error('ui/index.html hat keinen <body>.');
+  return koerper[1].replace(/<script\b[\s\S]*?<\/script>/gi, '');
 }
 
 /* ------------------------------------------------------------- Werkzeuge */

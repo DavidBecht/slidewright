@@ -113,6 +113,8 @@ Einen Agenten holen, wenn eines zutrifft:
 - Die Aufgabe hat eine **Entscheidung** vor der Umsetzung, die man falsch
   treffen kann → `architekt`
 - Es geht um **Umfang** statt Umsetzung → `product-owner`
+- Es geht ums **Aussehen über den Einzelfall hinaus** — `kern/stil.css`,
+  Farbrollen, Typografie, eine neue Oberfläche → `designer`
 - Es ist eine **unabhängige Prüfung** mit frischem Blick → `folien-kritiker`,
   `faktenpruefer`, `sicherheits-pruefer`
 - Mehrere **unabhängige** Stücke lassen sich parallel bauen → mehrere
@@ -125,6 +127,7 @@ Einen Agenten holen, wenn eines zutrifft:
 | `architekt` | Entwurf vor Code. Liest, plant, schreibt nichts. | Vor allem, was `kern/` oder ein Format berührt |
 | `product-owner` | Umfang, Reihenfolge, Nein sagen | Wenn eine Idee größer wirkt als ihr Nutzen |
 | `entwickler` | Baut ein abgegrenztes Stück fertig | Nur für parallele, unabhängige Arbeit |
+| `designer` | Führt das Gestaltungssystem und **ändert** es | `kern/stil.css`, Farben, Typografie, neue Oberflächen |
 | `render-tester` | Rendert und misst: läuft es, passt es, druckt es | Nach jeder Änderung an Folien oder `kern/` |
 | `folien-kritiker` | Sieht sich das Bild an und sagt, ob es gut ist | Vor dem Zeigen; bei allem, was ein Kunde sieht |
 | `faktenpruefer` | Prüft Behauptungen mit dem echten Werkzeug nach | Bei jeder Zahl, jedem Opcode, jeder Messung |
@@ -150,11 +153,13 @@ Bildschirm, Zeichnen auf der Folie während des Vortrags, Korrekturspur
 Billig, sofort spürbar, unabhängig von allem anderen.
 
 **2 · Live-Vorschau.** ✓ *steht* — in VS Code, als eigenes Fenster, und als
-Tauri-Quelltext. Offen: Klick auf die Folie springt noch nicht an die Zeile
-im Editor (`HOST.imCodeOeffnen` ist da, die Oberfläche benutzt es noch nicht).
+Tauri-Quelltext. Zeigen hebt ein Element hervor, Klicken wählt es aus, *Im
+Code* schlägt die Folie im Editor auf. Offen: an die **Zeile** des Elements
+springen, nicht nur an den Anfang der Folie.
 
-**3 · Eigenschaftenfeld.** Halb — Textfelder und Umsortieren stehen. Offen:
-Spalte, Schritt und Rahmen als Schalter. Siehe harte Regel 4.
+**3 · Eigenschaftenfeld.** Halb — Textfelder, Sprechzettel in Markdown und
+Umsortieren stehen. Offen: Spalte, Schritt und Rahmen als Schalter. Siehe
+harte Regel 4.
 
 **4 · Die KI-Schleife.** Auswahl plus Anweisung, Antwort als vollständiges
 Folienobjekt, Validierung im versteckten iframe **vor** dem Schreiben, Diff,
@@ -187,6 +192,14 @@ soll (dann wird Tauri wichtig, sonst reicht `host/lokal`).
 - **Was nur ein Timer in `start()` herstellt, fehlt im PDF.** Die
   Druckvorbereitung ruft `start()` und sofort dessen Stoppfunktion. Endzustand
   zusätzlich in `schritt()` herstellen; Folie 4 der Vorlage macht das vor.
+- **Die Vorschau hängt im Cache.** Die Werkstatt lädt `index.html?w=<Zeit>`;
+  `folien.js` ist eine eigene Anfrage und kommt sonst aus dem Cache — die
+  Folie ändert sich nach dem Speichern scheinbar nicht. Deshalb schreibt die
+  `index.html` jedes Vortrags ihre Skripte mit `location.search` dahinter.
+  Wer eine `index.html` von Hand aufsetzt, muss das mitnehmen.
+- **Der Sprechzettel ist Markdown**, gewandelt von `H.markdown()` in
+  `kern/helfer.js`. Fängt er mit einem HTML-Blockelement an, geht er
+  unverändert durch — ältere Vorträge bleiben, wie sie sind.
 - **Claudes Chrome-Erweiterung öffnet keine `file://`-Adressen.** Deshalb
   `werkzeug/vorschau.py` statt Browsersteuerung — das ist der schnellere Weg,
   nicht der Notbehelf.

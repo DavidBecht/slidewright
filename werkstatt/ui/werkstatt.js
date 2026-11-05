@@ -9,6 +9,7 @@
  *   HOST.lesen()       -> Promise<string>  Inhalt von folien.js
  *   HOST.schreiben(t)  -> Promise<void>    folien.js schreiben
  *   HOST.dunkel()      -> bool             dunkles Thema?  (freiwillig)
+ *   HOST.imCodeOeffnen(stelle)             im Editor aufschlagen (freiwillig)
  *
  * Damit laesst sich das Gehaeuse tauschen, ohne diese Datei anzufassen.
  */
@@ -21,6 +22,8 @@
   var jetzt = 0;          // nullbasiert
   var schritt = 0;
   var wahlAn = false;
+  var zettelAn = true;    // wie in PowerPoint: standardmaessig sichtbar
+  var gewaehlt = null;    // zuletzt angeklicktes Element der Folie
   var offen = {};         // Feldname -> geaenderter Wert, noch nicht gespeichert
 
   var E = function (id) { return document.getElementById(id); };
@@ -75,17 +78,62 @@
       E('schrittanzeige').textContent =
         'Folie ' + d.folie + ' / ' + d.anzahl +
         (d.schritte ? '   ·   Schritt ' + d.schritt + ' / ' + d.schritte : '');
+      zettelSetzen(d);
       zeichneListe();
       if (!Object.keys(offen).length) zeichneFelder();
+    } else if (d.sw === 'ueber') {
+      // Zeiger wandert ueber die Folie - nur anzeigen, nichts festhalten
+      if (!gewaehlt) auswahlZeigen(d.leer ? null : d, false);
     } else if (d.sw === 'wahl') {
-      gehe(d.folie - 1, d.schritt);
-      melden('Folie ' + d.folie + ' gewählt: ' + (d.beschreibung || d.element));
+      gewaehlt = d;
+      auswahlZeigen(d, true);
+      if (d.folie - 1 !== jetzt) gehe(d.folie - 1, d.schritt);
     }
   });
 
   function vorschauLaden() {
+    // Der Zeitstempel gilt der ganzen Vorschau, nicht nur der index.html:
+    // Die index.html des Vortrags haengt ihn an ihre eigenen Dateien weiter.
+    // Ohne das laedt der Browser die alte folien.js aus dem Cache, und die
+    // Folie aendert sich nach dem Speichern scheinbar nicht.
     var url = HOST.vorschauUrl();
+    gewaehlt = null;
+    auswahlZeigen(null, false);
     vorschau.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=' + Date.now();
+  }
+
+  /* --------------------------------------------------------------- Auswahl */
+
+  /** Zeigt, was unter dem Zeiger liegt (fest = false) oder gewaehlt ist. */
+  function auswahlZeigen(d, fest) {
+    var kasten = E('auswahl');
+    E('auswahltext').textContent = d
+      ? (d.beschreibung || '(ohne Text)')
+      : (wahlAn ? 'Auf der Folie zeigen und klicken.' : 'Wahlmodus ist aus.');
+    E('auswahlelement').textContent = d
+      ? (d.element + (d.schrittAb !== null && d.schrittAb !== undefined
+          ? '  ·  ab Schritt ' + d.schrittAb : ''))
+      : '';
+    kasten.classList.toggle('leer', !d);
+    kasten.classList.toggle('zeigt', !!d && !fest);
+    kasten.classList.toggle('fest', !!fest);
+    E('b-code').disabled = !HOST.imCodeOeffnen;
+  }
+
+  /* ----------------------------------------------------------- Sprechzettel */
+
+  /** Der Zettel kommt fertig gesetzt aus dem Vortrag - siehe standMelden(). */
+  function zettelSetzen(d) {
+    E('zettelinhalt').innerHTML =
+      (d.notizenHtml || '<p class="leer">Kein Sprechzettel für diese Folie.</p>') +
+      (d.material ? '<p class="leer">Material: ' + d.material + '</p>' : '');
+  }
+
+  function zettelUmschalten(an) {
+    zettelAn = an === undefined ? !zettelAn : !!an;
+    E('zettel').hidden = !zettelAn;
+    E('b-zettel').classList.toggle('an', zettelAn);
+    einpassen();
   }
 
   /* ----------------------------------------------------------- Folienliste */
@@ -122,7 +170,10 @@
     fuss: 'Fußzeile', notizen: 'Sprechzettel', material: 'Material',
     kurz: 'Kurzname', klasse: 'Klasse', akt: 'Abschnitt'
   };
-  var MEHRZEILIG = { notizen: 7, lead: 3, inhalt: 6 };
+  var MEHRZEILIG = { notizen: 8, lead: 3, inhalt: 6 };
+  var FELDHINWEIS = {
+    notizen: 'Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz.'
+  };
 
   function zeichneFelder() {
     var f = folien[jetzt];
@@ -169,7 +220,14 @@
           if (ev.key === 'Escape') { eingabe.blur(); zeichneFelder(); }
         });
         div.appendChild(eingabe);
+        if (FELDHINWEIS[name]) {
+          var h = document.createElement('p');
+          h.className = 'hinweis feldhinweis';
+          h.textContent = FELDHINWEIS[name];
+          div.appendChild(h);
+        }
       }
+      div.dataset.feld = name;
       k.appendChild(div);
     });
 
@@ -260,8 +318,28 @@
   E('b-wahl').addEventListener('click', function () {
     wahlAn = !wahlAn;
     E('b-wahl').classList.toggle('an', wahlAn);
+    gewaehlt = null;
+    auswahlZeigen(null, false);
     anVorschau({ sw: 'wahlmodus', an: wahlAn });
-    melden(wahlAn ? 'Klick auf die Folie wählt ein Element.' : 'Wahlmodus aus.');
+    melden(wahlAn
+      ? 'Zeigen hebt hervor, Klicken wählt aus. Rechts oben steht, was es ist.'
+      : 'Wahlmodus aus.');
+  });
+
+  // Klick auf die Folie im Code aufschlagen. Die Stelle kennt die Oberflaeche
+  // aus FQ.lesen(): Dort steht, wo der folien.push({...})-Block anfaengt.
+  E('b-code').addEventListener('click', function () {
+    if (!HOST.imCodeOeffnen) { melden('Dieses Gehäuse hat keinen Editor.', 'schlecht'); return; }
+    var f = folien[jetzt];
+    if (f) HOST.imCodeOeffnen(f.start);
+  });
+
+  E('b-zettel').addEventListener('click', function () { zettelUmschalten(); });
+
+  // Klick in den Zettel springt dorthin, wo man ihn ändert
+  E('zettel').addEventListener('click', function () {
+    var feld = document.querySelector('.feld[data-feld="notizen"] textarea');
+    if (feld) feld.focus();
   });
 
   E('b-neu').addEventListener('click', function () { neuLesen().then(vorschauLaden); });
@@ -274,6 +352,7 @@
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
     if (e.key === 'ArrowDown') gehe(jetzt + 1, 0);
     if (e.key === 'ArrowUp') gehe(jetzt - 1, 0);
+    if (e.key === 'n' || e.key === 'N') zettelUmschalten();
   });
 
   if (typeof HOST === 'undefined') {
@@ -284,6 +363,7 @@
 
   if (HOST.dunkel && HOST.dunkel()) document.body.classList.add('dunkel');
   E('vortragname').textContent = HOST.vortragName ? HOST.vortragName() : '';
+  auswahlZeigen(null, false);
   einpassen();
   vorschauLaden();
   neuLesen();

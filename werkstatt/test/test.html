@@ -11,6 +11,7 @@
 <pre id="ergebnis">laeuft …</pre>
 
 <script src="../kern/folien_quelle.js"></script>
+<script src="../../kern/helfer.js"></script>
 <script>
 (function () {
   'use strict';
@@ -93,6 +94,36 @@
       wirft('verweigert zusammengesetztes Feld', function () {
         FQ.feldSetzen(text, komplex[0], komplex[1], 'xx');
       });
+    }
+
+    // --- Mehrzeiliger Text (Sprechzettel) -----------------------------
+    var zettel = null;
+    for (var z = 0; z < folien.length; z++) {
+      var fz = folien[z].felder.notizen;
+      if (fz && fz.aenderbar && fz.wert.length > 120) { zettel = z; break; }
+    }
+    if (zettel === null) {
+      zeilen.push('     (kein langer Sprechzettel - Zettel-Test entfaellt)');
+    } else {
+      var lang = 'Erster Absatz mit ein paar Worten, damit es umbricht und ' +
+                 'der Zeilenbruch wirklich einmal zuschlaegt.\n\n' +
+                 'Zweiter Absatz, auch mit \'Anführung\' und `code`.';
+      var nz = FQ.feldSetzen(text, zettel, 'notizen', lang);
+      var pz = FQ.pruefen(nz, folien.length);
+      pruefe('mehrzeiliger Zettel bleibt gueltig', pz.gut, pz.grund);
+      pruefe('mehrzeiliger Zettel kommt zurueck',
+             FQ.lesen(nz)[zettel].felder.notizen.wert === lang,
+             JSON.stringify(FQ.lesen(nz)[zettel].felder.notizen.wert));
+      // Der Zettel darf die Datei nicht breiter machen, als sie schon war
+      function breiteste(s) {
+        return s.split('\n').reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+      }
+      pruefe('keine ueberlange Zeile entstanden',
+             breiteste(nz) <= Math.max(90, breiteste(text)),
+             breiteste(nz) + ' statt hoechstens ' + Math.max(90, breiteste(text)));
+      pruefe('Nachbarfolie unveraendert nach Zettel',
+             FQ.lesen(nz)[(zettel + 1) % folien.length].quelltext ===
+             folien[(zettel + 1) % folien.length].quelltext);
     }
 
     // --- Verschieben --------------------------------------------------
@@ -205,12 +236,82 @@
     pruefe('Division bleibt Division', FQ.lesen(div).length === 2,
            FQ.lesen(div).length + ' Bloecke');
 
+    // Verkettete Zeichenketten sind Text, alles andere nicht
+    var vk = 'folien.push({\n  notizen: \'eins \' +\n    "zwei " +\n' +
+             '    \'drei\',\n  fuss: \'Seite \' + n,\n  kurz: `Schablone`\n});\n';
+    var vkl = FQ.lesen(vk)[0].felder;
+    pruefe('Verkettung wird zu einem Text', vkl.notizen.wert === 'eins zwei drei',
+           JSON.stringify(vkl.notizen.wert));
+    pruefe('Verkettung ist aenderbar', vkl.notizen.aenderbar === true);
+    pruefe('Verkettung mit Variable bleibt gesperrt', vkl.fuss.aenderbar === false);
+    pruefe('Schablone bleibt gesperrt', vkl.kurz.aenderbar === false);
+    wirft('verweigert Verkettung mit Variable', function () {
+      FQ.feldSetzen(vk, 0, 'fuss', 'xx');
+    });
+    var vk2 = FQ.feldSetzen(vk, 0, 'notizen', 'neu');
+    pruefe('Verkettung laesst sich ersetzen',
+           FQ.lesen(vk2)[0].felder.notizen.wert === 'neu');
+    pruefe('danach noch gueltig', FQ.pruefen(vk2, 1).gut);
+
+    // Maskierungen muessen hin und zurueck ueberleben
+    var heikel = 'Backslash \\ und \\n als Text, \'Anführung\', "doppelt", Tab\there';
+    var text5 = FQ.feldSetzen('folien.push({ titel: \'X\' });\n', 0, 'notizen', heikel);
+    pruefe('Maskierung ueberlebt den Umweg',
+           FQ.lesen(text5)[0].felder.notizen.wert === heikel,
+           JSON.stringify(FQ.lesen(text5)[0].felder.notizen.wert));
+
     // Feld anlegen, das es noch nicht gibt
     var text4 = 'folien.push({ titel: \'X\' });\n';
     var n4 = FQ.feldSetzen(text4, 0, 'material', 'Quelle Y');
     pruefe('legt fehlendes Feld an', FQ.lesen(n4)[0].felder.material.wert === 'Quelle Y',
            n4);
     pruefe('bleibt danach gueltig', FQ.pruefen(n4, 1).gut);
+  }
+
+  /* ------------------------------------------------- H.markdown() */
+
+  function markdownFaelle() {
+    zeilen.push('');
+    zeilen.push('== H.markdown()');
+
+    function ist(name, ein, soll) {
+      var hat = H.markdown(ein);
+      pruefe(name, hat === soll, hat);
+    }
+
+    ist('Absatz', 'Ein Satz.', '<p>Ein Satz.</p>');
+    ist('zwei Absaetze', 'Eins.\n\nZwei.', '<p>Eins.</p>\n<p>Zwei.</p>');
+    ist('Zeilenumbruch bleibt ein Absatz', 'Eins\nzwei.', '<p>Eins zwei.</p>');
+    ist('fett', '**dick**', '<p><b>dick</b></p>');
+    ist('kursiv', 'ein *Wort* hier', '<p>ein <em>Wort</em> hier</p>');
+    ist('Ueberschrift', '# Kopf', '<h4>Kopf</h4>');
+    ist('Liste', '- a\n- b', '<ul>\n<li>a</li>\n<li>b</li>\n</ul>');
+    ist('nummerierte Liste', '1. a\n2. b', '<ol>\n<li>a</li>\n<li>b</li>\n</ol>');
+    ist('Zitat', '> so', '<blockquote>so</blockquote>');
+    ist('Verweis', '[da](http://x.y)',
+        '<p><a href="http://x.y" target="_blank" rel="noopener">da</a></p>');
+
+    // Der eigentliche Gewinn: spitze Klammern in `code` ohne &lt;
+    ist('Code maskiert spitze Klammern', 'so: `<p class="x">`',
+        '<p>so: <code>&lt;p class="x"&gt;</code></p>');
+    ist('Sternchen in Code bleiben Sternchen', '`a * b * c`',
+        '<p><code>a * b * c</code></p>');
+
+    // Eingebettetes HTML bleibt - <kbd> schreibt man weiter so
+    ist('kbd bleibt stehen', 'Taste <kbd>N</kbd>.', '<p>Taste <kbd>N</kbd>.</p>');
+
+    // Alte Sprechzettel sind HTML und muessen unveraendert durchgehen
+    var alt = '<p>Alter Zettel mit <b>HTML</b>.</p>';
+    ist('HTML-Zettel bleibt unveraendert', alt, alt);
+
+    ist('leer bleibt leer', '', '');
+    pruefe('undefined faellt nicht um', H.markdown(undefined) === '');
+
+    // Die Vorlage muss sich wandeln lassen, ohne Rohquelle zu zeigen
+    var zettel = '**Kopf:** `klasse: "nacht"` macht es dunkel.\n\nUnd weiter.';
+    var html = H.markdown(zettel);
+    pruefe('Vorlagezettel ohne Sternchenrest', html.indexOf('**') < 0, html);
+    pruefe('Vorlagezettel ohne Backtick-Rest', html.indexOf('`') < 0, html);
   }
 
   function fertig() {
@@ -238,6 +339,7 @@
       }
     });
     kaputteFaelle();
+    markdownFaelle();
     fertig();
   });
 })();

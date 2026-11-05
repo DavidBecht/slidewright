@@ -490,6 +490,27 @@ text.zahl { font-size: 15px; }
   color: #8d86b8;
 }
 
+/* Was H.markdown() aus einem Sprechzettel macht */
+#notizen h5, #notizen h6 {
+  font-size: 16px;
+  color: var(--nacht-akzent);
+  margin: 14px 0 6px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#notizen h6 { font-size: 15px; color: #c9c2ff; }
+#notizen ul, #notizen ol { margin: 0 0 10px; padding-left: 24px; max-width: 1100px; }
+#notizen li { margin: 0 0 4px; }
+#notizen a { color: var(--nacht-akzent); }
+#notizen blockquote {
+  margin: 0 0 10px;
+  padding-left: 14px;
+  border-left: 3px solid #3b3660;
+  color: #bdb6dd;
+  max-width: 1100px;
+}
+#notizen b { color: #fff; }
+
 /* --------------------------------------------------------------- Uebersicht */
 
 #uebersicht {
@@ -819,6 +840,30 @@ text.zahl { font-size: 15px; }
 .kurve.gezeichnet { stroke-dashoffset: 0; transition: stroke-dashoffset 2.4s linear; }
 
 .diagrammtitel { font-size: 14px; font-weight: 600; margin: 0 0 8px; text-align: center; }
+
+/* ------------------------------------------------------------- Wahlmodus */
+
+/* Nur in der Werkstatt: Die Folie zeigt, was ein Klick treffen wuerde.
+   Umriss statt Rahmen - ein outline verschiebt nichts, und eine Folie, die
+   beim Zeigen ihr Layout aendert, waere unbrauchbar zum Auswaehlen. */
+
+body.wahlmodus { cursor: crosshair; }
+body.wahlmodus .folie * { cursor: crosshair; }
+
+body.wahlmodus .sw-ueber {
+  outline: 2px solid var(--primaer);
+  outline-offset: 3px;
+  border-radius: 3px;
+  background: #4b3fd416;
+}
+
+body.nacht-chrome.wahlmodus .sw-ueber {
+  outline-color: var(--nacht-akzent);
+  background: #a99cff1f;
+}
+
+/* SVG-Teile tragen kein background, dafuer faellt der Umriss staerker aus */
+body.wahlmodus svg .sw-ueber, body.wahlmodus .sw-ueber svg { background: none; }
 
 /* ------------------------------------------------------------------ Druck */
 
