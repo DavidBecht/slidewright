@@ -17,14 +17,22 @@
 
   /* ------------------------------------------------------------- Abtasten */
 
+  /* Steht nach einem dieser Zeichen ein /, dann beginnt dort ein regulaerer
+     Ausdruck und keine Division. Die uebliche Heuristik; sie deckt alles ab,
+     was in einer folien.js vorkommt. */
+  var VOR_REGEX = '(,=:[!&|?{};+-*%<>~^';
+  var VOR_REGEX_WORT = /(^|[^A-Za-z0-9_$])(return|typeof|instanceof|in|of|case|do|else|void|delete|new)$/;
+
   /**
    * Geht den Quelltext Zeichen fuer Zeichen durch und meldet fuer jede
-   * Stelle, ob sie Code ist oder in einer Zeichenkette bzw. einem Kommentar
-   * steckt. Liefert ein Array gleicher Laenge: true = echter Code.
+   * Stelle, ob sie Code ist oder in einer Zeichenkette, einem Kommentar oder
+   * einem regulaeren Ausdruck steckt. Liefert ein Array gleicher Laenge:
+   * true = echter Code.
    *
-   * Regulaere Ausdruecke behandeln wir bewusst nicht: In folien.js kommen
-   * sie nicht vor, und die Unterscheidung von einer Division braucht einen
-   * echten Parser. Ein / gilt hier immer als Division.
+   * Regulaere Ausdruecke muessen mit: Ein /['"]/ im Quelltext wuerde sonst
+   * als Anfang einer Zeichenkette gelesen, und ab da waere die ganze Datei
+   * falsch zerlegt - mit dem Ergebnis, dass pruefen() eine gueltige Datei
+   * ablehnt.
    */
   function codeMaske(text) {
     var maske = new Array(text.length);
@@ -33,6 +41,23 @@
     while (i < n) {
       var c = text[i];
       var c2 = text[i + 1];
+
+      if (c === '/' && c2 !== '/' && c2 !== '*' && regexHier(text, maske, i)) {
+        maske[i] = false;
+        i++;
+        var klasse = false;
+        while (i < n) {
+          if (text[i] === '\\') { maske[i] = false; i++; maske[i] = false; i++; continue; }
+          if (text[i] === '[') klasse = true;
+          else if (text[i] === ']') klasse = false;
+          else if (text[i] === '/' && !klasse) { maske[i] = false; i++; break; }
+          else if (text[i] === '\n') break;        // unbeendet - lieber abbrechen
+          maske[i] = false;
+          i++;
+        }
+        while (i < n && /[gimsuy]/.test(text[i])) { maske[i] = false; i++; }
+        continue;
+      }
 
       if (c === '/' && c2 === '/') {
         while (i < n && text[i] !== '\n') { maske[i] = false; i++; }
@@ -60,6 +85,20 @@
       i++;
     }
     return maske;
+  }
+
+  /** Beginnt an Position i ein regulaerer Ausdruck - oder ist es Division? */
+  function regexHier(text, maske, i) {
+    var j = i - 1;
+    while (j >= 0 && /\s/.test(text[j])) j--;
+    if (j < 0) return true;                       // ganz am Anfang
+    if (maske[j] === false) return false;         // hinter Text oder Kommentar
+    var c = text[j];
+    if (VOR_REGEX.indexOf(c) >= 0) return true;
+    if (/[A-Za-z0-9_$]/.test(c)) {
+      return VOR_REGEX_WORT.test(text.slice(Math.max(0, j - 12), j + 1));
+    }
+    return false;
   }
 
   /**

@@ -1,0 +1,268 @@
+/* Slidewright Werkstatt - Oberflaeche.
+   Dieselbe Farbfamilie wie die Folien, damit es zusammengehoert. In VS Code
+   gewinnen die Themefarben, wo wir sie abgreifen koennen. */
+
+:root {
+  --papier: #f4f2fa;
+  --karte: #ffffff;
+  --tinte: #15131f;
+  --leise: #6a6680;
+  --linie: #e2defa;
+  --primaer: #4b3fd4;
+  --primaer-weich: #ebe8fd;
+  --gut: #11926b;
+  --schlecht: #d33b57;
+  --warn: #c27608;
+  --serifenlos: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --fest: "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--papier);
+  color: var(--tinte);
+  font-family: var(--serifenlos);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ Leiste */
+
+#leiste {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: var(--karte);
+  border-bottom: 1px solid var(--linie);
+}
+
+#leiste .marke {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--primaer);
+}
+
+#vortragname { font-family: var(--fest); font-size: 12px; color: var(--leise); }
+#leiste .luecke { flex: 1; }
+
+#stand {
+  font-family: var(--fest);
+  font-size: 11.5px;
+  color: var(--leise);
+  min-width: 90px;
+  text-align: right;
+}
+
+button {
+  font-family: inherit;
+  font-size: 13px;
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--linie);
+  background: var(--karte);
+  color: var(--tinte);
+  cursor: pointer;
+}
+
+button:hover { border-color: var(--primaer); color: var(--primaer); }
+button.an { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+button:disabled { opacity: 0.4; cursor: default; }
+
+/* ------------------------------------------------------------------- Raum */
+
+#raum {
+  display: grid;
+  grid-template-columns: 220px 1fr 320px;
+  height: calc(100% - 42px);
+  min-height: 0;
+}
+
+aside {
+  background: var(--karte);
+  overflow-y: auto;
+  padding: 12px 14px 20px;
+}
+
+#liste { border-right: 1px solid var(--linie); }
+#felder { border-left: 1px solid var(--linie); }
+
+aside h2 {
+  font-family: var(--fest);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--leise);
+  margin: 2px 0 10px;
+}
+
+.hinweis {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--leise);
+  margin: 14px 0 0;
+}
+
+/* -------------------------------------------------------------- Folienliste */
+
+#folienliste { list-style: none; margin: 0; padding: 0; }
+
+#folienliste li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+#folienliste li:hover { background: var(--primaer-weich); }
+#folienliste li.hier { background: var(--primaer); color: #fff; }
+#folienliste li b { font-family: var(--fest); font-size: 11px; color: var(--leise); }
+#folienliste li.hier b { color: #fff; }
+#folienliste li span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folienliste li .schub { display: none; gap: 2px; }
+#folienliste li:hover .schub, #folienliste li.hier .schub { display: flex; }
+#folienliste li .schub button {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 5px;
+}
+
+/* ------------------------------------------------------------------ Buehne */
+
+#buehne {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+  gap: 10px;
+}
+
+#rahmen {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* Feste Buehne 1280x720, per Transform eingepasst - wie im Vortrag selbst */
+#vorschau {
+  width: 1280px;
+  height: 720px;
+  border: 1px solid var(--linie);
+  border-radius: 10px;
+  background: var(--karte);
+  transform-origin: center center;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.12);
+}
+
+#schrittleiste {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#schrittanzeige { font-family: var(--fest); font-size: 12px; color: var(--leise); }
+
+/* ----------------------------------------------------------------- Felder */
+
+.feld { margin-bottom: 12px; }
+
+.feld label {
+  display: block;
+  font-family: var(--fest);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--leise);
+  margin-bottom: 4px;
+}
+
+.feld textarea,
+.feld input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 7px 9px;
+  border: 1px solid var(--linie);
+  border-radius: 7px;
+  background: var(--papier);
+  color: var(--tinte);
+  resize: vertical;
+}
+
+.feld textarea:focus, .feld input:focus {
+  outline: none;
+  border-color: var(--primaer);
+  background: var(--karte);
+}
+
+.feld.gesperrt textarea {
+  background: #f1eff7;
+  color: var(--leise);
+  font-family: var(--fest);
+  font-size: 11.5px;
+}
+
+.feld .warumgesperrt {
+  font-size: 11.5px;
+  color: var(--warn);
+  margin: 4px 0 0;
+}
+
+.feld.geaendert label::after {
+  content: " ·  ungespeichert";
+  color: var(--warn);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+#felder .knoepfe { display: flex; gap: 8px; margin-top: 4px; }
+#felder .knoepfe button { flex: 1; }
+#felder .knoepfe .speichern { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+
+/* ---------------------------------------------------------------- Meldung */
+
+#meldung {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%) translateY(140%);
+  background: var(--tinte);
+  color: #fff;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  max-width: 70%;
+  z-index: 50;
+}
+
+#meldung.da { transform: translateX(-50%); }
+#meldung.schlecht { background: var(--schlecht); }
+#meldung.gut { background: var(--gut); }
+
+/* ------------------------------------------------------- VS-Code-Dunkelheit */
+
+body.dunkel {
+  --papier: #1e1e1e;
+  --karte: #252526;
+  --tinte: #e7e7e7;
+  --leise: #9a97a8;
+  --linie: #3a3a3d;
+  --primaer-weich: #2d2a4a;
+}
+
+body.dunkel .feld.gesperrt textarea { background: #2a2a2b; }

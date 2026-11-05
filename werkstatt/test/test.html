@@ -180,6 +180,31 @@
            FQ.lesen(hin).map(function (f) { return f.felder.titel.wert; }).join('') === 'BCA',
            FQ.lesen(hin).map(function (f) { return f.felder.titel.wert; }).join(''));
 
+    // Regulaere Ausdruecke duerfen die Zerlegung nicht aus dem Tritt bringen.
+    // /['"]/ sah frueher wie der Anfang einer Zeichenkette aus, und ab da war
+    // die ganze Datei falsch gelesen.
+    var rx = 'folien.push({\n' +
+             '  titel: \'A\',\n' +
+             '  start: function (el) {\n' +
+             '    var s = el.id.replace(/[\'"{}]/g, \'\').split(/\\s+/);\n' +
+             '    return s.length / 2;\n' +
+             '  }\n' +
+             '});\n' +
+             'folien.push({ titel: \'B\' });\n';
+    pruefe('regulaerer Ausdruck mit Anfuehrungszeichen', FQ.pruefen(rx, 2).gut,
+           FQ.pruefen(rx, 2).grund);
+    var rxl = FQ.lesen(rx);
+    pruefe('findet beide Folien trotz Regex', rxl.length === 2, rxl.length + ' statt 2');
+    if (rxl.length === 2) {
+      pruefe('liest Titel hinter einem Regex', rxl[1].felder.titel.wert === 'B',
+             (rxl[1].felder.titel || {}).wert);
+    }
+    // Division darf nicht als Regex gelesen werden
+    var div = 'folien.push({ titel: \'A\' });\nvar q = (a + b) / 2; var r = c / d;\n' +
+              'folien.push({ titel: \'B\' });\n';
+    pruefe('Division bleibt Division', FQ.lesen(div).length === 2,
+           FQ.lesen(div).length + ' Bloecke');
+
     // Feld anlegen, das es noch nicht gibt
     var text4 = 'folien.push({ titel: \'X\' });\n';
     var n4 = FQ.feldSetzen(text4, 0, 'material', 'Quelle Y');

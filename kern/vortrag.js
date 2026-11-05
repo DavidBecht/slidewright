@@ -88,6 +88,7 @@
     zeigeNotiz();
     merkeHash();
     markiereUebersicht();
+    standMelden();
   }
 
   /** Adresszeile: #12 fuer die Folie, #12.3 fuer Folie 12 im dritten Schritt. */
@@ -112,6 +113,7 @@
     var f = folien[jetzt];
     if (typeof f.schritt === 'function') f.schritt(el, schritt, api);
     merkeHash();
+    standMelden();
   }
 
   function weiter() {
@@ -198,6 +200,84 @@
   window.addEventListener('beforeprint', druckVorbereiten);
   // Nach dem Drucken steht die aktuelle Folie sonst auf ihrem letzten Schritt
   window.addEventListener('afterprint', function () { zeige(jetzt, schritt); });
+
+  /* ---------------------------------------------------------- Fernsteuerung */
+
+  /* Eine eingebettete oder zweite Folienseite laesst sich von aussen
+     bedienen - ueber window.postMessage, ohne gemeinsamen Code.
+
+     Das brauchen die Werkstatt (Vorschau neben dem Editor) und die
+     Referentenansicht (zweites Fenster am Beamer). Deshalb steht es hier
+     und nicht in einem Werkzeug: Es gehoert zum Vortrag, nicht zum Editor.
+
+     Herein:  {sw:'gehe', folie, schritt} · {sw:'weiter'} · {sw:'zurueck'}
+              {sw:'nochmal'} · {sw:'wahlmodus', an}
+     Hinaus:  {sw:'bereit', anzahl} · {sw:'stand', folie, schritt, …}
+              {sw:'wahl', folie, beschreibung}   (nur im Wahlmodus)   */
+
+  var wahlmodus = false;
+
+  function hinaus(nachricht) {
+    nachricht.sw = nachricht.sw || 'stand';
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(nachricht, '*');
+      }
+      if (window.opener) window.opener.postMessage(nachricht, '*');
+    } catch (e) { /* anderer Ursprung, nicht zu aendern */ }
+  }
+
+  function standMelden() {
+    var f = folien[jetzt];
+    hinaus({
+      sw: 'stand',
+      folie: jetzt + 1,
+      schritt: schritt,
+      schritte: f._schritte,
+      anzahl: folien.length,
+      titel: (f.titel || f.kurz || f.akt || '').replace(/<[^>]+>/g, ''),
+      notizen: f.notizen || ''
+    });
+  }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !d.sw) return;
+    switch (d.sw) {
+      case 'gehe':
+        zeige((parseInt(d.folie, 10) || 1) - 1,
+              d.schritt === undefined ? 0 : d.schritt);
+        break;
+      case 'weiter':  weiter(); break;
+      case 'zurueck': zurueck(); break;
+      case 'nochmal': nochmal(); break;
+      case 'wahlmodus':
+        wahlmodus = !!d.an;
+        document.body.classList.toggle('wahlmodus', wahlmodus);
+        break;
+      case 'stand?': standMelden(); break;
+    }
+  });
+
+  /* Im Wahlmodus meldet ein Klick, was getroffen wurde, statt zu blaettern.
+     Die Beschreibung ist fuer Menschen und fuer ein Sprachmodell gedacht -
+     sie soll die Stelle wiedererkennbar machen, nicht adressieren. */
+  document.addEventListener('click', function (e) {
+    if (!wahlmodus) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var el = e.target.closest('[data-ab], .karte, .vokabel, .merkzeile, svg, h1, p');
+    var text = ((el || e.target).textContent || '').replace(/\s+/g, ' ').trim();
+    hinaus({
+      sw: 'wahl',
+      folie: jetzt + 1,
+      schritt: schritt,
+      element: el ? (el.tagName.toLowerCase() +
+        (el.className && el.className.baseVal === undefined
+          ? '.' + String(el.className).trim().split(/\s+/).join('.') : '')) : '?',
+      beschreibung: text.slice(0, 160)
+    });
+  }, true);
 
   /* ------------------------------------------------------------ Skalierung */
 
@@ -381,5 +461,6 @@
   if (/(^|[?&])(druck|pruefen)($|[=&])/.test(location.search)) druckVorbereiten();
   if (/(^|[?&])pruefen($|[=&])/.test(location.search)) pruefbefund();
 
+  hinaus({ sw: 'bereit', anzahl: folien.length });
   window.VORTRAG = api;
 })();

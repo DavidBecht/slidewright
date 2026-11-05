@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slidewright Werkstatt</title>
+<link rel="stylesheet" href="werkstatt.css">
+</head>
+<body>
+
+<div id="leiste">
+  <span class="marke">Slidewright</span>
+  <span id="vortragname">—</span>
+  <span class="luecke"></span>
+  <button id="b-wahl" title="Element auf der Folie anklicken">Element wählen</button>
+  <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
+  <span id="stand">bereit</span>
+</div>
+
+<div id="raum">
+
+  <aside id="liste">
+    <h2>Folien</h2>
+    <ol id="folienliste"></ol>
+    <p class="hinweis" id="listehinweis"></p>
+  </aside>
+
+  <main id="buehne">
+    <div id="rahmen"><iframe id="vorschau" title="Vorschau"></iframe></div>
+    <div id="schrittleiste">
+      <button id="b-zurueck" title="Schritt zurück">‹</button>
+      <span id="schrittanzeige">—</span>
+      <button id="b-weiter" title="Schritt weiter">›</button>
+    </div>
+  </main>
+
+  <aside id="felder">
+    <h2>Folie <span id="feldernr">—</span></h2>
+    <div id="feldliste"></div>
+    <p class="hinweis" id="felderhinweis"></p>
+  </aside>
+
+</div>
+
+<div id="meldung"></div>
+
+<script src="../kern/folien_quelle.js"></script>
+<script src="host.js"></script>
+<script src="werkstatt.js"></script>
+</body>
+</html>
