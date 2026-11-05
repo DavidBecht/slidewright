@@ -3,6 +3,7 @@
 *.vsix
 dist/
 build/
+bau/
 __pycache__/
 *.pyc
 

@@ -20,11 +20,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
-BAU = os.path.join(HIER, "bau")
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -66,9 +66,13 @@ def xml_text(s):
 
 
 def zusammenstellen():
-    """Legt bau/extension/ an: Erweiterung plus Kopie der Oberflaeche."""
-    shutil.rmtree(BAU, ignore_errors=True)
-    ziel = os.path.join(BAU, "extension")
+    """Stellt extension/ zusammen: Erweiterung plus Kopie der Oberflaeche.
+
+    In einem frischen Temp-Ordner, nicht im Projekt: OneDrive haelt
+    Unterordner mitunter noch kurz fest, und ein halb geloeschter Baurest
+    waere schlimmer als gar keiner.
+    """
+    ziel = os.path.join(tempfile.mkdtemp(prefix="slidewright-vsix-"), "extension")
     os.makedirs(ziel)
 
     for name in ("package.json", "extension.js"):

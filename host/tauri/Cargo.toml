@@ -1,0 +1,22 @@
+[package]
+name = "slidewright-werkstatt"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Slidewright Werkstatt als eigenstaendiges Fenster"
+authors = ["HTL Rankweil"]
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Bewusst klein gehalten: das Fenster und ein winziger HTTP-Dienst.
+# Keine Plugins, kein npm, nichts, was einen Buendler braucht.
+tauri = { version = "2", features = [] }
+tiny_http = "0.12"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

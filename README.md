@@ -50,10 +50,25 @@ vorlage/           lauffähiger Beispielvortrag, neun Folien
   folien.js        die Folien — hier steckt die Arbeit
   bilder.js        Zeichnungen zum Thema
   eigen.css        was nur dieser Vortrag braucht
-werkzeug/          pdf_erzeugen.py, vorschau.py
+werkstatt/         der Editor: Vorschau, Folienliste, Textfelder
+host/              die Gehäuse — vscode, lokal, tauri
+werkzeug/          pdf_erzeugen.py, vorschau.py, js_pruefen.py
 docs/              die ausführliche Anleitung zum Bauen eines Vortrags
 CLAUDE.md          Produktsicht: Ziel, Architektur, Agenten, Arbeitsweise
 ```
+
+## Folien bearbeiten
+
+Die **Werkstatt** zeigt die Folie live neben dem Code, listet alle Folien zum
+Umsortieren und macht die Textfelder direkt änderbar:
+
+```bash
+python host/vscode/bauen.py              # VS-Code-Erweiterung bauen und installieren
+python host/lokal/werkstatt.py vorlage   # als eigenes Fenster, ohne Installation
+```
+
+In VS Code dann in der Befehlspalette: **Slidewright: Werkstatt öffnen**.
+Mehr dazu in [`werkstatt/README.md`](werkstatt/README.md).
 
 Die neun Folien der Vorlage zeigen jedes Bauteil einmal, und im Sprechzettel
 (<kbd>N</kbd>) steht jeweils, wie die Folie gebaut ist. Das ist gleichzeitig

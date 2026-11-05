@@ -59,18 +59,32 @@ bauen.
 ```
 kern/              das Format. Frei, stabil, von allen benutzt.
   stil.css         Bühne 1280 × 720, Design, wiederkehrende Muster
-  vortrag.js       Navigation, Schritte, Sprechzettel, Uhr, Druck, Prüfbefund
+  vortrag.js       Navigation, Schritte, Sprechzettel, Uhr, Druck,
+                   Prüfbefund, Fernsteuerung
   helfer.js        window.H — Farben, Zeit, Diagramm, Bitreihe, Landkarte
 vorlage/           lauffähiger Beispielvortrag, zeigt jedes Bauteil einmal
+werkstatt/         der Editor
+  kern/            folien_quelle.js — liest und ändert folien.js
+  ui/              die Oberfläche, kennt ihr Gehäuse nicht
+  test/            Prüfstand für den Parser (läuft im headless Chrome)
+host/              die Gehäuse, je ein host.js plus das Dahinter
+  vscode/          Erweiterung, CommonJS, gepackt von bauen.py
+  lokal/           Python-Dienst plus Fenster ohne Adresszeile
+  tauri/           eigenständiges Programm (Quelltext fertig, Bau ungeprüft)
 werkzeug/
   pdf_erzeugen.py  Vortrag als PDF, headless
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
+  js_pruefen.py    Syntax aller .js, mit dem Node aus VS Code
 docs/
   vortrag-bauen.md die Anleitung zum Bauen eines Vortrags
 .claude/
   agents/          die Rollen, siehe unten
   skills/          die wiederkehrenden Abläufe
 ```
+
+**Die Werkstatt hat ihre eigene Anleitung:**
+[`werkstatt/README.md`](werkstatt/README.md) — Gehäuse-Schnittstelle, was
+sie ändern darf, die drei Netze gegen die weiße Seite.
 
 ## Qualitätslatte
 
@@ -79,9 +93,12 @@ Bevor etwas als fertig gilt:
 - `python werkzeug/vorschau.py <vortrag> --pruefen` läuft ohne Befund.
   Das misst, was im Code unsichtbar ist: Folien, die unten aus der Bühne
   laufen, leere Folien, fehlende Sprechzettel.
-- Klammerbilanz je geänderter `.js`-Datei stimmt. Ein fehlendes `}` macht die
-  Seite weiß, **ohne** Meldung in der Konsole — das ist die teuerste Falle im
-  Projekt.
+- `python werkzeug/js_pruefen.py` meldet keine Datei. Ein fehlendes `}` macht
+  die Seite weiß, **ohne** Meldung in der Konsole — das ist die teuerste Falle
+  im Projekt. Das Werkzeug benutzt das Node, das in VS Code steckt; es muss
+  keines installiert werden.
+- `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser der Werkstatt
+  berührt wurde.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
 
@@ -132,13 +149,12 @@ Bildschirm, Zeichnen auf der Folie während des Vortrags, Korrekturspur
 (Taste drücken, wenn eine Stelle im echten Unterricht nicht gezündet hat).
 Billig, sofort spürbar, unabhängig von allem anderen.
 
-**2 · Live-Vorschau mit Klick-zur-Zeile.** Als VS-Code-Panel oder als lokale
-Python-Werkstatt. Ab hier fühlt sich das Schreiben wie ein Editor an. Das
-Gehäuse ist eine offene Architekturfrage — `architekt` fragen, bevor Code
-entsteht.
+**2 · Live-Vorschau.** ✓ *steht* — in VS Code, als eigenes Fenster, und als
+Tauri-Quelltext. Offen: Klick auf die Folie springt noch nicht an die Zeile
+im Editor (`HOST.imCodeOeffnen` ist da, die Oberfläche benutzt es noch nicht).
 
-**3 · Eigenschaftenfeld.** Element anklicken, rechts Spalte / Schritt /
-Rahmen / Text ändern, zurückschreiben. Siehe harte Regel 4.
+**3 · Eigenschaftenfeld.** Halb — Textfelder und Umsortieren stehen. Offen:
+Spalte, Schritt und Rahmen als Schalter. Siehe harte Regel 4.
 
 **4 · Die KI-Schleife.** Auswahl plus Anweisung, Antwort als vollständiges
 Folienobjekt, Validierung im versteckten iframe **vor** dem Schreiben, Diff,
@@ -148,15 +164,21 @@ dann speichern. Schlüssel vom Nutzer, nie von uns.
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl. Jedes
 mit Demofolie und Prüfung.
 
-Noch nicht entschieden: Gehäuse für Stufe 2 (VS Code / lokales Python /
-Tauri), Lizenzgrenze zwischen `kern/` und Werkstatt, Hosting.
+Noch nicht entschieden: Lizenzgrenze zwischen `kern/` und Werkstatt,
+Hosting, und ob die Werkstatt je ohne VS Code und ohne Terminal auskommen
+soll (dann wird Tauri wichtig, sonst reicht `host/lokal`).
 
 ## Was im Weg steht
 
 - **Das Zurückschreiben** ist das eigentliche Problem jedes Editors, nicht die
-  Oberfläche. Einheit der Bearbeitung ist das **Folienobjekt**, nicht der
-  DOM-Knoten: Das Modell bekommt den ganzen Quelltext der Folie und gibt ihn
-  ganz zurück. Dafür braucht jeder `folien.push({…})`-Block eine Marke.
+  Oberfläche. Gelöst in `werkstatt/kern/folien_quelle.js`: Es parst kein
+  JavaScript, sondern erkennt Zeichenketten, Kommentare, reguläre Ausdrücke
+  und Klammern — und fasst nur an, was eindeutig ist. Marken im Quelltext
+  braucht es dafür nicht.
+- **Reguläre Ausdrücke sind der Stolperstein beim Zerlegen.** Ein `/['"]/`
+  sieht aus wie der Anfang einer Zeichenkette; wer das übersieht, liest die
+  halbe Datei falsch und lehnt eine gültige ab. Die Heuristik steht dreimal
+  da — JavaScript, Python, Rust — und muss zusammen geändert werden.
 - **Mehrere Folien tragen dieselben SVG-ids.** Geduldet, aber jede Abfrage
   muss `el.querySelector(...)` sein, nie `document.querySelector(...)`.
 - **`schritt(el, n)` muss aus jedem Zustand den richtigen herstellen.** Erst
