@@ -1,0 +1,10 @@
+# Quelltext bleibt ueberall LF. Die Werkzeuge schreiben LF, und ein
+# Wechsel auf CRLF wuerde jeden Vergleich und jede Textersetzung stoeren.
+* text=auto eol=lf
+
+# Binaer
+*.png binary
+*.jpg binary
+*.pdf binary
+*.vsix binary
+*.ico binary

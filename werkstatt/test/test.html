@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Slidewright Werkstatt - Prüfstand</title>
+</head>
+<body>
+<!-- Ohne Node wird hier geprueft: headless Chrome laedt die Seite, das
+     Ergebnis landet in <pre id="ergebnis"> und werkstatt/test/pruefe.py
+     liest es per --dump-dom wieder aus. -->
+<pre id="ergebnis">laeuft …</pre>
+
+<script src="../kern/folien_quelle.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var zeilen = [];
+  var fehler = 0;
+
+  function pruefe(name, bedingung, zusatz) {
+    if (bedingung) {
+      zeilen.push('OK   ' + name);
+    } else {
+      fehler++;
+      zeilen.push('FEHL ' + name + (zusatz ? '  -> ' + zusatz : ''));
+    }
+  }
+
+  function wirft(name, fn) {
+    var geworfen = false;
+    try { fn(); } catch (e) { geworfen = true; }
+    pruefe(name, geworfen, 'es wurde nichts geworfen');
+  }
+
+  function pruefeDatei(titel, text) {
+    zeilen.push('');
+    zeilen.push('== ' + titel + ' (' + text.length + ' Zeichen)');
+
+    var folien = FQ.lesen(text);
+    pruefe('findet Folien', folien.length > 0, 'keine gefunden');
+    zeilen.push('     ' + folien.length + ' Folien');
+
+    // Jede gefundene Folie muss ein Objekt mit Feldern sein
+    var mitTitel = folien.filter(function (f) { return f.felder.titel; }).length;
+    var mitNotizen = folien.filter(function (f) { return f.felder.notizen; }).length;
+    zeilen.push('     ' + mitTitel + ' mit titel, ' + mitNotizen + ' mit notizen');
+    pruefe('liest Felder aus', mitNotizen > 0, 'kein einziges notizen-Feld');
+
+    // Der Quelltext jeder Folie muss mit folien.push( anfangen und mit ); enden
+    var sauber = folien.every(function (f) {
+      return f.quelltext.indexOf('folien.push(') === 0 &&
+             f.quelltext.slice(-2) === ');';
+    });
+    pruefe('Blockgrenzen stimmen', sauber, 'ein Block ist falsch abgeschnitten');
+
+    // Unveraenderte Datei muss die Pruefung bestehen
+    var p = FQ.pruefen(text, folien.length);
+    pruefe('Original besteht die Pruefung', p.gut, p.grund);
+
+    // --- Feld setzen -------------------------------------------------
+    var ziel = null;
+    for (var i = 0; i < folien.length; i++) {
+      if (folien[i].felder.titel && folien[i].felder.titel.aenderbar) { ziel = i; break; }
+    }
+    if (ziel === null) {
+      zeilen.push('     (keine Folie mit einfachem titel - Setz-Test entfaellt)');
+    } else {
+      var neu = FQ.feldSetzen(text, ziel, 'titel', 'Geänderter Titel mit \'Anführung\'');
+      var p2 = FQ.pruefen(neu, folien.length);
+      pruefe('nach feldSetzen noch gueltig', p2.gut, p2.grund);
+      var zurueck = FQ.lesen(neu)[ziel].felder.titel.wert;
+      pruefe('Wert kommt zurueck', zurueck === 'Geänderter Titel mit \'Anführung\'',
+             'gelesen: ' + zurueck);
+      pruefe('andere Folien unberuehrt',
+             FQ.lesen(neu).length === folien.length, 'Folienzahl geaendert');
+      // Der Rest der Datei darf sich nicht bewegt haben
+      var andere = FQ.lesen(neu)[(ziel + 1) % folien.length].quelltext;
+      pruefe('Nachbarfolie unveraendert',
+             andere === folien[(ziel + 1) % folien.length].quelltext);
+    }
+
+    // --- Nicht aenderbare Felder -------------------------------------
+    var komplex = null;
+    for (var j = 0; j < folien.length; j++) {
+      for (var k in folien[j].felder) {
+        if (!folien[j].felder[k].aenderbar) { komplex = [j, k]; break; }
+      }
+      if (komplex) break;
+    }
+    if (komplex) {
+      zeilen.push('     erkennt zusammengesetzt: Folie ' + (komplex[0] + 1) + ', ' + komplex[1]);
+      wirft('verweigert zusammengesetztes Feld', function () {
+        FQ.feldSetzen(text, komplex[0], komplex[1], 'xx');
+      });
+    }
+
+    // --- Verschieben --------------------------------------------------
+    if (folien.length >= 3) {
+      var v = FQ.verschieben(text, 0, 2);
+      var pv = FQ.pruefen(v, folien.length);
+      pruefe('nach verschieben noch gueltig', pv.gut, pv.grund);
+      var nachher = FQ.lesen(v);
+      pruefe('Folienzahl bleibt', nachher.length === folien.length,
+             nachher.length + ' statt ' + folien.length);
+      pruefe('Folie 1 steht jetzt an Position 3',
+             nachher[2].quelltext === folien[0].quelltext,
+             'an Position 3 steht etwas anderes');
+      pruefe('alte Folie 2 ist nach vorn gerutscht',
+             nachher[0].quelltext === folien[1].quelltext);
+      // Zurueckschieben muss dieselbe Reihenfolge derselben Bloecke ergeben.
+      // Byte-gleich wird es nur, wenn keine Kommentare zwischen den Folien
+      // stehen: Die bleiben absichtlich liegen, siehe verschieben().
+      var zurueckV = FQ.verschieben(v, 2, 0);
+      var zurueckL = FQ.lesen(zurueckV);
+      pruefe('nach dem Zurueckschieben wieder gueltig',
+             FQ.pruefen(zurueckV, folien.length).gut);
+      pruefe('Reihenfolge ist umkehrbar',
+             zurueckL.map(function (f) { return f.quelltext; }).join('\u0000') ===
+             folien.map(function (f) { return f.quelltext; }).join('\u0000'),
+             'die Bloecke stehen anders');
+      pruefe('kein Block hat sich veraendert',
+             zurueckL.every(function (f, i) { return f.quelltext === folien[i].quelltext; }));
+    }
+  }
+
+  function kaputteFaelle() {
+    zeilen.push('');
+    zeilen.push('== kaputte Eingaben');
+
+    var p1 = FQ.pruefen('folien.push({ titel: "a" );', 1);
+    pruefe('merkt fehlende Klammer', !p1.gut, 'wurde fuer gut befunden');
+
+    var p2 = FQ.pruefen('var x = 1; }', 0);
+    pruefe('merkt ueberzaehlige Klammer', !p2.gut, 'wurde fuer gut befunden');
+
+    // Klammern und push-Aufrufe in Zeichenketten duerfen nicht zaehlen
+    var text = 'var s = "folien.push({ nicht echt }";\n' +
+               'folien.push({ titel: \'echt\' });\n' +
+               'var t = "}}}{{{";\n';
+    var b = FQ.bloecke(text);
+    pruefe('ignoriert push in Zeichenkette', b.length === 1,
+           b.length + ' Bloecke statt 1');
+    pruefe('ignoriert Klammern in Zeichenkette', FQ.pruefen(text).gut,
+           'Bilanz falsch berechnet');
+
+    // Kommentare ebenso
+    var text2 = '/* folien.push({ x }) */\nfolien.push({ titel: \'ja\' });\n// }\n';
+    pruefe('ignoriert Kommentare', FQ.bloecke(text2).length === 1,
+           FQ.bloecke(text2).length + ' Bloecke');
+
+    // Verschachtelte Objekte und Funktionen im Block
+    var text3 = 'folien.push({\n' +
+                '  titel: \'A\',\n' +
+                '  inhalt: function () { return "{" + [1,2].map(function (x) { return x; }) + "}"; },\n' +
+                '  notizen: \'N\'\n' +
+                '});\n' +
+                'folien.push({ titel: \'B\' });\n';
+    var b3 = FQ.lesen(text3);
+    pruefe('kommt mit Funktionen im Block klar', b3.length === 2,
+           b3.length + ' Bloecke statt 2');
+    if (b3.length === 2) {
+      pruefe('liest titel neben einer Funktion', b3[0].felder.titel.wert === 'A',
+             'gelesen: ' + (b3[0].felder.titel || {}).wert);
+      pruefe('erkennt inhalt nicht als Textfeld', !b3[0].felder.inhalt);
+      var n3 = FQ.feldSetzen(text3, 0, 'titel', 'C');
+      pruefe('setzt neben einer Funktion', FQ.lesen(n3)[0].felder.titel.wert === 'C');
+    }
+
+    // Ohne Kommentare dazwischen ist Verschieben Byte-genau umkehrbar
+    var rein = 'folien.push({ titel: \'A\' });\n\n' +
+               'folien.push({ titel: \'B\' });\n\n' +
+               'folien.push({ titel: \'C\' });\n';
+    var hin = FQ.verschieben(rein, 0, 2);
+    pruefe('verschieben ohne Kommentare ist byte-genau umkehrbar',
+           FQ.verschieben(hin, 2, 0) === rein, JSON.stringify(hin));
+    // nach = 2 heisst: die Folie steht danach an Position 2 (nullbasiert),
+    // aus A,B,C wird also B,C,A - nicht B,A,C.
+    pruefe('Reihenfolge stimmt nach dem Verschieben',
+           FQ.lesen(hin).map(function (f) { return f.felder.titel.wert; }).join('') === 'BCA',
+           FQ.lesen(hin).map(function (f) { return f.felder.titel.wert; }).join(''));
+
+    // Feld anlegen, das es noch nicht gibt
+    var text4 = 'folien.push({ titel: \'X\' });\n';
+    var n4 = FQ.feldSetzen(text4, 0, 'material', 'Quelle Y');
+    pruefe('legt fehlendes Feld an', FQ.lesen(n4)[0].felder.material.wert === 'Quelle Y',
+           n4);
+    pruefe('bleibt danach gueltig', FQ.pruefen(n4, 1).gut);
+  }
+
+  function fertig() {
+    zeilen.unshift(fehler === 0
+      ? 'ERGEBNIS: alle Pruefungen bestanden'
+      : 'ERGEBNIS: ' + fehler + ' Pruefung(en) fehlgeschlagen');
+    document.getElementById('ergebnis').textContent = zeilen.join('\n');
+    document.title = fehler === 0 ? 'GRUEN' : 'ROT';
+  }
+
+  var par = new URLSearchParams(location.search);
+  var dateien = (par.get('dateien') || '').split('|').filter(Boolean);
+
+  Promise.all(dateien.map(function (u) {
+    return fetch(u).then(function (r) { return r.text(); })
+      .then(function (t) { return { name: u.split('/').slice(-2).join('/'), text: t }; })
+      .catch(function (e) { return { name: u, text: null, fehler: String(e) }; });
+  })).then(function (geladen) {
+    geladen.forEach(function (g) {
+      if (g.text === null) {
+        fehler++;
+        zeilen.push('FEHL konnte ' + g.name + ' nicht laden: ' + g.fehler);
+      } else {
+        pruefeDatei(g.name, g.text);
+      }
+    });
+    kaputteFaelle();
+    fertig();
+  });
+})();
+</script>
+</body>
+</html>
