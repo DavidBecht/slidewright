@@ -14,14 +14,24 @@ nicht die Folie, sondern eine laufende, parametrisierte Erklärung: der
 Befehls-Dekoder, an dem man das Zielregister schiebt und die Bits wandern
 sieht; die Lernkurve, deren Diskontfaktor man verstellt.
 
-**Zielgruppe in dieser Reihenfolge:** Developer Education und DevRel,
-technisches Produktmarketing, danach erst Lehre. Lehre ist der Beweis, nicht
-der Markt — die Vorträge aus dem Unterricht sind die Galerie, mit der das
-Produkt verkauft wird.
+**Alles frei, alles gratis.** MIT, das ganze Projekt — `kern/`, Werkstatt,
+Gehäuse, Werkzeuge, Bauteilbibliothek. Keine bezahlte Fassung, kein
+gehosteter Dienst, keine Konten, keine Nutzungszahlen. Wer es benutzt, nimmt
+es und benutzt es.
 
-**Geschäftsform:** offener Kern, bezahlte Werkstatt. `kern/` ist das Format
-und bleibt frei; Geld verdienen die Werkstatt, die Bauteilbibliothek und
-gehostete Erklärstücke mit Nutzungszahlen.
+Das ist seit dem 5. November 2026 so entschieden und ersetzt die frühere
+Geschäftsform („offener Kern, bezahlte Werkstatt"). Wer eine Aufgabe mit
+„das könnte man verkaufen" begründet, begründet sie nicht.
+
+**Für wen es gut sein soll, in dieser Reihenfolge:** Lehre, Developer
+Education und DevRel, technisches Produktmarketing. Lehre steht jetzt vorn,
+weil sie nicht mehr der Beweis für einen Markt sein muss, sondern der
+eigentliche Zweck sein darf.
+
+**Woran Erfolg gemessen wird**, nachdem Umsatz ausfällt: **Baut jemand
+außerhalb der HTL einen Vortrag damit?** Danach sortiert sich der Fahrplan.
+Ein Stück, das diese Frage nicht näher an ein Ja bringt, hat keinen Vorrang —
+egal wie reizvoll es ist.
 
 ## Was die Werkstatt wird
 
@@ -98,6 +108,38 @@ widerlegen muss.
    Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
    Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
    bekommt keinen eigenen.
+
+## Was „alles frei" praktisch heißt
+
+**MIT**, weil es elf Zeilen hat, jeder es kennt und es der Übernahme nichts
+in den Weg legt. Kein Copyleft: Eine fertige Präsentation *enthält*
+`vortrag.js` und `stil.css` — unter GPL wäre jeder veröffentlichte Vortrag
+ein abgeleitetes Werk, und niemand würde ihn anfassen.
+
+- **Eine `LICENSE` in der Wurzel**, für alles. Keine zweite Lizenz für einen
+  Teilbereich, keine Ausnahme für die Bauteilbibliothek.
+- **Der Lizenzhinweis muss mitreisen.** `kern/` landet in jeder
+  veröffentlichten Seite, und MIT verlangt, dass der Hinweis dabei ist.
+  Deshalb steht in `stil.css`, `vortrag.js` und `helfer.js` eine Zeile im
+  Kopfkommentar. Die bleibt dort, auch wenn jemand aufräumt.
+- **Jede Abhängigkeit muss freizügig sein.** MIT, BSD, Apache-2.0. Eine
+  Bibliothek unter GPL oder mit Nutzungsbedingungen zieht das ganze Projekt
+  mit — das ist ein Grund, sie nicht zu nehmen, kein Punkt zum Abwägen.
+- **Kein Dienst.** Veröffentlichen heißt: an einen Ort, der dem Nutzer
+  gehört — GitHub Pages, Schulserver, USB-Stick. Nichts im Code darf einen
+  Server von uns voraussetzen, und es wird nichts gezählt.
+- **Keine Beitragsvereinbarung nötig.** Es gibt nichts umzulizenzieren, also
+  braucht ein Patch keinen Papierkram. Eine Hürde weniger.
+
+Freizügige Lizenzen sind eine Einbahnstraße: Was einmal unter MIT draußen
+ist, bleibt für diese Fassung MIT. Das ist die einzige Entscheidung in
+diesem Dokument, die sich nicht zurücknehmen lässt — sie ist bewusst so
+getroffen.
+
+**Noch nicht getan:** Das Projekt liegt bisher nur lokal. „Open Source"
+heißt, es gehört in ein öffentliches Repository — das ist ein eigener
+Schritt und braucht vorher Klarheit darüber, wer das Urheberrecht hält
+(siehe `LICENSE`).
 
 ## Vorerst nur das Python-Gehäuse
 
@@ -327,17 +369,19 @@ Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
 Bauteilbibliothek reicht.
 
-**6 · Bauteilbibliothek.** Das, was verkauft wird: Zustandsautomat,
+**6 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
 Jedes mit Demofolie, Prüfung — und einer Beschreibung, die das Modell liest.
+Hier war früher „das, was verkauft wird"; am Rang ändert das nichts, nur an
+der Begründung.
 
 **Zurückgestellt:** Referentenansicht, Zeichnen während des Vortrags,
 Korrekturspur. Gute Sachen, aber sie zahlen nicht auf die offene Frage ein.
 
-Noch nicht entschieden:
-
-- Lizenzgrenze zwischen `kern/` und Werkstatt.
-- Hosting der Erklärstücke.
+Beides, was hier lange offen stand, ist entschieden: **Lizenz** — MIT für
+alles, siehe oben. **Hosting** — gibt es nicht. Was noch zu tun ist, ist
+kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
+`kern/`-Köpfe, und das Ganze in ein öffentliches Repository.
 
 ## Was im Weg steht
 

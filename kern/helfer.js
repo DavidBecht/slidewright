@@ -1,4 +1,5 @@
 /* Slidewright - Helfer.
+   MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
 
    Farben, Zeitsteuerung und die Zeichnungen, die in jedem Fach vorkommen.
    Alles liefert HTML-Text zurueck, der in eine Folie eingesetzt wird.

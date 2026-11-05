@@ -5,7 +5,7 @@ description: Legt ein neues interaktives Erklärbauteil an — Zeichnung, Bedien
 
 # Ein neues Bauteil anlegen
 
-Ein Bauteil ist der Kern dessen, was dieses Produkt verkauft: eine
+Ein Bauteil ist der Kern dessen, wofür es dieses Projekt gibt: eine
 Zeichnung, an der man etwas verstellt und dabei etwas lernt. Der
 Befehls-Dekoder und die Q-Learning-Spielwiese sind die Vorbilder.
 

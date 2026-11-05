@@ -1,4 +1,5 @@
 /* Slidewright - Ablaufsteuerung.
+   MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
 
    Erwartet window.FOLIEN aus der folien.js des Vortrags. Kein Framework,
    kein Build, keine Abhaengigkeit ausser den Google-Schriften.

@@ -54,8 +54,13 @@ Die Präsentation geht ins Netz, auf GitHub Pages oder zum Kunden.
 - Welche Außenverbindungen hat die Seite? Erlaubt sind die Google-Schriften
   und bewusst gesetzte Videolinks. Alles andere ist ein Befund, besonders
   Zählpixel und Fremdskripte.
-- Bei gehosteten Erklärstücken mit Nutzungszahlen: Was wird erhoben, steht es
-  in einem Hinweis, und ist es wirklich nicht personenbezogen?
+- **Zählt irgendetwas mit?** Es gibt keinen Dienst und keine Nutzungszahlen —
+  das ist entschieden. Ein Zähler, ein Aufruf nach Hause, eine Kennung im
+  `localStorage` der veröffentlichten Seite: Befund, ohne Abwägung.
+- Reist der Lizenzhinweis mit? `kern/` landet in jeder veröffentlichten
+  Seite, MIT verlangt den Hinweis dabei. Fehlt er im Kopf von `stil.css`,
+  `vortrag.js` oder `helfer.js`, ist das ein Befund — kein schwerer, aber
+  einer, den sonst niemand bemerkt.
 
 ## 4 · Was den Rechner verlässt
 
