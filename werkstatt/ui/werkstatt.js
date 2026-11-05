@@ -11,7 +11,15 @@
  *   HOST.dunkel()      -> bool             dunkles Thema?  (freiwillig)
  *   HOST.imCodeOeffnen(stelle)             im Editor aufschlagen (freiwillig)
  *
- * Damit laesst sich das Gehaeuse tauschen, ohne diese Datei anzufassen.
+ * Freiwillig, nur fuer Gehaeuse mit Unterlagen:
+ *
+ *   HOST.unterlagenLesen()      -> Promise<Bestand>
+ *   HOST.unterlagenSchreiben(d) -> Promise<Bestand>
+ *   HOST.waehlen('ordner'|'datei') -> Promise<string|null>
+ *
+ * Fehlt eine davon, blendet die Oberflaeche den Bereich aus, statt zu
+ * scheitern. Damit laesst sich das Gehaeuse tauschen, ohne diese Datei
+ * anzufassen.
  */
 
 (function () {
@@ -25,6 +33,7 @@
   var zettelAn = true;    // wie in PowerPoint: standardmaessig sichtbar
   var gewaehlt = null;    // zuletzt angeklicktes Element der Folie
   var offen = {};         // Feldname -> geaenderter Wert, noch nicht gespeichert
+  var bestand = null;     // was HOST.unterlagenLesen() zuletzt lieferte
 
   var E = function (id) { return document.getElementById(id); };
   var vorschau = E('vorschau');
@@ -134,6 +143,193 @@
     E('zettel').hidden = !zettelAn;
     E('b-zettel').classList.toggle('an', zettelAn);
     einpassen();
+  }
+
+  /* ------------------------------------------------------------ Unterlagen */
+
+  /* Das Material, aus dem ein Vortrag entsteht - und die Vortraege, die ihm
+     als Vorbild dienen. Noch ohne Modell: Hier wird nur verwaltet und
+     gezaehlt.
+
+     Gezaehlt wird, weil harte Regel 6 verlangt, dass vor dem Senden auf dem
+     Bildschirm steht, was gesendet wird. Die Zahl oben in der Leiste ist
+     dafuer schon da, bevor es ueberhaupt etwas zu senden gibt. */
+
+  function kannUnterlagen() {
+    return !!(HOST.unterlagenLesen && HOST.unterlagenSchreiben && HOST.waehlen);
+  }
+
+  function zahl(n) {
+    return n.toLocaleString('de-AT');
+  }
+
+  function unterlagenLaden() {
+    if (!kannUnterlagen()) return Promise.resolve();
+    return HOST.unterlagenLesen().then(function (b) {
+      bestand = b;
+      zeichneUnterlagen();
+    }).catch(function (e) {
+      melden('Unterlagen nicht lesbar: ' + e, 'schlecht');
+    });
+  }
+
+  /** Der einzige Weg, der werkstatt.json aendert. */
+  function unterlagenSetzen(neu, was) {
+    return HOST.unterlagenSchreiben(neu).then(function (b) {
+      bestand = b;
+      zeichneUnterlagen();
+      if (was) melden(was, 'gut');
+    }).catch(function (e) {
+      melden('Nicht gespeichert: ' + e, 'schlecht');
+    });
+  }
+
+  /** Der aktuelle Stand als das, was gespeichert werden kann. */
+  function alsEinstellungen() {
+    return {
+      unterlagen: bestand.unterlagen.map(function (u) {
+        return { pfad: u.pfad, aktiv: u.aktiv };
+      }),
+      vorlagen: bestand.vorlagen.map(function (v) { return { pfad: v.pfad }; })
+    };
+  }
+
+  function zeichneUnterlagen() {
+    if (!bestand) return;
+    E('material').hidden = false;
+
+    var ul = E('unterlagenliste');
+    ul.innerHTML = '';
+    bestand.unterlagen.forEach(function (u, i) {
+      var li = document.createElement('li');
+      li.className = (u.aktiv ? '' : 'aus') + (u.da ? '' : ' fehlt');
+      li.title = u.pfad;
+
+      var haken = document.createElement('input');
+      haken.type = 'checkbox';
+      haken.checked = !!u.aktiv;
+      haken.title = 'Mitschicken';
+      haken.addEventListener('change', function () {
+        var neu = alsEinstellungen();
+        neu.unterlagen[i].aktiv = haken.checked;
+        unterlagenSetzen(neu);
+      });
+
+      var name = document.createElement('span');
+      name.className = 'stoffname';
+      name.textContent = u.name;
+
+      var mass = document.createElement('span');
+      mass.className = 'zahl';
+      mass.textContent = u.da
+        ? (u.art === 'ordner' ? u.dateien + ' · ' : '') + zahl(u.zeichen)
+        : 'fehlt';
+
+      var weg = document.createElement('button');
+      weg.className = 'weg';
+      weg.textContent = '✕';
+      weg.title = 'Entfernen';
+      weg.addEventListener('click', function () {
+        var neu = alsEinstellungen();
+        neu.unterlagen.splice(i, 1);
+        unterlagenSetzen(neu, u.name + ' entfernt');
+      });
+
+      li.appendChild(haken);
+      li.appendChild(name);
+      li.appendChild(mass);
+      li.appendChild(weg);
+      ul.appendChild(li);
+    });
+
+    var vl = E('vorlagenliste');
+    vl.innerHTML = '';
+    bestand.vorlagen.forEach(function (v, i) {
+      var li = document.createElement('li');
+      li.className = v.da ? '' : 'fehlt';
+      li.title = v.pfad;
+      var name = document.createElement('span');
+      name.className = 'stoffname';
+      name.textContent = v.name;
+      var mass = document.createElement('span');
+      mass.className = 'zahl';
+      mass.textContent = v.da ? 'Vortrag' : 'keine folien.js';
+      var weg = document.createElement('button');
+      weg.className = 'weg';
+      weg.textContent = '✕';
+      weg.title = 'Entfernen';
+      weg.addEventListener('click', function () {
+        var neu = alsEinstellungen();
+        neu.vorlagen.splice(i, 1);
+        unterlagenSetzen(neu, v.name + ' entfernt');
+      });
+      li.appendChild(name);
+      li.appendChild(mass);
+      li.appendChild(weg);
+      vl.appendChild(li);
+    });
+
+    standMaterial();
+    E('materialhinweis').textContent = hinweisText();
+  }
+
+  function hinweisText() {
+    var fehlend = bestand.unterlagen.filter(function (u) { return !u.da; }).length;
+    if (fehlend) {
+      return fehlend + (fehlend === 1 ? ' Unterlage ist' : ' Unterlagen sind') +
+             ' nicht mehr am angegebenen Ort.';
+    }
+    var gekappt = bestand.unterlagen.filter(function (u) {
+      return u.abgeschnitten || u.zu_gross;
+    }).length;
+    if (gekappt) {
+      return 'Bei ' + gekappt + ' Unterlage(n) wurde gekürzt — zu viele oder ' +
+             'zu große Dateien. Die Zahl oben sagt, was wirklich zählt.';
+    }
+    if (!bestand.unterlagen.length) {
+      return 'Noch nichts angehängt. Hier kommt das Material hin, aus dem ' +
+             'der Vortrag entsteht.';
+    }
+    return 'Der Haken entscheidet, was an ein Modell ginge.';
+  }
+
+  /** Die Zahl in der Kopfleiste: Grundlage der harten Regel 6. */
+  function standMaterial() {
+    var s = E('materialstand');
+    if (!bestand || !bestand.unterlagen.length) { s.hidden = true; return; }
+    var aktiv = bestand.unterlagen.filter(function (u) { return u.aktiv && u.da; });
+    s.hidden = false;
+    s.textContent = aktiv.length + ' von ' + bestand.unterlagen.length +
+      ' · ' + zahl(bestand.summe_aktiv) + ' Zeichen';
+    E('materialsumme').textContent = zahl(bestand.summe_aktiv);
+  }
+
+  function anhaengen(art) {
+    HOST.waehlen(art).then(function (pfad) {
+      if (!pfad) return;                       // abgebrochen
+      var neu = alsEinstellungen();
+      var schon = neu.unterlagen.some(function (u) { return u.pfad === pfad; });
+      if (schon) { melden('Das hängt schon dran.'); return; }
+      neu.unterlagen.push({ pfad: pfad, aktiv: true });
+      unterlagenSetzen(neu, 'Angehängt: ' + pfad);
+    }).catch(function (e) {
+      melden('Auswahl nicht möglich: ' + e, 'schlecht');
+    });
+  }
+
+  function vorlageAnhaengen() {
+    HOST.waehlen('ordner').then(function (pfad) {
+      if (!pfad) return;
+      var neu = alsEinstellungen();
+      if (neu.vorlagen.some(function (v) { return v.pfad === pfad; })) {
+        melden('Diese Vorlage ist schon verlinkt.');
+        return;
+      }
+      neu.vorlagen.push({ pfad: pfad });
+      unterlagenSetzen(neu, 'Vorlage verlinkt: ' + pfad);
+    }).catch(function (e) {
+      melden('Auswahl nicht möglich: ' + e, 'schlecht');
+    });
   }
 
   /* ----------------------------------------------------------- Folienliste */
@@ -342,7 +538,13 @@
     if (feld) feld.focus();
   });
 
-  E('b-neu').addEventListener('click', function () { neuLesen().then(vorschauLaden); });
+  E('b-ordner').addEventListener('click', function () { anhaengen('ordner'); });
+  E('b-datei').addEventListener('click', function () { anhaengen('datei'); });
+  E('b-vorlage').addEventListener('click', vorlageAnhaengen);
+
+  E('b-neu').addEventListener('click', function () {
+    neuLesen().then(unterlagenLaden).then(vorschauLaden);
+  });
   E('b-weiter').addEventListener('click', function () { anVorschau({ sw: 'weiter' }); });
   E('b-zurueck').addEventListener('click', function () { anVorschau({ sw: 'zurueck' }); });
 
@@ -367,6 +569,7 @@
   einpassen();
   vorschauLaden();
   neuLesen();
+  unterlagenLaden();
   // Falls das Gehaeuse die Datei von aussen aendert
   if (HOST.beiAenderung) HOST.beiAenderung(function () { neuLesen(); vorschauLaden(); });
 })();

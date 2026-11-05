@@ -18,8 +18,10 @@ Beenden: Fenster schliessen, dann Strg+C im Terminal.
 
 import argparse
 import http.server
+import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -27,8 +29,23 @@ import threading
 import urllib.parse
 import webbrowser
 
-WURZEL = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HOST_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "host.js")
+VERSION = "0.3.0"
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+import unterlagen as U                                        # noqa: E402
+
+WURZEL = os.path.dirname(os.path.dirname(HIER))
+HOST_JS = os.path.join(HIER, "host.js")
+
+# Pro Start neu. Jeder /api/-Aufruf muss ihn mitbringen.
+#
+# Vorher las und schrieb der Dienst nur im Projektordner, und ein
+# Zugriffsschutz waere Zierde gewesen. Jetzt liest er Unterlagen von
+# ueberall auf der Platte - und ein Dienst auf 127.0.0.1 ist von jeder
+# offenen Webseite aus erreichbar. Der Token macht aus "wer den Port
+# errait" ein "wer das Fenster offen hat".
+TOKEN = secrets.token_urlsafe(24)
 
 BROWSER = (
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -49,13 +66,45 @@ def vortraege():
     return aus
 
 
-def sicherer_pfad(vortrag):
+def vortragsordner(vortrag):
     """Nur ein Vortragsordner direkt unter der Wurzel. Kein .., kein kern/."""
     if not vortrag or "/" in vortrag or "\\" in vortrag or vortrag.startswith("."):
         raise ValueError("Unzulaessiger Vortragsname.")
     if vortrag not in vortraege():
         raise ValueError("Unbekannter Vortrag: " + vortrag)
-    return os.path.join(WURZEL, vortrag, "folien.js")
+    return os.path.join(WURZEL, vortrag)
+
+
+def sicherer_pfad(vortrag):
+    """Die folien.js eines Vortrags - der einzige Weg zum Schreiben."""
+    return os.path.join(vortragsordner(vortrag), "folien.js")
+
+
+def waehler_oeffnen(art):
+    """Oeffnet den Auswahldialog des Betriebssystems, in einem eigenen Prozess.
+
+    Tk gehoert dem Hauptthread; dieser Dienst beantwortet Anfragen aber in
+    vielen. Ein kurzlebiger Unterprozess umgeht das, stirbt mit dem Dialog
+    und kann den Dienst nicht mitreissen, wenn Tk fehlt.
+    """
+    programm = (
+        "import sys, tkinter, tkinter.filedialog\n"
+        "w = tkinter.Tk(); w.withdraw(); w.attributes('-topmost', True)\n"
+        "art = sys.argv[1]\n"
+        "p = (tkinter.filedialog.askdirectory(title='Ordner waehlen')\n"
+        "     if art == 'ordner' else\n"
+        "     tkinter.filedialog.askopenfilename(title='Datei waehlen'))\n"
+        "sys.stdout.write(p or '')\n"
+    )
+    try:
+        fertig = subprocess.run([sys.executable, "-c", programm, art],
+                                capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if fertig.returncode != 0:
+        return None
+    pfad = (fertig.stdout or "").strip()
+    return pfad or None
 
 
 VOR_REGEX = "(,=:[!&|?{};+-*%<>~^"
@@ -163,14 +212,97 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(daten)
             return
 
-        if pfad == "/api/folien":
-            return self._folien_lesen()
+        if pfad.startswith("/api/"):
+            if not self._befugt():
+                return
+            if pfad == "/api/folien":
+                return self._folien_lesen()
+            if pfad == "/api/unterlagen":
+                return self._unterlagen_lesen()
+            if pfad == "/api/waehlen":
+                return self._waehlen()
+            if pfad == "/api/vortraege":
+                return self._json({"vortraege": vortraege()})
+            self.send_error(404)
+            return
 
         super().do_GET()
+
+    # ------------------------------------------------------------ Zugang
+
+    def _befugt(self):
+        """Token und Herkunft pruefen. Meldet selbst, wenn es nicht passt.
+
+        Der Token steht in der Adresse des Fensters und reist mit jeder
+        Anfrage mit. Die Herkunftspruefung kommt dazu, weil eine fremde
+        Seite zwar Anfragen schicken, die Antwort aber nur mit passendem
+        Origin lesen kann - wir lassen sie gar nicht erst durch.
+        """
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if not secrets.compare_digest((frage.get("t") or [""])[0], TOKEN):
+            self.send_error(403, "Falscher oder fehlender Token.")
+            return False
+        herkunft = self.headers.get("Origin")
+        if herkunft and herkunft != "http://" + self.headers.get("Host", ""):
+            self.send_error(403, "Fremde Herkunft.")
+            return False
+        return True
 
     def _vortrag(self):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (frage.get("vortrag") or [""])[0]
+
+    def _json(self, daten, code=200):
+        roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(roh)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(roh)
+
+    # -------------------------------------------------------- Unterlagen
+
+    def _unterlagen_lesen(self):
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        einstellungen = U.einstellungen_lesen(ordner)
+        antwort = U.bestand(einstellungen, WURZEL)
+        antwort["grenzen"] = {
+            "zeichen_datei": U.MAX_ZEICHEN_DATEI,
+            "dateien": U.MAX_DATEIEN,
+        }
+        self._json(antwort)
+
+    def _unterlagen_schreiben(self):
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("Erwartet wird ein Objekt.")
+            U.einstellungen_schreiben(ordner, daten)
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._unterlagen_lesen()
+
+    def _waehlen(self):
+        """Auswahldialog des Betriebssystems. Liefert einen Pfad oder null.
+
+        Der Browser darf den Pfad einer Datei nicht erfahren - deshalb
+        waehlt das Gehaeuse, nicht die Oberflaeche.
+        """
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        art = (frage.get("art") or ["ordner"])[0]
+        if art not in ("ordner", "datei"):
+            self.send_error(400, "Unbekannte Art.")
+            return
+        pfad = waehler_oeffnen(art)
+        self._json({"pfad": U.kuerzen(pfad, WURZEL) if pfad else None})
 
     def _folien_lesen(self):
         try:
@@ -190,7 +322,15 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # --------------------------------------------------------------- POST
 
     def do_POST(self):
-        if urllib.parse.urlparse(self.path).path != "/api/folien":
+        pfad = urllib.parse.urlparse(self.path).path
+        if not pfad.startswith("/api/"):
+            self.send_error(404)
+            return
+        if not self._befugt():
+            return
+        if pfad == "/api/unterlagen":
+            return self._unterlagen_schreiben()
+        if pfad != "/api/folien":
             self.send_error(404)
             return
         try:
@@ -235,6 +375,8 @@ def main():
     parser.add_argument("vortrag", nargs="?", help="Ordnername, z.B. 01-1_ISA")
     parser.add_argument("--kein-fenster", action="store_true",
                         help="nur den Dienst starten, nichts oeffnen")
+    parser.add_argument("--version", action="version",
+                        version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
 
     vorhanden = vortraege()
@@ -253,8 +395,8 @@ def main():
                  % (vortrag, ", ".join(vorhanden)))
 
     port = freier_port()
-    adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html?vortrag=%s"
-               % (port, urllib.parse.quote(vortrag)))
+    adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html?vortrag=%s&t=%s"
+               % (port, urllib.parse.quote(vortrag), TOKEN))
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Dienst)
     threading.Thread(target=server.serve_forever, daemon=True).start()

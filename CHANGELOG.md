@@ -1,5 +1,64 @@
 # Änderungen
 
+## 0.3.0 — 5. November 2026
+
+Fahrplan 2: **Unterlagen und Vorlagen**, noch ganz ohne Modell. Erstes
+Release, das nur das Python-Gehäuse betrifft — `vscode` und `tauri` sind
+eingefroren und bleiben auf 0.2.1.
+
+### Neu: das Material, aus dem ein Vortrag entsteht
+
+Unter der Folienliste hängen jetzt **Unterlagen** (Ordner oder einzelne
+Dateien) und **Vorlagen** (andere Vorträge als Vorbild). Ausgewählt wird
+über den Dialog des Betriebssystems — der Browser darf echte Pfade nicht
+erfahren, also wählt das Gehäuse.
+
+Jede Zeile zeigt Dateizahl und **Zeichen**, der Haken entscheidet, was
+mitginge, und die Summe steht oben in der Leiste. Zwei Ordner sind schnell
+70 000 Zeichen.
+
+**Das ist harte Regel 6, vorgezogen:** Vor dem Senden steht auf dem
+Bildschirm, was gesendet wird. Die Anzeige entsteht, bevor es ein Modell
+gibt, das etwas senden könnte — nachträglich angebaut wäre sie eine
+Behauptung, so ist sie eine Eigenschaft.
+
+Gespeichert in `<vortrag>/werkstatt.json`. Pfade unter der Wurzel werden
+relativ abgelegt, damit die Datei übertragbar bleibt; eingecheckt werden
+darf sie. Was nicht mehr am angegebenen Ort liegt, wird rot angezeigt und
+nicht stillschweigend übergangen — ebenso, wenn wegen zu vieler oder zu
+großer Dateien gekürzt wurde.
+
+### Sicherheit: der Dienst braucht jetzt einen Token
+
+Bisher las und schrieb der Dienst nur im Projektordner. Jetzt liest er
+Unterlagen von überall auf der Platte — und ein Dienst auf `127.0.0.1` ist
+von **jeder offenen Webseite** aus erreichbar.
+
+Deshalb: Jeder `/api/`-Aufruf braucht den Token, der beim Start gewürfelt
+und in die Adresse des Fensters gelegt wird; eine fremde `Origin` wird
+abgewiesen. Die Prüfung sitzt an einer Stelle, vor der Verteilung auf die
+Endpunkte, nicht in jedem einzelnen.
+
+### Neu: zwei Prüfstände ohne Browser
+
+| | |
+| --- | --- |
+| `host/lokal/pruefe_unterlagen.py` | 26 Prüfungen in einem Wegwerfordner |
+| `host/lokal/pruefe_dienst.py` | 23 Prüfungen gegen den laufenden Dienst |
+
+Zusammen mit den 84 im Browser sind das **133**. Der Dienst-Prüfstand fasst
+die echte `folien.js` an und stellt sie samt `werkstatt.json` byte-genau
+wieder her, auch wenn unterwegs etwas scheitert.
+
+### Grenzen, bewusst gezogen
+
+- Gelesen werden nur Textarten, die in einer Liste stehen. Ein PDF oder ein
+  Bild wird nicht angefasst — es in einen Prompt zu kippen hilft niemandem.
+- `node_modules`, `.git`, `target`, `__pycache__` und ihresgleichen werden
+  übergangen.
+- 300 Dateien je Unterlage, 200 000 Zeichen je Datei. Wird gekappt, steht
+  es da.
+
 ## 0.2.1 — 5. November 2026
 
 **Das Tauri-Gehäuse ist gebaut und gelaufen.** Bisher war es Quelltext, den

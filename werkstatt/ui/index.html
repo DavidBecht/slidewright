@@ -16,6 +16,7 @@
   <span class="marke">Slidewright</span>
   <span id="vortragname">—</span>
   <span class="luecke"></span>
+  <span id="materialstand" title="Was an ein Modell ginge" hidden></span>
   <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
   <span id="stand">bereit</span>
@@ -27,6 +28,25 @@
     <h2>Folien</h2>
     <ol id="folienliste"></ol>
     <p class="hinweis" id="listehinweis"></p>
+
+    <!-- Nur sichtbar, wenn das Gehäuse es kann. Siehe CLAUDE.md:
+         neue Fähigkeiten sind freiwillig, ein Gehäuse ohne sie blendet
+         aus statt abzustürzen. -->
+    <section id="material" hidden>
+      <h2>Unterlagen <span id="materialsumme" class="zahl"></span></h2>
+      <ul id="unterlagenliste" class="stoffliste"></ul>
+      <div class="stoffknoepfe">
+        <button id="b-ordner" title="Einen Ordner mit Material anhängen">+ Ordner</button>
+        <button id="b-datei" title="Eine einzelne Datei anhängen">+ Datei</button>
+      </div>
+      <p class="hinweis" id="materialhinweis"></p>
+
+      <h2>Vorlagen</h2>
+      <ul id="vorlagenliste" class="stoffliste"></ul>
+      <div class="stoffknoepfe">
+        <button id="b-vorlage" title="Einen anderen Vortrag als Vorbild verlinken">+ Vortrag</button>
+      </div>
+    </section>
   </aside>
 
   <main id="buehne">

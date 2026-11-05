@@ -1,0 +1,147 @@
+"""pruefe_unterlagen.py -- Prueft host/lokal/unterlagen.py.
+
+    python host/lokal/pruefe_unterlagen.py
+
+Reines Python, kein Browser, keine Abhaengigkeit. Laeuft in einem
+Wegwerfordner und fasst nichts im Projekt an.
+"""
+
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import unterlagen as U                                       # noqa: E402
+
+fehler = 0
+
+
+def pruefe(name, bedingung, zusatz=""):
+    global fehler
+    if bedingung:
+        print("OK   " + name)
+    else:
+        fehler += 1
+        print("FEHL %s%s" % (name, ("  -> " + str(zusatz)) if zusatz else ""))
+
+
+def datei(pfad, inhalt=""):
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    with io.open(pfad, "w", encoding="utf-8", newline="\n") as f:
+        f.write(inhalt)
+
+
+def main():
+    arbeit = tempfile.mkdtemp(prefix="slidewright-unterlagen-")
+    try:
+        wurzel = os.path.join(arbeit, "slidewright")
+        vortrag = os.path.join(wurzel, "meinvortrag")
+        stoff = os.path.join(arbeit, "stoff")
+
+        datei(os.path.join(vortrag, "folien.js"), "folien.push({});\n")
+        datei(os.path.join(stoff, "skript.md"), "Hallo Welt mit Ümlaut.")   # 22
+        datei(os.path.join(stoff, "code", "haupt.c"), "int main(){}")       # 11
+        datei(os.path.join(stoff, "bild.png"), "nicht text")
+        datei(os.path.join(stoff, "node_modules", "mist.js"), "x" * 5000)
+        datei(os.path.join(stoff, ".git", "config"), "x" * 5000)
+
+        print("== Einstellungen")
+        e = U.einstellungen_lesen(vortrag)
+        pruefe("ohne Datei kommt eine leere Fassung",
+               e == {"version": 1, "unterlagen": [], "vorlagen": []}, e)
+
+        datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")
+        pruefe("kaputte Datei wirft nicht",
+               U.einstellungen_lesen(vortrag)["unterlagen"] == [])
+
+        geschrieben = U.einstellungen_schreiben(vortrag, {
+            "unterlagen": [{"pfad": "../stoff", "aktiv": True},
+                           {"nonsens": 1}],
+            "vorlagen": [{"pfad": "x", "extra": "weg"}],
+            "boeses": "feld",
+        })
+        pruefe("unbekannte Felder fliegen raus",
+               "boeses" not in geschrieben and len(geschrieben["unterlagen"]) == 1,
+               geschrieben)
+        pruefe("Vorlage behaelt nur den Pfad",
+               geschrieben["vorlagen"] == [{"pfad": "x"}], geschrieben["vorlagen"])
+        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
+        pruefe("auf der Platte ist gueltiges JSON", json.loads(roh) == geschrieben)
+        pruefe("keine Nebendatei liegen geblieben",
+               not os.path.exists(os.path.join(vortrag, "werkstatt.json.neu")))
+
+        print("")
+        print("== Pfade")
+        innen = os.path.join(wurzel, "meinvortrag", "folien.js")
+        pruefe("Pfad unter der Wurzel wird relativ",
+               U.kuerzen(innen, wurzel) == "meinvortrag/folien.js",
+               U.kuerzen(innen, wurzel))
+        pruefe("Pfad ausserhalb bleibt absolut",
+               os.path.isabs(U.kuerzen(stoff, wurzel)), U.kuerzen(stoff, wurzel))
+        pruefe("kuerzen und auffuellen sind umkehrbar",
+               os.path.normpath(U.auffuellen(U.kuerzen(innen, wurzel), wurzel))
+               == os.path.normpath(innen))
+
+        print("")
+        print("== Sammeln")
+        dateien, abgeschnitten = U.dateien_sammeln(stoff)
+        namen = sorted(os.path.basename(d) for d in dateien)
+        pruefe("findet nur Text", namen == ["haupt.c", "skript.md"], namen)
+        pruefe("uebergeht node_modules und .git", not abgeschnitten)
+        eine, _ = U.dateien_sammeln(os.path.join(stoff, "skript.md"))
+        pruefe("eine Datei ergibt eine Liste", len(eine) == 1, eine)
+        keine, _ = U.dateien_sammeln(os.path.join(stoff, "bild.png"))
+        pruefe("ein Bild ergibt nichts", keine == [], keine)
+        weg, _ = U.dateien_sammeln(os.path.join(stoff, "gibtsnicht"))
+        pruefe("fehlender Pfad wirft nicht", weg == [])
+
+        print("")
+        print("== Bestand")
+        b = U.bestand({"unterlagen": [{"pfad": stoff, "aktiv": True}],
+                       "vorlagen": [{"pfad": "meinvortrag"}]}, wurzel)
+        u = b["unterlagen"][0]
+        pruefe("zaehlt beide Dateien", u["dateien"] == 2, u)
+        # "Hallo Welt mit Ümlaut." = 22 Zeichen, "int main(){}" = 12
+        pruefe("zaehlt Zeichen, nicht Bytes", u["zeichen"] == 34, u["zeichen"])
+        pruefe("Summe stimmt", b["summe"] == 34 and b["summe_aktiv"] == 34, b)
+        pruefe("erkennt den Ordner als Ordner", u["art"] == "ordner", u["art"])
+        pruefe("Vorlage mit folien.js gilt als da", b["vorlagen"][0]["da"] is True)
+
+        b2 = U.bestand({"unterlagen": [{"pfad": stoff, "aktiv": False}]}, wurzel)
+        pruefe("inaktive Unterlage zaehlt nicht zur aktiven Summe",
+               b2["summe"] == 34 and b2["summe_aktiv"] == 0, b2)
+
+        b3 = U.bestand({"unterlagen": [{"pfad": "gibtsnicht", "aktiv": True}]}, wurzel)
+        pruefe("fehlende Unterlage wird gemeldet, nicht verschwiegen",
+               b3["unterlagen"][0]["da"] is False and b3["summe"] == 0,
+               b3["unterlagen"][0])
+
+        print("")
+        print("== Grossе Dateien")
+        gross = os.path.join(arbeit, "gross")
+        datei(os.path.join(gross, "riesig.txt"), "x" * (U.MAX_ZEICHEN_DATEI + 500))
+        b4 = U.bestand({"unterlagen": [{"pfad": gross, "aktiv": True}]}, wurzel)
+        g = b4["unterlagen"][0]
+        pruefe("zu grosse Datei wird gedeckelt",
+               g["zeichen"] == U.MAX_ZEICHEN_DATEI, g["zeichen"])
+        pruefe("und als zu gross gemeldet", g["zu_gross"] == 1, g)
+
+        viele = os.path.join(arbeit, "viele")
+        for i in range(U.MAX_DATEIEN + 5):
+            datei(os.path.join(viele, "d%03d.md" % i), "x")
+        _, ab = U.dateien_sammeln(viele)
+        pruefe("zu viele Dateien werden abgeschnitten und gemeldet", ab)
+    finally:
+        shutil.rmtree(arbeit, ignore_errors=True)
+
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler
+                          else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,208 @@
+"""unterlagen.py -- Unterlagen und Vorlagen eines Vortrags verwalten.
+
+Unterlagen sind das Material, aus dem ein Vortrag entsteht: Skripten,
+Quelltext, Messdaten, Notizen. Vorlagen sind andere Vortraege, die als
+Vorbild dienen.
+
+Hier steht nur das Rechnen - Dateien finden, Text zaehlen, Einstellungen
+lesen und schreiben. Kein Server, kein Netz, kein Modell. Das macht diese
+Datei fuer sich pruefbar, und `pruefe_unterlagen.py` tut das auch.
+
+**Warum hier gezaehlt wird:** Harte Regel 6 sagt, dass vor dem Senden auf
+dem Bildschirm steht, was gesendet wird. Dafuer braucht die Oberflaeche eine
+ehrliche Zahl, und zwar bevor je ein Modell gerufen wird. Deshalb entsteht
+dieser Teil zuerst und ganz ohne KI.
+"""
+
+import io
+import json
+import os
+
+# Was als Text gilt. Alles andere wird aufgelistet, aber nicht gelesen -
+# ein PDF oder ein Bild in den Prompt zu kippen hilft niemandem.
+TEXTARTEN = {
+    ".md", ".txt", ".rst", ".adoc", ".org",
+    ".c", ".h", ".cpp", ".hpp", ".py", ".js", ".ts", ".jsx", ".tsx",
+    ".rs", ".go", ".java", ".cs", ".rb", ".php", ".sh", ".ps1",
+    ".html", ".css", ".svg", ".xml", ".json", ".yaml", ".yml", ".toml",
+    ".ini", ".cfg", ".csv", ".tsv", ".sql", ".asm", ".s", ".make",
+}
+
+# Ordner, die nie jemand als Unterlage meint
+UEBERGEHEN = {
+    ".git", ".svn", ".hg", "node_modules", "__pycache__", ".venv", "venv",
+    "target", "dist", "build", "bau", ".slidewright", ".vs", ".vscode",
+    ".idea", "Debug", "Release",
+}
+
+MAX_DATEIEN = 300        # je Unterlage
+MAX_ZEICHEN_DATEI = 200_000
+
+EINSTELLUNGSDATEI = "werkstatt.json"
+LEER = {"version": 1, "unterlagen": [], "vorlagen": []}
+
+
+# --------------------------------------------------------------- Pfade
+
+def kuerzen(pfad, wurzel):
+    """Relativ zur Slidewright-Wurzel, wenn er darunter liegt.
+
+    Damit bleibt werkstatt.json uebertragbar: Ein Vortrag, der neben
+    kern/ liegt, zeigt nicht auf C:\\Users\\irgendwer.
+    """
+    pfad = os.path.abspath(pfad)
+    try:
+        rel = os.path.relpath(pfad, wurzel)
+    except ValueError:
+        return pfad                      # anderes Laufwerk
+    if rel.startswith(".."):
+        return pfad
+    return rel.replace(os.sep, "/")
+
+
+def auffuellen(pfad, wurzel):
+    """Die Umkehrung von kuerzen()."""
+    if os.path.isabs(pfad):
+        return os.path.normpath(pfad)
+    return os.path.normpath(os.path.join(wurzel, pfad))
+
+
+# -------------------------------------------------------- Einstellungen
+
+def einstellungen_lesen(vortragsordner):
+    """werkstatt.json des Vortrags, oder eine leere Fassung.
+
+    Eine kaputte Datei wirft nicht - sie ist kein Grund, die Werkstatt
+    nicht zu oeffnen. Was nicht lesbar ist, gilt als nicht vorhanden.
+    """
+    pfad = os.path.join(vortragsordner, EINSTELLUNGSDATEI)
+    if not os.path.isfile(pfad):
+        return json.loads(json.dumps(LEER))
+    try:
+        with io.open(pfad, encoding="utf-8") as f:
+            daten = json.load(f)
+    except (ValueError, OSError):
+        return json.loads(json.dumps(LEER))
+    if not isinstance(daten, dict):
+        return json.loads(json.dumps(LEER))
+    return saeubern(daten)
+
+
+def saeubern(daten):
+    """Nur, was wir kennen, und nur in der Form, die wir erwarten."""
+    aus = {"version": 1, "unterlagen": [], "vorlagen": []}
+    for eintrag in daten.get("unterlagen") or []:
+        if isinstance(eintrag, dict) and isinstance(eintrag.get("pfad"), str):
+            aus["unterlagen"].append({
+                "pfad": eintrag["pfad"],
+                "aktiv": bool(eintrag.get("aktiv", True)),
+            })
+    for eintrag in daten.get("vorlagen") or []:
+        if isinstance(eintrag, dict) and isinstance(eintrag.get("pfad"), str):
+            aus["vorlagen"].append({"pfad": eintrag["pfad"]})
+    return aus
+
+
+def einstellungen_schreiben(vortragsordner, daten):
+    """Erst daneben, dann umbenennen - wie bei folien.js."""
+    daten = saeubern(daten)
+    ziel = os.path.join(vortragsordner, EINSTELLUNGSDATEI)
+    vorlaeufig = ziel + ".neu"
+    text = json.dumps(daten, indent=2, ensure_ascii=False) + "\n"
+    with io.open(vorlaeufig, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.replace(vorlaeufig, ziel)
+    return daten
+
+
+# ------------------------------------------------------------- Zaehlen
+
+def ist_textart(pfad):
+    return os.path.splitext(pfad)[1].lower() in TEXTARTEN
+
+
+def zeichen_zaehlen(pfad):
+    """Zeichen einer Textdatei. -1, wenn sie nicht lesbar ist.
+
+    Gezaehlt wird nach dem Dekodieren, nicht in Bytes: Ein Umlaut ist ein
+    Zeichen, und darauf kommt es an, wenn man abschaetzen will, was ein
+    Modell davon haelt.
+    """
+    try:
+        with io.open(pfad, encoding="utf-8", errors="replace") as f:
+            return len(f.read(MAX_ZEICHEN_DATEI + 1))
+    except OSError:
+        return -1
+
+
+def dateien_sammeln(pfad):
+    """Die Textdateien unter einem Pfad, sortiert.
+
+    Eine einzelne Datei ergibt eine Liste mit einem Eintrag. Ein Ordner
+    wird durchlaufen, ohne in Build- und Werkzeugordner zu steigen.
+    Liefert (liste, abgeschnitten).
+    """
+    if os.path.isfile(pfad):
+        return ([pfad] if ist_textart(pfad) else []), False
+    if not os.path.isdir(pfad):
+        return [], False
+
+    gefunden = []
+    for ordner, unter, dateien in os.walk(pfad):
+        unter[:] = sorted(u for u in unter
+                          if u not in UEBERGEHEN and not u.startswith("."))
+        for d in sorted(dateien):
+            if ist_textart(d):
+                gefunden.append(os.path.join(ordner, d))
+                if len(gefunden) > MAX_DATEIEN:
+                    return gefunden[:MAX_DATEIEN], True
+    return gefunden, False
+
+
+def bestand(einstellungen, wurzel):
+    """Was tatsaechlich da ist, mit Zahlen.
+
+    Das ist die Grundlage der Anzeige aus harter Regel 6. Darum steht hier
+    auch, was *nicht* geht: ein Pfad, den es nicht mehr gibt, eine Datei,
+    die zu gross ist. Eine Unterlage, die stillschweigend fehlt, ist
+    schlimmer als eine, die rot angezeigt wird.
+    """
+    aus = {"unterlagen": [], "vorlagen": [], "summe": 0, "summe_aktiv": 0}
+
+    for eintrag in einstellungen.get("unterlagen", []):
+        voll = auffuellen(eintrag["pfad"], wurzel)
+        da = os.path.exists(voll)
+        dateien, abgeschnitten = dateien_sammeln(voll) if da else ([], False)
+        zeichen = 0
+        zu_gross = 0
+        for d in dateien:
+            n = zeichen_zaehlen(d)
+            if n > MAX_ZEICHEN_DATEI:
+                zu_gross += 1
+                n = MAX_ZEICHEN_DATEI
+            zeichen += max(0, n)
+        satz = {
+            "pfad": eintrag["pfad"],
+            "name": os.path.basename(voll.rstrip("/\\")) or voll,
+            "art": "ordner" if os.path.isdir(voll) else "datei",
+            "aktiv": eintrag.get("aktiv", True),
+            "da": da,
+            "dateien": len(dateien),
+            "zeichen": zeichen,
+            "abgeschnitten": abgeschnitten,
+            "zu_gross": zu_gross,
+        }
+        aus["unterlagen"].append(satz)
+        aus["summe"] += zeichen
+        if satz["aktiv"]:
+            aus["summe_aktiv"] += zeichen
+
+    for eintrag in einstellungen.get("vorlagen", []):
+        voll = auffuellen(eintrag["pfad"], wurzel)
+        aus["vorlagen"].append({
+            "pfad": eintrag["pfad"],
+            "name": os.path.basename(voll.rstrip("/\\")) or voll,
+            "da": os.path.isfile(os.path.join(voll, "folien.js")),
+        })
+
+    return aus

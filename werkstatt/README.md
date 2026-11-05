@@ -25,6 +25,28 @@ schlägt die Folie im Editor auf.
 Das Umranden ist keine Zierde: Welcher Kasten getroffen wird, sieht man
 einer Folie nicht an. Karten liegen ineinander, SVG-Gruppen decken sich.
 
+## Unterlagen und Vorlagen
+
+Unter der Folienliste, nur im lokalen Gehäuse. **Unterlagen** sind das
+Material, aus dem der Vortrag entsteht — ein Ordner oder eine einzelne
+Datei, ausgewählt über den Dialog des Betriebssystems, weil der Browser
+echte Pfade nicht erfahren darf. **Vorlagen** sind andere Vorträge, die als
+Vorbild dienen.
+
+Jede Zeile zeigt, wie viele Dateien und wie viele **Zeichen** dahinter
+stehen; der Haken entscheidet, was mitgeschickt würde. Die Summe steht oben
+in der Leiste.
+
+**Das ist kein Schmuck, sondern harte Regel 6:** Vor dem Senden steht auf
+dem Bildschirm, was gesendet wird. Die Zahl ist deshalb da, bevor es
+überhaupt ein Modell gibt, das etwas senden könnte. Zwei Ordner sind schnell
+70 000 Zeichen — das sieht man lieber vorher als auf der Abrechnung.
+
+Gespeichert wird in `<vortrag>/werkstatt.json`: keine Geheimnisse, Pfade
+unter der Wurzel werden relativ abgelegt, die Datei darf eingecheckt werden.
+Was nicht mehr am angegebenen Ort liegt, wird rot angezeigt und nicht
+stillschweigend übergangen.
+
 ## Sprechzettel
 
 Unter der Folie, wie in PowerPoint, mit **N** oder dem Knopf umschaltbar.
@@ -52,7 +74,15 @@ HOST.schreiben(t)   -> Promise<void>     folien.js schreiben
 HOST.dunkel()       -> bool              dunkles Thema?        (freiwillig)
 HOST.beiAenderung(f) f rufen, wenn die Datei von außen geändert wurde
 HOST.imCodeOeffnen(stelle)  im Editor aufschlagen              (freiwillig)
+
+HOST.unterlagenLesen()       -> Promise<Bestand>               (freiwillig)
+HOST.unterlagenSchreiben(d)  -> Promise<Bestand>               (freiwillig)
+HOST.waehlen('ordner'|'datei') -> Promise<string|null>         (freiwillig)
 ```
+
+**Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser
+Funktionen, blendet sie den Bereich aus, statt zu scheitern — nur so dürfen
+`vscode` und `tauri` eingefroren bleiben, ohne kaputtzugehen.
 
 Jedes Gehäuse liefert sein eigenes `host.js` unter `/werkstatt/ui/host.js`
 aus. Ein neues Gehäuse ist diese eine Datei plus das, was dahinter liegt.
@@ -98,9 +128,27 @@ Dazu kommt in VS Code: Geschrieben wird über `WorkspaceEdit`, also greift
 ```bash
 python werkstatt/test/pruefe.py                       # Vorlage
 python werkstatt/test/pruefe.py ../pfad/zu/folien.js  # und weitere
+python host/lokal/pruefe_unterlagen.py                # Unterlagen, reines Python
+python host/lokal/pruefe_dienst.py                    # der laufende Dienst
+python werkstatt/test/pruefe_gehaeuse.py              # ein armes Gehäuse
 ```
 
-84 Prüfungen gegen echte Dateien, in zwei Durchgängen:
+**140 Prüfungen** insgesamt.
+
+- **`pruefe_unterlagen.py`** — Einstellungen lesen und schreiben, Pfade
+  kürzen und auffüllen, Textdateien finden, Zeichen zählen, Deckel bei zu
+  großen und zu vielen Dateien. Reines Python, läuft in einem
+  Wegwerfordner.
+- **`pruefe_dienst.py`** — startet den Dienst und spricht über HTTP mit
+  ihm: Token, fremde Herkunft, Unterlagen, Schreibweg. Stellt `folien.js`
+  und `werkstatt.json` hinterher byte-genau wieder her, auch wenn ein Test
+  unterwegs scheitert.
+- **`pruefe_gehaeuse.py`** — baut ein Gehäuse mit dem Pflichtteil der
+  Schnittstelle und *ohne* alles Freiwillige, und sieht nach, ob die
+  Oberfläche trotzdem durchläuft. Das ist die Prüfung, die `vscode` und
+  `tauri` am Leben hält, solange sie eingefroren sind.
+
+Dazu 84 Prüfungen im Browser, in zwei Durchgängen:
 
 - **`test.html`** — Blockgrenzen, Felder lesen und setzen, mehrzeilige
   Sprechzettel hin und zurück, Umsortieren, zusammengesetzte Werte,

@@ -228,15 +228,24 @@ docs/
   skills/          die wiederkehrenden Abläufe
 ```
 
+Im lokalen Gehäuse:
+
+```
+host/lokal/
+  werkstatt.py       Dienst und Fenster
+  unterlagen.py      Material finden, zählen, Einstellungen lesen/schreiben
+  host.js            was die Oberfläche von diesem Gehäuse bekommt
+  pruefe_unterlagen.py  reines Python, kein Browser
+  pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
+```
+
 **Geplant, noch nicht da:**
 
 ```
 werkstatt/ki/        Promptbau, Werkzeugdefinitionen, Antwortprüfung
                      — kennt das Gehäuse nicht, ruft nichts selbst auf
 host/lokal/ki.py     der einzige Ort, an dem ein Netzaufruf passiert
-host/lokal/
-  unterlagen.py      Unterlagen einlesen und zuschneiden
-  schluessel.py      Schlüssel aus Benutzerordner oder Umgebung
+host/lokal/schluessel.py   Schlüssel aus Benutzerordner oder Umgebung
 ```
 
 **Wo was liegt, das nicht Quelltext ist:**
@@ -293,6 +302,9 @@ Bevor etwas als fertig gilt:
   keines installiert werden.
 - `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
   Fernsteuerung berührt wurde.
+- `python host/lokal/pruefe_unterlagen.py` und
+  `python host/lokal/pruefe_dienst.py` laufen durch, wenn das lokale
+  Gehäuse berührt wurde. Beide brauchen keinen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
 - **Jede Modelländerung wurde als Diff gelesen, bevor sie geschrieben wurde** —
   auch die eigene beim Entwickeln.
@@ -352,9 +364,12 @@ Elementauswahl mit Hervorhebung, Textfelder, Sprechzettel in Markdown,
 Umsortieren, drei Netze gegen die weiße Seite. Darauf baut alles Weitere
 auf, ohne dass daran noch viel zu tun ist.
 
-**2 · Unterlagen und Vorlagen.** Ordner anhängen, Dateien auswählen, zeigen
-wie viel das in Zeichen ist. Noch kein Modell — nur die Verwaltung und die
-Anzeige. Billig, und ohne das hat der Chat nichts zu arbeiten.
+**2 · Unterlagen und Vorlagen.** ✓ *steht* — Ordner und Dateien anhängen
+über den Dialog des Betriebssystems, Haken je Unterlage, Dateizahl und
+Zeichen je Eintrag, Summe in der Kopfleiste. Gespeichert in
+`<vortrag>/werkstatt.json`. Noch kein Modell. Dass die Zahl schon da ist,
+bevor es etwas zu senden gibt, ist Absicht: Regel 6 soll nicht nachträglich
+angebaut werden müssen.
 
 **3 · Die KI-Schleife, erst eng.** Anfang: **eine ausgewählte Folie ändern**,
 Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
@@ -395,6 +410,12 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   sieht aus wie der Anfang einer Zeichenkette; wer das übersieht, liest die
   halbe Datei falsch und lehnt eine gültige ab. Die Heuristik steht dreimal
   da — JavaScript, Python, Rust — und muss zusammen geändert werden.
+- **Ein Dienst auf `127.0.0.1` ist von jeder offenen Webseite erreichbar.**
+  Solange nur im Projektordner gelesen wurde, war das zu verschmerzen. Seit
+  die Werkstatt Unterlagen von überall auf der Platte liest, nicht mehr:
+  Jeder `/api/`-Aufruf braucht den Token aus der Adresse, und eine fremde
+  `Origin` fliegt raus. Wer einen Endpunkt dazubaut, hängt ihn **unter**
+  `/api/` — die Prüfung sitzt dort, nicht in den einzelnen Handlern.
 - **Ein Modell erfindet Helfer, die es nicht gibt.** `H.zeitstrahl()` klingt
   plausibel und existiert nicht. Was `window.H` kann, muss im Prompt stehen,
   und die Antwort muss im iframe laufen, bevor sie geschrieben wird.
