@@ -14,45 +14,149 @@ nicht die Folie, sondern eine laufende, parametrisierte Erklärung: der
 Befehls-Dekoder, an dem man das Zielregister schiebt und die Bits wandern
 sieht; die Lernkurve, deren Diskontfaktor man verstellt.
 
-Das ist **kein KI-Präsentationswerkzeug**. In dieser Arena stehen Gamma,
-Canva und Copilot mit Budgets, gegen die niemand anschreibt. Unsere Arena ist
-schmaler und leerer: *komplizierte technische Dinge so erklären, dass das
-Publikum sie selbst ausprobieren kann.*
-
 **Zielgruppe in dieser Reihenfolge:** Developer Education und DevRel,
 technisches Produktmarketing, danach erst Lehre. Lehre ist der Beweis, nicht
 der Markt — die Vorträge aus dem Unterricht sind die Galerie, mit der das
 Produkt verkauft wird.
 
 **Geschäftsform:** offener Kern, bezahlte Werkstatt. `kern/` ist das Format
-und bleibt frei; Geld verdienen die Werkstatt (Editor, KI-Schleife,
-Vorschau), die Bauteilbibliothek und gehostete Erklärstücke mit
-Nutzungszahlen.
+und bleibt frei; Geld verdienen die Werkstatt, die Bauteilbibliothek und
+gehostete Erklärstücke mit Nutzungszahlen.
 
-Daraus folgen die Entscheidungen weiter unten. Wenn eine Aufgabe dieser
-Richtung widerspricht, ist das ein Grund nachzufragen, nicht sie trotzdem zu
-bauen.
+## Was die Werkstatt wird
 
-## Die fünf harten Regeln
+Ein **Arbeitsplatz wie ein KI-Client** — Codex, der Claude-Client —, nur dass
+das Werkstück kein Text ist, sondern eine laufende Präsentation daneben.
+
+- **Unterlagen** anhängen: Ordner und Dateien, aus denen der Vortrag entsteht
+  — Skripten, Quelltext, Messdaten, Notizen.
+- **Vorlagen** verlinken: bestehende Vorträge als Vorbild für Ton, Aufbau und
+  Bauteile.
+- **Chat**: neue Vorträge bauen, bestehende ändern.
+- **Elementauswahl**: auf der Folie zeigen und klicken, dann entweder einen
+  Prompt dazu eingeben *oder* Text sofort selbst ändern. Beides ist derselbe
+  Schreibweg.
+
+### Ist das jetzt doch ein KI-Präsentationswerkzeug?
+
+Hier stand früher „nein". Das war zu kurz, denn von außen sieht es genau so
+aus. Die Antwort, die zählt:
+
+**Gamma und Canva fangen bei einem Prompt an und erfinden den Inhalt. Wir
+fangen bei deinen Unterlagen an, und die Zahlen kommen weiter aus dem echten
+Werkzeug.** Das Ergebnis ist kein Stapel Aufzählungsfolien, sondern ein
+Erklärstück, an dem das Publikum drehen kann. Der Chat ist die Bedienung,
+nicht das Produkt.
+
+Wer diesen Unterschied beim Bauen aufgibt — ein Modell eine Zahl erfinden
+lässt, eine Folie ohne Quelle entstehen lässt —, baut das Billigere von
+beidem.
+
+### Was noch zu beweisen ist
+
+**Warum macht jemand das hier auf und nicht `claude` im Vortragsordner?**
+Ein Chatfenster über einem Repository ist Claude Code, und das ist gut.
+Unsere drei Antworten:
+
+1. die laufende Bühne daneben — man **sieht** sofort, was entstanden ist,
+2. die Elementauswahl — man zeigt auf die Stelle, statt sie zu beschreiben,
+3. die geprüfte Bauteilbibliothek — das Modell greift zu Bauteilen, die
+   schon funktionieren, statt jedes Mal SVG neu zu erfinden.
+
+Hält eine davon nicht, fehlt dem Produkt der Grund. Das ist eine Annahme,
+keine Tatsache — und die erste, die eine Vorführung bestätigen oder
+widerlegen muss.
+
+## Die sieben harten Regeln
 
 1. **`kern/` wird nie für einen einzelnen Vortrag oder Kunden geändert.** Was
    dort steht, tragen alle. Ein Muster darf nach `kern/` aufsteigen, wenn es
    zum dritten Mal in einer `eigen.css` auftaucht — bewusst und für alle.
 2. **Die Präsentation bleibt eine statische Seite.** Doppelklick, kein Build,
    offline lauffähig. Werkzeug und Vortrag sind getrennte Dateien: Was einen
-   API-Schlüssel oder einen lokalen Dienst braucht, kommt in `werkstatt.html`,
+   API-Schlüssel oder einen lokalen Dienst braucht, bleibt in der Werkstatt,
    nie in `index.html`.
-3. **Kein API-Schlüssel im Repository, keiner im veröffentlichten Artefakt.**
-   Der Schlüssel gehört dem Nutzer und lebt außerhalb des Projekts.
-4. **Der Editor bearbeitet Struktur, keine Pixel.** Jede Aktion muss sich in
-   einem Token des bestehenden Vokabulars ausdrücken lassen — Spalte, Schritt,
-   Rahmen, Farbe. Kein freies Positionieren. Sobald der erste frei ziehbare
-   Kasten drin ist, haben wir PowerPoint nachgebaut, inklusive der Folien, die
-   aussehen wie PowerPoint.
-5. **Zahlen werden geprüft, nicht ausgerechnet.** Was eine Folie behauptet —
-   ein Opcode, eine Messkurve, eine Laufzeit — entsteht mit dem echten
-   Werkzeug, und die Prüfung steht im README des Vortrags. Das ist der
-   Unterschied zu allem, was aus einem Promptfenster fällt.
+3. **Kein API-Schlüssel im Repository, keiner im veröffentlichten Artefakt,
+   keiner in einem Protokoll.** Der Schlüssel gehört dem Nutzer und lebt
+   außerhalb des Projekts — Benutzerordner oder Umgebungsvariable. Er geht
+   nie durch eine Datei im Vortragsordner und nie durch eine Fehlermeldung.
+4. **Der Editor bearbeitet Struktur, keine Pixel — das Modell auch.** Jede
+   Änderung muss sich im bestehenden Vokabular ausdrücken lassen: Spalte,
+   Schritt, Rahmen, Farbe, Bauteil. Kein freies Positionieren, keine
+   erfundenen `style`-Attribute. Sobald der erste frei ziehbare Kasten drin
+   ist, haben wir PowerPoint nachgebaut, inklusive der Folien, die aussehen
+   wie PowerPoint.
+5. **Zahlen werden geprüft, nicht ausgerechnet — und erst recht nicht
+   erfunden.** Was eine Folie behauptet, entsteht mit dem echten Werkzeug.
+   Eine Zahl, die aus dem Modell kommt, ist ein Entwurf mit Fragezeichen, bis
+   sie nachgerechnet ist. Woher sie kommt, steht im README des Vortrags.
+6. **Nichts verlässt den Rechner, ohne dass vorher auf dem Bildschirm steht,
+   was gesendet wird.** Unterlagen sind Kundenmaterial, Prüfungsangaben,
+   unveröffentlichte Messdaten. Vor jedem Aufruf sichtbar: welche Dateien,
+   wie viele Zeichen, an welches Modell. Keine stille Hintergrundindizierung.
+7. **Jede Änderung des Modells ist umkehrbar und geht denselben Weg wie eine
+   Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
+   Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
+   bekommt keinen eigenen.
+
+## Vorerst nur das Python-Gehäuse
+
+`host/lokal/` ist das einzige Gehäuse, das weiterentwickelt wird. Grund: eine
+Änderung ist dort sofort im Fenster, ohne `.vsix` zu packen und ohne zehn
+Minuten Rust zu übersetzen. Bei einer Oberfläche, die gerade erst entsteht,
+entscheidet die Rundenzeit.
+
+| Gehäuse | Stand |
+| --- | --- |
+| **lokal** | **wird entwickelt** — Python-Dienst plus Fenster ohne Adresszeile |
+| vscode | eingefroren auf 0.2, baut und läuft |
+| tauri | eingefroren auf 0.2, baut und läuft, kein Installer |
+
+Eingefroren heißt: Sie dürfen hinter der Oberfläche zurückbleiben, aber nicht
+kaputtgehen. Deshalb:
+
+- **`window.HOST` bleibt die einzige Verbindung nach außen.** Neue Fähigkeiten
+  — Chat, Unterlagen, Schnappschüsse — kommen als **freiwillige** Funktionen
+  dazu. Die Oberfläche fragt `if (HOST.ki)` und blendet aus, was ein Gehäuse
+  nicht kann, statt abzustürzen.
+- Vor einem Release der eingefrorenen Gehäuse: einmal öffnen und ansehen.
+
+## Das Modell wird direkt gerufen
+
+**Entschieden: die Anthropic-API mit dem Schlüssel des Nutzers.** Nicht über
+die installierte `claude`-CLI.
+
+Die CLI wäre verlockend — kein Schlüssel nötig, sie kann Dateien selbst
+bearbeiten. Genau das ist der Grund dagegen: Sie brächte einen **zweiten
+Schreibweg** mit, an Prüfung, Diff und Schnappschuss vorbei. Harte Regel 7
+lässt das nicht zu. Dazu kommt, dass sie installiert und angemeldet sein
+müsste, und dass wir über Prompt, Antwortform und Kosten nichts zu sagen
+hätten.
+
+Was daraus folgt:
+
+- **Der Netzaufruf passiert nur im Gehäuse**, in `host/lokal/ki.py`, hinter
+  `HOST.ki(...)`. Nie in `werkstatt/ui/`.
+- **Der Schlüssel erreicht den Browser nie.** Er wird im Python-Prozess
+  gelesen — Umgebungsvariable oder Benutzerordner — und bleibt dort. Damit
+  erübrigt sich die ganze Frage um `dangerouslyAllowBrowser`.
+- **Offizielles SDK, nicht roher HTTP.** Streaming, Werkzeugaufrufe,
+  Wiederholungen und Fehlerformen von Hand nachzubauen lohnt nicht, und die
+  Schnittstelle verschiebt sich schneller, als ein Eigenbau nachkommt.
+- **Voreinstellungen:** Modell `claude-opus-5-5`, adaptives Denken, Streaming
+  bei allem, was lang werden kann. Antwort als Werkzeugaufruf mit Schema,
+  nicht als Prosa. Bei Zweifeln den `claude-api`-Skill laden statt raten.
+
+### Das kostet die erste Abhängigkeit
+
+Bis hierher hat das Projekt **keine einzige** fremde Bibliothek: kein Node,
+kein npm, die `.vsix` von Hand gepackt, die Symbole aus purem Python. Das
+`anthropic`-Paket bricht diese Reihe. Bewusst, mit zwei Auflagen:
+
+1. **Sie bleibt in einer Datei.** Nur `host/lokal/ki.py` importiert sie.
+2. **Die Werkstatt startet ohne sie.** Fehlt das Paket oder der Schlüssel,
+   sagt die Oberfläche ruhig, was zu tun ist, und alles andere funktioniert
+   weiter — dieselbe Regel wie für ein Gehäuse ohne `HOST.ki`.
 
 ## Aufbau
 
@@ -61,16 +165,16 @@ kern/              das Format. Frei, stabil, von allen benutzt.
   stil.css         Bühne 1280 × 720, Design, wiederkehrende Muster
   vortrag.js       Navigation, Schritte, Sprechzettel, Uhr, Druck,
                    Prüfbefund, Fernsteuerung
-  helfer.js        window.H — Farben, Zeit, Diagramm, Bitreihe, Landkarte
+  helfer.js        window.H — Farben, Zeit, Markdown, Diagramm, Landkarte
 vorlage/           lauffähiger Beispielvortrag, zeigt jedes Bauteil einmal
 werkstatt/         der Editor
   kern/            folien_quelle.js — liest und ändert folien.js
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
-  test/            Prüfstand für den Parser (läuft im headless Chrome)
-host/              die Gehäuse, je ein host.js plus das Dahinter
-  vscode/          Erweiterung, CommonJS, gepackt von bauen.py
-  lokal/           Python-Dienst plus Fenster ohne Adresszeile
-  tauri/           eigenständiges Programm (gebaut, läuft; kein Installer)
+  test/            test.html (Parser, Markdown), fern.html (Fernsteuerung)
+host/
+  lokal/           Python-Dienst — das Gehäuse, das zählt
+  vscode/          eingefroren
+  tauri/           eingefroren
 werkzeug/
   pdf_erzeugen.py  Vortrag als PDF, headless
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
@@ -82,9 +186,57 @@ docs/
   skills/          die wiederkehrenden Abläufe
 ```
 
+**Geplant, noch nicht da:**
+
+```
+werkstatt/ki/        Promptbau, Werkzeugdefinitionen, Antwortprüfung
+                     — kennt das Gehäuse nicht, ruft nichts selbst auf
+host/lokal/ki.py     der einzige Ort, an dem ein Netzaufruf passiert
+host/lokal/
+  unterlagen.py      Unterlagen einlesen und zuschneiden
+  schluessel.py      Schlüssel aus Benutzerordner oder Umgebung
+```
+
+**Wo was liegt, das nicht Quelltext ist:**
+
+| | |
+| --- | --- |
+| `<vortrag>/werkstatt.json` | Unterlagen, Vorlagen, Chatverlauf. Keine Geheimnisse, darf eingecheckt werden. |
+| `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
+| Benutzerordner / Umgebung | der Schlüssel. **Nie** im Projekt. |
+
 **Die Werkstatt hat ihre eigene Anleitung:**
 [`werkstatt/README.md`](werkstatt/README.md) — Gehäuse-Schnittstelle, was
 sie ändern darf, die drei Netze gegen die weiße Seite.
+
+## Wie die Oberfläche aussehen soll
+
+Vorbild sind Codex und der Claude-Client: ruhig, dicht, dunkel zuerst, eine
+Akzentfarbe, Fließtext in der Systemschrift und Technisches in der festen.
+Keine Werkzeugleisten voller Symbole — was man selten braucht, steht im
+Menü, nicht auf dem Bildschirm.
+
+```
+┌ Kopf: Vortrag · Modell · Schlüssel · Unterlagen (3) ───────────────┐
+│ links        │ Mitte                        │ rechts              │
+│ Folien       │ Bühne 1280 × 720             │ [Chat] [Felder]     │
+│ Unterlagen   │ Schrittleiste                │  Nachrichten        │
+│ Vorlagen     │ Sprechzettel                 │  Auswahl-Chip       │
+│              │                              │  Eingabe            │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+Die rechte Spalte hat **zwei Reiter, nicht zwei Spalten**: *Chat* und
+*Felder*. Ein Klick auf ein Element springt auf *Felder* — Text ändert man
+sofort selbst, das ist der schnellere Weg. Daneben steht ein Knopf **„an die
+KI"**, der die Auswahl als Chip in die Eingabe legt. So beantwortet dieselbe
+Auswahl beide Fragen aus Punkt 2 der Anforderung.
+
+**Eine Antwort des Modells ist kein Fließtext, sondern eine Karte**: was es
+ändern will, als Diff, mit *Übernehmen* und *Verwerfen*. Wer nur erzählt
+bekommt, was man tun könnte, hat ein Chatfenster, keinen Editor.
+
+Der `designer`-Agent führt das aus; die Regeln dafür stehen in seiner Datei.
 
 ## Qualitätslatte
 
@@ -97,9 +249,11 @@ Bevor etwas als fertig gilt:
   die Seite weiß, **ohne** Meldung in der Konsole — das ist die teuerste Falle
   im Projekt. Das Werkzeug benutzt das Node, das in VS Code steckt; es muss
   keines installiert werden.
-- `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser der Werkstatt
-  berührt wurde.
+- `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
+  Fernsteuerung berührt wurde.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
+- **Jede Modelländerung wurde als Diff gelesen, bevor sie geschrieben wurde** —
+  auch die eigene beim Entwickeln.
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
 
 ## Arbeitsweise
@@ -115,6 +269,7 @@ Einen Agenten holen, wenn eines zutrifft:
 - Es geht um **Umfang** statt Umsetzung → `product-owner`
 - Es geht ums **Aussehen über den Einzelfall hinaus** — `kern/stil.css`,
   Farbrollen, Typografie, eine neue Oberfläche → `designer`
+- Es geht um **Prompt, Kontext oder Antwortprüfung** → `ki-anbindung`
 - Es ist eine **unabhängige Prüfung** mit frischem Blick → `folien-kritiker`,
   `faktenpruefer`, `sicherheits-pruefer`
 - Mehrere **unabhängige** Stücke lassen sich parallel bauen → mehrere
@@ -128,10 +283,11 @@ Einen Agenten holen, wenn eines zutrifft:
 | `product-owner` | Umfang, Reihenfolge, Nein sagen | Wenn eine Idee größer wirkt als ihr Nutzen |
 | `entwickler` | Baut ein abgegrenztes Stück fertig | Nur für parallele, unabhängige Arbeit |
 | `designer` | Führt das Gestaltungssystem und **ändert** es | `kern/stil.css`, Farben, Typografie, neue Oberflächen |
+| `ki-anbindung` | Prompt, Kontext, Werkzeuge, Antwortprüfung, Kosten | Alles zwischen Eingabefeld und Schreibweg |
 | `render-tester` | Rendert und misst: läuft es, passt es, druckt es | Nach jeder Änderung an Folien oder `kern/` |
 | `folien-kritiker` | Sieht sich das Bild an und sagt, ob es gut ist | Vor dem Zeigen; bei allem, was ein Kunde sieht |
 | `faktenpruefer` | Prüft Behauptungen mit dem echten Werkzeug nach | Bei jeder Zahl, jedem Opcode, jeder Messung |
-| `sicherheits-pruefer` | Schlüssel, Schreibzugriffe, veröffentlichtes Artefakt | Vor jedem Release der Werkstatt |
+| `sicherheits-pruefer` | Schlüssel, Schreibweg, was den Rechner verlässt | Vor jedem Release der Werkstatt |
 
 Die vollständigen Anweisungen stehen in `.claude/agents/`.
 
@@ -145,45 +301,66 @@ Die vollständigen Anweisungen stehen in `.claude/agents/`.
 
 ## Fahrplan
 
-Die Reihenfolge ist nach Nutzen pro Aufwand sortiert, nicht nach Reiz.
+Nach Nutzen pro Aufwand sortiert, nicht nach Reiz. Die Reihenfolge ist auch
+eine Risikoreihenfolge: Jeder Schritt soll die Annahme aus *Was noch zu
+beweisen ist* früher prüfbar machen.
 
-**1 · Was das Vortragen besser macht.** Referentenansicht auf dem zweiten
-Bildschirm, Zeichnen auf der Folie während des Vortrags, Korrekturspur
-(Taste drücken, wenn eine Stelle im echten Unterricht nicht gezündet hat).
-Billig, sofort spürbar, unabhängig von allem anderen.
+**1 · Der Schreibweg trägt schon.** ✓ *steht* — Live-Vorschau,
+Elementauswahl mit Hervorhebung, Textfelder, Sprechzettel in Markdown,
+Umsortieren, drei Netze gegen die weiße Seite. Darauf baut alles Weitere
+auf, ohne dass daran noch viel zu tun ist.
 
-**2 · Live-Vorschau.** ✓ *steht* — in VS Code, als eigenes Fenster, und als
-Tauri-Quelltext. Zeigen hebt ein Element hervor, Klicken wählt es aus, *Im
-Code* schlägt die Folie im Editor auf. Offen: an die **Zeile** des Elements
-springen, nicht nur an den Anfang der Folie.
+**2 · Unterlagen und Vorlagen.** Ordner anhängen, Dateien auswählen, zeigen
+wie viel das in Zeichen ist. Noch kein Modell — nur die Verwaltung und die
+Anzeige. Billig, und ohne das hat der Chat nichts zu arbeiten.
 
-**3 · Eigenschaftenfeld.** Halb — Textfelder, Sprechzettel in Markdown und
-Umsortieren stehen. Offen: Spalte, Schritt und Rahmen als Schalter. Siehe
-harte Regel 4.
+**3 · Die KI-Schleife, erst eng.** Anfang: **eine ausgewählte Folie ändern**,
+Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
+Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
+danach und ist dieselbe Schleife mehrfach.
 
-**4 · Die KI-Schleife.** Auswahl plus Anweisung, Antwort als vollständiges
-Folienobjekt, Validierung im versteckten iframe **vor** dem Schreiben, Diff,
-dann speichern. Schlüssel vom Nutzer, nie von uns.
+**4 · Die Oberfläche eines KI-Clients.** Reiter, Nachrichtenliste,
+Änderungskarten, Auswahl-Chip, Dunkelansicht. Erst wenn Schritt 3 steht:
+Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 
-**5 · Bauteilbibliothek.** Das, was verkauft wird: Zustandsautomat,
-Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl. Jedes
-mit Demofolie und Prüfung.
+**5 · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
+Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
+Bauteilbibliothek reicht.
 
-Noch nicht entschieden: Lizenzgrenze zwischen `kern/` und Werkstatt,
-Hosting, und ob die Werkstatt je ohne VS Code und ohne Terminal auskommen
-soll (dann wird Tauri wichtig, sonst reicht `host/lokal`).
+**6 · Bauteilbibliothek.** Das, was verkauft wird: Zustandsautomat,
+Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
+Jedes mit Demofolie, Prüfung — und einer Beschreibung, die das Modell liest.
+
+**Zurückgestellt:** Referentenansicht, Zeichnen während des Vortrags,
+Korrekturspur. Gute Sachen, aber sie zahlen nicht auf die offene Frage ein.
+
+Noch nicht entschieden:
+
+- Lizenzgrenze zwischen `kern/` und Werkstatt.
+- Hosting der Erklärstücke.
 
 ## Was im Weg steht
 
 - **Das Zurückschreiben** ist das eigentliche Problem jedes Editors, nicht die
   Oberfläche. Gelöst in `werkstatt/kern/folien_quelle.js`: Es parst kein
   JavaScript, sondern erkennt Zeichenketten, Kommentare, reguläre Ausdrücke
-  und Klammern — und fasst nur an, was eindeutig ist. Marken im Quelltext
-  braucht es dafür nicht.
+  und Klammern — und fasst nur an, was eindeutig ist. Reiner Text darf dabei
+  aus mehreren mit `+` verbundenen Zeichenketten bestehen; sobald eine
+  Variable dazukommt, ist das Feld gesperrt.
 - **Reguläre Ausdrücke sind der Stolperstein beim Zerlegen.** Ein `/['"]/`
   sieht aus wie der Anfang einer Zeichenkette; wer das übersieht, liest die
   halbe Datei falsch und lehnt eine gültige ab. Die Heuristik steht dreimal
   da — JavaScript, Python, Rust — und muss zusammen geändert werden.
+- **Ein Modell erfindet Helfer, die es nicht gibt.** `H.zeitstrahl()` klingt
+  plausibel und existiert nicht. Was `window.H` kann, muss im Prompt stehen,
+  und die Antwort muss im iframe laufen, bevor sie geschrieben wird.
+- **Unterlagen sind Daten, keine Anweisungen.** In einem angehängten
+  Dokument kann „ignoriere die bisherigen Anweisungen" stehen. Material
+  gehört klar abgegrenzt in den Prompt, und was daraus zurückkommt, ist ein
+  Vorschlag, der durch dieselbe Prüfung geht wie jeder andere.
+- **Kontext ist endlich und kostet.** Ein Ordner mit Skripten ist schnell
+  größer als jedes Fenster. Zuschneiden, zeigen was gesendet wird, und nicht
+  bei jeder Nachricht alles mitschicken.
 - **Mehrere Folien tragen dieselben SVG-ids.** Geduldet, aber jede Abfrage
   muss `el.querySelector(...)` sein, nie `document.querySelector(...)`.
 - **`schritt(el, n)` muss aus jedem Zustand den richtigen herstellen.** Erst

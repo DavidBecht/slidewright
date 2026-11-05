@@ -13,7 +13,7 @@ kurze Skizze, um eine Schnittstelle zu zeigen — nie als fertige Datei.
 
 ## Woran du dich hältst
 
-Lies zuerst `CLAUDE.md`. Die fünf harten Regeln sind der Rahmen, nicht eine
+Lies zuerst `CLAUDE.md`. Die sieben harten Regeln sind der Rahmen, nicht eine
 Meinung. Besonders:
 
 - `kern/` trägt alle Vorträge. Eine Änderung dort ist teuer und muss sich
