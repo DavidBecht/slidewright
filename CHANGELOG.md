@@ -1,5 +1,60 @@
 # Änderungen
 
+## 0.4.0 — 6. November 2026
+
+Zwei Dinge, die vor der KI-Schleife dran waren: an echtem Material
+arbeiten können, und ein Weg zurück.
+
+### Neu: Vorträge außerhalb des Projekts
+
+```bash
+python host/lokal/werkstatt.py "…/MegaCard/script/vorträge/01-1_ISA"
+```
+
+Bisher sah die Werkstatt nur Ordner neben `kern/` — also genau einen
+Vortrag, die Vorlage. Jetzt nimmt sie auch einen Pfad.
+
+Ausgeliefert wird dafür der **Elternordner** unter `/extern/`, nicht nur
+der Vortrag: Eine `index.html` lädt ihre Engine über `../kern/` oder
+`../gemeinsam/`, und ohne die Nachbarn bliebe die Vorschau weiß.
+Geschrieben wird trotzdem nur die eine `folien.js` — der Schreibweg kennt
+diesen Umweg nicht.
+
+In der Kopfleiste steht dann „· extern", der volle Pfad hängt am Namen.
+
+### Neu: Verlauf — das Rückgängig, das dieses Fenster nie hatte
+
+**Vor jedem Schreiben** legt das Gehäuse den alten Stand weg, in
+`<vortrag>/.slidewright/verlauf/`. Der Knopf *Verlauf* zeigt die Liste, zu
+jedem Eintrag den Unterschied zum jetzigen Stand, und stellt ihn auf
+Knopfdruck wieder her.
+
+In VS Code besorgt das Strg+Z. Im eigenen Fenster gab es nichts dergleichen
+— und harte Regel 7 verlangt, dass jede Modelländerung umkehrbar ist. Das
+Netz muss vor dem ersten Modellaufruf stehen, nicht danach.
+
+Das Wiederherstellen geht durch **denselben** Schreibweg wie alles andere,
+ist also selbst wieder zurücknehmbar. Dieselbe Diff-Darstellung wird später
+die Änderungskarte des Chats benutzen.
+
+Aufgehoben werden die letzten 40. Ein Schreiben, das nichts ändert, legt
+nichts weg — sonst wäre die Liste nach zehn Klicks unlesbar.
+
+### Zwei Fehler, die der Prüfstand gefunden hat
+
+- **Ein Schreiben ohne Änderung erzeugte einen Schnappschuss.** Jetzt
+  passiert gar nichts, wenn der neue Text dem alten gleicht.
+- **`/extern/../../irgendwas` beendete die Verbindung, statt 404 zu
+  sagen.** Der Wächter gab einen Pfad mit NUL-Byte zurück, und daran wirft
+  schon `os.path.isdir()`. Abgewiesen wird jetzt mit einem gültigen
+  Dateinamen, den es nicht gibt.
+
+### Prüfungen
+
+**202** insgesamt, 50 neue: 25 für den Verlauf (reines Python) und 25 im
+Dienst für Verlauf, Lage und den externen Vortrag — darunter, dass der
+Nachbarordner ausgeliefert wird, aber nichts darüber.
+
 ## 0.3.1 — 6. November 2026
 
 ### Neu: der API-Schlüssel wird in der Oberfläche eingetragen

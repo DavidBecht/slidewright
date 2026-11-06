@@ -17,6 +17,7 @@
   <span id="vortragname">—</span>
   <span class="luecke"></span>
   <span id="materialstand" title="Was an ein Modell ginge" hidden></span>
+  <button id="b-verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
   <button id="b-schluessel" hidden>Schlüssel</button>
   <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
@@ -87,6 +88,23 @@
 </div>
 
 <div id="meldung"></div>
+
+<!-- Vor jedem Schreiben legt das Gehäuse den alten Stand weg. Hier sieht
+     man, was sich seither geändert hat, und kann zurück. -->
+<div id="verlauffeld" hidden>
+  <div class="blatt gross">
+    <h2>Verlauf</h2>
+    <div id="verlaufraum">
+      <ul id="verlaufliste"></ul>
+      <pre id="verlaufdiff"></pre>
+    </div>
+    <p class="hinweis" id="verlaufhinweis"></p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-verlauf-zurueck" disabled>Diesen Stand wiederherstellen</button>
+      <button id="b-verlauf-zu">Schließen</button>
+    </div>
+  </div>
+</div>
 
 <!-- Der Schlüssel wird hier eingegeben und geht von da nur in eine
      Richtung: zum Gehäuse, das ihn im Benutzerprofil ablegt. Zurück kommt

@@ -47,6 +47,25 @@ unter der Wurzel werden relativ abgelegt, die Datei darf eingecheckt werden.
 Was nicht mehr am angegebenen Ort liegt, wird rot angezeigt und nicht
 stillschweigend übergangen.
 
+## Verlauf — der Weg zurück
+
+**Vor jedem Schreiben** legt das Gehäuse den alten Stand weg, in
+`<vortrag>/.slidewright/verlauf/`. Der Knopf *Verlauf* zeigt die Liste, zu
+jedem Eintrag den Unterschied zum Jetzt, und stellt ihn auf Knopfdruck
+wieder her.
+
+In VS Code besorgt das Strg+Z. Im eigenen Fenster gab es nichts dergleichen
+— und harte Regel 7 verlangt, dass jede Modelländerung umkehrbar ist. Das
+Netz gehört vor den ersten Modellaufruf, nicht danach.
+
+Wiederhergestellt wird über **denselben** Schreibweg wie alles andere, mit
+Klammerprüfung und Nebendatei. Ein Zurücknehmen ist damit selbst wieder
+zurücknehmbar. Aufgehoben werden die letzten 40; ein Schreiben, das nichts
+ändert, legt nichts weg.
+
+Die Diff-Darstellung ist bewusst allgemein gehalten — dieselbe wird die
+Änderungskarte des Chats benutzen.
+
 ## Der API-Schlüssel
 
 Oben in der Leiste, eingetragen über ein Feld in der Oberfläche. Er gehört
@@ -104,6 +123,10 @@ HOST.waehlen('ordner'|'datei') -> Promise<string|null>         (freiwillig)
 HOST.schluesselStand()       -> Promise<Stand>                 (freiwillig)
 HOST.schluesselSetzen(wert)  -> Promise<Stand>                 (freiwillig)
 HOST.schluesselLoeschen()    -> Promise<Stand>                 (freiwillig)
+HOST.lage()                  -> Promise<{vortrag,extern,ordner}> (freiwillig)
+HOST.verlauf()               -> Promise<Eintraege>             (freiwillig)
+HOST.verlaufUnterschied(m)   -> Promise<diff-Zeilen>           (freiwillig)
+HOST.verlaufZurueck(m)       -> Promise<Eintraege>             (freiwillig)
 ```
 
 **Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser
@@ -152,6 +175,7 @@ Dazu kommt in VS Code: Geschrieben wird über `WorkspaceEdit`, also greift
 ## Prüfen
 
 ```bash
+python host/lokal/pruefe_verlauf.py                   # Verlauf, reines Python
 python werkstatt/test/pruefe.py                       # Vorlage
 python werkstatt/test/pruefe.py ../pfad/zu/folien.js  # und weitere
 python host/lokal/pruefe_unterlagen.py                # Unterlagen, reines Python
@@ -159,7 +183,7 @@ python host/lokal/pruefe_dienst.py                    # der laufende Dienst
 python werkstatt/test/pruefe_gehaeuse.py              # ein armes Gehäuse
 ```
 
-**155 Prüfungen** insgesamt.
+**202 Prüfungen** insgesamt.
 
 - **`pruefe_unterlagen.py`** — Einstellungen lesen und schreiben, Pfade
   kürzen und auffüllen, Textdateien finden, Zeichen zählen, Deckel bei zu

@@ -241,10 +241,18 @@ host/lokal/
   werkstatt.py       Dienst und Fenster
   unterlagen.py      Material finden, zählen, Einstellungen lesen/schreiben
   schluessel.py      Schlüssel verwahren — nur hinein, nie heraus
+  verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
+  pruefe_verlauf.py     ebenso
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
+
+Ein Vortrag muss **nicht** neben `kern/` liegen: `werkstatt.py` nimmt auch
+einen Pfad. Ausgeliefert wird dann der Elternordner unter `/extern/` —
+eine `index.html` lädt ihre Engine über `../kern/`, und ohne die Nachbarn
+bliebe die Vorschau weiß. Geschrieben wird trotzdem nur die eine
+`folien.js`.
 
 **Geplant, noch nicht da:**
 
@@ -309,9 +317,9 @@ Bevor etwas als fertig gilt:
   keines installiert werden.
 - `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
   Fernsteuerung berührt wurde.
-- `python host/lokal/pruefe_unterlagen.py` und
-  `python host/lokal/pruefe_dienst.py` laufen durch, wenn das lokale
-  Gehäuse berührt wurde. Beide brauchen keinen Browser.
+- `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py` und
+  `pruefe_dienst.py` laufen durch, wenn das lokale Gehäuse berührt wurde.
+  Keiner davon braucht einen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
 - **Jede Modelländerung wurde als Diff gelesen, bevor sie geschrieben wurde** —
   auch die eigene beim Entwickeln.
@@ -378,6 +386,11 @@ Zeichen je Eintrag, Summe in der Kopfleiste. Gespeichert in
 bevor es etwas zu senden gibt, ist Absicht: Regel 6 soll nicht nachträglich
 angebaut werden müssen.
 
+**2a · Verlauf.** ✓ *steht* — vor jedem Schreiben ein Schnappschuss, Liste
+mit Unterschied, Wiederherstellen über denselben Schreibweg. Das ist die
+Hälfte von Regel 7, und sie musste vor dem ersten Modellaufruf stehen:
+Ein Sicherheitsnetz, das man nachträglich spannt, hat schon versagt.
+
 **3 · Die KI-Schleife, erst eng.** Anfang: **eine ausgewählte Folie ändern**,
 Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
 Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
@@ -417,6 +430,11 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   sieht aus wie der Anfang einer Zeichenkette; wer das übersieht, liest die
   halbe Datei falsch und lehnt eine gültige ab. Die Heuristik steht dreimal
   da — JavaScript, Python, Rust — und muss zusammen geändert werden.
+- **Ein Pfad, der nirgends hinzeigen soll, muss trotzdem ein gültiger Pfad
+  sein.** Der Wächter für `/extern/` lieferte bei einem Ausbruchsversuch
+  einen Namen mit NUL-Byte zurück; daran wirft schon `os.path.isdir()`,
+  und der Dienst beendete die Verbindung, statt 404 zu sagen. Abweisen
+  heißt: auf etwas Gültiges zeigen, das es nicht gibt.
 - **Ein Dienst auf `127.0.0.1` ist von jeder offenen Webseite erreichbar.**
   Solange nur im Projektordner gelesen wurde, war das zu verschmerzen. Seit
   die Werkstatt Unterlagen von überall auf der Platte liest, nicht mehr:

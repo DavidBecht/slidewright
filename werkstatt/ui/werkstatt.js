@@ -145,6 +145,113 @@
     einpassen();
   }
 
+  /* --------------------------------------------------------------- Verlauf */
+
+  /* Vor jedem Schreiben legt das Gehaeuse den alten Stand weg. Das ist das
+     Rueckgaengig, das dieses Fenster nie hatte - und die Vorbedingung
+     dafuer, dass spaeter ein Modell schreiben darf (harte Regel 7).
+
+     Dieselbe Darstellung wird die Aenderungskarte des Chats benutzen:
+     einheitliches diff-Format vom Dienst, hier nur eingefaerbt. */
+
+  var verlaufWahl = null;
+
+  function kannVerlauf() {
+    return !!(HOST.verlauf && HOST.verlaufUnterschied && HOST.verlaufZurueck);
+  }
+
+  function verlaufZeichnen(eintraege) {
+    var ul = E('verlaufliste');
+    ul.innerHTML = '';
+    if (!eintraege.length) {
+      E('verlaufhinweis').textContent =
+        'Noch keine früheren Stände. Der erste entsteht beim nächsten Speichern.';
+      E('verlaufdiff').textContent = '';
+      return;
+    }
+    E('verlaufhinweis').textContent =
+      eintraege.length + ' Stände, neueste zuerst. Es werden höchstens die ' +
+      'letzten aufgehoben; sie liegen im Vortragsordner unter .slidewright.';
+
+    eintraege.forEach(function (e) {
+      var li = document.createElement('li');
+      li.className = (e.marke === verlaufWahl) ? 'hier' : '';
+      var zeit = document.createElement('span');
+      zeit.className = 'stoffname';
+      zeit.textContent = e.zeit;
+      var grund = document.createElement('span');
+      grund.className = 'zahl';
+      grund.textContent = (e.grund || '—') + '  ·  ' + zahl(e.bytes) + ' B';
+      li.appendChild(zeit);
+      li.appendChild(grund);
+      li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
+      ul.appendChild(li);
+    });
+  }
+
+  function verlaufWaehlen(marke) {
+    verlaufWahl = marke;
+    E('b-verlauf-zurueck').disabled = false;
+    HOST.verlaufUnterschied(marke).then(function (zeilen) {
+      var k = E('verlaufdiff');
+      k.innerHTML = '';
+      if (!zeilen.length) {
+        k.textContent = 'Kein Unterschied zum jetzigen Stand.';
+        return;
+      }
+      zeilen.forEach(function (z) {
+        var d = document.createElement('div');
+        d.className = z[0] === '+' ? 'dazu'
+                    : z[0] === '-' ? 'weg'
+                    : z[0] === '@' ? 'stelle' : '';
+        d.textContent = z;
+        k.appendChild(d);
+      });
+      verlaufZeichnen(letzterVerlauf);         // Auswahl hervorheben
+    }).catch(function (e) {
+      melden('Unterschied nicht lesbar: ' + e, 'schlecht');
+    });
+  }
+
+  var letzterVerlauf = [];
+
+  function verlaufLaden() {
+    if (!kannVerlauf()) return Promise.resolve();
+    return HOST.verlauf().then(function (e) {
+      letzterVerlauf = e;
+      E('b-verlauf').hidden = false;
+      verlaufZeichnen(e);
+    }).catch(function (e) {
+      melden('Verlauf nicht lesbar: ' + e, 'schlecht');
+    });
+  }
+
+  function verlauffeld(auf) {
+    E('verlauffeld').hidden = !auf;
+    if (auf) {
+      verlaufWahl = null;
+      E('b-verlauf-zurueck').disabled = true;
+      E('verlaufdiff').textContent = 'Links einen Stand wählen.';
+      verlaufLaden();
+    }
+  }
+
+  function verlaufZurueck() {
+    if (!verlaufWahl) return;
+    HOST.verlaufZurueck(verlaufWahl).then(function (e) {
+      letzterVerlauf = e;
+      verlaufWahl = null;
+      E('b-verlauf-zurueck').disabled = true;
+      verlaufZeichnen(e);
+      E('verlaufdiff').textContent = '';
+      melden('Stand wiederhergestellt. Auch das lässt sich zurücknehmen.', 'gut');
+      neuLesen().then(vorschauLaden);
+      verlauffeld(false);
+    }).catch(function (e) {
+      melden('Nicht wiederhergestellt: ' + e, 'schlecht');
+    });
+  }
+
   /* ------------------------------------------------------------ Schluessel */
 
   /* Der Schluessel gehoert dem Nutzer. Er wird hier eingegeben und geht von
@@ -613,6 +720,13 @@
     if (feld) feld.focus();
   });
 
+  E('b-verlauf').addEventListener('click', function () { verlauffeld(true); });
+  E('b-verlauf-zu').addEventListener('click', function () { verlauffeld(false); });
+  E('b-verlauf-zurueck').addEventListener('click', verlaufZurueck);
+  E('verlauffeld').addEventListener('click', function (ev) {
+    if (ev.target === E('verlauffeld')) verlauffeld(false);
+  });
+
   E('b-schluessel').addEventListener('click', function () { schluesselfeld(true); });
   E('b-schluessel-zu').addEventListener('click', function () { schluesselfeld(false); });
   E('b-schluessel-setzen').addEventListener('click', schluesselSetzen);
@@ -652,12 +766,22 @@
 
   if (HOST.dunkel && HOST.dunkel()) document.body.classList.add('dunkel');
   E('vortragname').textContent = HOST.vortragName ? HOST.vortragName() : '';
+
+  // Wo liegt der Vortrag? Wer an Material ausserhalb des Projekts
+  // arbeitet, soll das sehen und nicht raten muessen.
+  if (HOST.lage) {
+    HOST.lage().then(function (l) {
+      E('vortragname').textContent = l.vortrag + (l.extern ? ' ·  extern' : '');
+      E('vortragname').title = l.ordner;
+    }).catch(function () { /* dann eben nur der Name */ });
+  }
   auswahlZeigen(null, false);
   einpassen();
   vorschauLaden();
   neuLesen();
   unterlagenLaden();
   schluesselLaden();
+  verlaufLaden();
   // Falls das Gehaeuse die Datei von aussen aendert
   if (HOST.beiAenderung) HOST.beiAenderung(function () { neuLesen(); vorschauLaden(); });
 })();

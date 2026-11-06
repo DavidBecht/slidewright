@@ -39,7 +39,7 @@ def pruefe(name, ist, soll):
 
 
 class Dienst:
-    def __init__(self, profil):
+    def __init__(self, profil, pfad=None):
         # Der Dienst bekommt ein eigenes Benutzerprofil. Sonst wuerde der
         # Schluesseltest den echten Schluessel ueberschreiben - und ein
         # Prueflauf, der Daten des Nutzers zerstoert, ist keiner.
@@ -47,12 +47,15 @@ class Dienst:
         umgebung["APPDATA"] = profil
         umgebung["XDG_CONFIG_HOME"] = profil
         umgebung.pop("ANTHROPIC_API_KEY", None)
+        # Sonst schreibt das Kind in der Konsolenkodierung, und ein Pfad
+        # mit Umlaut - "vortraege" mit ae - laesst das Lesen hier abstuerzen.
+        umgebung["PYTHONIOENCODING"] = "utf-8"
 
         self.prozess = subprocess.Popen(
             [sys.executable, "-u", os.path.join(HIER, "werkstatt.py"),
-             VORTRAG, "--kein-fenster"],
+             pfad or VORTRAG, "--kein-fenster"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", env=umgebung)
+            text=True, encoding="utf-8", errors="replace", env=umgebung)
         self.basis = None
         self.token = None
         for _ in range(40):
@@ -67,12 +70,14 @@ class Dienst:
             self.prozess.kill()
             sys.exit("[dienst] keine Adresse gemeldet")
 
-    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None):
+    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None):
         frage = "?vortrag=" + urllib.parse.quote(VORTRAG)
         if token:
             frage += "&t=" + (self.token if token is True else token)
         if art:
             frage += "&art=" + art
+        for k, w in (extra or {}).items():
+            frage += "&%s=%s" % (k, urllib.parse.quote(w))
         anfrage = urllib.request.Request(
             self.basis + pfad + frage,
             data=daten.encode("utf-8") if daten is not None else None,
@@ -84,6 +89,14 @@ class Dienst:
         except urllib.error.HTTPError as e:
             return e.code, ""
 
+    def roh(self, pfad):
+        """Eine Adresse ohne Token und ohne Vortrag - fuer statische Dateien."""
+        try:
+            with urllib.request.urlopen(self.basis + pfad, timeout=10) as a:
+                return a.status, a.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+
     def aus(self):
         self.prozess.terminate()
 
@@ -93,6 +106,10 @@ def main():
     d = Dienst(profil)
     datei = os.path.join(WURZEL, VORTRAG, "folien.js")
     vorher = io.open(datei, encoding="utf-8", newline="").read()
+    # Der Verlaufstest legt .slidewright/ an. Gab es den Ordner vorher
+    # nicht, raeumt der Prueflauf ihn hinterher wieder weg.
+    spur = os.path.join(WURZEL, VORTRAG, ".slidewright")
+    spur_vorher = os.path.isdir(spur)
     einstellungen = os.path.join(WURZEL, VORTRAG, "werkstatt.json")
     einst_vorher = (io.open(einstellungen, encoding="utf-8").read()
                     if os.path.isfile(einstellungen) else None)
@@ -187,11 +204,63 @@ def main():
         pruefe("danach ist keiner mehr da", json.loads(roh)["datei_da"], False)
 
         print("")
-        print("== Schreibweg (unveraendert)")
+        print("== Lage")
+        code, roh = d.ruf("/api/lage")
+        pruefe("Lage abrufbar", code, 200)
+        lage = json.loads(roh)
+        pruefe("kennt den Vortrag", lage["vortrag"], VORTRAG)
+        pruefe("weiss, dass er nicht extern ist", lage["extern"], False)
+        pruefe("nennt die Vorschauadresse",
+               lage["vorschau"], "/" + VORTRAG + "/index.html")
+
+        print("")
+        print("== Schreibweg")
         pruefe("gueltige folien.js", d.ruf("/api/folien", daten=vorher)[0], 204)
         pruefe("kaputte folien.js",
                d.ruf("/api/folien", daten="folien.push({ titel: 'x' ")[0], 400)
         pruefe("leere folien.js", d.ruf("/api/folien", daten="  ")[0], 400)
+
+        print("")
+        print("== Verlauf")
+        geaendert = vorher.replace("folien.push({",
+                                   "folien.push({\n    kurz: 'xyz',", 1)
+        pruefe("Aenderung geht durch", d.ruf("/api/folien", daten=geaendert)[0], 204)
+        eintraege = json.loads(d.ruf("/api/verlauf")[1])["verlauf"]
+        pruefe("es gibt einen Schnappschuss", len(eintraege) >= 1, True)
+        pruefe("er traegt den Grund aus der Anfrage",
+               eintraege[0]["grund"], "hand")
+
+        marke = eintraege[0]["marke"]
+        unterschied = json.loads(
+            d.ruf("/api/verlauf", extra={"marke": marke})[1])["unterschied"]
+        pruefe("Unterschied zeigt die neue Zeile",
+               any(z.startswith("+") and "kurz: 'xyz'" in z for z in unterschied),
+               True)
+        pruefe("und nennt die Stelle",
+               any(z.startswith("@@") for z in unterschied), True)
+
+        # Zweimal dasselbe schreiben darf die Liste nicht aufblaehen
+        anzahl = len(eintraege)
+        d.ruf("/api/folien", daten=geaendert)
+        pruefe("derselbe Text legt nichts Neues weg",
+               len(json.loads(d.ruf("/api/verlauf")[1])["verlauf"]), anzahl)
+
+        pruefe("abgelehnte Aenderung legt nichts weg",
+               d.ruf("/api/folien", daten="kaputt {")[0] == 400 and
+               len(json.loads(d.ruf("/api/verlauf")[1])["verlauf"]) == anzahl,
+               True)
+
+        code, roh = d.ruf("/api/verlauf", daten=json.dumps({"marke": marke}))
+        pruefe("zuruecknehmen geht", code, 200)
+        pruefe("der alte Stand steht wieder in der Datei",
+               io.open(datei, encoding="utf-8", newline="").read() == vorher, True)
+        pruefe("das Zuruecknehmen ist selbst weggelegt",
+               any(e["grund"] == "zurueck" for e in json.loads(roh)["verlauf"]), True)
+        pruefe("erfundene Marke wird abgewiesen",
+               d.ruf("/api/verlauf", daten=json.dumps({"marke": "../../weg"}))[0],
+               400)
+        pruefe("Unterschied zu erfundener Marke wird abgewiesen",
+               d.ruf("/api/verlauf", extra={"marke": ".."})[0], 400)
     finally:
         # Immer zurueckstellen, auch wenn oben etwas geworfen hat
         io.open(datei, "w", encoding="utf-8", newline="").write(vorher)
@@ -201,6 +270,8 @@ def main():
         else:
             io.open(einstellungen, "w", encoding="utf-8",
                     newline="").write(einst_vorher)
+        if not spur_vorher:
+            shutil.rmtree(spur, ignore_errors=True)
         d.aus()
         shutil.rmtree(profil, ignore_errors=True)
 
@@ -209,10 +280,73 @@ def main():
     pruefe("werkstatt.json steht wieder wie vorher",
            os.path.isfile(einstellungen) == (einst_vorher is not None), True)
 
+    extern_pruefen()
+
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler
                           else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0
+
+
+def extern_pruefen():
+    """Ein Vortrag ausserhalb der Wurzel, in einem Wegwerfordner gebaut.
+
+    Der Vortrag liegt neben einem Ordner `gemeinsam`, weil genau das der
+    Fall ist, der den Umweg ueber /extern/ noetig macht: Die index.html
+    laedt ihre Engine ueber `../gemeinsam/`.
+    """
+    global fehler
+    print("")
+    print("== Vortrag ausserhalb der Wurzel")
+    arbeit = tempfile.mkdtemp(prefix="slidewright-extern-")
+    try:
+        eltern = os.path.join(arbeit, "woanders")
+        vortrag = os.path.join(eltern, "fremd")
+        os.makedirs(os.path.join(eltern, "gemeinsam"))
+        os.makedirs(vortrag)
+        io.open(os.path.join(eltern, "gemeinsam", "motor.js"), "w",
+                encoding="utf-8").write("var motor = 1;\n")
+        io.open(os.path.join(vortrag, "index.html"), "w", encoding="utf-8").write(
+            "<!doctype html><meta charset='utf-8'>"
+            "<script src='../gemeinsam/motor.js'></script>")
+        io.open(os.path.join(vortrag, "folien.js"), "w",
+                encoding="utf-8", newline="\n").write("folien.push({ titel: 'A' });\n")
+
+        profil = tempfile.mkdtemp(prefix="slidewright-profil2-")
+        global VORTRAG
+        merker, VORTRAG = VORTRAG, "fremd"
+        d = None
+        try:
+            d = Dienst(profil, vortrag)
+            code, roh = d.ruf("/api/lage")
+            pruefe("Lage abrufbar", code, 200)
+            lage = json.loads(roh)
+            pruefe("als extern erkannt", lage["extern"], True)
+            pruefe("Vorschau zeigt unter /extern/",
+                   lage["vorschau"], "/extern/fremd/index.html")
+
+            pruefe("folien.js lesbar", d.ruf("/api/folien")[0], 200)
+            pruefe("schreiben geht",
+                   d.ruf("/api/folien",
+                         daten="folien.push({ titel: 'B' });\n")[0], 204)
+            pruefe("und ist angekommen",
+                   io.open(os.path.join(vortrag, "folien.js"),
+                           encoding="utf-8").read().find("'B'") > 0, True)
+
+            # Statische Auslieferung: der Vortrag und sein Nachbar
+            pruefe("index.html wird ausgeliefert",
+                   d.roh("/extern/fremd/index.html")[0], 200)
+            pruefe("der Nachbarordner auch - sonst bliebe die Vorschau weiss",
+                   d.roh("/extern/gemeinsam/motor.js")[0], 200)
+            pruefe("aus dem Elternordner heraus geht nichts",
+                   d.roh("/extern/../../geheim.txt")[0] in (400, 403, 404), True)
+        finally:
+            if d:
+                d.aus()
+            VORTRAG = merker
+            shutil.rmtree(profil, ignore_errors=True)
+    finally:
+        shutil.rmtree(arbeit, ignore_errors=True)
 
 
 if __name__ == "__main__":

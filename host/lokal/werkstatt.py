@@ -29,12 +29,13 @@ import threading
 import urllib.parse
 import webbrowser
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 import schluessel as S                                        # noqa: E402
 import unterlagen as U                                        # noqa: E402
+import verlauf as V                                           # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -56,6 +57,21 @@ BROWSER = (
 )
 
 
+# Ein Vortrag ausserhalb der Wurzel: sein Elternordner und sein Name.
+# Beim Start gesetzt, danach unveraendert. Mehr als einen gibt es je Lauf
+# nicht - damit bleibt ueberschaubar, was dieser Dienst sichtbar macht.
+EXTERN = None
+EXTERN_NAME = None
+PRAEFIX = "/extern/"
+
+
+def unterhalb(pfad, basis):
+    """Liegt pfad wirklich unter basis? Symlinks mitgedacht."""
+    pfad = os.path.realpath(pfad)
+    basis = os.path.realpath(basis)
+    return pfad == basis or pfad.startswith(basis + os.sep)
+
+
 def vortraege():
     """Jeder Unterordner mit index.html ist ein Vortrag."""
     aus = []
@@ -64,16 +80,45 @@ def vortraege():
             continue
         if os.path.isfile(os.path.join(WURZEL, name, "index.html")):
             aus.append(name)
+    if EXTERN_NAME and EXTERN_NAME not in aus:
+        aus.append(EXTERN_NAME)
     return aus
 
 
 def vortragsordner(vortrag):
-    """Nur ein Vortragsordner direkt unter der Wurzel. Kein .., kein kern/."""
+    """Der Ordner eines Vortrags. Kein .., kein kern/, nichts Erfundenes."""
     if not vortrag or "/" in vortrag or "\\" in vortrag or vortrag.startswith("."):
         raise ValueError("Unzulaessiger Vortragsname.")
+    if EXTERN_NAME and vortrag == EXTERN_NAME:
+        return os.path.join(EXTERN, EXTERN_NAME)
     if vortrag not in vortraege():
         raise ValueError("Unbekannter Vortrag: " + vortrag)
     return os.path.join(WURZEL, vortrag)
+
+
+def externen_vortrag_festlegen(pfad):
+    """Nimmt einen Vortrag ausserhalb der Wurzel an.
+
+    Ausgeliefert wird dann nicht nur sein Ordner, sondern sein
+    **Elternordner** unter /extern/. Das muss so sein: Ein Vortrag laedt
+    seine Engine ueber ../kern/ oder ../gemeinsam/, und ohne die Nachbarn
+    bliebe die Vorschau weiss.
+
+    Geschrieben wird trotzdem nur seine folien.js - der Schreibweg kennt
+    diesen Umweg nicht.
+    """
+    global EXTERN, EXTERN_NAME
+    pfad = os.path.abspath(pfad.rstrip("/\\"))
+    if not os.path.isfile(os.path.join(pfad, "index.html")):
+        raise ValueError("Kein Vortrag (keine index.html): " + pfad)
+    eltern = os.path.dirname(pfad)
+    name = os.path.basename(pfad)
+    if not name or not eltern:
+        raise ValueError("Pfad ohne Ordnernamen: " + pfad)
+    if unterhalb(pfad, WURZEL):
+        return os.path.relpath(pfad, WURZEL).replace(os.sep, "/")
+    EXTERN, EXTERN_NAME = eltern, name
+    return name
 
 
 def sicherer_pfad(vortrag):
@@ -196,6 +241,26 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def log_message(self, form, *args):
         pass                                   # das Terminal bleibt ruhig
 
+    def translate_path(self, pfad):
+        """Adressen unter /extern/ zeigen in den Ordner des externen Vortrags.
+
+        Alles andere bleibt in der Wurzel. Was aus dem erlaubten Ordner
+        herauszeigt, landet auf einem Namen, den es nicht gibt - die
+        Antwort ist dann 404 und nicht der Inhalt einer fremden Datei.
+
+        Der Platzhalter muss ein **gueltiger** Dateiname sein. Mit einem
+        NUL-Byte darin wirft schon os.path.isdir(), und der Handler
+        beendet die Verbindung ohne Antwort, statt 404 zu sagen.
+        """
+        rein = urllib.parse.urlparse(pfad).path
+        if EXTERN and rein.startswith(PRAEFIX):
+            rest = urllib.parse.unquote(rein[len(PRAEFIX):])
+            voll = os.path.normpath(os.path.join(EXTERN, rest))
+            if not unterhalb(voll, EXTERN):
+                return os.path.join(EXTERN, "nicht-erlaubt")
+            return voll
+        return super().translate_path(pfad)
+
     # ---------------------------------------------------------------- GET
 
     def do_GET(self):
@@ -224,6 +289,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._waehlen()
             if pfad == "/api/vortraege":
                 return self._json({"vortraege": vortraege()})
+            if pfad == "/api/lage":
+                return self._lage()
+            if pfad == "/api/verlauf":
+                return self._verlauf_lesen()
             if pfad == "/api/schluessel":
                 return self._json(S.auskunft())
             self.send_error(404)
@@ -293,6 +362,69 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         self._unterlagen_lesen()
 
+    def _verlauf_lesen(self):
+        """Ohne marke: die Liste. Mit marke: der Unterschied zum Jetzt."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            marke = (frage.get("marke") or [""])[0]
+            if marke:
+                return self._json({"marke": marke,
+                                   "unterschied": V.unterschied(ordner, marke)})
+            return self._json({"verlauf": V.liste(ordner)})
+        except Exception as e:
+            self.send_error(400, str(e))
+
+    def _zuruecknehmen(self):
+        """Einen Schnappschuss wieder zum aktuellen Stand machen.
+
+        Geschrieben wird ueber denselben Weg wie alles andere: Klammern
+        pruefen, vorher wegheben, Nebendatei, umbenennen. Ein Zuruecknehmen
+        ist damit selbst wieder zuruecknehmbar.
+        """
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            text = V.lesen(ordner, (daten or {}).get("marke", ""))
+            if not text.strip():
+                raise ValueError("Der Schnappschuss ist leer.")
+            if not bilanz_stimmt(text):
+                raise ValueError("Der Schnappschuss ist selbst nicht gueltig.")
+
+            V.schnappschuss(ordner, "zurueck")
+            ziel = os.path.join(ordner, "folien.js")
+            vorlaeufig = ziel + ".neu"
+            with open(vorlaeufig, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            os.replace(vorlaeufig, ziel)
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._json({"verlauf": V.liste(ordner)})
+
+    def _lage(self):
+        """Wo der Vortrag liegt und unter welcher Adresse er zu sehen ist.
+
+        Die Oberflaeche soll den Unterschied zwischen innen und aussen
+        nicht selbst ausrechnen muessen - das ist Sache des Gehaeuses.
+        """
+        vortrag = self._vortrag()
+        try:
+            ordner = vortragsordner(vortrag)
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
+        self._json({
+            "vortrag": vortrag,
+            "extern": extern,
+            "ordner": ordner,
+            "vorschau": (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
+                        if extern else
+                        ("/" + urllib.parse.quote(vortrag) + "/index.html"),
+        })
+
     def _schluessel_setzen(self):
         """Schluessel eintragen oder loeschen.
 
@@ -360,17 +492,36 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._unterlagen_schreiben()
         if pfad == "/api/schluessel":
             return self._schluessel_setzen()
+        if pfad == "/api/verlauf":
+            return self._zuruecknehmen()
         if pfad != "/api/folien":
             self.send_error(404)
             return
         try:
-            ziel = sicherer_pfad(self._vortrag())
+            ordner = vortragsordner(self._vortrag())
+            ziel = os.path.join(ordner, "folien.js")
             laenge = int(self.headers.get("Content-Length") or 0)
             text = self.rfile.read(laenge).decode("utf-8")
             if not text.strip():
                 raise ValueError("Leerer Inhalt.")
             if not bilanz_stimmt(text):
                 raise ValueError("Klammerbilanz stimmt nicht - nicht geschrieben.")
+
+            # Aendert sich nichts, passiert nichts. Sonst entstuende bei
+            # jedem Speichern ein Schnappschuss desselben Textes, und der
+            # Verlauf waere nach zehn Klicks unlesbar.
+            if V.jetzige(ordner) == text:
+                self.send_response(204)
+                self.end_headers()
+                return
+
+            # Erst wegheben, dann schreiben. Nach dem Schreiben waere es
+            # zu spaet, und eine abgelehnte Aenderung soll keinen
+            # Schnappschuss hinterlassen - deshalb steht das hier und
+            # nicht weiter oben.
+            grund = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get("grund", ["hand"])[0]
+            V.schnappschuss(ordner, grund)
 
             # Erst daneben schreiben, dann umbenennen: Ein Abbruch mitten im
             # Schreiben darf keine halbe folien.js hinterlassen.
@@ -402,12 +553,22 @@ def fenster_oeffnen(adresse):
 
 def main():
     parser = argparse.ArgumentParser(description="Slidewright-Werkstatt oeffnen.")
-    parser.add_argument("vortrag", nargs="?", help="Ordnername, z.B. 01-1_ISA")
+    parser.add_argument("vortrag", nargs="?",
+                        help="Ordnername (z.B. 01-1_ISA) oder ein Pfad zu "
+                             "einem Vortrag ausserhalb dieses Projekts")
     parser.add_argument("--kein-fenster", action="store_true",
                         help="nur den Dienst starten, nichts oeffnen")
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
+
+    # Ein Pfad statt eines Namens: Vortrag ausserhalb der Wurzel
+    if a.vortrag and (os.sep in a.vortrag or "/" in a.vortrag
+                      or os.path.isdir(a.vortrag)):
+        try:
+            a.vortrag = externen_vortrag_festlegen(a.vortrag)
+        except ValueError as e:
+            sys.exit("[werkstatt] " + str(e))
 
     vorhanden = vortraege()
     if not vorhanden:
@@ -425,13 +586,25 @@ def main():
                  % (vortrag, ", ".join(vorhanden)))
 
     port = freier_port()
-    adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html?vortrag=%s&t=%s"
-               % (port, urllib.parse.quote(vortrag), TOKEN))
+    # Die Vorschauadresse kommt mit, weil die Oberflaeche sie beim ersten
+    # Zeichnen braucht - ein Nachfragen waere ein Flackern.
+    vorschau = ((PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
+                if EXTERN_NAME == vortrag else
+                ("/" + urllib.parse.quote(vortrag) + "/index.html"))
+    adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html"
+               "?vortrag=%s&t=%s&v=%s"
+               % (port, urllib.parse.quote(vortrag), TOKEN,
+                  urllib.parse.quote(vorschau)))
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Dienst)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     print("[werkstatt] Vortrag: " + vortrag)
+    if EXTERN:
+        print("[werkstatt] ausserhalb des Projekts: " +
+              os.path.join(EXTERN, EXTERN_NAME))
+        print("[werkstatt] ausgeliefert wird dafuer " + EXTERN +
+              " (der Vortrag braucht seine Nachbarordner)")
     print("[werkstatt] " + adresse)
     if a.kein_fenster:
         print("[werkstatt] Fenster nicht geoeffnet (--kein-fenster).")

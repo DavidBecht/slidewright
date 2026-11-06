@@ -15,6 +15,10 @@
   var par = new URLSearchParams(location.search);
   var vortrag = par.get('vortrag') || '';
   var token = par.get('t') || '';
+  // Die Vorschauadresse kommt vom Dienst mit: Ein Vortrag ausserhalb des
+  // Projekts liegt unter /extern/, einer darin direkt unter seinem Namen.
+  // Das auszurechnen ist Sache des Gehaeuses, nicht der Oberflaeche.
+  var vorschau = par.get('v') || ('/' + encodeURIComponent(vortrag) + '/index.html');
 
   function api(pfad, zusatz, einstellungen) {
     var frage = '?vortrag=' + encodeURIComponent(vortrag) +
@@ -33,20 +37,44 @@
 
     vortragName: function () { return vortrag; },
 
-    vorschauUrl: function () {
-      return '/' + encodeURIComponent(vortrag) + '/index.html';
-    },
+    vorschauUrl: function () { return vorschau; },
+
+    /** Wo der Vortrag liegt: {vortrag, extern, ordner, vorschau} */
+    lage: function () { return api('lage').then(alsJson); },
 
     lesen: function () {
       return api('folien').then(function (r) { return r.text(); });
     },
 
-    schreiben: function (text) {
-      return api('folien', '', {
+    /** grund landet im Namen des Schnappschusses: 'hand', 'ki', … */
+    schreiben: function (text, grund) {
+      return api('folien', '&grund=' + encodeURIComponent(grund || 'hand'), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         body: text
       }).then(function () {});
+    },
+
+    /* ------------------------------------------------------ Verlauf */
+
+    /** Die Schnappschuesse, neueste zuerst. */
+    verlauf: function () {
+      return api('verlauf').then(alsJson).then(function (d) { return d.verlauf; });
+    },
+
+    /** Was sich seit diesem Schnappschuss geaendert hat, als diff-Zeilen. */
+    verlaufUnterschied: function (marke) {
+      return api('verlauf', '&marke=' + encodeURIComponent(marke))
+        .then(alsJson).then(function (d) { return d.unterschied; });
+    },
+
+    /** Zuruecknehmen - geht durch denselben Schreibweg wie alles andere. */
+    verlaufZurueck: function (marke) {
+      return api('verlauf', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ marke: marke })
+      }).then(alsJson).then(function (d) { return d.verlauf; });
     },
 
     dunkel: function () {
