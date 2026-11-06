@@ -81,6 +81,32 @@
     /** Die Vortraege neben diesem - fuer die Auswahl einer Vorlage. */
     vortraege: function () {
       return api('vortraege').then(alsJson).then(function (d) { return d.vortraege; });
+    },
+
+    /* ---------------------------------------------------- Schluessel */
+
+    /** Was es ueber den Schluessel zu wissen gibt - nie er selbst.
+        {da, quelle, endung, datei_da, umgebung_da, umgebungsname, ablage} */
+    schluesselStand: function () {
+      return api('schluessel').then(alsJson);
+    },
+
+    /** Eintragen. Geht nur in diese Richtung: Der Dienst legt ihn im
+        Benutzerprofil ab und gibt wieder nur den Stand zurueck. */
+    schluesselSetzen: function (wert) {
+      return api('schluessel', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ schluessel: wert })
+      }).then(alsJson);
+    },
+
+    schluesselLoeschen: function () {
+      return api('schluessel', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ loeschen: true })
+      }).then(alsJson);
     }
   };
 })();

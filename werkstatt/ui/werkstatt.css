@@ -408,6 +408,61 @@ aside h2 {
 #felder .knoepfe button { flex: 1; }
 #felder .knoepfe .speichern { background: var(--primaer); border-color: var(--primaer); color: #fff; }
 
+/* -------------------------------------------------------------- Schlüssel */
+
+#b-schluessel[hidden] { display: none; }
+#b-schluessel.fehlt { color: var(--warn); border-color: var(--warn); }
+
+#schluesselfeld {
+  position: fixed;
+  inset: 0;
+  background: rgba(21, 19, 31, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 60;
+}
+
+#schluesselfeld[hidden] { display: none; }
+
+#schluesselfeld .blatt {
+  width: 470px;
+  max-width: 90vw;
+  padding: 20px 22px 18px;
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+}
+
+#schluesselfeld h2 { margin: 0 0 10px; }
+
+#schluesseleingabe {
+  width: 100%;
+  font-family: var(--fest);
+  font-size: 13px;
+  padding: 8px 10px;
+  border: 1px solid var(--linie);
+  border-radius: 7px;
+  background: var(--papier);
+  color: var(--tinte);
+}
+
+#schluesseleingabe:focus {
+  outline: none;
+  border-color: var(--primaer);
+  background: var(--karte);
+}
+
+#schluesselfeld .hinweis { margin: 10px 0 0; }
+#schluesselfeld .hinweis code { font-size: 11px; word-break: break-all; }
+#schluesselfeld .knoepfe { display: flex; gap: 8px; margin-top: 14px; }
+#schluesselfeld .knoepfe button { flex: 1; }
+#schluesselfeld .knoepfe .speichern {
+  background: var(--primaer);
+  border-color: var(--primaer);
+  color: #fff;
+}
+
 /* ---------------------------------------------------------------- Meldung */
 
 /* Oben, nicht unten: Unten sitzt jetzt der Sprechzettel, und am unteren

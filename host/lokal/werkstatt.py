@@ -29,10 +29,11 @@ import threading
 import urllib.parse
 import webbrowser
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+import schluessel as S                                        # noqa: E402
 import unterlagen as U                                        # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
@@ -223,6 +224,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._waehlen()
             if pfad == "/api/vortraege":
                 return self._json({"vortraege": vortraege()})
+            if pfad == "/api/schluessel":
+                return self._json(S.auskunft())
             self.send_error(404)
             return
 
@@ -290,6 +293,31 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         self._unterlagen_lesen()
 
+    def _schluessel_setzen(self):
+        """Schluessel eintragen oder loeschen.
+
+        Die einzige Stelle, an der ein Schluessel vom Browser hereinkommt -
+        und zwar nur in diese Richtung. Die Antwort ist S.auskunft(), nie
+        der Wert. Auch im Fehlerfall: Die Meldung nennt den Grund, nie das,
+        was geschickt wurde.
+        """
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("Erwartet wird ein Objekt.")
+            if daten.get("loeschen"):
+                return self._json(S.loeschen())
+            antwort = S.schreiben(daten.get("schluessel") or "")
+            antwort["warnung"] = S.warnung(daten.get("schluessel") or "")
+            return self._json(antwort)
+        except ValueError as e:
+            self.send_error(400, str(e))
+        except Exception:
+            # Bewusst ohne Einzelheiten: Was hier schiefgeht, haette den
+            # Schluessel in der Hand.
+            self.send_error(500, "Der Schluessel liess sich nicht ablegen.")
+
     def _waehlen(self):
         """Auswahldialog des Betriebssystems. Liefert einen Pfad oder null.
 
@@ -330,6 +358,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/unterlagen":
             return self._unterlagen_schreiben()
+        if pfad == "/api/schluessel":
+            return self._schluessel_setzen()
         if pfad != "/api/folien":
             self.send_error(404)
             return

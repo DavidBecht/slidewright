@@ -47,6 +47,29 @@ unter der Wurzel werden relativ abgelegt, die Datei darf eingecheckt werden.
 Was nicht mehr am angegebenen Ort liegt, wird rot angezeigt und nicht
 stillschweigend übergangen.
 
+## Der API-Schlüssel
+
+Oben in der Leiste, eingetragen über ein Feld in der Oberfläche. Er gehört
+dem Nutzer und bleibt auf dem Rechner:
+
+```
+Windows        %APPDATA%\Slidewright\anthropic.schluessel
+Linux, macOS   ~/.config/slidewright/anthropic.schluessel
+```
+
+Nie im Projekt, nie in einem Vortrag. Ist `ANTHROPIC_API_KEY` gesetzt,
+gewinnt sie — und das Feld sagt es dazu, sonst trägt jemand einen Schlüssel
+ein und wundert sich, warum ein anderer benutzt wird.
+
+**Die Richtung ist das Entscheidende.** Eintragen heißt: einmal vom Browser
+zum Gehäuse, über 127.0.0.1 und mit Token. Zurück kommt nie der Wert,
+sondern nur, ob einer da ist, woher er kommt und seine letzten vier Zeichen
+— genug, um zwei Schlüssel auseinanderzuhalten, zu wenig, um etwas damit
+anzufangen. `pruefe_dienst.py` trägt dafür einen erfundenen Schlüssel ein
+und sucht ihn danach in jeder Antwort.
+
+Ohne Schlüssel läuft **alles außer dem Chat**.
+
 ## Sprechzettel
 
 Unter der Folie, wie in PowerPoint, mit **N** oder dem Knopf umschaltbar.
@@ -78,6 +101,9 @@ HOST.imCodeOeffnen(stelle)  im Editor aufschlagen              (freiwillig)
 HOST.unterlagenLesen()       -> Promise<Bestand>               (freiwillig)
 HOST.unterlagenSchreiben(d)  -> Promise<Bestand>               (freiwillig)
 HOST.waehlen('ordner'|'datei') -> Promise<string|null>         (freiwillig)
+HOST.schluesselStand()       -> Promise<Stand>                 (freiwillig)
+HOST.schluesselSetzen(wert)  -> Promise<Stand>                 (freiwillig)
+HOST.schluesselLoeschen()    -> Promise<Stand>                 (freiwillig)
 ```
 
 **Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser
@@ -133,7 +159,7 @@ python host/lokal/pruefe_dienst.py                    # der laufende Dienst
 python werkstatt/test/pruefe_gehaeuse.py              # ein armes Gehäuse
 ```
 
-**140 Prüfungen** insgesamt.
+**155 Prüfungen** insgesamt.
 
 - **`pruefe_unterlagen.py`** — Einstellungen lesen und schreiben, Pfade
   kürzen und auffüllen, Textdateien finden, Zeichen zählen, Deckel bei zu

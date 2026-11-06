@@ -1,5 +1,27 @@
 # Änderungen
 
+## 0.3.1 — 6. November 2026
+
+### Neu: der API-Schlüssel wird in der Oberfläche eingetragen
+
+Oben in der Leiste steht, ob einer hinterlegt ist. Abgelegt wird er im
+Benutzerprofil — `%APPDATA%\Slidewright\anthropic.schluessel`, unter Linux
+und macOS `~/.config/slidewright/` —, nie im Projekt und nie in einem
+Vortrag. `ANTHROPIC_API_KEY` hat Vorrang, und das Feld sagt es dazu.
+
+**Dafür musste eine Regel genauer werden.** In `CLAUDE.md` stand „Der
+Schlüssel erreicht den Browser nie". Beim Eintippen tut er das sehr wohl.
+Richtig ist: Er geht **nur in eine Richtung**. Hinein — einmal, über
+127.0.0.1, mit Token. Heraus nie: nicht in eine Antwort, nicht in ein
+Protokoll, nicht in eine Fehlermeldung. Zu sehen gibt es nur, ob einer da
+ist, woher er kommt und seine letzten vier Zeichen.
+
+Der Prüflauf trägt einen erfundenen Schlüssel ein und sucht ihn danach in
+jeder Antwort. Er läuft dabei gegen ein eigenes Benutzerprofil — ein
+Prüflauf, der den echten Schlüssel überschreibt, wäre keiner.
+
+Ohne Schlüssel läuft alles außer dem Chat, den es noch nicht gibt.
+
 ## 0.3.0 — 5. November 2026
 
 Fahrplan 2: **Unterlagen und Vorlagen**, noch ganz ohne Modell. Erstes

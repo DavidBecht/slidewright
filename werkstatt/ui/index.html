@@ -17,6 +17,7 @@
   <span id="vortragname">—</span>
   <span class="luecke"></span>
   <span id="materialstand" title="Was an ein Modell ginge" hidden></span>
+  <button id="b-schluessel" hidden>Schlüssel</button>
   <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
   <span id="stand">bereit</span>
@@ -86,6 +87,28 @@
 </div>
 
 <div id="meldung"></div>
+
+<!-- Der Schlüssel wird hier eingegeben und geht von da nur in eine
+     Richtung: zum Gehäuse, das ihn im Benutzerprofil ablegt. Zurück kommt
+     nie der Wert, nur ob einer da ist und die letzten vier Zeichen. -->
+<div id="schluesselfeld" hidden>
+  <div class="blatt">
+    <h2>API-Schlüssel</h2>
+    <p id="schluesselstand" class="hinweis"></p>
+    <input id="schluesseleingabe" type="password" spellcheck="false"
+           autocomplete="off" placeholder="sk-ant-…">
+    <p class="hinweis">
+      Er gehört dir und bleibt auf diesem Rechner: abgelegt unter
+      <code id="schluesselablage"></code>, nie im Projekt und nie in einem
+      Vortrag. Die Werkstatt zeigt ihn danach nicht mehr an.
+    </p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-schluessel-setzen">Eintragen</button>
+      <button id="b-schluessel-weg">Entfernen</button>
+      <button id="b-schluessel-zu">Schließen</button>
+    </div>
+  </div>
+</div>
 
 <script src="../kern/folien_quelle.js"></script>
 <script src="host.js"></script>

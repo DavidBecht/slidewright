@@ -88,8 +88,10 @@ widerlegen muss.
    nie in `index.html`.
 3. **Kein API-Schlüssel im Repository, keiner im veröffentlichten Artefakt,
    keiner in einem Protokoll.** Der Schlüssel gehört dem Nutzer und lebt
-   außerhalb des Projekts — Benutzerordner oder Umgebungsvariable. Er geht
-   nie durch eine Datei im Vortragsordner und nie durch eine Fehlermeldung.
+   außerhalb des Projekts — im Benutzerordner oder in einer
+   Umgebungsvariablen. Eingetragen wird er in der Oberfläche, und von dort
+   geht er **nur in eine Richtung**: hinein. Er kommt nie zurück, steht in
+   keiner Datei im Vortragsordner und in keiner Fehlermeldung.
 4. **Der Editor bearbeitet Struktur, keine Pixel — das Modell auch.** Jede
    Änderung muss sich im bestehenden Vokabular ausdrücken lassen: Spalte,
    Schritt, Rahmen, Farbe, Bauteil. Kein freies Positionieren, keine
@@ -179,9 +181,13 @@ Was daraus folgt:
 
 - **Der Netzaufruf passiert nur im Gehäuse**, in `host/lokal/ki.py`, hinter
   `HOST.ki(...)`. Nie in `werkstatt/ui/`.
-- **Der Schlüssel erreicht den Browser nie.** Er wird im Python-Prozess
-  gelesen — Umgebungsvariable oder Benutzerordner — und bleibt dort. Damit
-  erübrigt sich die ganze Frage um `dangerouslyAllowBrowser`.
+- **Der Schlüssel geht nur in eine Richtung.** Eingetragen wird er in der
+  Oberfläche — er läuft also einmal vom Browser zum Gehäuse, über
+  127.0.0.1 und mit Token. Von dort kommt er **nie zurück**: nicht in eine
+  Antwort, nicht in ein Protokoll, nicht in eine Fehlermeldung. Was die
+  Oberfläche zu sehen bekommt, ist, ob einer da ist, woher er kommt und
+  seine letzten vier Zeichen. Damit erübrigt sich `dangerouslyAllowBrowser`:
+  Der Aufruf an die API passiert im Gehäuse, nicht im Browser.
 - **Offizielles SDK, nicht roher HTTP.** Streaming, Werkzeugaufrufe,
   Wiederholungen und Fehlerformen von Hand nachzubauen lohnt nicht, und die
   Schnittstelle verschiebt sich schneller, als ein Eigenbau nachkommt.
@@ -234,6 +240,7 @@ Im lokalen Gehäuse:
 host/lokal/
   werkstatt.py       Dienst und Fenster
   unterlagen.py      Material finden, zählen, Einstellungen lesen/schreiben
+  schluessel.py      Schlüssel verwahren — nur hinein, nie heraus
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
@@ -245,7 +252,6 @@ host/lokal/
 werkstatt/ki/        Promptbau, Werkzeugdefinitionen, Antwortprüfung
                      — kennt das Gehäuse nicht, ruft nichts selbst auf
 host/lokal/ki.py     der einzige Ort, an dem ein Netzaufruf passiert
-host/lokal/schluessel.py   Schlüssel aus Benutzerordner oder Umgebung
 ```
 
 **Wo was liegt, das nicht Quelltext ist:**
@@ -254,7 +260,8 @@ host/lokal/schluessel.py   Schlüssel aus Benutzerordner oder Umgebung
 | --- | --- |
 | `<vortrag>/werkstatt.json` | Unterlagen, Vorlagen, Chatverlauf. Keine Geheimnisse, darf eingecheckt werden. |
 | `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
-| Benutzerordner / Umgebung | der Schlüssel. **Nie** im Projekt. |
+| `%APPDATA%\Slidewright\anthropic.schluessel` | der Schlüssel, eingetragen über die Oberfläche. Unter Linux und macOS `~/.config/slidewright/`. **Nie** im Projekt. |
+| `ANTHROPIC_API_KEY` | hat Vorrang vor der Datei. Die Oberfläche sagt dazu, dass sie gewinnt — sonst trägt jemand einen Schlüssel ein und wundert sich. |
 
 **Die Werkstatt hat ihre eigene Anleitung:**
 [`werkstatt/README.md`](werkstatt/README.md) — Gehäuse-Schnittstelle, was

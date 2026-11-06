@@ -145,6 +145,81 @@
     einpassen();
   }
 
+  /* ------------------------------------------------------------ Schluessel */
+
+  /* Der Schluessel gehoert dem Nutzer. Er wird hier eingegeben und geht von
+     da nur in eine Richtung - zum Gehaeuse. Zurueck kommt nie der Wert,
+     sondern nur, ob einer da ist, woher er kommt und wie er endet.
+
+     Deshalb steht in dieser Datei auch nirgends eine Variable, die ihn
+     haelt: Was eingetippt wurde, geht direkt aus dem Eingabefeld in den
+     Aufruf und wird danach geloescht. */
+
+  function kannSchluessel() {
+    return !!(HOST.schluesselStand && HOST.schluesselSetzen);
+  }
+
+  function schluesselStandZeigen(stand) {
+    var knopf = E('b-schluessel');
+    knopf.hidden = false;
+    knopf.textContent = stand.da ? 'Schlüssel ✓' : 'Schlüssel fehlt';
+    knopf.classList.toggle('fehlt', !stand.da);
+
+    var text;
+    if (stand.quelle === 'umgebung') {
+      text = 'Aus der Umgebungsvariablen ' + stand.umgebungsname +
+             ' (…' + stand.endung + '). Sie hat Vorrang — ein hier ' +
+             'eingetragener Schlüssel bliebe ungenutzt, solange sie gesetzt ist.';
+    } else if (stand.quelle === 'datei') {
+      text = 'Hinterlegt (…' + stand.endung + ').';
+    } else {
+      text = 'Noch keiner hinterlegt. Ohne ihn funktioniert alles außer dem Chat.';
+    }
+    E('schluesselstand').textContent = text;
+    E('schluesselablage').textContent = stand.ablage;
+    E('b-schluessel-weg').disabled = !stand.datei_da;
+  }
+
+  function schluesselLaden() {
+    if (!kannSchluessel()) return Promise.resolve();
+    return HOST.schluesselStand().then(schluesselStandZeigen).catch(function (e) {
+      melden('Schlüsselstand nicht lesbar: ' + e, 'schlecht');
+    });
+  }
+
+  function schluesselfeld(auf) {
+    E('schluesselfeld').hidden = !auf;
+    if (auf) {
+      E('schluesseleingabe').value = '';
+      E('schluesseleingabe').focus();
+    }
+  }
+
+  function schluesselSetzen() {
+    var feld = E('schluesseleingabe');
+    var wert = feld.value;
+    if (!wert.trim()) { melden('Nichts eingegeben.', 'schlecht'); return; }
+    HOST.schluesselSetzen(wert).then(function (stand) {
+      feld.value = '';                       // nicht im Feld stehen lassen
+      schluesselStandZeigen(stand);
+      melden(stand.warnung || 'Schlüssel eingetragen.',
+             stand.warnung ? 'schlecht' : 'gut');
+      if (!stand.warnung) schluesselfeld(false);
+    }).catch(function (e) {
+      feld.value = '';
+      melden('Nicht eingetragen: ' + e, 'schlecht');
+    });
+  }
+
+  function schluesselLoeschen() {
+    HOST.schluesselLoeschen().then(function (stand) {
+      schluesselStandZeigen(stand);
+      melden('Schlüssel entfernt.', 'gut');
+    }).catch(function (e) {
+      melden('Nicht entfernt: ' + e, 'schlecht');
+    });
+  }
+
   /* ------------------------------------------------------------ Unterlagen */
 
   /* Das Material, aus dem ein Vortrag entsteht - und die Vortraege, die ihm
@@ -538,6 +613,18 @@
     if (feld) feld.focus();
   });
 
+  E('b-schluessel').addEventListener('click', function () { schluesselfeld(true); });
+  E('b-schluessel-zu').addEventListener('click', function () { schluesselfeld(false); });
+  E('b-schluessel-setzen').addEventListener('click', schluesselSetzen);
+  E('b-schluessel-weg').addEventListener('click', schluesselLoeschen);
+  E('schluesseleingabe').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); schluesselSetzen(); }
+    if (ev.key === 'Escape') schluesselfeld(false);
+  });
+  E('schluesselfeld').addEventListener('click', function (ev) {
+    if (ev.target === E('schluesselfeld')) schluesselfeld(false);
+  });
+
   E('b-ordner').addEventListener('click', function () { anhaengen('ordner'); });
   E('b-datei').addEventListener('click', function () { anhaengen('datei'); });
   E('b-vorlage').addEventListener('click', vorlageAnhaengen);
@@ -570,6 +657,7 @@
   vorschauLaden();
   neuLesen();
   unterlagenLaden();
+  schluesselLaden();
   // Falls das Gehaeuse die Datei von aussen aendert
   if (HOST.beiAenderung) HOST.beiAenderung(function () { neuLesen(); vorschauLaden(); });
 })();

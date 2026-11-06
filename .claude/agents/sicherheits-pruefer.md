@@ -88,20 +88,29 @@ Senden steht auf dem Bildschirm, was gesendet wird.**
   Kundenmaterial und Schlüssel gehören nicht in eine Meldung, die jemand in
   ein Fehlerprotokoll kopiert.
 
-## Der Schlüssel gehört nicht in den Browser — gar nicht mehr
+## Der Schlüssel geht nur in eine Richtung
 
 Hier stand früher, ein Schlüssel im Browserprofil sei für ein lokales
-Werkzeug vertretbar. **Das gilt nicht mehr.** Entschieden ist: Das Modell
-wird aus dem Gehäuse gerufen, in `host/lokal/ki.py`, und der Schlüssel wird
-im Python-Prozess gelesen. Er erreicht den Browser nie.
+Werkzeug vertretbar. **Das gilt nicht mehr.** Der Aufruf an die API
+passiert im Gehäuse, und der Schlüssel liegt im Benutzerprofil.
 
-Damit ist jedes Auftauchen des Schlüssels auf der Browserseite ein Befund,
-und zwar ein schwerer:
+Eingetragen wird er aber in der Oberfläche. Er läuft also **einmal** vom
+Browser zum Dienst — über 127.0.0.1, mit Token. Das ist in Ordnung und
+beabsichtigt. Die Prüfung gilt der **Gegenrichtung**:
 
+- der Schlüssel in einer Antwort des Dienstes an die Oberfläche — auch in
+  einer Fehlermeldung, auch gekürzt auf mehr als die letzten vier Zeichen
+- der Schlüssel in `localStorage`, `sessionStorage` oder einer Variablen,
+  die ihn über den Aufruf hinaus hält
+- ein Eingabefeld, das ihn nach dem Absenden stehen lässt
 - `dangerouslyAllowBrowser` irgendwo im Baum
-- der Schlüssel in einer Antwort des Dienstes an die Oberfläche
-- der Schlüssel in `localStorage`, `sessionStorage` oder einem Formularfeld
 - ein Aufruf von `api.anthropic.com` aus `werkstatt/ui/`
+- der Schlüssel in `werkstatt.json`, im Chatverlauf oder in einem
+  Schnappschuss
+
+Lies dafür den Prüflauf `host/lokal/pruefe_dienst.py` nach: Er trägt einen
+erfundenen Schlüssel ein und sucht ihn danach in jeder Antwort. Fehlt eine
+solche Prüfung für einen neuen Weg nach draußen, ist das selbst ein Befund.
 
 ## Was kein Befund ist
 
