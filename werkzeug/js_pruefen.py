@@ -19,7 +19,11 @@ import sys
 
 WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-UEBERSPRINGEN = {".git", "node_modules", "target", "bau", "dist", "__pycache__"}
+# .slidewright haelt Schnappschuesse frueherer Staende. Die sind nicht
+# der Arbeitsstand, und ein alter Fehler darin wuerde den Prueflauf rot
+# faerben, obwohl nichts davon je geladen wird.
+UEBERSPRINGEN = {".git", "node_modules", "target", "bau", "dist",
+                 "__pycache__", ".slidewright"}
 
 NODE_KANDIDATEN = (
     # Ein echtes Node, falls vorhanden

@@ -369,6 +369,73 @@
     return text.slice(0, b.objStart + 1) + einfuegung + text.slice(b.objStart + 1);
   }
 
+  /* ------------------------------------------------- Text mitten im Code */
+
+  /**
+   * Findet einen Textschnipsel im Quelltext einer Folie - aber nur, wenn
+   * er **genau einmal** darin vorkommt.
+   *
+   * Damit wird aenderbar, was nicht in einem Feld steht: Der Satz in einem
+   * `inhalt`, die Beschriftung einer Karte, die Zeile in einer Tabelle. Wer
+   * auf der Folie etwas anklickt, will es aendern koennen und nicht
+   * erfahren, in welcher Zeile es steht.
+   *
+   * Zweimal derselbe Text heisst: Wir wissen nicht, welcher gemeint ist,
+   * und raten nicht. Dann bleibt nur der Weg ueber den Code oder die KI.
+   *
+   * Gesucht wird in zwei Schreibweisen - roh und mit maskierten
+   * Anfuehrungszeichen -, weil im Quelltext 'Hans\\' Hut' steht, wo im
+   * Browser "Hans' Hut" ankommt.
+   *
+   * Liefert {start, ende, form} oder null. Die Positionen gelten fuer den
+   * ganzen Text, nicht fuer den Block.
+   */
+  function textFinden(text, folieNr, suchtext) {
+    var b = bloecke(text)[folieNr];
+    if (!b || !suchtext) return null;
+    var abschnitt = text.slice(b.start, b.ende + 1);
+
+    var formen = [suchtext];
+    var maskiert = suchtext.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    if (maskiert !== suchtext) formen.push(maskiert);
+
+    for (var i = 0; i < formen.length; i++) {
+      var f = formen[i];
+      if (f.length < 2) continue;
+      var erstes = abschnitt.indexOf(f);
+      if (erstes < 0) continue;
+      if (abschnitt.indexOf(f, erstes + 1) >= 0) continue;    // mehrdeutig
+      return { start: b.start + erstes, ende: b.start + erstes + f.length,
+               form: f };
+    }
+    return null;
+  }
+
+  /**
+   * Ersetzt einen eindeutigen Textschnipsel. Wirft, wenn er nicht
+   * eindeutig ist - der Aufrufer muss vorher textFinden() fragen.
+   *
+   * Der neue Text wird in derselben Schreibweise eingesetzt wie der alte
+   * gefunden wurde: War der alte maskiert, wird es der neue auch. Sonst
+   * zerlegt ein Anfuehrungszeichen im neuen Text die Datei.
+   */
+  function textErsetzen(text, folieNr, alt, neu) {
+    var stelle = textFinden(text, folieNr, alt);
+    if (!stelle) {
+      throw new Error('Dieser Text kommt nicht genau einmal in der Folie vor.');
+    }
+    var maskieren = stelle.form !== alt;
+    var ersatz = String(neu);
+    if (maskieren) ersatz = ersatz.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    else if (/['\\]/.test(ersatz)) {
+      // Der alte Text brauchte keine Maskierung, der neue schon
+      ersatz = ersatz.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+    // Zeilenumbrueche wuerden die Zeichenkette sprengen
+    ersatz = ersatz.replace(/\r?\n/g, ' ');
+    return text.slice(0, stelle.start) + ersatz + text.slice(stelle.ende);
+  }
+
   /**
    * Der Bereich, den ein Block im Text einnimmt: von Zeilenanfang bis
    * Zeilenende, samt der Leerzeilen danach.
@@ -456,6 +523,8 @@
     bloecke: bloecke,
     lesen: lesen,
     feldSetzen: feldSetzen,
+    textFinden: textFinden,
+    textErsetzen: textErsetzen,
     verschieben: verschieben,
     pruefen: pruefen,
     TEXTFELDER: TEXTFELDER

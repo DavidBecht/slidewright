@@ -109,13 +109,15 @@ def main():
                bool(material) and "hidden" in material.group(1),
                material.group(1) if material else "")
 
-        code = re.search(r'<button id="b-code"([^>]*)>', dom)
-        pruefe("\"Im Code\" ist abgeschaltet",
-               bool(code) and "disabled" in code.group(1),
-               code.group(1) if code else "")
+        for knopf in ("b-verlauf", "b-schluessel"):
+            m = re.search(r'<button id="' + knopf + r'"([^>]*)>', dom)
+            pruefe(knopf + " bleibt ausgeblendet",
+                   bool(m) and "hidden" in m.group(1),
+                   m.group(1) if m else "fehlt ganz")
 
         pruefe("Sprechzettel und Felder sind trotzdem da",
-               'id="zettelinhalt"' in dom and 'id="feldliste"' in dom)
+               'id="zetteleingabe"' in dom and 'id="feldliste"' in dom)
+        pruefe("der Chat ist da", 'id="chateingabe"' in dom)
     finally:
         shutil.rmtree(arbeit, ignore_errors=True)
 

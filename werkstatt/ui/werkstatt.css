@@ -1,6 +1,12 @@
 /* Slidewright Werkstatt - Oberflaeche.
-   Dieselbe Farbfamilie wie die Folien, damit es zusammengehoert. In VS Code
-   gewinnen die Themefarben, wo wir sie abgreifen koennen. */
+   MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
+
+   Aufteilung: Kopfleiste, darunter drei Spalten (Folien - Buehne -
+   Eigenschaften), darunter ueber die volle Breite Sprechzettel und Chat.
+
+   Die Buehne bleibt frei. Alles Bedienende sitzt an den Raendern, und was
+   man selten braucht, steckt in einem Aufklapper statt auf dem Bildschirm.
+   In VS Code gewinnen die Themefarben, wo wir sie abgreifen koennen. */
 
 :root {
   --papier: #f4f2fa;
@@ -15,6 +21,7 @@
   --warn: #c27608;
   --serifenlos: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --fest: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --unten: 230px;
 }
 
 * { box-sizing: border-box; }
@@ -29,13 +36,17 @@ html, body {
   overflow: hidden;
 }
 
+body {
+  display: grid;
+  grid-template-rows: 42px 1fr auto;
+}
+
 /* ------------------------------------------------------------------ Leiste */
 
 #leiste {
-  height: 42px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 14px;
   background: var(--karte);
   border-bottom: 1px solid var(--linie);
@@ -50,13 +61,16 @@ html, body {
 #vortragname { font-family: var(--fest); font-size: 12px; color: var(--leise); }
 #leiste .luecke { flex: 1; }
 
-#stand {
+#speicherstand {
   font-family: var(--fest);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--leise);
-  min-width: 90px;
+  min-width: 96px;
   text-align: right;
 }
+
+#speicherstand.offen { color: var(--warn); }
+#speicherstand.gut { color: var(--gut); }
 
 button {
   font-family: inherit;
@@ -72,13 +86,25 @@ button {
 button:hover { border-color: var(--primaer); color: var(--primaer); }
 button.an { background: var(--primaer); border-color: var(--primaer); color: #fff; }
 button:disabled { opacity: 0.4; cursor: default; }
+button[hidden] { display: none; }
+
+.speichern { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+.speichern:hover { color: #fff; filter: brightness(1.1); }
+.speichern:disabled { background: var(--leise); border-color: var(--leise); }
+
+.zahl {
+  font-family: var(--fest);
+  font-size: 10.5px;
+  color: var(--leise);
+  letter-spacing: 0;
+  text-transform: none;
+}
 
 /* ------------------------------------------------------------------- Raum */
 
 #raum {
   display: grid;
-  grid-template-columns: 250px 1fr 320px;
-  height: calc(100% - 42px);
+  grid-template-columns: 240px 1fr 300px;
   min-height: 0;
 }
 
@@ -88,8 +114,20 @@ aside {
   padding: 12px 14px 20px;
 }
 
-#liste { border-right: 1px solid var(--linie); }
-#felder { border-left: 1px solid var(--linie); }
+/* Die Folienliste scrollt, das Material bleibt unten stehen. Bei 31
+   Folien waere es sonst ausser Sicht, und was man nicht sieht, benutzt
+   man nicht. */
+#liste {
+  border-right: 1px solid var(--linie);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+#folienliste { overflow-y: auto; }
+#liste > .hinweis { display: none; }
+#felder { border-left: 1px solid var(--linie); padding: 10px 0 20px; }
 
 aside h2 {
   font-family: var(--fest);
@@ -136,40 +174,40 @@ aside h2 {
   border-radius: 5px;
 }
 
-/* -------------------------------------------------------- Unterlagen */
+/* --------------------------------------------------------- Unterlagen */
 
-/* Material und Vorlagen unter der Folienliste. Die Zahl rechts ist nicht
-   Schmuck: Sie sagt, was an ein Modell ginge (harte Regel 6). */
-
-#material { margin-top: 22px; border-top: 1px solid var(--linie); padding-top: 14px; }
-#material[hidden] { display: none; }
-
-.zahl {
-  font-family: var(--fest);
-  font-size: 10.5px;
-  color: var(--leise);
-  letter-spacing: 0;
-  text-transform: none;
+#material {
+  margin-top: 12px;
+  border-top: 1px solid var(--linie);
+  padding-top: 12px;
+  max-height: 42%;
+  overflow-y: auto;
 }
+#material[hidden] { display: none; }
+#material h2 { margin-top: 0; }
+#material h2 + ul + .stoffknoepfe + .hinweis + h2 { margin-top: 16px; }
 
 .stoffliste { list-style: none; margin: 0; padding: 0; }
 
+/* Zwei Zeilen statt vier Spalten: Ein Ordnername und "8 Dateien · 39 326
+   Woerter" passen in 240 px nicht nebeneinander, und dann steht beides
+   abgehackt da. */
 .stoffliste li {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   padding: 4px 6px;
   border-radius: 6px;
   line-height: 1.3;
 }
 
+.stoffliste li .zahl { grid-column: 2 / 4; }
+
 .stoffliste li:hover { background: var(--primaer-weich); }
-.stoffliste li.aus .stoffname,
-.stoffliste li.aus .zahl { opacity: 0.45; }
+.stoffliste li.aus .stoffname, .stoffliste li.aus .zahl { opacity: 0.45; }
 .stoffliste li.fehlt .stoffname { color: var(--schlecht); text-decoration: line-through; }
 .stoffliste li.fehlt .zahl { color: var(--schlecht); }
-
 .stoffliste input[type="checkbox"] { margin: 0; accent-color: var(--primaer); }
 
 .stoffname {
@@ -195,17 +233,6 @@ aside h2 {
 .stoffknoepfe { display: flex; gap: 6px; margin-top: 8px; }
 .stoffknoepfe button { flex: 1; padding: 4px 8px; font-size: 12px; }
 
-#materialstand {
-  font-family: var(--fest);
-  font-size: 11.5px;
-  color: var(--leise);
-  padding: 3px 9px;
-  border: 1px solid var(--linie);
-  border-radius: 999px;
-}
-
-#materialstand[hidden] { display: none; }
-
 /* ------------------------------------------------------------------ Buehne */
 
 #buehne {
@@ -220,15 +247,22 @@ aside h2 {
 #rahmen {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
+  position: relative;
   overflow: hidden;
 }
 
-/* Feste Buehne 1280x720, per Transform eingepasst - wie im Vortrag selbst */
+/* Feste Buehne 1280x720, per Transform eingepasst - wie im Vortrag selbst.
+   Absolut gesetzt und ueber die Raender zentriert, nicht per Raster: Ein
+   Rasterfeld, dessen Inhalt groesser ist als es selbst, zentriert je nach
+   Browser nicht verlaesslich, und dann steht die Folie schief im Rahmen.
+   Hier haengt die Lage nur an der Mitte, nicht an der Groesse. */
 #vorschau {
+  position: absolute;
+  left: 50%;
+  top: 50%;
   width: 1280px;
   height: 720px;
+  margin: -360px 0 0 -640px;
   border: 1px solid var(--linie);
   border-radius: 10px;
   background: var(--karte);
@@ -237,133 +271,68 @@ aside h2 {
 }
 
 #schrittleiste {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
 }
 
-#schrittleiste .mitte { display: flex; align-items: center; gap: 12px; }
-#schrittleiste #b-zettel { justify-self: end; }
 #schrittanzeige { font-family: var(--fest); font-size: 12px; color: var(--leise); }
 
-/* ----------------------------------------------------------- Sprechzettel */
+/* ------------------------------------------------------- Eigenschaften */
 
-/* Unter der Folie wie in PowerPoint, nicht im Eigenschaftenfeld: Der Zettel
-   gehoert zur Folie, nicht zu ihren Feldern - und man liest ihn, waehrend
-   man sie ansieht. Geaendert wird er rechts. */
+/* Aufklapper statt einer langen Liste von Feldern: Was man selten
+   braucht, soll nicht jedes Mal mitgescrollt werden. */
 
-#zettel {
-  flex: 0 0 auto;
-  max-height: 34vh;
-  min-height: 90px;
-  overflow-y: auto;
-  resize: vertical;
-  padding: 12px 16px 10px;
-  background: var(--karte);
-  border: 1px solid var(--linie);
-  border-left: 3px solid var(--primaer);
-  border-radius: 9px;
-  font-size: 13.5px;
-  line-height: 1.55;
-  cursor: text;
+#felder details {
+  border-bottom: 1px solid var(--linie);
 }
 
-#zettel[hidden] { display: none; }
-#zettelinhalt p { margin: 0 0 8px; }
-#zettelinhalt h4, #zettelinhalt h5, #zettelinhalt h6 {
-  margin: 10px 0 5px;
-  font-size: 13.5px;
-  color: var(--primaer);
-}
-#zettelinhalt ul, #zettelinhalt ol { margin: 0 0 8px; padding-left: 22px; }
-#zettelinhalt li { margin: 0 0 3px; }
-#zettelinhalt code { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
-#zettelinhalt blockquote {
-  margin: 0 0 8px;
-  padding-left: 11px;
-  border-left: 2px solid var(--linie);
-  color: var(--leise);
-}
-#zettelinhalt kbd {
+#felder details[hidden] { display: none; }
+
+#felder summary {
   font-family: var(--fest);
   font-size: 11px;
-  border: 1px solid var(--linie);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  padding: 0 4px;
-}
-#zettelinhalt .leer { color: var(--leise); font-style: italic; }
-#zettel .hinweis { margin: 10px 0 0; font-size: 11.5px; }
-
-/* --------------------------------------------------------------- Auswahl */
-
-/* Was im Wahlmodus unter dem Zeiger liegt und was angeklickt wurde. Ganz
-   oben im Feld und nicht als Einblendung unten: Eine Meldung, die wieder
-   verschwindet, hilft beim Auswaehlen nicht. */
-
-#auswahl {
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border: 1px dashed var(--linie);
-  border-radius: 9px;
-  background: var(--papier);
-}
-
-#auswahl h2 { margin: 0 0 6px; }
-#auswahl.zeigt { border-style: solid; border-color: var(--linie); }
-#auswahl.fest {
-  border-style: solid;
-  border-color: var(--primaer);
-  background: var(--primaer-weich);
-}
-
-#auswahltext {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  max-height: 4.2em;
-  overflow: hidden;
-}
-
-#auswahl.leer #auswahltext { color: var(--leise); }
-
-#auswahlfuss {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--leise);
+  padding: 10px 16px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
 }
 
-#auswahlelement {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--fest);
-  font-size: 11px;
-  color: var(--leise);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+#felder summary::-webkit-details-marker { display: none; }
+#felder summary::before {
+  content: "▸";
+  font-size: 10px;
+  transition: transform 0.15s;
 }
+#felder details[open] > summary::before { transform: rotate(90deg); }
+#felder summary:hover { color: var(--primaer); }
+#felder details[open] > summary { color: var(--tinte); }
 
-#b-code { padding: 3px 9px; font-size: 12px; }
+.falte { padding: 2px 16px 14px; }
+#felder .hinweis { padding: 0 16px; }
 
 /* ----------------------------------------------------------------- Felder */
 
-.feld { margin-bottom: 12px; }
+.feld { margin-bottom: 11px; }
 
-.feld label {
+.feld label, #auswahlfeld label {
   display: block;
   font-family: var(--fest);
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--leise);
   margin-bottom: 4px;
 }
 
-.feld textarea,
-.feld input {
+.feld textarea, .feld input, #auswahlfeld textarea {
   width: 100%;
   font-family: inherit;
   font-size: 13px;
@@ -376,7 +345,7 @@ aside h2 {
   resize: vertical;
 }
 
-.feld textarea:focus, .feld input:focus {
+.feld textarea:focus, .feld input:focus, #auswahlfeld textarea:focus {
   outline: none;
   border-color: var(--primaer);
   background: var(--karte);
@@ -389,30 +358,196 @@ aside h2 {
   font-size: 11.5px;
 }
 
-.feld .feldhinweis { margin: 5px 0 0; font-size: 11.5px; }
+.feld .warumgesperrt { font-size: 11.5px; color: var(--warn); margin: 4px 0 0; }
 
-.feld .warumgesperrt {
-  font-size: 11.5px;
-  color: var(--warn);
-  margin: 4px 0 0;
+/* --------------------------------------------------------------- Auswahl */
+
+#auswahltext {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--tinte);
+  max-height: 4.2em;
+  overflow: hidden;
 }
 
-.feld.geaendert label::after {
-  content: " ·  ungespeichert";
-  color: var(--warn);
-  letter-spacing: 0;
-  text-transform: none;
+#auswahlgrund { margin: 6px 0 0; color: var(--warn); }
+#a-auswahl { background: var(--primaer-weich); }
+#b-auswahl-ki { width: 100%; margin-top: 10px; }
+
+/* ------------------------------------------------------------------ Unten */
+
+/* Sprechzettel und Chat teilen sich das Band unter der Buehne. Reiter,
+   nicht zwei Spalten: Beides gleichzeitig braucht niemand, und die
+   halbe Breite waere fuer beides zu wenig. */
+
+#unten {
+  background: var(--karte);
+  border-top: 1px solid var(--linie);
+  display: flex;
+  flex-direction: column;
 }
 
-#felder .knoepfe { display: flex; gap: 8px; margin-top: 4px; }
-#felder .knoepfe button { flex: 1; }
-#felder .knoepfe .speichern { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+#untenreiter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px 0;
+}
 
-/* ---------------------------------------------------------------- Verlauf */
+#untenreiter .luecke { flex: 1; }
 
-#b-verlauf[hidden] { display: none; }
+.reiter {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--leise);
+}
 
-#verlauffeld {
+.reiter:hover { color: var(--primaer); }
+.reiter.an {
+  background: none;
+  color: var(--tinte);
+  border-bottom-color: var(--primaer);
+  font-weight: 600;
+}
+
+#b-unten { padding: 2px 9px; }
+
+#untenraum {
+  height: var(--unten);
+  min-height: 90px;
+  overflow: hidden;
+  padding: 8px 14px 12px;
+}
+
+body.untenzu #untenraum { display: none; }
+
+.seite { height: 100%; }
+.seite[hidden] { display: none; }
+
+/* ----------------------------------------------------------- Sprechzettel */
+
+.seite[data-seite="zettel"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+#zetteleingabe {
+  width: 100%;
+  height: 100%;
+  font-family: var(--fest);
+  font-size: 12.5px;
+  line-height: 1.55;
+  padding: 10px 12px;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+  background: var(--papier);
+  color: var(--tinte);
+  resize: none;
+}
+
+#zetteleingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+
+#zettelvorschau {
+  overflow-y: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--linie);
+  border-left: 3px solid var(--primaer);
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+#zettelvorschau p { margin: 0 0 8px; }
+#zettelvorschau h4, #zettelvorschau h5, #zettelvorschau h6 {
+  margin: 10px 0 5px; font-size: 13.5px; color: var(--primaer);
+}
+#zettelvorschau ul, #zettelvorschau ol { margin: 0 0 8px; padding-left: 22px; }
+#zettelvorschau li { margin: 0 0 3px; }
+#zettelvorschau code { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
+#zettelvorschau blockquote {
+  margin: 0 0 8px; padding-left: 11px;
+  border-left: 2px solid var(--linie); color: var(--leise);
+}
+#zettelvorschau kbd {
+  font-family: var(--fest); font-size: 11px;
+  border: 1px solid var(--linie); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 4px;
+}
+#zettelvorschau .leer { color: var(--leise); font-style: italic; }
+
+/* ------------------------------------------------------------------- Chat */
+
+.seite[data-seite="chat"] {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+}
+
+#chatverlauf {
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  padding-right: 6px;
+}
+
+#chatverlauf .leer { color: var(--leise); }
+#chatverlauf .nachricht { margin-bottom: 10px; max-width: 760px; }
+#chatverlauf .nachricht.ich { margin-left: auto; text-align: right; }
+#chatverlauf .nachricht .wer {
+  font-family: var(--fest); font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: 0.1em; color: var(--leise);
+}
+#chatverlauf .nachricht .text {
+  display: inline-block; padding: 7px 11px;
+  border-radius: 10px; background: var(--papier); text-align: left;
+}
+#chatverlauf .nachricht.ich .text { background: var(--primaer-weich); }
+
+#chatfuss { display: grid; gap: 6px; }
+
+#chatauswahl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: start;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid var(--primaer);
+  border-radius: 999px;
+  background: var(--primaer-weich);
+  font-size: 12px;
+  max-width: 100%;
+}
+
+#chatauswahl[hidden] { display: none; }
+#chatauswahltext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#b-chatauswahl-weg {
+  border: 0; background: none; padding: 0 4px; font-size: 11px; color: var(--leise);
+}
+
+#chatzeile { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+
+#chateingabe {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 8px 11px;
+  border: 1px solid var(--linie);
+  border-radius: 9px;
+  background: var(--papier);
+  color: var(--tinte);
+  resize: none;
+}
+
+#chateingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+
+/* ---------------------------------------------------------------- Blätter */
+
+#verlauffeld, #schluesselfeld {
   position: fixed;
   inset: 0;
   background: rgba(21, 19, 31, 0.45);
@@ -421,20 +556,45 @@ aside h2 {
   z-index: 60;
 }
 
-#verlauffeld[hidden] { display: none; }
+#verlauffeld[hidden], #schluesselfeld[hidden] { display: none; }
 
-#verlauffeld .blatt.gross {
-  width: 1000px;
-  max-width: 92vw;
-  height: 72vh;
-  display: flex;
-  flex-direction: column;
+.blatt {
+  width: 470px;
+  max-width: 90vw;
   padding: 20px 22px 18px;
   background: var(--karte);
   border: 1px solid var(--linie);
   border-radius: 12px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
 }
+
+.blatt.gross {
+  width: 1000px;
+  max-width: 92vw;
+  height: 72vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.blatt h2 { margin: 0 0 10px; }
+.blatt .hinweis { margin: 10px 0 0; }
+.blatt .hinweis code { font-size: 11px; word-break: break-all; }
+.blatt .knoepfe { display: flex; gap: 8px; margin-top: 14px; }
+#schluesselfeld .knoepfe button { flex: 1; }
+
+#schluesseleingabe {
+  width: 100%;
+  font-family: var(--fest);
+  font-size: 13px;
+  padding: 8px 10px;
+  border: 1px solid var(--linie);
+  border-radius: 7px;
+  background: var(--papier);
+  color: var(--tinte);
+}
+
+#schluesseleingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+#b-schluessel.fehlt { color: var(--warn); border-color: var(--warn); }
 
 #verlaufraum {
   flex: 1;
@@ -446,22 +606,11 @@ aside h2 {
 }
 
 #verlaufliste {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  border-right: 1px solid var(--linie);
-  padding-right: 10px;
+  list-style: none; margin: 0; padding: 0 10px 0 0;
+  overflow-y: auto; border-right: 1px solid var(--linie);
 }
 
-#verlaufliste li {
-  display: grid;
-  gap: 1px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
+#verlaufliste li { display: grid; gap: 1px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
 #verlaufliste li:hover { background: var(--primaer-weich); }
 #verlaufliste li.hier { background: var(--primaer); color: #fff; }
 #verlaufliste li.hier .zahl { color: #d8d4ff; }
@@ -484,74 +633,10 @@ aside h2 {
 #verlaufdiff .weg { background: #fce9ec; color: #a32943; }
 #verlaufdiff .stelle { color: var(--leise); margin-top: 6px; }
 
-body.dunkel #verlaufdiff .dazu { background: #12332a; color: #7fd9b8; }
-body.dunkel #verlaufdiff .weg { background: #3a1d24; color: #f0909f; }
-
-/* -------------------------------------------------------------- Schlüssel */
-
-#b-schluessel[hidden] { display: none; }
-#b-schluessel.fehlt { color: var(--warn); border-color: var(--warn); }
-
-#schluesselfeld {
-  position: fixed;
-  inset: 0;
-  background: rgba(21, 19, 31, 0.45);
-  display: grid;
-  place-items: center;
-  z-index: 60;
-}
-
-#schluesselfeld[hidden] { display: none; }
-
-#schluesselfeld .blatt {
-  width: 470px;
-  max-width: 90vw;
-  padding: 20px 22px 18px;
-  background: var(--karte);
-  border: 1px solid var(--linie);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
-}
-
-#schluesselfeld h2 { margin: 0 0 10px; }
-
-#schluesseleingabe {
-  width: 100%;
-  font-family: var(--fest);
-  font-size: 13px;
-  padding: 8px 10px;
-  border: 1px solid var(--linie);
-  border-radius: 7px;
-  background: var(--papier);
-  color: var(--tinte);
-}
-
-#schluesseleingabe:focus {
-  outline: none;
-  border-color: var(--primaer);
-  background: var(--karte);
-}
-
-#schluesselfeld .hinweis { margin: 10px 0 0; }
-#schluesselfeld .hinweis code { font-size: 11px; word-break: break-all; }
-#schluesselfeld .knoepfe button { flex: 1; }
-
-/* Gilt für jedes Blatt: Die Hauptaktion ist die eingefärbte. Stand früher
-   nur beim Schlüsselfeld, und das Verlauffenster sah dadurch aus, als
-   hätte es keine. */
-.blatt .knoepfe { display: flex; gap: 8px; margin-top: 14px; }
-.blatt .knoepfe .speichern {
-  background: var(--primaer);
-  border-color: var(--primaer);
-  color: #fff;
-}
-.blatt .knoepfe .speichern:disabled { background: var(--leise); border-color: var(--leise); }
-
 /* ---------------------------------------------------------------- Meldung */
 
-/* Oben, nicht unten: Unten sitzt jetzt der Sprechzettel, und am unteren
-   Rand war von der Meldung je nach Fenstergroesse nur ein Aufploppen zu
-   sehen. Unter der Leiste ist sie da, wo man ohnehin hinsieht. */
+/* Oben, nicht unten: Unten sitzt der Sprechzettel, und am unteren Rand war
+   von der Meldung je nach Fenstergröße nur ein Aufploppen zu sehen. */
 #meldung {
   position: fixed;
   left: 50%;
@@ -564,7 +649,7 @@ body.dunkel #verlaufdiff .weg { background: #3a1d24; color: #f0909f; }
   font-size: 13px;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   max-width: 70%;
-  z-index: 50;
+  z-index: 70;
 }
 
 #meldung.da { transform: translateX(-50%); }
@@ -579,12 +664,10 @@ body.dunkel {
   --tinte: #e7e7e7;
   --leise: #9a97a8;
   --linie: #3a3a3d;
+  --primaer: #6f63ff;
   --primaer-weich: #2d2a4a;
 }
 
 body.dunkel .feld.gesperrt textarea { background: #2a2a2b; }
-body.dunkel #zettelinhalt code,
-body.dunkel #zettelinhalt h4,
-body.dunkel #zettelinhalt h5,
-body.dunkel #zettelinhalt h6 { color: #a99cff; }
-body.dunkel #auswahl.fest { background: #2d2a4a; border-color: #6f63ff; }
+body.dunkel #verlaufdiff .dazu { background: #12332a; color: #7fd9b8; }
+body.dunkel #verlaufdiff .weg { background: #3a1d24; color: #f0909f; }

@@ -8,26 +8,30 @@
 </head>
 <body>
 
-<!-- Dieses Geruest ist die einzige Quelle: Das VS-Code-Gehaeuse liest den
-     Rumpf aus dieser Datei und baut seine Webview-Seite darum. Es gibt also
-     keine zweite Fassung, die veralten koennte. -->
+<!-- Dieses Gerüst ist die einzige Quelle: Das VS-Code-Gehäuse liest den
+     Rumpf aus dieser Datei und baut seine Webview-Seite darum.
+
+     Aufteilung: links die Folien und das Material, in der Mitte die Bühne,
+     rechts die Eigenschaften in Aufklappern, unten über die volle Breite
+     Sprechzettel und Chat als Reiter. Die Bühne bleibt frei — alles
+     Bedienende sitzt an den Rändern. -->
 
 <div id="leiste">
   <span class="marke">Slidewright</span>
   <span id="vortragname">—</span>
   <span class="luecke"></span>
-  <span id="materialstand" title="Was an ein Modell ginge" hidden></span>
+  <span id="speicherstand"></span>
+  <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden>+ Vortrag</button>
+  <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
   <button id="b-schluessel" hidden>Schlüssel</button>
-  <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
-  <button id="b-neu" title="Vorschau neu laden">Neu laden</button>
-  <span id="stand">bereit</span>
+  <button id="b-neu" title="Vorschau neu laden">↻</button>
 </div>
 
 <div id="raum">
 
   <aside id="liste">
-    <h2>Folien</h2>
+    <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
     <ol id="folienliste"></ol>
     <p class="hinweis" id="listehinweis"></p>
 
@@ -53,44 +57,79 @@
 
   <main id="buehne">
     <div id="rahmen"><iframe id="vorschau" title="Vorschau"></iframe></div>
-
     <div id="schrittleiste">
-      <span class="luecke"></span>
-      <span class="mitte">
-        <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
-        <span id="schrittanzeige">—</span>
-        <button id="b-weiter" title="Schritt weiter (→)">›</button>
-      </span>
-      <button id="b-zettel" title="Sprechzettel ein- und ausblenden (N)">✎ Sprechzettel</button>
-    </div>
-
-    <div id="zettel">
-      <div id="zettelinhalt"></div>
-      <p class="hinweis">Zum Ändern rechts das Feld <b>Sprechzettel</b> — Markdown.</p>
+      <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
+      <span id="schrittanzeige">—</span>
+      <button id="b-weiter" title="Schritt weiter (→)">›</button>
     </div>
   </main>
 
   <aside id="felder">
-    <div id="auswahl">
-      <h2>Auswahl</h2>
-      <p id="auswahltext">—</p>
-      <div id="auswahlfuss">
-        <code id="auswahlelement"></code>
-        <button id="b-code" title="Die Folie im Editor aufschlagen">Im Code</button>
+    <details id="a-auswahl" hidden open>
+      <summary>Auswahl</summary>
+      <div class="falte">
+        <p id="auswahltext" class="hinweis"></p>
+        <div id="auswahlfeld" hidden>
+          <label for="auswahltextfeld">Text</label>
+          <textarea id="auswahltextfeld" rows="3" spellcheck="false"></textarea>
+        </div>
+        <p class="hinweis" id="auswahlgrund" hidden></p>
+        <button id="b-auswahl-ki">An die KI übergeben</button>
       </div>
-    </div>
+    </details>
 
-    <h2>Folie <span id="feldernr">—</span></h2>
-    <div id="feldliste"></div>
+    <details id="a-kopf" open>
+      <summary>Folie <span id="feldernr" class="zahl">—</span></summary>
+      <div class="falte" id="feldliste"></div>
+    </details>
+
+    <details id="a-rest">
+      <summary>Zuordnung</summary>
+      <div class="falte" id="feldliste-rest"></div>
+    </details>
+
     <p class="hinweis" id="felderhinweis"></p>
   </aside>
 
 </div>
 
+<!-- Unten über die volle Breite: der Sprechzettel wird hier geschrieben
+     und gleich daneben gesetzt, und hier sitzt der Chat. -->
+<section id="unten">
+  <div id="untenreiter">
+    <button class="reiter an" data-seite="zettel">Sprechzettel</button>
+    <button class="reiter" data-seite="chat">Chat</button>
+    <span class="luecke"></span>
+    <span id="untenstand" class="zahl"></span>
+    <button id="b-unten" title="Ein- und ausklappen (N)">▾</button>
+  </div>
+
+  <div id="untenraum">
+    <div class="seite" data-seite="zettel">
+      <textarea id="zetteleingabe" spellcheck="false"
+                placeholder="Was gesagt wird. Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz."></textarea>
+      <div id="zettelvorschau"></div>
+    </div>
+
+    <div class="seite" data-seite="chat" hidden>
+      <div id="chatverlauf"></div>
+      <div id="chatfuss">
+        <div id="chatauswahl" hidden>
+          <span id="chatauswahltext"></span>
+          <button id="b-chatauswahl-weg" title="Auswahl lösen">✕</button>
+        </div>
+        <div id="chatzeile">
+          <textarea id="chateingabe" rows="2" spellcheck="false"
+                    placeholder="Was soll geändert werden?"></textarea>
+          <button id="b-chat" class="speichern">Senden</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <div id="meldung"></div>
 
-<!-- Vor jedem Schreiben legt das Gehäuse den alten Stand weg. Hier sieht
-     man, was sich seither geändert hat, und kann zurück. -->
 <div id="verlauffeld" hidden>
   <div class="blatt gross">
     <h2>Verlauf</h2>

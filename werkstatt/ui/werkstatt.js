@@ -7,19 +7,23 @@
  *   HOST.vortragName() Anzeigename
  *   HOST.vorschauUrl() Adresse der index.html des Vortrags
  *   HOST.lesen()       -> Promise<string>  Inhalt von folien.js
- *   HOST.schreiben(t)  -> Promise<void>    folien.js schreiben
+ *   HOST.schreiben(t, grund) -> Promise<void>
  *   HOST.dunkel()      -> bool             dunkles Thema?  (freiwillig)
- *   HOST.imCodeOeffnen(stelle)             im Editor aufschlagen (freiwillig)
  *
- * Freiwillig, nur fuer Gehaeuse mit Unterlagen:
+ * Freiwillig, je nach Gehaeuse:
  *
- *   HOST.unterlagenLesen()      -> Promise<Bestand>
- *   HOST.unterlagenSchreiben(d) -> Promise<Bestand>
- *   HOST.waehlen('ordner'|'datei') -> Promise<string|null>
+ *   HOST.lage()                  -> Promise<{vortrag, extern, ordner}>
+ *   HOST.unterlagenLesen/Schreiben, HOST.waehlen
+ *   HOST.schluesselStand/Setzen/Loeschen
+ *   HOST.verlauf/verlaufUnterschied/verlaufZurueck
  *
  * Fehlt eine davon, blendet die Oberflaeche den Bereich aus, statt zu
  * scheitern. Damit laesst sich das Gehaeuse tauschen, ohne diese Datei
  * anzufassen.
+ *
+ * Aufteilung: links Folien und Material, Mitte Buehne, rechts die
+ * Eigenschaften in Aufklappern, unten ueber die volle Breite Sprechzettel
+ * und Chat als Reiter.
  */
 
 (function () {
@@ -30,10 +34,10 @@
   var jetzt = 0;          // nullbasiert
   var schritt = 0;
   var wahlAn = false;
-  var zettelAn = true;    // wie in PowerPoint: standardmaessig sichtbar
   var gewaehlt = null;    // zuletzt angeklicktes Element der Folie
-  var offen = {};         // Feldname -> geaenderter Wert, noch nicht gespeichert
   var bestand = null;     // was HOST.unterlagenLesen() zuletzt lieferte
+  var letzterVerlauf = [];
+  var verlaufWahl = null;
 
   var E = function (id) { return document.getElementById(id); };
   var vorschau = E('vorschau');
@@ -49,16 +53,40 @@
     meldeUhr = setTimeout(function () { m.className = ''; }, art === 'schlecht' ? 6000 : 2600);
   }
 
-  function stand(text) { E('stand').textContent = text; }
+  var standUhr = null;
+  /** Die kleine Zeile in der Leiste: offen, gespeichert, Fehler. */
+  function speicherstand(text, art) {
+    var s = E('speicherstand');
+    s.textContent = text;
+    s.className = art || '';
+    clearTimeout(standUhr);
+    if (art === 'gut') standUhr = setTimeout(function () { s.textContent = ''; }, 2000);
+  }
+
+  function zahl(n) { return (n || 0).toLocaleString('de-AT'); }
 
   /* -------------------------------------------------------------- Einpassen */
 
+  /* Die Buehne ist 1280x720 und wird per Transform eingepasst. Ein
+     Transform aendert die Layoutgroesse nicht - ist der Massstab zu gross,
+     laeuft die Folie unten aus dem Rahmen.
+
+     Beim Start stimmt die Hoehe des Rahmens noch nicht: Das Band unten
+     bekommt seine Hoehe erst, wenn alles steht. Deshalb nicht nur bei
+     resize messen, sondern den Rahmen selbst beobachten - das deckt auch
+     das Ein- und Ausklappen ab, ohne dass jeder Schalter daran denken
+     muss. */
   function einpassen() {
     var r = E('rahmen');
+    if (!r.clientHeight) return;
     var s = Math.min(r.clientWidth / 1280, r.clientHeight / 720);
     vorschau.style.transform = 'scale(' + s + ')';
   }
+
   window.addEventListener('resize', einpassen);
+  if (window.ResizeObserver) {
+    new ResizeObserver(einpassen).observe(E('rahmen'));
+  }
 
   /* ------------------------------------------------------------ Vorschau */
 
@@ -74,25 +102,46 @@
     zeichneFelder();
   }
 
+  /* Markdown setzt der Vortrag, nicht wir: H.markdown steht dort ohnehin,
+     und eine zweite Fassung in der Oberflaeche waere die, die veraltet. */
+  var markdownWarte = {};
+  var markdownId = 1;
+
+  function markdownSetzen(text) {
+    return new Promise(function (fertig) {
+      var id = markdownId++;
+      markdownWarte[id] = fertig;
+      anVorschau({ sw: 'markdown', id: id, text: text });
+      setTimeout(function () {
+        if (markdownWarte[id]) { delete markdownWarte[id]; fertig(null); }
+      }, 1500);
+    });
+  }
+
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
-    if (d.sw === 'bereit') {
-      stand(d.anzahl + ' Folien');
+
+    if (d.sw === 'markdown') {
+      var ruf = markdownWarte[d.id];
+      if (ruf) { delete markdownWarte[d.id]; ruf(d.html); }
+
+    } else if (d.sw === 'bereit') {
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
+
     } else if (d.sw === 'stand') {
       jetzt = d.folie - 1;
       schritt = d.schritt;
       E('schrittanzeige').textContent =
         'Folie ' + d.folie + ' / ' + d.anzahl +
         (d.schritte ? '   ·   Schritt ' + d.schritt + ' / ' + d.schritte : '');
-      zettelSetzen(d);
       zeichneListe();
-      if (!Object.keys(offen).length) zeichneFelder();
+      if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
+
     } else if (d.sw === 'ueber') {
-      // Zeiger wandert ueber die Folie - nur anzeigen, nichts festhalten
       if (!gewaehlt) auswahlZeigen(d.leer ? null : d, false);
+
     } else if (d.sw === 'wahl') {
       gewaehlt = d;
       auswahlZeigen(d, true);
@@ -103,58 +152,337 @@
   function vorschauLaden() {
     // Der Zeitstempel gilt der ganzen Vorschau, nicht nur der index.html:
     // Die index.html des Vortrags haengt ihn an ihre eigenen Dateien weiter.
-    // Ohne das laedt der Browser die alte folien.js aus dem Cache, und die
-    // Folie aendert sich nach dem Speichern scheinbar nicht.
+    // Ohne das laedt der Browser die alte folien.js aus dem Cache.
     var url = HOST.vorschauUrl();
-    gewaehlt = null;
-    auswahlZeigen(null, false);
     vorschau.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=' + Date.now();
   }
 
   /* --------------------------------------------------------------- Auswahl */
 
-  /** Zeigt, was unter dem Zeiger liegt (fest = false) oder gewaehlt ist. */
+  /* Was angeklickt wurde, soll aenderbar sein - nicht nur auffindbar.
+     Steht der Text des Elements genau einmal im Quelltext der Folie, wird
+     er hier direkt geaendert. Sonst sagt die Oberflaeche, warum nicht, und
+     reicht die Auswahl an den Chat weiter. */
+
+  var auswahlText = null;      // der Schnipsel, der sich ersetzen laesst
+
+  function aenderbarerSchnipsel(d) {
+    if (!d) return null;
+    // Das Groesste zuerst: ganzes innerHTML, dann der ganze Text, dann die
+    // einzelnen Textknoten (die kommen schon nach Laenge sortiert).
+    var kandidaten = [];
+    if (d.html) kandidaten.push(d.html);
+    kandidaten = kandidaten.concat(d.texte || []);
+    for (var i = 0; i < kandidaten.length; i++) {
+      var k = kandidaten[i];
+      if (!k || k.trim().length < 2) continue;
+      if (FQ.textFinden(quelltext, jetzt, k)) return k;
+    }
+    return null;
+  }
+
   function auswahlZeigen(d, fest) {
-    var kasten = E('auswahl');
-    E('auswahltext').textContent = d
-      ? (d.beschreibung || '(ohne Text)')
-      : (wahlAn ? 'Auf der Folie zeigen und klicken.' : 'Wahlmodus ist aus.');
-    E('auswahlelement').textContent = d
-      ? (d.element + (d.schrittAb !== null && d.schrittAb !== undefined
-          ? '  ·  ab Schritt ' + d.schrittAb : ''))
+    var falte = E('a-auswahl');
+    falte.hidden = !d;
+    if (!d) {
+      auswahlText = null;
+      chatAuswahl(null);
+      return;
+    }
+    falte.open = true;
+    E('auswahltext').textContent = d.beschreibung || '(ohne Text)';
+
+    auswahlText = fest ? aenderbarerSchnipsel(d) : null;
+    var feld = E('auswahlfeld');
+    var grund = E('auswahlgrund');
+
+    if (!fest) {
+      feld.hidden = true;
+      grund.hidden = false;
+      grund.textContent = 'Klicken, um auszuwählen.';
+    } else if (auswahlText) {
+      feld.hidden = false;
+      grund.hidden = true;
+      E('auswahltextfeld').value = auswahlText;
+    } else {
+      feld.hidden = true;
+      grund.hidden = false;
+      grund.textContent = 'Dieser Text steht nicht eindeutig im Quelltext — ' +
+        'er wird berechnet oder kommt mehrfach vor. Änderbar über die KI.';
+    }
+    if (fest) chatAuswahl(d);
+  }
+
+  function auswahlSchreiben() {
+    var neu = E('auswahltextfeld').value;
+    if (!auswahlText || neu === auswahlText) return;
+    var text;
+    try { text = FQ.textErsetzen(quelltext, jetzt, auswahlText, neu); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    auswahlText = neu;
+    anwenden(text, 'hand', 'Text geändert');
+  }
+
+  /* ----------------------------------------------------------- Folienliste */
+
+  function zeichneListe() {
+    var ol = E('folienliste');
+    ol.innerHTML = '';
+    E('folienzahl').textContent = folien.length ? folien.length : '';
+    folien.forEach(function (f, i) {
+      var li = document.createElement('li');
+      if (i === jetzt) li.className = 'hier';
+      var titel = (f.felder.titel && f.felder.titel.wert) ||
+                  (f.felder.kurz && f.felder.kurz.wert) ||
+                  (f.felder.kicker && f.felder.kicker.wert) || '—';
+      li.innerHTML = '<b>' + (i + 1) + '</b><span></span>' +
+        '<span class="schub"><button data-hoch="' + i + '" title="nach vorn">↑</button>' +
+        '<button data-runter="' + i + '" title="nach hinten">↓</button></span>';
+      li.querySelector('span').textContent = titel;
+      li.addEventListener('click', function (ev) {
+        if (ev.target.dataset.hoch !== undefined) { verschieben(i, i - 1); return; }
+        if (ev.target.dataset.runter !== undefined) { verschieben(i, i + 1); return; }
+        gehe(i, 0);
+      });
+      ol.appendChild(li);
+    });
+    E('listehinweis').textContent = folien.length
+      ? 'Pfeile verschieben die Folie.'
+      : 'Keine Folien gefunden.';
+  }
+
+  /* ---------------------------------------------------------------- Felder */
+
+  /* Zwei Gruppen statt einer langen Liste. Der Sprechzettel steht hier
+     nicht mehr - er gehoert nach unten, wo Platz ist. */
+
+  var KOPF = ['kicker', 'titel', 'lead', 'fuss'];
+  var REST = ['material', 'kurz', 'klasse', 'akt'];
+  var BESCHRIFTUNG = {
+    kicker: 'Kickerzeile', titel: 'Titel', lead: 'Einleitung',
+    fuss: 'Fußzeile', material: 'Material', kurz: 'Kurzname',
+    klasse: 'Klasse', akt: 'Abschnitt'
+  };
+  var MEHRZEILIG = { lead: 3 };
+  var ANBIETEN = ['titel', 'kicker', 'lead', 'material'];
+
+  var offen = {};          // Feldname -> noch nicht geschriebener Wert
+  function offeneFelder() { return Object.keys(offen).length > 0; }
+
+  function zeichneFelder() {
+    var f = folien[jetzt];
+    E('feldernr').textContent = f ? (jetzt + 1) : '—';
+    offen = {};
+    felderGruppe(E('feldliste'), KOPF, f);
+    felderGruppe(E('feldliste-rest'), REST, f);
+    E('felderhinweis').textContent = f
+      ? 'Änderungen wirken sofort. Was hier nicht steht — Inhalt, Animation, ' +
+        'Schritte — gehört in folien.js oder in den Chat.'
       : '';
-    kasten.classList.toggle('leer', !d);
-    kasten.classList.toggle('zeigt', !!d && !fest);
-    kasten.classList.toggle('fest', !!fest);
-    E('b-code').disabled = !HOST.imCodeOeffnen;
+  }
+
+  function felderGruppe(kasten, namen, f) {
+    kasten.innerHTML = '';
+    if (!f) return;
+    namen.forEach(function (name) {
+      var feld = f.felder[name];
+      if (!feld && ANBIETEN.indexOf(name) < 0) return;
+
+      var div = document.createElement('div');
+      div.className = 'feld' + (feld && !feld.aenderbar ? ' gesperrt' : '');
+      div.dataset.feld = name;
+      var label = document.createElement('label');
+      label.textContent = BESCHRIFTUNG[name] || name;
+      div.appendChild(label);
+
+      var zeilen = MEHRZEILIG[name];
+      var eingabe = document.createElement(zeilen ? 'textarea' : 'input');
+      if (zeilen) eingabe.rows = zeilen;
+      eingabe.value = feld ? feld.wert : '';
+      eingabe.spellcheck = false;
+
+      if (feld && !feld.aenderbar) {
+        eingabe.readOnly = true;
+        var warum = document.createElement('p');
+        warum.className = 'warumgesperrt';
+        warum.textContent = 'Zusammengesetzter Wert — nur im Code änderbar.';
+        div.appendChild(eingabe);
+        div.appendChild(warum);
+      } else {
+        eingabe.addEventListener('input', function () {
+          var alt = feld ? feld.wert : '';
+          if (eingabe.value === alt) delete offen[name];
+          else offen[name] = eingabe.value;
+          spaeterSpeichern();
+        });
+        eingabe.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+            ev.preventDefault(); jetztSpeichern();
+          }
+        });
+        div.appendChild(eingabe);
+      }
+      kasten.appendChild(div);
+    });
+  }
+
+  /* ----------------------------------------------------- Selbst speichern */
+
+  /* Frueher gab es einen Knopf, und wer ihn nicht fand, wunderte sich,
+     warum die Folie sich nicht aendert. Jetzt wird nach kurzer Pause von
+     selbst geschrieben - gefahrlos, weil vor jedem Schreiben ein
+     Schnappschuss entsteht und der Verlauf zurueckfuehrt. */
+
+  var speicherUhr = null;
+
+  function spaeterSpeichern() {
+    speicherstand('ungespeichert', 'offen');
+    clearTimeout(speicherUhr);
+    speicherUhr = setTimeout(jetztSpeichern, 800);
+  }
+
+  function jetztSpeichern() {
+    clearTimeout(speicherUhr);
+    var namen = Object.keys(offen);
+    if (!namen.length) return;
+    var neu = quelltext;
+    try {
+      namen.forEach(function (name) {
+        neu = FQ.feldSetzen(neu, jetzt, name, offen[name]);
+      });
+    } catch (e) {
+      speicherstand('Fehler', 'offen');
+      melden(String(e.message || e), 'schlecht');
+      return;
+    }
+    offen = {};
+    anwenden(neu, 'hand');
+  }
+
+  /** Der einzige Weg, der die Datei anfasst. Erst rechnen, dann pruefen,
+      dann schreiben - nie umgekehrt. */
+  function anwenden(neuerText, grund, was) {
+    var p = FQ.pruefen(neuerText, folien.length);
+    if (!p.gut) {
+      speicherstand('Fehler', 'offen');
+      melden('Nicht gespeichert: ' + p.grund, 'schlecht');
+      return Promise.resolve(false);
+    }
+    return HOST.schreiben(neuerText, grund || 'hand').then(function () {
+      quelltext = neuerText;
+      folien = FQ.lesen(quelltext);
+      zeichneListe();
+      vorschauLaden();
+      speicherstand('gespeichert', 'gut');
+      if (was) melden(was, 'gut');
+      return true;
+    }).catch(function (e) {
+      speicherstand('Fehler', 'offen');
+      melden('Schreiben fehlgeschlagen: ' + e, 'schlecht');
+      return false;
+    });
+  }
+
+  function verschieben(von, nach) {
+    if (nach < 0 || nach >= folien.length) return;
+    var neu;
+    try { neu = FQ.verschieben(quelltext, von, nach); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    jetzt = nach;
+    anwenden(neu, 'hand', 'Folie ' + (von + 1) + ' ist jetzt Nummer ' + (nach + 1));
   }
 
   /* ----------------------------------------------------------- Sprechzettel */
 
-  /** Der Zettel kommt fertig gesetzt aus dem Vortrag - siehe standMelden(). */
-  function zettelSetzen(d) {
-    E('zettelinhalt').innerHTML =
-      (d.notizenHtml || '<p class="leer">Kein Sprechzettel für diese Folie.</p>') +
-      (d.material ? '<p class="leer">Material: ' + d.material + '</p>' : '');
+  /* Geschrieben wird unten, und daneben steht sofort, wie es gesetzt
+     aussieht. Kein zweites Feld am Rand, kein Knopf dazwischen. */
+
+  var zettelUhr = null;
+
+  function zettelSetzen() {
+    var f = folien[jetzt];
+    var feld = E('zetteleingabe');
+    var notizen = f && f.felder.notizen;
+    if (document.activeElement === feld) return;      // nicht beim Tippen
+    feld.readOnly = !!(notizen && !notizen.aenderbar);
+    feld.value = notizen ? notizen.wert : '';
+    zettelVorschau();
   }
 
-  function zettelUmschalten(an) {
-    zettelAn = an === undefined ? !zettelAn : !!an;
-    E('zettel').hidden = !zettelAn;
-    E('b-zettel').classList.toggle('an', zettelAn);
-    einpassen();
+  function zettelVorschau() {
+    var text = E('zetteleingabe').value;
+    if (!text.trim()) {
+      E('zettelvorschau').innerHTML = '<p class="leer">Kein Sprechzettel für diese Folie.</p>';
+      return;
+    }
+    markdownSetzen(text).then(function (html) {
+      if (html !== null) { E('zettelvorschau').innerHTML = html; return; }
+      // Ein aelterer Vortrag kennt den Befehl 'markdown' noch nicht. Dann
+      // lieber roh zeigen als eine Fehlermeldung: Lesen kann man es so
+      // auch, und wer seine Engine nachzieht, bekommt den Satz dazu.
+      var kasten = E('zettelvorschau');
+      kasten.textContent = text;
+      var hinweis = document.createElement('p');
+      hinweis.className = 'leer';
+      hinweis.textContent = 'Ungesetzt — die Engine dieses Vortrags ist älter ' +
+        'als der Befehl dafür. kern/ in den Vortrag kopieren hilft.';
+      kasten.appendChild(hinweis);
+    });
+  }
+
+  function zettelGeaendert() {
+    zettelVorschau();
+    var f = folien[jetzt];
+    var notizen = f && f.felder.notizen;
+    if (notizen && !notizen.aenderbar) return;
+    offen.notizen = E('zetteleingabe').value;
+    spaeterSpeichern();
+  }
+
+  /* ------------------------------------------------------------------ Chat */
+
+  function chatAuswahl(d) {
+    var k = E('chatauswahl');
+    k.hidden = !d;
+    if (d) E('chatauswahltext').textContent = '@' + d.element + ' · ' +
+      (d.beschreibung || '').slice(0, 60);
+  }
+
+  function chatSagen(wer, text) {
+    var leer = E('chatverlauf').querySelector('.leer');
+    if (leer) leer.remove();
+    var n = document.createElement('div');
+    n.className = 'nachricht' + (wer === 'ich' ? ' ich' : '');
+    var w = document.createElement('div');
+    w.className = 'wer';
+    w.textContent = wer === 'ich' ? 'du' : 'Slidewright';
+    var t = document.createElement('div');
+    t.className = 'text';
+    t.textContent = text;
+    n.appendChild(w);
+    n.appendChild(t);
+    E('chatverlauf').appendChild(n);
+    E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
+  }
+
+  function chatSenden() {
+    var feld = E('chateingabe');
+    var text = feld.value.trim();
+    if (!text) return;
+    chatSagen('ich', (gewaehlt ? '[' + gewaehlt.element + '] ' : '') + text);
+    feld.value = '';
+    chatSagen('es', 'Noch nicht angebunden — die Verbindung zum Modell ist der ' +
+      'nächste Schritt. Dein Schlüssel liegt schon bereit, die Auswahl und die ' +
+      'Unterlagen auch.');
+  }
+
+  function chatLeer() {
+    E('chatverlauf').innerHTML =
+      '<p class="leer">Hier entsteht die Verbindung zum Modell. ' +
+      'Ein Element auf der Folie auswählen, dann sagen, was damit passieren soll.</p>';
   }
 
   /* --------------------------------------------------------------- Verlauf */
-
-  /* Vor jedem Schreiben legt das Gehaeuse den alten Stand weg. Das ist das
-     Rueckgaengig, das dieses Fenster nie hatte - und die Vorbedingung
-     dafuer, dass spaeter ein Modell schreiben darf (harte Regel 7).
-
-     Dieselbe Darstellung wird die Aenderungskarte des Chats benutzen:
-     einheitliches diff-Format vom Dienst, hier nur eingefaerbt. */
-
-  var verlaufWahl = null;
 
   function kannVerlauf() {
     return !!(HOST.verlauf && HOST.verlaufUnterschied && HOST.verlaufZurueck);
@@ -165,14 +493,13 @@
     ul.innerHTML = '';
     if (!eintraege.length) {
       E('verlaufhinweis').textContent =
-        'Noch keine früheren Stände. Der erste entsteht beim nächsten Speichern.';
+        'Noch keine früheren Stände. Der erste entsteht bei der nächsten Änderung.';
       E('verlaufdiff').textContent = '';
       return;
     }
     E('verlaufhinweis').textContent =
-      eintraege.length + ' Stände, neueste zuerst. Es werden höchstens die ' +
-      'letzten aufgehoben; sie liegen im Vortragsordner unter .slidewright.';
-
+      eintraege.length + ' Stände, neueste zuerst. Sie liegen im Vortragsordner ' +
+      'unter .slidewright.';
     eintraege.forEach(function (e) {
       var li = document.createElement('li');
       li.className = (e.marke === verlaufWahl) ? 'hier' : '';
@@ -181,7 +508,7 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = (e.grund || '—') + '  ·  ' + zahl(e.bytes) + ' B';
+      grund.textContent = e.grund || '—';
       li.appendChild(zeit);
       li.appendChild(grund);
       li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
@@ -192,28 +519,20 @@
   function verlaufWaehlen(marke) {
     verlaufWahl = marke;
     E('b-verlauf-zurueck').disabled = false;
+    verlaufZeichnen(letzterVerlauf);
     HOST.verlaufUnterschied(marke).then(function (zeilen) {
       var k = E('verlaufdiff');
       k.innerHTML = '';
-      if (!zeilen.length) {
-        k.textContent = 'Kein Unterschied zum jetzigen Stand.';
-        return;
-      }
+      if (!zeilen.length) { k.textContent = 'Kein Unterschied zum jetzigen Stand.'; return; }
       zeilen.forEach(function (z) {
         var d = document.createElement('div');
-        d.className = z[0] === '+' ? 'dazu'
-                    : z[0] === '-' ? 'weg'
+        d.className = z[0] === '+' ? 'dazu' : z[0] === '-' ? 'weg'
                     : z[0] === '@' ? 'stelle' : '';
         d.textContent = z;
         k.appendChild(d);
       });
-      verlaufZeichnen(letzterVerlauf);         // Auswahl hervorheben
-    }).catch(function (e) {
-      melden('Unterschied nicht lesbar: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Unterschied nicht lesbar: ' + e, 'schlecht'); });
   }
-
-  var letzterVerlauf = [];
 
   function verlaufLaden() {
     if (!kannVerlauf()) return Promise.resolve();
@@ -221,9 +540,7 @@
       letzterVerlauf = e;
       E('b-verlauf').hidden = false;
       verlaufZeichnen(e);
-    }).catch(function (e) {
-      melden('Verlauf nicht lesbar: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Verlauf nicht lesbar: ' + e, 'schlecht'); });
   }
 
   function verlauffeld(auf) {
@@ -241,26 +558,17 @@
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
-      E('b-verlauf-zurueck').disabled = true;
-      verlaufZeichnen(e);
-      E('verlaufdiff').textContent = '';
+      verlauffeld(false);
       melden('Stand wiederhergestellt. Auch das lässt sich zurücknehmen.', 'gut');
       neuLesen().then(vorschauLaden);
-      verlauffeld(false);
-    }).catch(function (e) {
-      melden('Nicht wiederhergestellt: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Nicht wiederhergestellt: ' + e, 'schlecht'); });
   }
 
   /* ------------------------------------------------------------ Schluessel */
 
-  /* Der Schluessel gehoert dem Nutzer. Er wird hier eingegeben und geht von
-     da nur in eine Richtung - zum Gehaeuse. Zurueck kommt nie der Wert,
-     sondern nur, ob einer da ist, woher er kommt und wie er endet.
-
-     Deshalb steht in dieser Datei auch nirgends eine Variable, die ihn
-     haelt: Was eingetippt wurde, geht direkt aus dem Eingabefeld in den
-     Aufruf und wird danach geloescht. */
+  /* Der Schluessel geht nur in eine Richtung. Was eingetippt wurde, geht
+     direkt aus dem Eingabefeld in den Aufruf; eine Variable, die ihn
+     haelt, gibt es hier nicht. */
 
   function kannSchluessel() {
     return !!(HOST.schluesselStand && HOST.schluesselSetzen);
@@ -271,12 +579,11 @@
     knopf.hidden = false;
     knopf.textContent = stand.da ? 'Schlüssel ✓' : 'Schlüssel fehlt';
     knopf.classList.toggle('fehlt', !stand.da);
-
     var text;
     if (stand.quelle === 'umgebung') {
-      text = 'Aus der Umgebungsvariablen ' + stand.umgebungsname +
-             ' (…' + stand.endung + '). Sie hat Vorrang — ein hier ' +
-             'eingetragener Schlüssel bliebe ungenutzt, solange sie gesetzt ist.';
+      text = 'Aus der Umgebungsvariablen ' + stand.umgebungsname + ' (…' +
+             stand.endung + '). Sie hat Vorrang — ein hier eingetragener ' +
+             'Schlüssel bliebe ungenutzt, solange sie gesetzt ist.';
     } else if (stand.quelle === 'datei') {
       text = 'Hinterlegt (…' + stand.endung + ').';
     } else {
@@ -289,28 +596,22 @@
 
   function schluesselLaden() {
     if (!kannSchluessel()) return Promise.resolve();
-    return HOST.schluesselStand().then(schluesselStandZeigen).catch(function (e) {
-      melden('Schlüsselstand nicht lesbar: ' + e, 'schlecht');
-    });
+    return HOST.schluesselStand().then(schluesselStandZeigen)
+      .catch(function (e) { melden('Schlüsselstand nicht lesbar: ' + e, 'schlecht'); });
   }
 
   function schluesselfeld(auf) {
     E('schluesselfeld').hidden = !auf;
-    if (auf) {
-      E('schluesseleingabe').value = '';
-      E('schluesseleingabe').focus();
-    }
+    if (auf) { E('schluesseleingabe').value = ''; E('schluesseleingabe').focus(); }
   }
 
   function schluesselSetzen() {
     var feld = E('schluesseleingabe');
-    var wert = feld.value;
-    if (!wert.trim()) { melden('Nichts eingegeben.', 'schlecht'); return; }
-    HOST.schluesselSetzen(wert).then(function (stand) {
-      feld.value = '';                       // nicht im Feld stehen lassen
+    if (!feld.value.trim()) { melden('Nichts eingegeben.', 'schlecht'); return; }
+    HOST.schluesselSetzen(feld.value).then(function (stand) {
+      feld.value = '';
       schluesselStandZeigen(stand);
-      melden(stand.warnung || 'Schlüssel eingetragen.',
-             stand.warnung ? 'schlecht' : 'gut');
+      melden(stand.warnung || 'Schlüssel eingetragen.', stand.warnung ? 'schlecht' : 'gut');
       if (!stand.warnung) schluesselfeld(false);
     }).catch(function (e) {
       feld.value = '';
@@ -318,31 +619,10 @@
     });
   }
 
-  function schluesselLoeschen() {
-    HOST.schluesselLoeschen().then(function (stand) {
-      schluesselStandZeigen(stand);
-      melden('Schlüssel entfernt.', 'gut');
-    }).catch(function (e) {
-      melden('Nicht entfernt: ' + e, 'schlecht');
-    });
-  }
-
   /* ------------------------------------------------------------ Unterlagen */
-
-  /* Das Material, aus dem ein Vortrag entsteht - und die Vortraege, die ihm
-     als Vorbild dienen. Noch ohne Modell: Hier wird nur verwaltet und
-     gezaehlt.
-
-     Gezaehlt wird, weil harte Regel 6 verlangt, dass vor dem Senden auf dem
-     Bildschirm steht, was gesendet wird. Die Zahl oben in der Leiste ist
-     dafuer schon da, bevor es ueberhaupt etwas zu senden gibt. */
 
   function kannUnterlagen() {
     return !!(HOST.unterlagenLesen && HOST.unterlagenSchreiben && HOST.waehlen);
-  }
-
-  function zahl(n) {
-    return n.toLocaleString('de-AT');
   }
 
   function unterlagenLaden() {
@@ -350,23 +630,17 @@
     return HOST.unterlagenLesen().then(function (b) {
       bestand = b;
       zeichneUnterlagen();
-    }).catch(function (e) {
-      melden('Unterlagen nicht lesbar: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Unterlagen nicht lesbar: ' + e, 'schlecht'); });
   }
 
-  /** Der einzige Weg, der werkstatt.json aendert. */
   function unterlagenSetzen(neu, was) {
     return HOST.unterlagenSchreiben(neu).then(function (b) {
       bestand = b;
       zeichneUnterlagen();
       if (was) melden(was, 'gut');
-    }).catch(function (e) {
-      melden('Nicht gespeichert: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Nicht gespeichert: ' + e, 'schlecht'); });
   }
 
-  /** Der aktuelle Stand als das, was gespeichert werden kann. */
   function alsEinstellungen() {
     return {
       unterlagen: bestand.unterlagen.map(function (u) {
@@ -374,6 +648,14 @@
       }),
       vorlagen: bestand.vorlagen.map(function (v) { return { pfad: v.pfad }; })
     };
+  }
+
+  /** Zeichen sagen niemandem etwas. Woerter schon. */
+  function umfang(u) {
+    if (!u.da) return 'fehlt';
+    var woerter = Math.round(u.zeichen / 6);
+    if (u.art === 'ordner') return u.dateien + ' Dateien · ' + zahl(woerter) + ' Wörter';
+    return zahl(woerter) + ' Wörter';
   }
 
   function zeichneUnterlagen() {
@@ -399,13 +681,11 @@
 
       var name = document.createElement('span');
       name.className = 'stoffname';
-      name.textContent = u.name;
+      name.textContent = (u.art === 'ordner' ? '▾ ' : '') + u.name;
 
       var mass = document.createElement('span');
       mass.className = 'zahl';
-      mass.textContent = u.da
-        ? (u.art === 'ordner' ? u.dateien + ' · ' : '') + zahl(u.zeichen)
-        : 'fehlt';
+      mass.textContent = umfang(u);
 
       var weg = document.createElement('button');
       weg.className = 'weg';
@@ -419,8 +699,8 @@
 
       li.appendChild(haken);
       li.appendChild(name);
-      li.appendChild(mass);
       li.appendChild(weg);
+      li.appendChild(mass);
       ul.appendChild(li);
     });
 
@@ -445,13 +725,16 @@
         neu.vorlagen.splice(i, 1);
         unterlagenSetzen(neu, v.name + ' entfernt');
       });
+      li.appendChild(document.createElement('span'));
       li.appendChild(name);
-      li.appendChild(mass);
       li.appendChild(weg);
+      li.appendChild(mass);
       vl.appendChild(li);
     });
 
-    standMaterial();
+    var aktiv = bestand.unterlagen.filter(function (u) { return u.aktiv && u.da; });
+    E('materialsumme').textContent = bestand.unterlagen.length
+      ? aktiv.length + ' von ' + bestand.unterlagen.length : '';
     E('materialhinweis').textContent = hinweisText();
   }
 
@@ -461,42 +744,23 @@
       return fehlend + (fehlend === 1 ? ' Unterlage ist' : ' Unterlagen sind') +
              ' nicht mehr am angegebenen Ort.';
     }
-    var gekappt = bestand.unterlagen.filter(function (u) {
-      return u.abgeschnitten || u.zu_gross;
-    }).length;
-    if (gekappt) {
-      return 'Bei ' + gekappt + ' Unterlage(n) wurde gekürzt — zu viele oder ' +
-             'zu große Dateien. Die Zahl oben sagt, was wirklich zählt.';
-    }
     if (!bestand.unterlagen.length) {
-      return 'Noch nichts angehängt. Hier kommt das Material hin, aus dem ' +
-             'der Vortrag entsteht.';
+      return 'Material, aus dem der Vortrag entsteht.';
     }
     return 'Der Haken entscheidet, was an ein Modell ginge.';
   }
 
-  /** Die Zahl in der Kopfleiste: Grundlage der harten Regel 6. */
-  function standMaterial() {
-    var s = E('materialstand');
-    if (!bestand || !bestand.unterlagen.length) { s.hidden = true; return; }
-    var aktiv = bestand.unterlagen.filter(function (u) { return u.aktiv && u.da; });
-    s.hidden = false;
-    s.textContent = aktiv.length + ' von ' + bestand.unterlagen.length +
-      ' · ' + zahl(bestand.summe_aktiv) + ' Zeichen';
-    E('materialsumme').textContent = zahl(bestand.summe_aktiv);
-  }
-
   function anhaengen(art) {
     HOST.waehlen(art).then(function (pfad) {
-      if (!pfad) return;                       // abgebrochen
+      if (!pfad) return;
       var neu = alsEinstellungen();
-      var schon = neu.unterlagen.some(function (u) { return u.pfad === pfad; });
-      if (schon) { melden('Das hängt schon dran.'); return; }
+      if (neu.unterlagen.some(function (u) { return u.pfad === pfad; })) {
+        melden('Das hängt schon dran.');
+        return;
+      }
       neu.unterlagen.push({ pfad: pfad, aktiv: true });
       unterlagenSetzen(neu, 'Angehängt: ' + pfad);
-    }).catch(function (e) {
-      melden('Auswahl nicht möglich: ' + e, 'schlecht');
-    });
+    }).catch(function (e) { melden('Auswahl nicht möglich: ' + e, 'schlecht'); });
   }
 
   function vorlageAnhaengen() {
@@ -509,174 +773,7 @@
       }
       neu.vorlagen.push({ pfad: pfad });
       unterlagenSetzen(neu, 'Vorlage verlinkt: ' + pfad);
-    }).catch(function (e) {
-      melden('Auswahl nicht möglich: ' + e, 'schlecht');
-    });
-  }
-
-  /* ----------------------------------------------------------- Folienliste */
-
-  function zeichneListe() {
-    var ol = E('folienliste');
-    ol.innerHTML = '';
-    folien.forEach(function (f, i) {
-      var li = document.createElement('li');
-      if (i === jetzt) li.className = 'hier';
-      var titel = (f.felder.titel && f.felder.titel.wert) ||
-                  (f.felder.kurz && f.felder.kurz.wert) ||
-                  (f.felder.kicker && f.felder.kicker.wert) || '—';
-      li.innerHTML = '<b>' + (i + 1) + '</b><span></span>' +
-        '<span class="schub"><button data-hoch="' + i + '" title="nach vorn">↑</button>' +
-        '<button data-runter="' + i + '" title="nach hinten">↓</button></span>';
-      li.querySelector('span').textContent = titel;
-      li.addEventListener('click', function (ev) {
-        if (ev.target.dataset.hoch !== undefined) { verschieben(i, i - 1); return; }
-        if (ev.target.dataset.runter !== undefined) { verschieben(i, i + 1); return; }
-        gehe(i, 0);
-      });
-      ol.appendChild(li);
-    });
-    E('listehinweis').textContent = folien.length
-      ? 'Pfeile verschieben die Folie. Kommentarköpfe im Code bleiben dabei stehen.'
-      : 'Keine Folien gefunden.';
-  }
-
-  /* ---------------------------------------------------------------- Felder */
-
-  var BESCHRIFTUNG = {
-    kicker: 'Kickerzeile', titel: 'Titel', lead: 'Einleitung',
-    fuss: 'Fußzeile', notizen: 'Sprechzettel', material: 'Material',
-    kurz: 'Kurzname', klasse: 'Klasse', akt: 'Abschnitt'
-  };
-  var MEHRZEILIG = { notizen: 8, lead: 3, inhalt: 6 };
-  var FELDHINWEIS = {
-    notizen: 'Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz.'
-  };
-
-  function zeichneFelder() {
-    var f = folien[jetzt];
-    E('feldernr').textContent = f ? (jetzt + 1) : '—';
-    var k = E('feldliste');
-    k.innerHTML = '';
-    offen = {};
-    if (!f) return;
-
-    FQ.TEXTFELDER.forEach(function (name) {
-      var feld = f.felder[name];
-      // Felder, die es noch nicht gibt, nur fuer die wichtigsten anbieten
-      if (!feld && ['titel', 'kicker', 'lead', 'notizen', 'material'].indexOf(name) < 0) return;
-
-      var div = document.createElement('div');
-      div.className = 'feld' + (feld && !feld.aenderbar ? ' gesperrt' : '');
-      var label = document.createElement('label');
-      label.textContent = BESCHRIFTUNG[name] || name;
-      div.appendChild(label);
-
-      var zeilen = MEHRZEILIG[name];
-      var eingabe = document.createElement(zeilen ? 'textarea' : 'input');
-      if (zeilen) eingabe.rows = zeilen;
-      eingabe.value = feld ? feld.wert : '';
-      eingabe.spellcheck = false;
-
-      if (feld && !feld.aenderbar) {
-        eingabe.readOnly = true;
-        var warum = document.createElement('p');
-        warum.className = 'warumgesperrt';
-        warum.textContent = 'Zusammengesetzter Wert — nur im Code änderbar.';
-        div.appendChild(eingabe);
-        div.appendChild(warum);
-      } else {
-        eingabe.addEventListener('input', function () {
-          var alt = feld ? feld.wert : '';
-          if (eingabe.value === alt) delete offen[name];
-          else offen[name] = eingabe.value;
-          div.classList.toggle('geaendert', name in offen);
-          knoepfeSetzen();
-        });
-        eingabe.addEventListener('keydown', function (ev) {
-          if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); speichern(); }
-          if (ev.key === 'Escape') { eingabe.blur(); zeichneFelder(); }
-        });
-        div.appendChild(eingabe);
-        if (FELDHINWEIS[name]) {
-          var h = document.createElement('p');
-          h.className = 'hinweis feldhinweis';
-          h.textContent = FELDHINWEIS[name];
-          div.appendChild(h);
-        }
-      }
-      div.dataset.feld = name;
-      k.appendChild(div);
-    });
-
-    var knoepfe = document.createElement('div');
-    knoepfe.className = 'knoepfe';
-    knoepfe.innerHTML = '<button class="speichern" id="b-speichern">Speichern</button>' +
-                        '<button id="b-verwerfen">Verwerfen</button>';
-    k.appendChild(knoepfe);
-    E('b-speichern').addEventListener('click', speichern);
-    E('b-verwerfen').addEventListener('click', function () { zeichneFelder(); });
-    knoepfeSetzen();
-
-    E('felderhinweis').textContent =
-      'Strg+Enter speichert. Was hier nicht steht — Inhalt, Animation, ' +
-      'Schritte — gehört in folien.js.';
-  }
-
-  function knoepfeSetzen() {
-    var etwas = Object.keys(offen).length > 0;
-    var s = E('b-speichern'), v = E('b-verwerfen');
-    if (s) s.disabled = !etwas;
-    if (v) v.disabled = !etwas;
-  }
-
-  /* -------------------------------------------------------------- Schreiben */
-
-  /** Der einzige Weg, der die Datei anfasst. Erst rechnen, dann pruefen,
-      dann schreiben - nie umgekehrt. */
-  function anwenden(neuerText, was) {
-    var p = FQ.pruefen(neuerText, folien.length);
-    if (!p.gut) {
-      melden('Nicht gespeichert: ' + p.grund, 'schlecht');
-      return false;
-    }
-    return HOST.schreiben(neuerText).then(function () {
-      quelltext = neuerText;
-      folien = FQ.lesen(quelltext);
-      offen = {};
-      zeichneListe();
-      zeichneFelder();
-      vorschauLaden();
-      melden(was, 'gut');
-      return true;
-    }).catch(function (e) {
-      melden('Schreiben fehlgeschlagen: ' + e, 'schlecht');
-      return false;
-    });
-  }
-
-  function speichern() {
-    var namen = Object.keys(offen);
-    if (!namen.length) return;
-    var neu = quelltext;
-    try {
-      namen.forEach(function (name) {
-        neu = FQ.feldSetzen(neu, jetzt, name, offen[name]);
-      });
-    } catch (e) {
-      melden(String(e.message || e), 'schlecht');
-      return;
-    }
-    anwenden(neu, namen.length + (namen.length === 1 ? ' Feld' : ' Felder') + ' gespeichert');
-  }
-
-  function verschieben(von, nach) {
-    if (nach < 0 || nach >= folien.length) return;
-    var neu;
-    try { neu = FQ.verschieben(quelltext, von, nach); }
-    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
-    jetzt = nach;
-    anwenden(neu, 'Folie ' + (von + 1) + ' ist jetzt Nummer ' + (nach + 1));
+    }).catch(function (e) { melden('Auswahl nicht möglich: ' + e, 'schlecht'); });
   }
 
   /* ------------------------------------------------------------------ Start */
@@ -687,11 +784,36 @@
       folien = FQ.lesen(quelltext);
       zeichneListe();
       zeichneFelder();
-      stand(folien.length + ' Folien');
+      zettelSetzen();
     }).catch(function (e) {
       melden('folien.js nicht lesbar: ' + e, 'schlecht');
     });
   }
+
+  function reiterWaehlen(name) {
+    Array.prototype.forEach.call(document.querySelectorAll('.reiter'), function (r) {
+      r.classList.toggle('an', r.dataset.seite === name);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.seite'), function (s) {
+      s.hidden = s.dataset.seite !== name;
+    });
+    document.body.classList.remove('untenzu');
+    E('b-unten').textContent = '▾';
+  }
+
+  function untenUmschalten() {
+    var zu = document.body.classList.toggle('untenzu');
+    E('b-unten').textContent = zu ? '▴' : '▾';
+    einpassen();
+  }
+
+  if (typeof HOST === 'undefined') {
+    document.body.innerHTML = '<p style="padding:40px;font-family:sans-serif">' +
+      'Kein Gehäuse geladen. Diese Oberfläche braucht ein host.js.</p>';
+    return;
+  }
+
+  /* ------------------------------------------------------------- Bedienung */
 
   E('b-wahl').addEventListener('click', function () {
     wahlAn = !wahlAn;
@@ -700,24 +822,47 @@
     auswahlZeigen(null, false);
     anVorschau({ sw: 'wahlmodus', an: wahlAn });
     melden(wahlAn
-      ? 'Zeigen hebt hervor, Klicken wählt aus. Rechts oben steht, was es ist.'
+      ? 'Zeigen hebt hervor, Klicken wählt aus.'
       : 'Wahlmodus aus.');
   });
 
-  // Klick auf die Folie im Code aufschlagen. Die Stelle kennt die Oberflaeche
-  // aus FQ.lesen(): Dort steht, wo der folien.push({...})-Block anfaengt.
-  E('b-code').addEventListener('click', function () {
-    if (!HOST.imCodeOeffnen) { melden('Dieses Gehäuse hat keinen Editor.', 'schlecht'); return; }
-    var f = folien[jetzt];
-    if (f) HOST.imCodeOeffnen(f.start);
+  E('auswahltextfeld').addEventListener('input', function () {
+    speicherstand('ungespeichert', 'offen');
+    clearTimeout(speicherUhr);
+    speicherUhr = setTimeout(auswahlSchreiben, 800);
+  });
+  E('auswahltextfeld').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault(); clearTimeout(speicherUhr); auswahlSchreiben();
+    }
+  });
+  E('b-auswahl-ki').addEventListener('click', function () {
+    reiterWaehlen('chat');
+    E('chateingabe').focus();
   });
 
-  E('b-zettel').addEventListener('click', function () { zettelUmschalten(); });
+  E('zetteleingabe').addEventListener('input', function () {
+    clearTimeout(zettelUhr);
+    zettelUhr = setTimeout(zettelGeaendert, 250);
+  });
+  E('zetteleingabe').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault(); clearTimeout(zettelUhr); zettelGeaendert(); jetztSpeichern();
+    }
+  });
 
-  // Klick in den Zettel springt dorthin, wo man ihn ändert
-  E('zettel').addEventListener('click', function () {
-    var feld = document.querySelector('.feld[data-feld="notizen"] textarea');
-    if (feld) feld.focus();
+  Array.prototype.forEach.call(document.querySelectorAll('.reiter'), function (r) {
+    r.addEventListener('click', function () { reiterWaehlen(r.dataset.seite); });
+  });
+  E('b-unten').addEventListener('click', untenUmschalten);
+
+  E('b-chat').addEventListener('click', chatSenden);
+  E('chateingabe').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
+  });
+  E('b-chatauswahl-weg').addEventListener('click', function () {
+    gewaehlt = null;
+    auswahlZeigen(null, false);
   });
 
   E('b-verlauf').addEventListener('click', function () { verlauffeld(true); });
@@ -730,7 +875,12 @@
   E('b-schluessel').addEventListener('click', function () { schluesselfeld(true); });
   E('b-schluessel-zu').addEventListener('click', function () { schluesselfeld(false); });
   E('b-schluessel-setzen').addEventListener('click', schluesselSetzen);
-  E('b-schluessel-weg').addEventListener('click', schluesselLoeschen);
+  E('b-schluessel-weg').addEventListener('click', function () {
+    HOST.schluesselLoeschen().then(function (stand) {
+      schluesselStandZeigen(stand);
+      melden('Schlüssel entfernt.', 'gut');
+    }).catch(function (e) { melden('Nicht entfernt: ' + e, 'schlecht'); });
+  });
   E('schluesseleingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); schluesselSetzen(); }
     if (ev.key === 'Escape') schluesselfeld(false);
@@ -755,26 +905,21 @@
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
     if (e.key === 'ArrowDown') gehe(jetzt + 1, 0);
     if (e.key === 'ArrowUp') gehe(jetzt - 1, 0);
-    if (e.key === 'n' || e.key === 'N') zettelUmschalten();
+    if (e.key === 'n' || e.key === 'N') untenUmschalten();
   });
 
-  if (typeof HOST === 'undefined') {
-    document.body.innerHTML = '<p style="padding:40px;font-family:sans-serif">' +
-      'Kein Gehäuse geladen. Diese Oberfläche braucht ein host.js.</p>';
-    return;
-  }
+  /* ---------------------------------------------------------------- Loslegen */
 
   if (HOST.dunkel && HOST.dunkel()) document.body.classList.add('dunkel');
   E('vortragname').textContent = HOST.vortragName ? HOST.vortragName() : '';
-
-  // Wo liegt der Vortrag? Wer an Material ausserhalb des Projekts
-  // arbeitet, soll das sehen und nicht raten muessen.
   if (HOST.lage) {
     HOST.lage().then(function (l) {
       E('vortragname').textContent = l.vortrag + (l.extern ? ' ·  extern' : '');
       E('vortragname').title = l.ordner;
     }).catch(function () { /* dann eben nur der Name */ });
   }
+
+  chatLeer();
   auswahlZeigen(null, false);
   einpassen();
   vorschauLaden();
@@ -782,6 +927,5 @@
   unterlagenLaden();
   schluesselLaden();
   verlaufLaden();
-  // Falls das Gehaeuse die Datei von aussen aendert
   if (HOST.beiAenderung) HOST.beiAenderung(function () { neuLesen(); vorschauLaden(); });
 })();

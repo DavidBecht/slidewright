@@ -266,6 +266,13 @@
         if (!wahlmodus) zeigerMerken(null);
         break;
       case 'stand?': standMelden(); break;
+      // Markdown setzen, ohne dass die Werkstatt einen eigenen Wandler
+      // braucht - H.markdown steht hier ohnehin. Eine Kopie davon in der
+      // Oberflaeche waere die zweite Fassung, die veraltet.
+      case 'markdown':
+        hinaus({ sw: 'markdown', id: d.id,
+                 html: notizHtml({ notizen: d.text }) });
+        break;
     }
   });
 
@@ -292,12 +299,32 @@
     return el && el.closest('.folie') ? el : null;
   }
 
+  /**
+   * Was die Werkstatt ueber ein gewaehltes Element wissen muss.
+   *
+   * `texte` sind die einzelnen Textknoten, nicht nur der zusammengesetzte
+   * textContent. Das ist der Unterschied zwischen "anzeigen" und
+   * "aendern": Im Quelltext steht `'Eine Praesentation,<br>' + 'die eine
+   * …'`, also kommt der zusammengesetzte Text dort nirgends vor - die
+   * einzelnen Stuecke aber sehr wohl. Die Werkstatt sucht sich daraus
+   * das laengste, das eindeutig ist.
+   */
   function beschreibe(el) {
+    var texte = [];
+    var laeufer = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var k;
+    while ((k = laeufer.nextNode())) {
+      var t = k.nodeValue;
+      if (t && t.trim()) texte.push(t);
+    }
+    texte.sort(function (a, b) { return b.length - a.length; });
     return {
       element: el.tagName.toLowerCase() +
         (el.className && el.className.baseVal === undefined
           ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''),
       beschreibung: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+      texte: texte.slice(0, 12),
+      html: (el.innerHTML || '').slice(0, 4000),
       schrittAb: el.hasAttribute && el.hasAttribute('data-ab')
         ? parseInt(el.getAttribute('data-ab'), 10) : null
     };

@@ -260,6 +260,51 @@
            FQ.lesen(text5)[0].felder.notizen.wert === heikel,
            JSON.stringify(FQ.lesen(text5)[0].felder.notizen.wert));
 
+    // --- Text mitten im Code -----------------------------------------
+    // Was auf der Folie angeklickt wird, steht meist nicht in einem Feld,
+    // sondern irgendwo in inhalt. Aenderbar ist es, wenn es dort genau
+    // einmal vorkommt.
+    var mi = 'folien.push({\n' +
+             '  titel: \'Erste\',\n' +
+             '  inhalt: \'<p class="riesig">Eine Praesentation,<br>\' +\n' +
+             '    \'die eine <span>Webseite</span> ist.</p>\'\n' +
+             '});\n' +
+             'folien.push({ inhalt: \'<p>Doppelt</p><p>Doppelt</p>\' });\n';
+    pruefe('findet eindeutigen Text', !!FQ.textFinden(mi, 0, 'Eine Praesentation,'));
+    pruefe('findet auch ein Stueck Auszeichnung',
+           !!FQ.textFinden(mi, 0, '<span>Webseite</span>'));
+    pruefe('findet nichts, was zweimal dasteht',
+           FQ.textFinden(mi, 1, 'Doppelt') === null);
+    pruefe('sucht nur in der angegebenen Folie',
+           FQ.textFinden(mi, 1, 'Eine Praesentation,') === null);
+
+    var mi2 = FQ.textErsetzen(mi, 0, 'Eine Praesentation,', 'Ein Vortrag,');
+    pruefe('ersetzt mitten im inhalt', mi2.indexOf('Ein Vortrag,<br>') > 0, mi2);
+    pruefe('danach noch gueltig', FQ.pruefen(mi2, 2).gut);
+    pruefe('der Titel blieb unberuehrt',
+           FQ.lesen(mi2)[0].felder.titel.wert === 'Erste');
+    wirft('verweigert mehrdeutigen Text', function () {
+      FQ.textErsetzen(mi, 1, 'Doppelt', 'Einfach');
+    });
+
+    // Ein Anfuehrungszeichen im neuen Text darf die Datei nicht sprengen
+    var mi3 = FQ.textErsetzen(mi, 0, 'Eine Praesentation,', "Hans' Hut,");
+    pruefe('maskiert ein Anfuehrungszeichen im neuen Text',
+           FQ.pruefen(mi3, 2).gut, FQ.pruefen(mi3, 2).grund);
+    pruefe('und liest es richtig zurueck',
+           mi3.indexOf("Hans\\' Hut,") > 0, mi3);
+
+    // Zeilenumbrueche wuerden die Zeichenkette sprengen
+    var mi4 = FQ.textErsetzen(mi, 0, 'Eine Praesentation,', 'Mit\nUmbruch');
+    pruefe('Zeilenumbruch wird zum Leerzeichen', FQ.pruefen(mi4, 2).gut);
+
+    // Text, den es im Quelltext maskiert gibt
+    var mq = 'folien.push({ inhalt: \'<p>Hans\\\' Hut</p>\' });\n';
+    pruefe('findet maskierten Text in roher Schreibweise',
+           !!FQ.textFinden(mq, 0, "Hans' Hut"));
+    var mq2 = FQ.textErsetzen(mq, 0, "Hans' Hut", "Ottos Mops");
+    pruefe('ersetzt ihn und bleibt gueltig', FQ.pruefen(mq2, 1).gut);
+
     // Feld anlegen, das es noch nicht gibt
     var text4 = 'folien.push({ titel: \'X\' });\n';
     var n4 = FQ.feldSetzen(text4, 0, 'material', 'Quelle Y');
