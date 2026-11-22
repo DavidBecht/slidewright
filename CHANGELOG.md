@@ -66,8 +66,17 @@ ersten Modellaufruf zu sein hatte:
 - **Bei einem Vortrag im Benutzerordner lag der Schlüssel unter `/extern/`
   offen**, ohne Token. Jetzt gehen Punktordner, Schlüsseldateien und
   `werkstatt.json` nie statisch hinaus, und der Host-Kopf wird geprüft.
-- Die Sendezeile verschwieg die Gliederung; Abschnitte im Prompt ließen
-  sich fälschen; HTML im Sprechzettel lief ungefiltert in die Werkstatt.
+- **Auch abgeschottet konnte ein Vorschlag noch senden** — per
+  Selbstnavigation und WebRTC, an jeder CSP vorbei. Jetzt läuft ein
+  Vorschlag gar nicht mehr in der Werkstatt, sondern im Gehäuse in einem
+  Chrome ohne Netz; die Karte zeigt ein Bild der Folie.
+- Der Diff ließ sich mit unsichtbaren Steuerzeichen fälschen; Ordnerlisten
+  waren ohne Token lesbar; die Sendezeile verschwieg die Gliederung;
+  Abschnitte im Prompt ließen sich fälschen; HTML im Sprechzettel lief
+  ungefiltert in die Werkstatt (jetzt Erlaubnisliste, kein SVG, nichts
+  von außen).
+- **Noch offen:** Nach *Übernehmen* läuft der Code in der normalen
+  Vorschau, und die hat denselben Ursprung wie die Werkstatt.
 
 ### Werkzeug
 

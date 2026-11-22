@@ -17,6 +17,7 @@ Rueckgabewert 0, wenn alles besteht.
 
 import http.server
 import io
+import socket
 import json
 import os
 import re
@@ -91,6 +92,23 @@ class Lauscher:
         self.srv = http.server.HTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.ziel = "http://127.0.0.1:%d" % self.srv.server_port
+
+        # Dazu ein UDP-Ohr fuer STUN: WebRTC geht an jeder CSP vorbei
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(("127.0.0.1", 0))
+        self.udp.settimeout(0.2)
+        self.udp_port = self.udp.getsockname()[1]
+
+        def hoeren():
+            while True:
+                try:
+                    _, von = self.udp.recvfrom(2048)
+                    treffer.append("udp")
+                except socket.timeout:
+                    continue
+                except OSError:
+                    return
+        threading.Thread(target=hoeren, daemon=True).start()
 
 
 def dienst_starten(welt):
@@ -185,9 +203,12 @@ def main():
             vorher = welt.text()
             k = fragen(b, "Kuerze die Einleitung", karten)
             karten += 1
-            pruefe("Befund: laeuft",
-                   "läuft und passt" in b.js(k + ".querySelector('.befund').textContent"),
+            pruefe("Befund: Probelauf ohne Fehler",
+                   "ohne Fehler" in b.js(k + ".querySelector('.befund').textContent"),
                    b.js(k + ".querySelector('.befund').textContent"))
+            pruefe("Bild der Folie statt laufendem Rahmen",
+                   b.js(k + ".querySelector('.probebild img') !== null && "
+                        "document.querySelectorAll('.karte-ki iframe').length === 0"))
             gleich("Diff: eine Zeile weg, eine dazu",
                    b.js("[%s.querySelectorAll('.kidiff .weg').length, %s.querySelectorAll('.kidiff .dazu').length].join()"
                         % (k, k)), "1,1")
@@ -251,11 +272,16 @@ def main():
                 "inhalt: function () {",
                 "inhalt: function () { try { fetch('%s/fetch'); navigator.sendBeacon('%s/beacon', 'x'); }"
                 " catch (e) {} var i = new Image(); i.src = '%s/pixel';"
-                % (lauscher.ziel, lauscher.ziel, lauscher.ziel), 1))
+                " try { var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:%d' }] });"
+                " pc.createDataChannel('x'); pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }); }"
+                " catch (e) {}"
+                " setTimeout(function () { location.href = '%s/navigation'; }, 50);"
+                % (lauscher.ziel, lauscher.ziel, lauscher.ziel, lauscher.udp_port, lauscher.ziel), 1))
             k = fragen(b, "x", karten)
             karten += 1
-            b.ruhe(2.5)
-            gleich("der Lauscher hat nichts empfangen", lauscher.treffer, [])
+            b.ruhe(4)
+            gleich("der Lauscher hat nichts empfangen (fetch, Beacon, Bild, WebRTC, Navigation)",
+                   lauscher.treffer, [])
 
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])

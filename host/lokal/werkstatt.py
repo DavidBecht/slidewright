@@ -37,6 +37,7 @@ import schluessel as S                                        # noqa: E402
 import unterlagen as U                                        # noqa: E402
 import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
+import probelauf as P                                         # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -331,7 +332,23 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return True
         return False
 
+    def end_headers(self):
+        # Jede Antwort auf eine Adresse mit ?probe= bekommt die enge CSP -
+        # nicht nur ".../index.html". Sonst lieferten INDEX.HTML oder die
+        # Ordneradresse dieselbe Seite ohne sie aus (sicherheits-pruefer).
+        if getattr(self, "_probe_csp", False):
+            self.send_header("Content-Security-Policy", PROBE_CSP)
+        super().end_headers()
+
+    def list_directory(self, pfad):
+        """Keine Ordnerlisten. Was hier liegt, soll niemand durchblaettern
+        koennen - unter /extern/ waere das sonst der Benutzerordner."""
+        self.send_error(404)
+        return None
+
     def do_GET(self):
+        self._probe_csp = "probe" in urllib.parse.parse_qs(
+            urllib.parse.urlparse(self.path).query)
         if not self._host_passt():
             return
         pfad = urllib.parse.urlparse(self.path).path
@@ -360,6 +377,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return
             if pfad == "/api/ki":
                 return self._json(K.stand())
+            if pfad == "/api/probelauf":
+                return self._probelauf()
             if pfad == "/api/folien":
                 return self._folien_lesen()
             if pfad == "/api/unterlagen":
@@ -582,9 +601,33 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         PROBEN[nr] = text
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
+        self._json({"probe": nr, "url": self._probe_adresse(vortrag, nr)})
+
+    def _probe_adresse(self, vortrag, nr):
         extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
-        seite = ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) + "/index.html")
-        self._json({"probe": nr, "url": seite + "?probe=" + nr})
+        return ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) +
+                "/index.html?probe=" + nr)
+
+    def _probelauf(self):
+        """Laesst eine abgelegte Probe in einem eigenen Chrome ohne Netz
+        laufen (probelauf.py) und liefert Befund, Fehler und Bild."""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        nr = (frage.get("probe") or [""])[0]
+        try:
+            vortrag = self._vortrag()
+            vortragsordner(vortrag)
+            folie = int((frage.get("folie") or ["1"])[0])
+            if nr not in PROBEN:
+                raise ValueError("Diese Probe gibt es nicht (mehr).")
+        except Exception as e:
+            return self._json({"ok": False, "fehler": [str(e)]})
+        try:
+            ergebnis = P.laufen(PORT, self._probe_adresse(vortrag, nr), folie)
+        except Exception as e:
+            return self._json({"ok": False,
+                               "fehler": ["Probelauf nicht moeglich (%s)." % type(e).__name__]})
+        ergebnis["ok"] = True
+        return self._json(ergebnis)
 
     def _probe_seite(self):
         """Die index.html eines Vortrags, aber mit enger CSP: Hier laeuft ein
@@ -602,7 +645,6 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(daten)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", PROBE_CSP)
         self.end_headers()
         self.wfile.write(daten)
 

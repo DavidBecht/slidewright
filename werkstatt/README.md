@@ -116,18 +116,18 @@ ganze Vortrag. Der Weg einer Frage:
    das, was die laufende Seite wirklich hat), keine neuen `style`-Attribute,
    kein `document.querySelector`. Neue Zahlen im Text sperren nicht, werden
    aber genannt (Regel 5).
-4. **Die Probe**: Der Vorschlag läuft als ungeschriebene Fassung
-   (`HOST.probe`) in einem versteckten iframe mit `?pruefen`. Wirft er,
-   bleibt *Übernehmen* gesperrt, und die Karte zeigt die Meldung mit Folie
-   und Stelle. Läuft er unten aus der Bühne, steht das als Warnung da.
-   **Beide Proberahmen sind abgeschottet** (`sandbox="allow-scripts"`, keine
-   gemeinsame Herkunft, kein Token in der Adresse): Ein Vorschlag, der
-   läuft, kommt weder an `parent.HOST` noch an die API, und eine CSP ohne
-   `connect-src` hält ihn vom Netz fern. Den Befund schickt die Engine als
-   Nachricht (`pruefbefund`, `prueffehler`). Er ist eine Selbstauskunft —
-   eine Folie könnte ihn fälschen. Die letzte Wahrheit ist deshalb der
-   Diff, und der muss alles zeigen: Ein Vorschlag, der außerhalb seines
-   Folienblocks etwas ändert, wird abgelehnt.
+4. **Der Probelauf**: Der Vorschlag läuft als ungeschriebene Fassung
+   (`HOST.probe`) — **nicht in der Werkstatt**, sondern im Gehäuse, in
+   einem eigenen Chrome ohne Fenster, dessen Proxy ins Leere zeigt
+   (`host/lokal/probelauf.py`). Nur der eigene Dienst ist erreichbar; kein
+   `fetch`, keine Navigation, kein WebRTC kommt hinaus. Zurück kommen der
+   Befund der Engine (`?pruefen`) und ein PNG der Folie. Wirft der
+   Vorschlag, bleibt *Übernehmen* gesperrt, und die Karte zeigt die
+   Meldung mit Folie und Stelle. Der Befund ist eine Selbstauskunft der
+   Folienseite und heißt deshalb *Probelauf*, nicht *geprüft*. Die letzte
+   Wahrheit ist der Diff, und der muss alles zeigen: Ein Vorschlag, der
+   außerhalb seines Folienblocks etwas ändert oder unsichtbare
+   Steuerzeichen enthält, wird abgelehnt.
 5. **Die Karte**: Satz des Modells, Befund, die Folie klein im Endzustand,
    der Diff — und *Übernehmen* / *Verwerfen*. Übernehmen geht durch
    denselben Schreibweg wie eine Änderung von Hand, mit Schnappschuss
@@ -183,7 +183,7 @@ HOST.verlaufUnterschied(m)   -> Promise<diff-Zeilen>           (freiwillig)
 HOST.verlaufZurueck(m)       -> Promise<Eintraege>             (freiwillig)
 HOST.kiStand()               -> Promise<{paket,schluessel,modell}> (freiwillig)
 HOST.ki({system,nachricht,schema}) -> Promise<{ok, antwort|fehler}> (freiwillig)
-HOST.probe(text)             -> Promise<url>  ungeschriebene Fassung (freiwillig)
+HOST.probe(text, folie)      -> Promise<{befunde,fehler,bild}> Probelauf (freiwillig)
 ```
 
 **Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser

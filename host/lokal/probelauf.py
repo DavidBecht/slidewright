@@ -1,0 +1,110 @@
+"""probelauf.py -- Einen Vorschlag laufen lassen, bevor er geschrieben wird.
+
+Ein Vorschlag des Modells ist Code, den noch niemand uebernommen hat.
+Lief er in einem Rahmen der Werkstatt, konnte er - trotz sandbox und CSP -
+sich selbst zu einer fremden Adresse navigieren oder ueber WebRTC Pakete
+schicken, und damit den Vortrag hinaustragen (Regel 6). Beides laesst sich
+in einem Browserrahmen nicht abstellen.
+
+Deshalb laeuft er hier: in einem eigenen Chrome ohne Fenster, mit eigenem
+Profil, dessen Proxy ins Leere zeigt. Nur der eigene Dienst ist erreichbar,
+alles andere scheitert schon beim Verbinden - auch Navigation, auch
+Bilder, auch WebRTC (nur ueber den Proxy erlaubt, und den gibt es nicht).
+
+Zurueck kommen der Pruefbefund der Engine und ein Bild der Folie.
+"""
+
+import base64
+import html
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+
+BROWSER = (
+    os.environ.get("VORTRAG_BROWSER") or "",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe"),
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+)
+
+# Ein Port, auf dem niemand lauscht: Jede Verbindung ueber den Proxy
+# scheitert sofort.
+TOTER_PROXY = "http://127.0.0.1:9"
+
+
+def browser():
+    for p in BROWSER:
+        if p and os.path.isfile(p):
+            return p
+    return None
+
+
+def _chrome(port, args):
+    profil = tempfile.mkdtemp(prefix="slidewright-probelauf-")
+    try:
+        return subprocess.run(
+            [browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+             "--user-data-dir=" + profil,
+             "--no-first-run", "--no-default-browser-check",
+             "--disable-background-networking", "--disable-component-update",
+             "--disable-sync", "--dns-prefetch-disable",
+             # Alles ueber einen Proxy, den es nicht gibt - ausser dem
+             # eigenen Dienst. <-loopback> nimmt die Sonderregel weg, nach
+             # der 127.0.0.1 sonst immer direkt erreicht wird.
+             "--proxy-server=" + TOTER_PROXY,
+             "--proxy-bypass-list=<-loopback>;127.0.0.1:%d" % port,
+             "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+             "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+             "--run-all-compositor-stages-before-draw",
+             "--virtual-time-budget=8000"] + args,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=60)
+    finally:
+        shutil.rmtree(profil, ignore_errors=True)
+
+
+def _pre(dom, kennung):
+    marke = 'id="%s"' % kennung
+    if marke not in dom:
+        return None
+    return html.unescape(dom.split(marke, 1)[1].split(">", 1)[1].split("</pre>", 1)[0])
+
+
+def laufen(port, seite, folie):
+    """seite: Adresse der Probe ohne Host (".../index.html?probe=ID").
+    folie: einsbasiert. Liefert {befunde, fehler, bild} oder wirft."""
+    if not browser():
+        raise RuntimeError("Weder Chrome noch Edge gefunden.")
+    basis = "http://127.0.0.1:%d" % port
+
+    pruef = _chrome(port, ["--dump-dom", basis + seite + "&pruefen#%d" % folie])
+    dom = pruef.stdout or ""
+    roh_befund = _pre(dom, "pruefbefund")
+    roh_fehler = _pre(dom, "prueffehler")
+    befunde = None
+    if roh_befund:
+        try:
+            befunde = json.loads(roh_befund)
+        except ValueError:
+            befunde = None
+    fehler = [z for z in (roh_fehler or "").splitlines() if z.strip()]
+
+    bild = None
+    ziel = tempfile.mkdtemp(prefix="slidewright-probebild-")
+    try:
+        datei = os.path.join(ziel, "folie.png")
+        _chrome(port, ["--window-size=1280,720", "--screenshot=" + datei,
+                       basis + seite + "#%d.99" % folie])
+        if os.path.isfile(datei):
+            with open(datei, "rb") as f:
+                bild = "data:image/png;base64," + base64.b64encode(f.read()).decode()
+    finally:
+        shutil.rmtree(ziel, ignore_errors=True)
+
+    return {"befunde": befunde, "fehler": fehler, "bild": bild}

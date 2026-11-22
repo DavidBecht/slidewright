@@ -439,6 +439,10 @@
     pruefe('Code hinter dem Block wird abgelehnt', /hinaus/.test(f.fehler || ''), f.fehler || 'durchgelassen');
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' }); window.boese = 1; folien.push({ titel: 'X' }" }, o);
     pruefe('Code zwischen zwei Bloecken wird abgelehnt', !!f.fehler, f.fehler || 'durchgelassen');
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' /* \u202e } ;boese() \u2066 */ }" }, o);
+    pruefe('Bidi-Steuerzeichen werden abgelehnt', /Steuerzeichen/.test(f.fehler || ''), f.fehler || 'durchgelassen');
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zwei\u200bte' }" }, o);
+    pruefe('Nullbreiten werden abgelehnt', /Steuerzeichen/.test(f.fehler || ''), f.fehler || 'durchgelassen');
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p>42 % der Fälle</p>' }" }, o);
     pruefe('neue Zahl wird als Hinweis gemeldet', !f.fehler && f.hinweise.length === 1 &&
            f.hinweise[0].indexOf('42') >= 0, JSON.stringify(f.hinweise));

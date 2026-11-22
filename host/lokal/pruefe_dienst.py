@@ -257,6 +257,39 @@ def main():
                "t=" in teile.query or d.token in url, False)
         falsch = re.sub(r"probe=[^&]+", "probe=gibtsnicht", js)
         pruefe("erfundene Probe", d.roh(falsch)[0], 404)
+
+        # Jede Adresse mit ?probe= kommt mit der engen CSP - auch die
+        # Schreibweisen, die frueher ohne sie durchgingen
+        def csp(pfad):
+            try:
+                with urllib.request.urlopen(d.basis + pfad, timeout=10) as a:
+                    return a.status, "connect-src 'none'" in (a.headers.get("Content-Security-Policy") or "")
+            except urllib.error.HTTPError as e:
+                return e.code, False
+        probe_frage = "?" + teile.query
+        pruefe("Probe-Seite traegt die CSP", csp(teile.path + probe_frage), (200, True))
+        pruefe("auch als INDEX.HTML", csp(teile.path.replace("index.html", "INDEX.HTML") + probe_frage),
+               (200, True))
+        pruefe("auch als Ordneradresse", csp(teile.path.replace("index.html", "") + probe_frage),
+               (200, True))
+        pruefe("auch die Probe-folien.js", csp(js), (200, True))
+        pruefe("ohne ?probe keine CSP (die Vorschau braucht sie nicht)",
+               csp(teile.path)[1], False)
+        pruefe("keine Ordnerlisten", d.roh("/kern/")[0], 404)
+
+        # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
+        nr = json.loads(d.ruf("/api/probe", daten=vorher)[1])["probe"]
+        code, roh = d.ruf("/api/probelauf", extra={"probe": nr, "folie": "2"})
+        lauf = json.loads(roh) if code == 200 else {}
+        pruefe("Probelauf liefert einen Befund je Folie",
+               (lauf.get("ok"), len(lauf.get("befunde") or [])),
+               (True, len(re.findall(r"folien\.push\(", vorher))))
+        pruefe("und ein Bild der Folie",
+               (lauf.get("bild") or "").startswith("data:image/png;base64,iVBOR"), True)
+        pruefe("Probelauf ohne Token",
+               d.ruf("/api/probelauf", token=False, extra={"probe": nr, "folie": "1"})[0], 403)
+        code, roh = d.ruf("/api/probelauf", extra={"probe": "gibtsnicht", "folie": "1"})
+        pruefe("Probelauf einer erfundenen Probe", json.loads(roh).get("ok"), False)
         pruefe("die echte folien.js bleibt, wie sie ist",
                io.open(datei, encoding="utf-8", newline="").read() == vorher, True)
         pruefe("Probe ablegen ohne Token",

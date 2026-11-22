@@ -248,6 +248,15 @@
 
     var ab = function (grund) { return { aendert: true, fehler: grund, antwort: satz }; };
 
+    // Unsichtbare Steuerzeichen: Bidi-Umschalter ordnen eine Zeile in der
+    // Anzeige um ("Trojan Source"), Nullbreiten verstecken Text. Der Diff
+    // muss zeigen, was geschrieben wird - also gibt es die gar nicht.
+    if (/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u2028\u2029]/.test(f)) {
+      return { aendert: true, antwort: satz,
+               fehler: 'Der Vorschlag enthält unsichtbare Steuerzeichen, die den ' +
+                       'Unterschied anders aussehen lassen könnten, als er ist.' };
+    }
+
     // Nachsichtig mit der Verpackung, streng mit dem Inhalt
     f = f.replace(/^folien\.push\(\s*/, '').replace(/\)\s*;?\s*$/, '');
     if (f[0] !== '{' || f[f.length - 1] !== '}') {

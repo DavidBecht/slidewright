@@ -259,14 +259,9 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
-    // Prueflaeufe der KI-Vorschlaege melden ihren Befund - nur den, und
-    // nur von einem Rahmen, den wir selbst dafuer angelegt haben.
-    if (proben.has(e.source)) {
-      if (d.sw === 'pruefbefund' || d.sw === 'prueffehler') proben.get(e.source)(d);
-      return;
-    }
-    // Sonst spricht nur die Vorschau mit uns. Eine Probe meldet auch
-    // 'bereit' und 'stand' - das darf weder Folie noch Auswahl verstellen.
+    // Nur die Vorschau spricht mit uns. Vorschlaege laufen im Gehaeuse,
+    // nicht in einem Rahmen hier - aber was immer sonst eine Nachricht
+    // schickt, darf weder Folie noch Auswahl verstellen.
     if (e.source !== vorschau.contentWindow) return;
 
     if (d.sw === 'markdown') {
@@ -672,30 +667,57 @@
     zettelVorschau();
   }
 
+  var ERLAUBT = {
+    P: 1, BR: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, S: 1, CODE: 1, PRE: 1, KBD: 1,
+    MARK: 1, SMALL: 1, SUB: 1, SUP: 1, SPAN: 1, DIV: 1, A: 1, UL: 1, OL: 1, LI: 1,
+    BLOCKQUOTE: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, HR: 1,
+    TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, IMG: 1
+  };
+  // Diese fliegen samt Inhalt raus; alles andere Unbekannte wird ausgepackt
+  var WEG_MIT_INHALT = /^(SCRIPT|STYLE|SVG|MATH|IFRAME|FRAME|FRAMESET|OBJECT|EMBED|TEMPLATE|NOSCRIPT|FORM|INPUT|BUTTON|SELECT|TEXTAREA|LINK|META|BASE|AUDIO|VIDEO|SOURCE|TRACK|CANVAS|PORTAL)$/;
+
   /** HTML aus dem Sprechzettel, bevor es in die Werkstatt darf.
 
       H.markdown() laesst HTML-Bloecke unveraendert durch - fuer alte Zettel
       richtig, aber die Werkstatt setzt das Ergebnis in ihre eigene Seite.
-      Ein Zettel mit <img onerror=…> liefe dann als Code im Ursprung der
-      Werkstatt, mit Zugriff auf HOST. Also: nur Text und Auszeichnung,
-      keine Skripte, keine Rahmen, keine Ereignisse, keine javascript:-Links.
-      (Hinweis des sicherheits-pruefer.) */
+      Eine Erlaubnisliste statt einer Sperrliste: nur die Auszeichnung, die
+      ein Sprechzettel braucht. Keine Skripte, kein SVG (dort laesst sich
+      href per <set> zu javascript: animieren), keine style-Attribute, keine
+      Bilder von draussen - die Werkstatt fragt niemanden im Netz.
+      (Befunde des sicherheits-pruefer.) */
   function entschaerfen(html) {
     var doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
     var wurzel = doc.body.firstChild;
-    Array.prototype.forEach.call(
-      wurzel.querySelectorAll('script, iframe, frame, object, embed, link, meta, base, style, form, svg script'),
-      function (el) { el.remove(); });
-    Array.prototype.forEach.call(wurzel.querySelectorAll('*'), function (el) {
-      Array.prototype.slice.call(el.attributes).forEach(function (a) {
-        var n = a.name.toLowerCase();
-        var w = String(a.value).replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
-        if (n.indexOf('on') === 0 || n === 'srcdoc' ||
-            (/^(href|src|xlink:href|action|formaction)$/.test(n) && /^(javascript|data|vbscript):/.test(w))) {
-          el.removeAttribute(a.name);
+    (function reinigen(knoten) {
+      Array.prototype.slice.call(knoten.childNodes).forEach(function (k) {
+        if (k.nodeType === 3) return;                          // Text
+        if (k.nodeType !== 1) { k.remove(); return; }          // Kommentare u. a.
+        if (WEG_MIT_INHALT.test(k.tagName)) { k.remove(); return; }
+        reinigen(k);
+        if (!ERLAUBT[k.tagName]) {                             // auspacken
+          while (k.firstChild) k.parentNode.insertBefore(k.firstChild, k);
+          k.remove();
+          return;
         }
+        Array.prototype.slice.call(k.attributes).forEach(function (a) {
+          var n = a.name.toLowerCase();
+          var w = String(a.value).replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
+          var bleibt =
+            n === 'class' || n === 'title' ||
+            (k.tagName === 'A' && n === 'href' && /^(https?:|#|\/|\.|[a-z0-9_-]+(\/|\.|$))/.test(w) &&
+             !/^[a-z][a-z0-9+.-]*:/.test(w.replace(/^https?:/, ''))) ||
+            (k.tagName === 'IMG' && n === 'alt') ||
+            (k.tagName === 'IMG' && n === 'src' && /^data:image\/(png|gif|jpeg|webp);/.test(w)) ||
+            (/^(TD|TH)$/.test(k.tagName) && /^(colspan|rowspan)$/.test(n));
+          if (!bleibt) k.removeAttribute(a.name);
+        });
+        if (k.tagName === 'A' && k.hasAttribute('href')) {
+          k.setAttribute('target', '_blank');
+          k.setAttribute('rel', 'noopener noreferrer');
+        }
+        if (k.tagName === 'IMG' && !k.hasAttribute('src')) k.remove();
       });
-    });
+    })(wurzel);
     return wurzel.innerHTML;
   }
 
@@ -1015,86 +1037,46 @@
     E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
   }
 
-  /* Rahmen, in denen ein Vorschlag laeuft, und wer ihre Meldungen bekommt */
-  var proben = new Map();
-
-  /** Ein Rahmen fuer einen Vorschlag, der noch nicht uebernommen ist.
-
-      sandbox="allow-scripts" ohne allow-same-origin: Der Vorschlag laeuft,
-      aber mit einer Herkunft, die zu nichts passt. window.parent.HOST,
-      der Token in unserer Adresse, die Werkstatt-API - alles ausser
-      Reichweite. Ohne das konnte eine praeparierte Folie beim blossen
-      Anzeigen in folien.js schreiben, an Diff und Klick vorbei (Regel 7);
-      ein Test in dieser Nacht hat genau das getan. */
-  function probeRahmen(src) {
-    var f = document.createElement('iframe');
-    f.setAttribute('sandbox', 'allow-scripts');
-    f.setAttribute('tabindex', '-1');
-    f.setAttribute('referrerpolicy', 'no-referrer');
-    f.src = src;
-    return f;
-  }
-
-  /** Laesst den Vorschlag laufen, bevor er geschrieben werden darf: im
-      versteckten Rahmen mit ?pruefen (Laufzeitfehler, Ueberstand) und
-      klein auf der Karte, damit man ihn sieht. Hineinsehen koennen wir in
-      keinen der beiden - der Befund kommt als Nachricht der Engine. */
+  /** Laesst den Vorschlag laufen, bevor er geschrieben werden darf - aber
+      nicht hier. Ein Vorschlag ist Code, den noch niemand uebernommen hat,
+      und in einem Rahmen der Werkstatt konnte er sich trotz sandbox und
+      CSP selbst zu einer fremden Adresse navigieren oder per WebRTC
+      senden. Deshalb laeuft er im Gehaeuse, in einem eigenen Chrome ohne
+      Netz (host/lokal/probelauf.py). Zurueck kommen der Befund der Engine
+      und ein Bild der Folie - kein laufender Code. */
   function probePruefen(neuText, folieNr, befund, bild, ja) {
-    HOST.probe(neuText).then(function (url) {
-      var hier = '&w=' + Date.now();
-      // Klein auf der Karte, im Endzustand der Folie
-      var klein = probeRahmen(url + hier + '#' + (folieNr + 1) + '.99');
-      klein.title = 'Vorschau des Vorschlags';
-      bild.appendChild(klein);
-
-      // Versteckt, mit Pruefbefund
-      var p = probeRahmen(url + '&pruefen' + hier + '#' + (folieNr + 1));
-      p.className = 'probeversteckt';
-      p.setAttribute('aria-hidden', 'true');
-
-      var fehler = [];
-      var fertig = false;
-      var frist = null;
-      var abschliessen = function (befunde) {
-        if (fertig) return;
-        fertig = true;
-        clearTimeout(frist);
-        proben.delete(p.contentWindow);
-        p.remove();
-        if (!befunde) {
-          befund.className = 'befund schlecht';
-          befund.textContent = fehler.length
-            ? 'Läuft nicht: ' + fehler.join(' · ')
-            : 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
-          return;
-        }
-        var b = befunde[folieNr] || {};
-        var teile = [];
-        if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
-        if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
-        if (b.leer) teile.push('zeigt nichts an');
-        befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
-        befund.textContent = teile.length
-          ? 'Geprüft, aber: ' + teile.join(' · ') + '.'
-          : 'Geprüft: läuft und passt auf die Bühne.';
-        ja.disabled = false;
-      };
-
-      document.body.appendChild(p);
-      proben.set(p.contentWindow, function (d) {
-        if (d.sw === 'prueffehler') {
-          fehler.push(String(d.text || 'Fehler'));
-          // Nach einem Fehler nur noch kurz auf den Befund warten - bricht
-          // der Aufbau ab, kommt keiner
-          clearTimeout(frist);
-          frist = setTimeout(function () { abschliessen(null); }, 1500);
-        } else if (Array.isArray(d.befunde)) abschliessen(d.befunde);
-      });
-      // Kommt kein Befund, ist der Aufbau abgebrochen
-      frist = setTimeout(function () { abschliessen(null); }, 12000);
+    befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
+    HOST.probe(neuText, folieNr + 1).then(function (r) {
+      if (r.bild) {
+        var img = document.createElement('img');
+        img.alt = 'Folie ' + (folieNr + 1) + ' mit diesem Vorschlag';
+        img.src = r.bild;
+        bild.appendChild(img);
+      }
+      var fehler = (r.fehler || []).map(String);
+      if (!r.ok || !r.befunde) {
+        befund.className = 'befund schlecht';
+        befund.textContent = fehler.length
+          ? 'Läuft nicht: ' + fehler.join(' · ')
+          : 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
+        return;
+      }
+      var b = r.befunde[folieNr] || {};
+      var teile = [];
+      if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
+      if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+      if (b.leer) teile.push('zeigt nichts an');
+      befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
+      // Der Befund kommt von der Folienseite selbst - eine Folie koennte ihn
+      // faelschen. Was zaehlt, ist der Unterschied darunter.
+      befund.textContent = teile.length
+        ? 'Probelauf: ' + teile.join(' · ') + '.'
+        : 'Probelauf ohne Fehler, passt auf die Bühne.';
+      befund.title = 'So meldet es die Folienseite selbst. Maßgeblich ist der Unterschied darunter.';
+      ja.disabled = false;
     }).catch(function (e) {
       befund.className = 'befund schlecht';
-      befund.textContent = 'Probe nicht möglich: ' + e;
+      befund.textContent = 'Probelauf nicht möglich: ' + e;
     });
   }
 

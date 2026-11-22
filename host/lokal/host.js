@@ -131,15 +131,19 @@
       }).then(alsJson);
     },
 
-    /** Legt eine ungeschriebene Fassung der folien.js ab und liefert die
-        Adresse, unter der die Vorschau sie statt der echten laedt. Fuer
-        die Pruefung im versteckten iframe, bevor etwas geschrieben wird. */
-    probe: function (text) {
+    /** Legt eine ungeschriebene Fassung der folien.js ab und laesst sie
+        im Gehaeuse laufen - in einem eigenen Chrome ohne Netz, nicht in
+        der Werkstatt. Liefert {ok, befunde, fehler, bild (data:-PNG)}.
+        folie ist einsbasiert. */
+    probe: function (text, folie) {
       return api('probe', '', {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         body: text
-      }).then(alsJson).then(function (d) { return d.url; });
+      }).then(alsJson).then(function (d) {
+        return api('probelauf', '&probe=' + encodeURIComponent(d.probe) +
+                   '&folie=' + encodeURIComponent(folie)).then(alsJson);
+      });
     },
 
     /* ---------------------------------------------------- Schluessel */
