@@ -338,8 +338,9 @@ Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
 - **Keine benannten Schritte** („1. Fetch … 5. Writeback“), solange das
   Format nur `schritte: n` kennt. Das wäre eine Formatänderung in `kern/`
   und gehört vorher zum `architekt`.
-- **Eine Farbwahl im Inspektor nur aus den Farbrollen**, nie als freier
-  Farbwert — und erst, wenn `folien_quelle.js` sie zurückschreiben kann.
+- **Keine Farbtupfen mit freien Werten.** Das Orange `#e46f3d` unter den
+  Tupfen des Templates ist keine Farbrolle der Folien. Eingefärbt wird nur
+  mit den Rollen aus `kern/stil.css`.
 - **Nichts unter 11 px**, Text auf Fläche mindestens 4.5:1. Das Template
   geht bis 7 px hinunter.
 
@@ -365,10 +366,13 @@ Vorher/Nachher-Zeile im Template ersetzt diesen Diff nicht.
 liest den Rumpf aus `werkstatt/ui/index.html`. Die ids bleiben, wie sie
 sind; die neue Gestalt kommt über CSS und neue, freiwillige Elemente.
 
-**Reihenfolge:** Haut und Ränder (Farben, Kopfleiste, Einklappen) dürfen
-jetzt kommen — sie sind billig und gestalten keinen Ablauf, den es noch
-nicht gibt. Auswahlleiste, Inspektor und Änderungskarte kommen mit
-Fahrplan-Schritt 3 und 4.
+**Stand (22. November 2026):** Haut, Ränder, Auswahlleiste, Inspektor und
+Änderungskarte stehen. Die Farbe kommt nicht als Element-Farbwahl, sondern
+als **Markierung**: ein Wort markieren, Rolle wählen (`hervor`, `gut`,
+`schlecht`, `warn`) — das setzt einen `<span>` und geht den Text-Schreibweg.
+Eine Klasse am Element selbst zu setzen, ist bewusst nicht gebaut: Wo Farbe
+Bedeutung trägt (Karten aus Listen, Bauteile), gibt es keine eindeutige
+Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
 
 Der `designer`-Agent führt das aus; die Regeln dafür stehen in seiner Datei.
 
