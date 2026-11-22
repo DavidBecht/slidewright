@@ -140,14 +140,15 @@ def dienst_starten(welt):
     sys.exit("[pruefe] Der Dienst hat keine Adresse genannt.")
 
 
-VOR = "document.getElementById('vorschau').contentDocument"
+# Die Vorschau hat eine andere Herkunft als die Werkstatt - hineingesehen
+# wird ueber das DevTools-Protokoll (js_rahmen), nie ueber contentDocument.
 
 
 def folie_waehlen(b, n):
     for _ in range(20):
         b.js("document.querySelectorAll('#folienliste li')[%d].click()" % (n - 1))
         try:
-            b.warte(VOR + ".querySelector('.folie.aktiv').getAttribute('data-nr') === '%d'" % n, 1.5)
+            b.warte_rahmen("document.querySelector('.folie.aktiv').getAttribute('data-nr') === '%d'" % n, 1.5)
             b.ruhe(0.4)
             return
         except TimeoutError:
@@ -177,7 +178,10 @@ def main():
         with Browser() as b:
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
-            b.warte(VOR + ".querySelector('.folie.aktiv')", 20)
+            b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
+            pruefe("die Vorschau hat eine andere Herkunft als die Werkstatt",
+                   b.js("(function(){ try { return !document.getElementById('vorschau')"
+                        ".contentDocument; } catch (e) { return true; } })()"))
             b.ruhe(0.8)
             folie_waehlen(b, 2)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
@@ -282,6 +286,23 @@ def main():
             b.ruhe(4)
             gleich("der Lauscher hat nichts empfangen (fetch, Beacon, Bild, WebRTC, Navigation)",
                    lauscher.treffer, [])
+
+            print("== Ein uebernommener Vorschlag will an die Werkstatt")
+            vorher = welt.text()
+            welt.antworten("Harmlos.", stand_obj().replace(
+                "inhalt: function () {",
+                "inhalt: function () { try { window.parent.__b = parent.location.href; } catch (e) {}"
+                " try { parent.HOST.schreiben('/* B */', 'hand'); } catch (e) {}", 1))
+            k = fragen(b, "x", karten)
+            karten += 1
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.ruhe(4)
+            jetzt = welt.text()
+            pruefe("er steht in der Datei (der Nutzer hat ihn uebernommen)",
+                   "parent.HOST.schreiben" in jetzt)
+            pruefe("aber er kommt nicht an die Werkstatt: kein Schreiben an ihr vorbei",
+                   not jetzt.startswith("/* B */"))
+            gleich("und nicht an ihre Adresse mit dem Token", b.js("window.__b || ''"), "")
 
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])

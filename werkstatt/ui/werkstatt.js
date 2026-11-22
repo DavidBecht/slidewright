@@ -273,6 +273,7 @@
       clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
+      anVorschau({ sw: 'namen?' });
       // Die frische Seite kennt die Wahl nicht mehr - zurueckgeben, damit
       // Rahmen und Leiste nach dem Speichern stehen bleiben
       if (gewaehlt && gewaehlt.pfad) {
@@ -290,6 +291,12 @@
       if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
       sendezeileSetzen();
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
+
+    } else if (d.sw === 'namen') {
+      vorschauNamenStand = {
+        H: Array.isArray(d.H) ? d.H.map(String) : [],
+        BILD: Array.isArray(d.BILD) ? d.BILD.map(String) : []
+      };
 
     } else if (d.sw === 'wahllage') {
       if (vorschauLaedt) return;
@@ -808,12 +815,13 @@
   }
 
   /** Was window.H und window.BILD in der Vorschau wirklich koennen - aus
-      der laufenden Seite, nicht aus einer Liste, die veralten kann. */
+      der laufenden Seite, nicht aus einer Liste, die veralten kann. Die
+      Vorschau hat eine andere Herkunft; die Namen kommen als Antwort auf
+      {sw:'namen?'}. Eine aeltere Engine antwortet nicht - dann bleibt die
+      Liste leer, und antwortPruefen() prueft die Helfer nicht. */
+  var vorschauNamenStand = { H: [], BILD: [] };
   function vorschauNamen(name) {
-    try {
-      var w = vorschau.contentWindow;
-      return w && w[name] ? Object.keys(w[name]).sort() : [];
-    } catch (e) { return []; }
+    return (vorschauNamenStand[name] || []).slice();
   }
 
   function kiAnfrage(wunsch) {

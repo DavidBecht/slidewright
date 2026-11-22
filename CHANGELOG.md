@@ -75,8 +75,9 @@ ersten Modellaufruf zu sein hatte:
   Abschnitte im Prompt ließen sich fälschen; HTML im Sprechzettel lief
   ungefiltert in die Werkstatt (jetzt Erlaubnisliste, kein SVG, nichts
   von außen).
-- **Noch offen:** Nach *Übernehmen* läuft der Code in der normalen
-  Vorschau, und die hat denselben Ursprung wie die Werkstatt.
+- **Ein übernommener Vorschlag lief mit allen Rechten der Werkstatt** —
+  die Vorschau hatte denselben Ursprung. Jetzt kommt sie von einem zweiten
+  Port, der nur Vortragsdateien ausliefert.
 
 ### Werkzeug
 

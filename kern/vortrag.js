@@ -273,6 +273,7 @@
               {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
                            wahlRahmen}
               {sw:'wahllage', folie, wahlRahmen}
+              {sw:'namen', H, BILD}   Antwort auf {sw:'namen?'}
               {sw:'pruefbefund', befunde} · {sw:'prueffehler', text}
                            nur mit ?pruefen - dasselbe wie #pruefbefund und
                            #prueffehler in der Seite, fuer Rahmen, in die
@@ -399,6 +400,13 @@
         if (gewaehltEl) lageMelden();
         break;
       case 'stand?': standMelden(); break;
+      // Was H und BILD koennen - fuer eine Werkstatt, die nicht hineinsehen
+      // darf, weil die Vorschau eine andere Herkunft hat
+      case 'namen?':
+        hinaus({ sw: 'namen',
+                 H: Object.keys(window.H || {}).sort(),
+                 BILD: Object.keys(window.BILD || {}).sort() });
+        break;
       // Markdown setzen, ohne dass die Werkstatt einen eigenen Wandler
       // braucht - H.markdown steht hier ohnehin. Eine Kopie davon in der
       // Oberflaeche waere die zweite Fassung, die veraltet.

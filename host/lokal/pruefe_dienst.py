@@ -65,6 +65,10 @@ class Dienst:
             m = re.search(r"(http://127\.0\.0\.1:\d+)\S*?[?&]t=([\w\-]+)", zeile)
             if m:
                 self.basis, self.token = m.group(1), m.group(2)
+                v = re.search(r"[?&]v=([^&\s]+)", zeile)
+                ziel = urllib.parse.unquote(v.group(1)) if v else ""
+                self.vorschau = ziel
+                self.vorschau_basis = (re.match(r"http://127\.0\.0\.1:\d+", ziel) or [None])[0]
                 break
         if not self.basis:
             self.prozess.kill()
@@ -276,6 +280,30 @@ def main():
         pruefe("ohne ?probe keine CSP (die Vorschau braucht sie nicht)",
                csp(teile.path)[1], False)
         pruefe("keine Ordnerlisten", d.roh("/kern/")[0], 404)
+
+        print("")
+        print("== Vorschau auf eigenem Port")
+        vb = d.vorschau_basis
+        pruefe("die Vorschau hat einen eigenen Port",
+               bool(vb) and vb != d.basis, True)
+
+        def vor(pfad, kopf=None, daten=None):
+            try:
+                anfrage = urllib.request.Request(vb + pfad, headers=kopf or {},
+                                                 data=daten, method="POST" if daten else "GET")
+                with urllib.request.urlopen(anfrage, timeout=10) as a:
+                    return a.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        pruefe("liefert den Vortrag aus", vor(d.vorschau[len(vb):]), 200)
+        pruefe("und kern/", vor("/kern/vortrag.js"), 200)
+        pruefe("aber keine API", vor("/api/folien?t=" + d.token + "&vortrag=" + VORTRAG), 404)
+        pruefe("keine Werkstatt", vor("/werkstatt/ui/index.html"), 404)
+        pruefe("kein host.js", vor("/werkstatt/ui/host.js"), 404)
+        pruefe("keine Proben", vor("/" + VORTRAG + "/folien.js?probe=x"), 404)
+        pruefe("kein POST", vor("/" + VORTRAG + "/folien.js", daten=b"x"), 405)
+        pruefe("Punktordner auch hier zu", vor("/.git/HEAD"), 404)
+        pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
         nr = json.loads(d.ruf("/api/probe", daten=vorher)[1])["probe"]

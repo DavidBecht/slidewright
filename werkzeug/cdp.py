@@ -170,6 +170,37 @@ class Browser:
                                             .get("description", r["exceptionDetails"]))[:500])
         return r.get("result", {}).get("value")
 
+    def js_rahmen(self, ausdruck):
+        """Wie js(), aber im ersten eingebetteten Rahmen der Seite.
+
+        Die Vorschau der Werkstatt hat eine andere Herkunft - die Seite
+        selbst darf nicht hineinsehen, und das soll so bleiben. Das
+        DevTools-Protokoll darf: eine isolierte Welt im Rahmen, mit Zugriff
+        auf dessen DOM (nicht auf seine Skriptvariablen)."""
+        baum = self.ruf("Page.getFrameTree")["frameTree"]
+        kinder = baum.get("childFrames") or []
+        if not kinder:
+            raise RuntimeError("kein Rahmen in der Seite")
+        welt = self.ruf("Page.createIsolatedWorld", frameId=kinder[0]["frame"]["id"],
+                        worldName="pruefung")
+        r = self.ruf("Runtime.evaluate", expression=ausdruck, contextId=welt["executionContextId"],
+                     awaitPromise=True, returnByValue=True)
+        if "exceptionDetails" in r:
+            raise RuntimeError("JS im Rahmen: " + str(r["exceptionDetails"].get("exception", {})
+                                                     .get("description", r["exceptionDetails"]))[:500])
+        return r.get("result", {}).get("value")
+
+    def warte_rahmen(self, bedingung, sekunden=10):
+        frist = time.time() + sekunden
+        while time.time() < frist:
+            try:
+                if self.js_rahmen("!!(" + bedingung + ")"):
+                    return True
+            except RuntimeError:
+                pass
+            time.sleep(0.15)
+        raise TimeoutError("im Rahmen nicht erfuellt: " + bedingung)
+
     def warte(self, bedingung, sekunden=10):
         frist = time.time() + sekunden
         while time.time() < frist:

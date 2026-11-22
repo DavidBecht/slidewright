@@ -545,9 +545,16 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   eine Zeile in der Anzeige umordnen; lange Zeilen brechen im Diff um.
   Die übrigen Inhaltsprüfungen (`H.*`, `style=`, `document.querySelector`)
   sind Qualität, keine Sperre — `setAttribute('style', …)` gehen durch.
-  Offen, auf lange Sicht: Nach dem Übernehmen läuft der Code in der
-  normalen Vorschau, und die hat denselben Ursprung wie die Werkstatt. Ein
-  eigener Port für die Vorschau würde das schließen.
+- **Die Vorschau ist eine andere Herkunft.** Nach dem Übernehmen läuft
+  Code in der normalen Vorschau; hatte sie denselben Ursprung wie die
+  Werkstatt, las ein übernommener Vorschlag den Token aus
+  `parent.location` und schrieb an Diff und Klick vorbei (nachgestellt).
+  Deshalb kommt sie von einem zweiten Port (`VorschauDienst`: nur
+  Vortragsdateien, kein `/api/`, keine Werkstatt), und die Werkstatt
+  spricht mit ihr nur über `postMessage`. Wer etwas aus der Vorschau
+  wissen will, fragt per Nachricht (`namen?`), nie per `contentWindow`.
+  Ein übernommener Vorschlag kann weiter ins Netz — wie jede Folie, die
+  man im Browser öffnet. Das ist sein Vortrag; was er tut, stand im Diff.
 - **Statische Dateien fragen nach keinem Token.** Deshalb prüft der Dienst
   den Host-Kopf (gegen DNS-Rebinding) und liefert Punktordner,
   `*.schluessel`, den Schlüsselordner und `werkstatt.json` nie statisch aus

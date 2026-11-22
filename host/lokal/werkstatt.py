@@ -82,6 +82,13 @@ PROBEN_MAX = 8
 # Der Port dieses Laufs - fuer die Pruefung des Host-Kopfs
 PORT = None
 
+# Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
+# Sonst liefe ein uebernommener Vorschlag mit allen Rechten der Werkstatt:
+# Token aus parent.location, Schreibweg, Schluessel, /api/ki auf Kosten des
+# Nutzers. Ueber Herkunftsgrenzen geht nur noch postMessage - und genau
+# das spricht die Fernsteuerung ohnehin.
+VORSCHAU_PORT = None
+
 # Was statisch nie hinausgeht, auch nicht unter /extern/: Punktordner
 # (.git, .slidewright mit dem Verlauf), Schluesseldateien, und
 # werkstatt.json - darin stehen Pfade des Nutzers, und die Oberflaeche
@@ -307,10 +314,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         ihr Origin zum Host. Statische Dateien fragen nach keinem Token.
         """
         host = (self.headers.get("Host") or "").strip().lower()
-        if PORT and host in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
+        port = self._eigener_port()
+        if port and host in ("127.0.0.1:%d" % port, "localhost:%d" % port):
             return True
         self.send_error(403, "Unbekannter Host.")
         return False
+
+    def _eigener_port(self):
+        return PORT
 
     def _statisch_verboten(self):
         """Darf diese Adresse als Datei ausgeliefert werden?"""
@@ -753,6 +764,37 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
 
+class VorschauDienst(Dienst):
+    """Der zweite Port: nur die Dateien der Vortraege, sonst nichts.
+
+    Kein /api/, keine Werkstatt, kein Schreiben - und dieselben Sperren
+    fuer Punktordner, Schluessel und werkstatt.json wie nebenan.
+    """
+
+    def _eigener_port(self):
+        return VORSCHAU_PORT
+
+    def do_GET(self):
+        self._probe_csp = False
+        if not self._host_passt():
+            return
+        pfad = urllib.parse.urlparse(self.path).path
+        if pfad.startswith(("/api/", "/werkstatt/", "/host/")) or "probe" in \
+                urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query):
+            self.send_error(404)
+            return
+        if self._statisch_verboten():
+            self.send_error(404)
+            return
+        http.server.SimpleHTTPRequestHandler.do_GET(self)
+
+    def do_HEAD(self):
+        self.send_error(405)
+
+    def do_POST(self):
+        self.send_error(405)
+
+
 def freier_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -802,12 +844,15 @@ def main():
         sys.exit("[werkstatt] Unbekannt: %s\n   Vorhanden: %s"
                  % (vortrag, ", ".join(vorhanden)))
 
-    global PORT
+    global PORT, VORSCHAU_PORT
     port = freier_port()
     PORT = port
+    VORSCHAU_PORT = freier_port()
     # Die Vorschauadresse kommt mit, weil die Oberflaeche sie beim ersten
-    # Zeichnen braucht - ein Nachfragen waere ein Flackern.
-    vorschau = ((PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
+    # Zeichnen braucht - ein Nachfragen waere ein Flackern. Sie zeigt auf
+    # den zweiten Port: eine andere Herkunft als die Werkstatt.
+    vorschau = ("http://127.0.0.1:%d" % VORSCHAU_PORT) + (
+                (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
                 if EXTERN_NAME == vortrag else
                 ("/" + urllib.parse.quote(vortrag) + "/index.html"))
     adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html"
@@ -817,6 +862,9 @@ def main():
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Dienst)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    vorschau_server = http.server.ThreadingHTTPServer(("127.0.0.1", VORSCHAU_PORT),
+                                                      VorschauDienst)
+    threading.Thread(target=vorschau_server.serve_forever, daemon=True).start()
 
     print("[werkstatt] Vortrag: " + vortrag)
     if EXTERN:

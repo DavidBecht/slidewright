@@ -139,6 +139,12 @@ Antwort, ob übernommen oder verworfen — gehen als `<bisher>` mit und stehen
 in der Sendezeile. So hat „kürzer" einen Bezug. Sie leben nur, solange das
 Fenster offen ist.
 
+**Die Vorschau hat eine andere Herkunft** als die Werkstatt: Sie kommt
+vom zweiten Port des Dienstes, der nur Vortragsdateien ausliefert. So
+erreicht ein übernommener Vorschlag weder Token noch Schreibweg. Die
+Werkstatt spricht mit ihr nur über Nachrichten; was `H` und `BILD` können,
+erfährt sie mit `{sw:'namen?'}`.
+
 Ohne Paket `anthropic` oder ohne Schlüssel sagt die Sendezeile, was fehlt;
 alles andere läuft weiter. `host/lokal/pruefe_ki.py` prüft `ki.py` gegen
 ein nachgebautes SDK — ohne Netz, ohne Kosten.
