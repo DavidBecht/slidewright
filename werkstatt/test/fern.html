@@ -138,6 +138,20 @@
           pruefe('wahl nennt das Element',
                  !!(letzte.wahl && letzte.wahl.element),
                  JSON.stringify(letzte.wahl));
+          // Die Werkstatt setzt ihre Leiste nach dieser Lage - sie muss
+          // auf der Buehne liegen und zum angeklickten Element passen
+          var r = letzte.wahl && letzte.wahl.wahlRahmen;
+          pruefe('wahl nennt die Lage auf der Buehne',
+                 !!r && r.b > 0 && r.h > 0 && r.x >= 0 && r.y >= 0 &&
+                 r.x + r.b <= 1281 && r.y + r.h <= 721,
+                 JSON.stringify(r));
+          var echt = imZiel().getBoundingClientRect();
+          var buehne = dok().getElementById('buehne').getBoundingClientRect();
+          var s = buehne.width / 1280;
+          pruefe('die Lage passt zum Element',
+                 !!r && Math.abs(r.x - (echt.left - buehne.left) / s) < 2 &&
+                 Math.abs(r.b - echt.width / s) < 2,
+                 JSON.stringify(r));
           // Im Wahlmodus darf ein Klick nicht weiterblaettern
           pruefe('Klicken blaettert nicht weiter',
                  letzte.stand && letzte.stand.folie === 1 && letzte.stand.schritt === 0,

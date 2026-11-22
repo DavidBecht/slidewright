@@ -217,10 +217,39 @@
               {sw:'stand', folie, schritt, schritte, anzahl, titel,
                            notizen, notizenHtml, material}
               {sw:'ueber', folie, element, beschreibung, schrittAb}
-              {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb}
-     'ueber' und 'wahl' gibt es nur im Wahlmodus.   */
+              {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
+                           wahlRahmen}
+              {sw:'wahllage', folie, wahlRahmen}
+     'ueber' und 'wahl' gibt es nur im Wahlmodus.
+
+     wahlRahmen ist {x, y, b, h} in Buehnenkoordinaten (1280 x 720,
+     unskaliert) oder null, wenn das gewaehlte Element gerade nicht zu
+     sehen ist. Er kommt mit 'wahl', mit jedem 'stand', solange eine Wahl
+     besteht, und einmal danach als 'wahllage', wenn ein Uebergang
+     durch ist - so kann die Werkstatt ihre Leiste am Element halten.
+     Herein loest {sw:'wahl-weg'} die Wahl. Fehlt das Feld ganz, ist die
+     Engine aelter, und die Werkstatt zeigt keine Leiste.   */
 
   var wahlmodus = false;
+  var gewaehltEl = null;
+
+  /** Wo ein Element auf der Buehne liegt - oder null, wenn es nicht zu sehen ist. */
+  function rahmenVon(el) {
+    if (!el || !el.isConnected) return null;
+    // Ein Schritt, der noch nicht dran ist, zeigt nichts - auch wenn das
+    // Element seinen Platz schon einnimmt
+    if (el.closest('[data-ab]:not(.sichtbar), [data-ab].weg')) return null;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    var rb = buehne.getBoundingClientRect();
+    var s = rb.width / 1280 || 1;
+    return {
+      x: Math.round((r.left - rb.left) / s),
+      y: Math.round((r.top - rb.top) / s),
+      b: Math.round(r.width / s),
+      h: Math.round(r.height / s)
+    };
+  }
 
   function hinaus(nachricht) {
     nachricht.sw = nachricht.sw || 'stand';
@@ -232,9 +261,17 @@
     } catch (e) { /* anderer Ursprung, nicht zu aendern */ }
   }
 
+  var lageUhr = null;
+
+  /** Nur die Lage der Wahl - ein eigener Typ, damit kein 'stand' ohne
+      Sprechzettel bei einer Referentenansicht den Zettel leert. */
+  function lageMelden() {
+    if (gewaehltEl) hinaus({ sw: 'wahllage', folie: jetzt + 1, wahlRahmen: rahmenVon(gewaehltEl) });
+  }
+
   function standMelden() {
     var f = folien[jetzt];
-    hinaus({
+    var stand = {
       sw: 'stand',
       folie: jetzt + 1,
       schritt: schritt,
@@ -246,7 +283,15 @@
       // den Markdown-Wandler zu kennen
       notizenHtml: notizHtml(f),
       material: f.material || ''
-    });
+    };
+    if (gewaehltEl) {
+      stand.wahlRahmen = rahmenVon(gewaehltEl);
+      // Schritte blenden mit Uebergang ein; die Lage stimmt erst danach.
+      // Einmal nachmelden, nicht laufend.
+      clearTimeout(lageUhr);
+      lageUhr = setTimeout(lageMelden, 450);
+    }
+    hinaus(stand);
   }
 
   window.addEventListener('message', function (e) {
@@ -263,8 +308,9 @@
       case 'wahlmodus':
         wahlmodus = !!d.an;
         document.body.classList.toggle('wahlmodus', wahlmodus);
-        if (!wahlmodus) zeigerMerken(null);
+        if (!wahlmodus) { zeigerMerken(null); gewaehltEl = null; }
         break;
+      case 'wahl-weg': gewaehltEl = null; break;
       case 'stand?': standMelden(); break;
       // Markdown setzen, ohne dass die Werkstatt einen eigenen Wandler
       // braucht - H.markdown steht hier ohnehin. Eine Kopie davon in der
@@ -360,8 +406,17 @@
     d.sw = 'wahl';
     d.folie = jetzt + 1;
     d.schritt = schritt;
+    gewaehltEl = el;
+    d.wahlRahmen = rahmenVon(el);
     hinaus(d);
   }, true);
+
+  // Aendert sich die Fenstergroesse, verschiebt sich das Element auf der
+  // Buehne nicht - aber die Skalierung kann es auf Bruchteile, also melden
+  window.addEventListener('resize', function () {
+    clearTimeout(lageUhr);
+    lageUhr = setTimeout(lageMelden, 120);
+  });
 
   /* ------------------------------------------------------------ Skalierung */
 
