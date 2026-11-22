@@ -70,6 +70,28 @@ python host/lokal/werkstatt.py vorlage   # als eigenes Fenster, ohne Installatio
 In VS Code dann in der Befehlspalette: **Slidewright: Werkstatt öffnen**.
 Mehr dazu in [`werkstatt/README.md`](werkstatt/README.md).
 
+### Mit einem Modell
+
+Im eigenen Fenster kann die Werkstatt eine Folie von Claude ändern lassen.
+Einmalig:
+
+```bash
+pip install anthropic
+```
+
+Dann oben in der Leiste auf **Schlüssel** klicken und einen eigenen
+API-Schlüssel von Anthropic eintragen. Er bleibt im Benutzerprofil, nie im
+Projekt, und die Werkstatt zeigt danach nur noch seine letzten vier Zeichen.
+
+Im Reiter **Chat** sagen, was an der aktuellen Folie anders werden soll.
+Unter der Eingabe steht, **bevor** etwas gesendet wird, was hinausginge und
+wie viele Zeichen das sind. Die Antwort ist ein Vorschlag mit Unterschied
+und kleiner Vorschau; geschrieben wird erst, wenn du *Übernehmen* drückst,
+und zurück geht es über *Verlauf*. Unter jeder Antwort stehen die
+verbrauchten Token — was sie kosten, steht in der Preisliste von Anthropic.
+
+Ohne Paket oder Schlüssel funktioniert alles andere wie bisher.
+
 Die neun Folien der Vorlage zeigen jedes Bauteil einmal, und im Sprechzettel
 (<kbd>N</kbd>) steht jeweils, wie die Folie gebaut ist. Das ist gleichzeitig
 Beispiel und Nachschlagewerk — beim Anlegen eines echten Vortrags lohnt es
