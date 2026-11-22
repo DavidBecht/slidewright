@@ -49,7 +49,9 @@ Folienkopf.
 - **Der Chat-Reiter zeigte weiter den Sprechzettel.**
 - **Im kleinen Fenster blieben für die Folienliste anderthalb Zeilen.**
 - **`vorschau.py --pruefen` sah bei einem Laufzeitfehler nur eine leere
-  Seite.** Jetzt nennt es den Fehler.
+  Seite.** Jetzt nennt es den Fehler mit Folie und Stelle — auch Fehler in
+  `start()` und `schritt()`, die die Druckvorbereitung bisher stumm
+  verschluckte.
 
 ### Werkzeug
 

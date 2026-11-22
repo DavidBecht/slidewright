@@ -233,8 +233,8 @@ def main():
         code, inhalt = d.roh(js)
         pruefe("die Probe kommt statt der folien.js",
                (code, inhalt.decode("utf-8") == probe_text), (200, True))
-        ohne = re.sub(r"&t=[^&]+", "", js)
-        pruefe("Probe ohne Token", d.roh(ohne)[0], 403)
+        pruefe("die Probe-Adresse traegt keinen Token",
+               "t=" in teile.query or d.token in url, False)
         falsch = re.sub(r"probe=[^&]+", "probe=gibtsnicht", js)
         pruefe("erfundene Probe", d.roh(falsch)[0], 404)
         pruefe("die echte folien.js bleibt, wie sie ist",

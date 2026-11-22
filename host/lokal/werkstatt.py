@@ -68,7 +68,13 @@ PRAEFIX = "/extern/"
 # Proben: eine Fassung der folien.js, die noch nicht geschrieben ist. Der
 # versteckte iframe der Werkstatt laedt sie, um einen Vorschlag des Modells
 # laufen zu sehen, bevor er auf die Platte darf (Regel 7). Nur im Speicher,
-# nur die letzten paar, und nur mit Token abrufbar.
+# nur die letzten paar.
+#
+# Abgerufen wird sie mit ihrer Kennung allein, OHNE Token. Das ist Absicht:
+# Der Vorschlag laeuft in einem abgeschotteten Rahmen (sandbox), und was
+# dort laeuft, darf den Token nicht in seiner eigenen Adresse finden - sonst
+# koennte eine praeparierte Folie die Werkstatt-API rufen. Die Kennung ist
+# zufaellig, je Start neu und nach acht Proben weg.
 PROBEN = {}
 PROBEN_MAX = 8
 
@@ -286,7 +292,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(daten)
             return
 
-        # Eine Probe statt der echten folien.js - nur mit Token
+        # Eine Probe statt der echten folien.js - die Kennung ist der Zugang
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
@@ -514,13 +520,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             PROBEN.pop(next(iter(PROBEN)))
         extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
         seite = ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) + "/index.html")
-        self._json({"probe": nr,
-                    "url": seite + "?probe=" + nr + "&t=" + urllib.parse.quote(TOKEN)})
+        self._json({"probe": nr, "url": seite + "?probe=" + nr})
 
     def _probe_liefern(self, frage):
-        if not secrets.compare_digest((frage.get("t") or [""])[0], TOKEN):
-            self.send_error(403, "Falscher oder fehlender Token.")
-            return
         text = PROBEN.get((frage.get("probe") or [""])[0])
         if text is None:
             self.send_error(404, "Diese Probe gibt es nicht (mehr).")

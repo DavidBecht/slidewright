@@ -516,6 +516,14 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   Jeder `/api/`-Aufruf braucht den Token aus der Adresse, und eine fremde
   `Origin` fliegt raus. Wer einen Endpunkt dazubaut, hängt ihn **unter**
   `/api/` — die Prüfung sitzt dort, nicht in den einzelnen Handlern.
+- **Ein Vorschlag, der läuft, kann handeln.** Die Probe eines noch nicht
+  übernommenen Vorschlags lief anfangs in einem iframe derselben Herkunft
+  wie die Werkstatt — und eine präparierte Folie schrieb beim bloßen
+  Anzeigen per `parent.HOST.schreiben()` in `folien.js`, an Diff und Klick
+  vorbei. Deshalb laufen Proben in `sandbox="allow-scripts"` ohne
+  `allow-same-origin`, ihre Adresse trägt keinen Token, und der Befund
+  kommt als Nachricht der Engine. Wer einen weiteren Rahmen für
+  ungeprüften Code baut, baut ihn genauso.
 - **Ein Modell erfindet Helfer, die es nicht gibt.** `H.zeitstrahl()` klingt
   plausibel und existiert nicht. Was `window.H` kann, muss im Prompt stehen,
   und die Antwort muss im iframe laufen, bevor sie geschrieben wird.

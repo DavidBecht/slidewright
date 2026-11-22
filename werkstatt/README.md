@@ -111,8 +111,12 @@ ganze Vortrag. Der Weg einer Frage:
    aber genannt (Regel 5).
 4. **Die Probe**: Der Vorschlag läuft als ungeschriebene Fassung
    (`HOST.probe`) in einem versteckten iframe mit `?pruefen`. Wirft er,
-   bleibt *Übernehmen* gesperrt, und die Karte zeigt die Meldung mit Zeile.
-   Läuft er unten aus der Bühne, steht das als Warnung da.
+   bleibt *Übernehmen* gesperrt, und die Karte zeigt die Meldung mit Folie
+   und Stelle. Läuft er unten aus der Bühne, steht das als Warnung da.
+   **Beide Proberahmen sind abgeschottet** (`sandbox="allow-scripts"`, keine
+   gemeinsame Herkunft, kein Token in der Adresse): Ein Vorschlag, der
+   läuft, kommt weder an `parent.HOST` noch an die API. Den Befund schickt
+   die Engine als Nachricht (`pruefbefund`, `prueffehler`).
 5. **Die Karte**: Satz des Modells, Befund, die Folie klein im Endzustand,
    der Diff — und *Übernehmen* / *Verwerfen*. Übernehmen geht durch
    denselben Schreibweg wie eine Änderung von Hand, mit Schnappschuss

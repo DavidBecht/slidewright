@@ -16,26 +16,41 @@
   // Konsole zu werfen. Sonst bricht der Aufbau ab, es gibt keinen Befund,
   // und wer prueft - vorschau.py, der versteckte iframe der Werkstatt -
   // sieht nur eine leere Seite und nicht, woran es lag.
-  if (/(^|[?&])pruefen($|[=&])/.test(location.search)) {
-    window.addEventListener('error', function (e) {
-      var k = document.getElementById('prueffehler');
-      if (!k) {
-        k = document.createElement('pre');
-        k.id = 'prueffehler';
-        k.style.display = 'none';
-        document.body.appendChild(k);
-      }
-      k.textContent += (e.message || 'Fehler') +
-        (e.lineno ? ' (' + String(e.filename || '').split('/').pop().split('?')[0] +
-                    ' Zeile ' + e.lineno + ')' : '') + '\n';
-    });
-    if (!window.FOLIEN) {
-      var k0 = document.createElement('pre');
-      k0.id = 'prueffehler';
-      k0.style.display = 'none';
-      k0.textContent = 'folien.js hat keine Folien geliefert (window.FOLIEN fehlt).\n';
-      document.body.appendChild(k0);
+  var PRUEFEN = /(^|[?&])pruefen($|[=&])/.test(location.search);
+  var pruefGemeldet = 0;
+
+  /** Nur mit ?pruefen: einen Fehler in die Seite schreiben und melden.
+      Auch als Nachricht - die Werkstatt laesst Vorschlaege in einem
+      abgeschotteten Rahmen laufen und kann nicht hineinsehen. */
+  function pruefMelden(zeile) {
+    if (!PRUEFEN) return;
+    pruefGemeldet++;
+    var k = document.getElementById('prueffehler');
+    if (!k) {
+      k = document.createElement('pre');
+      k.id = 'prueffehler';
+      k.style.display = 'none';
+      document.body.appendChild(k);
     }
+    k.textContent += zeile + '\n';
+    hinaus({ sw: 'prueffehler', text: zeile });
+  }
+
+  function pruefWurf(e, wo) {
+    pruefMelden(((e && e.message) || String(e)) + ' (' + wo + ')');
+  }
+
+  if (PRUEFEN) {
+    window.addEventListener('error', function (e) {
+      // Aus einer Datei fremder Herkunft (abgeschotteter Rahmen) kommt nur
+      // "Script error." an. Hat pruefWurf() denselben Fehler schon mit
+      // Folie und Stelle gemeldet, ist diese Zeile nur Rauschen.
+      if (/^Script error\.?$/.test(e.message || '') && pruefGemeldet) return;
+      pruefMelden((e.message || 'Fehler') +
+        (e.lineno ? ' (' + String(e.filename || '').split('/').pop().split('?')[0] +
+                    ' Zeile ' + e.lineno + ')' : ''));
+    });
+    if (!window.FOLIEN) pruefMelden('folien.js hat keine Folien geliefert (window.FOLIEN fehlt).');
   }
 
   var folien = window.FOLIEN;
@@ -67,7 +82,14 @@
     if (f.kicker) teile.push('<p class="kicker">' + f.kicker + '</p>');
     if (f.titel) teile.push('<h1>' + f.titel + '</h1>');
     if (f.lead) teile.push('<p class="lead">' + f.lead + '</p>');
-    teile.push(typeof f.inhalt === 'function' ? f.inhalt() : (f.inhalt || ''));
+    var inhalt;
+    try {
+      inhalt = typeof f.inhalt === 'function' ? f.inhalt() : (f.inhalt || '');
+    } catch (e) {
+      pruefWurf(e, 'Folie ' + (i + 1) + ', inhalt()');
+      throw e;
+    }
+    teile.push(inhalt);
     if (f.fuss) teile.push('<p class="fuss">' + f.fuss + '</p>');
     s.innerHTML = teile.join('\n');
     buehne.appendChild(s);
@@ -178,11 +200,15 @@
       // ihre Animation abwuergen.
       if (i !== jetzt && typeof f.start === 'function') {
         var stopp = null;
-        try { stopp = f.start(el, api); } catch (e) {}
-        if (typeof stopp === 'function') { try { stopp(); } catch (e) {} }
+        // Im Vortrag geschluckt, damit eine Folie das PDF nicht verhindert;
+        // mit ?pruefen gemeldet - frueher sah das niemand
+        try { stopp = f.start(el, api); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', start()'); }
+        if (typeof stopp === 'function') {
+          try { stopp(); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', Stoppfunktion'); }
+        }
       }
       if (typeof f.schritt === 'function') {
-        try { f.schritt(el, f._schritte, api); } catch (e) {}
+        try { f.schritt(el, f._schritte, api); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', schritt()'); }
       }
     });
   }
@@ -221,6 +247,7 @@
     kasten.style.display = 'none';
     kasten.textContent = JSON.stringify(befunde);
     document.body.appendChild(kasten);
+    hinaus({ sw: 'pruefbefund', befunde: befunde });
     zeige(merker, 'ende');
   }
 
@@ -246,6 +273,10 @@
               {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
                            wahlRahmen}
               {sw:'wahllage', folie, wahlRahmen}
+              {sw:'pruefbefund', befunde} · {sw:'prueffehler', text}
+                           nur mit ?pruefen - dasselbe wie #pruefbefund und
+                           #prueffehler in der Seite, fuer Rahmen, in die
+                           man nicht hineinsehen kann (sandbox)
 
      'wahl' traegt ausserdem pfad: die Kindindizes von der Folie bis zum
      Element. Nach einem Neuladen gibt die Werkstatt ihn mit
@@ -670,7 +701,7 @@
   // Drucken aus der Kommandozeile nicht zuverlaessig an.
   // ?pruefen misst zusaetzlich jede Folie, siehe pruefbefund().
   if (/(^|[?&])(druck|pruefen)($|[=&])/.test(location.search)) druckVorbereiten();
-  if (/(^|[?&])pruefen($|[=&])/.test(location.search)) pruefbefund();
+  if (PRUEFEN) pruefbefund();
 
   hinaus({ sw: 'bereit', anzahl: folien.length });
   window.VORTRAG = api;

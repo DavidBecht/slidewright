@@ -259,9 +259,14 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
-    // Nur die Vorschau spricht mit uns. Die Prueflaeufe der KI-Vorschlaege
-    // sind auch Folienseiten und melden 'bereit' und 'stand' - die duerfen
-    // weder die Folie noch die Auswahl verstellen.
+    // Prueflaeufe der KI-Vorschlaege melden ihren Befund - nur den, und
+    // nur von einem Rahmen, den wir selbst dafuer angelegt haben.
+    if (proben.has(e.source)) {
+      if (d.sw === 'pruefbefund' || d.sw === 'prueffehler') proben.get(e.source)(d);
+      return;
+    }
+    // Sonst spricht nur die Vorschau mit uns. Eine Probe meldet auch
+    // 'bereit' und 'stand' - das darf weder Folie noch Auswahl verstellen.
     if (e.source !== vorschau.contentWindow) return;
 
     if (d.sw === 'markdown') {
@@ -972,47 +977,62 @@
     E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
   }
 
+  /* Rahmen, in denen ein Vorschlag laeuft, und wer ihre Meldungen bekommt */
+  var proben = new Map();
+
+  /** Ein Rahmen fuer einen Vorschlag, der noch nicht uebernommen ist.
+
+      sandbox="allow-scripts" ohne allow-same-origin: Der Vorschlag laeuft,
+      aber mit einer Herkunft, die zu nichts passt. window.parent.HOST,
+      der Token in unserer Adresse, die Werkstatt-API - alles ausser
+      Reichweite. Ohne das konnte eine praeparierte Folie beim blossen
+      Anzeigen in folien.js schreiben, an Diff und Klick vorbei (Regel 7);
+      ein Test in dieser Nacht hat genau das getan. */
+  function probeRahmen(src) {
+    var f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-scripts');
+    f.setAttribute('tabindex', '-1');
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    f.src = src;
+    return f;
+  }
+
   /** Laesst den Vorschlag laufen, bevor er geschrieben werden darf: im
-      versteckten iframe mit ?pruefen (Laufzeitfehler, Ueberstand) und
-      klein auf der Karte, damit man ihn sieht. */
+      versteckten Rahmen mit ?pruefen (Laufzeitfehler, Ueberstand) und
+      klein auf der Karte, damit man ihn sieht. Hineinsehen koennen wir in
+      keinen der beiden - der Befund kommt als Nachricht der Engine. */
   function probePruefen(neuText, folieNr, befund, bild, ja) {
     HOST.probe(neuText).then(function (url) {
       var hier = '&w=' + Date.now();
       // Klein auf der Karte, im Endzustand der Folie
-      var klein = document.createElement('iframe');
-      klein.setAttribute('tabindex', '-1');
+      var klein = probeRahmen(url + hier + '#' + (folieNr + 1) + '.99');
       klein.title = 'Vorschau des Vorschlags';
-      klein.src = url + hier + '#' + (folieNr + 1) + '.99';
       bild.appendChild(klein);
 
       // Versteckt, mit Pruefbefund
-      var p = document.createElement('iframe');
+      var p = probeRahmen(url + '&pruefen' + hier + '#' + (folieNr + 1));
       p.className = 'probeversteckt';
       p.setAttribute('aria-hidden', 'true');
-      p.src = url + '&pruefen' + hier + '#' + (folieNr + 1);
-      document.body.appendChild(p);
 
-      var bis = Date.now() + 12000;
-      (function warten() {
-        var d = null;
-        try { d = p.contentDocument; } catch (e) { d = null; }
-        var fehler = d && d.getElementById('prueffehler');
-        var roh = d && d.getElementById('pruefbefund');
-        if (!fehler && !roh && Date.now() < bis) { setTimeout(warten, 200); return; }
+      var fehler = [];
+      var fertig = false;
+      var frist = null;
+      var abschliessen = function (befunde) {
+        if (fertig) return;
+        fertig = true;
+        clearTimeout(frist);
+        proben.delete(p.contentWindow);
         p.remove();
-        if (fehler && !roh) {
+        if (!befunde) {
           befund.className = 'befund schlecht';
-          befund.textContent = 'Läuft nicht: ' + fehler.textContent.trim();
+          befund.textContent = fehler.length
+            ? 'Läuft nicht: ' + fehler.join(' · ')
+            : 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
           return;
         }
-        if (!roh) {
-          befund.className = 'befund schlecht';
-          befund.textContent = 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
-          return;
-        }
-        var b = (JSON.parse(roh.textContent) || [])[folieNr] || {};
+        var b = befunde[folieNr] || {};
         var teile = [];
-        if (fehler) teile.push('wirft unterwegs: ' + fehler.textContent.trim());
+        if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
         if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
         if (b.leer) teile.push('zeigt nichts an');
         befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
@@ -1020,7 +1040,20 @@
           ? 'Geprüft, aber: ' + teile.join(' · ') + '.'
           : 'Geprüft: läuft und passt auf die Bühne.';
         ja.disabled = false;
-      })();
+      };
+
+      document.body.appendChild(p);
+      proben.set(p.contentWindow, function (d) {
+        if (d.sw === 'prueffehler') {
+          fehler.push(String(d.text || 'Fehler'));
+          // Nach einem Fehler nur noch kurz auf den Befund warten - bricht
+          // der Aufbau ab, kommt keiner
+          clearTimeout(frist);
+          frist = setTimeout(function () { abschliessen(null); }, 1500);
+        } else if (Array.isArray(d.befunde)) abschliessen(d.befunde);
+      });
+      // Kommt kein Befund, ist der Aufbau abgebrochen
+      frist = setTimeout(function () { abschliessen(null); }, 12000);
     }).catch(function (e) {
       befund.className = 'befund schlecht';
       befund.textContent = 'Probe nicht möglich: ' + e;
