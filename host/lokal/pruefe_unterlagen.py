@@ -13,6 +13,12 @@ import shutil
 import sys
 import tempfile
 
+# Die Pruefung benutzt mit Absicht Dateinamen in fremden Schriften. Eine
+# Windows-Konsole in cp1252 kann die nicht ausgeben - dann lieber е
+# zeigen als mitten in der Pruefung abstuerzen.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="backslashreplace")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import unterlagen as U                                       # noqa: E402
 

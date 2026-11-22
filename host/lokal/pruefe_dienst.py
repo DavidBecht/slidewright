@@ -204,6 +204,45 @@ def main():
         pruefe("danach ist keiner mehr da", json.loads(roh)["datei_da"], False)
 
         print("")
+        print("== Modell und Proben")
+        # Ohne Schluessel - hier geht garantiert nichts ins Netz
+        pruefe("Modellstand ohne Token", d.ruf("/api/ki", token=False)[0], 403)
+        code, roh = d.ruf("/api/ki")
+        pruefe("Modellstand abrufbar", code, 200)
+        ki = json.loads(roh)
+        pruefe("nennt Paket, Schluessel, Modell",
+               all(k in ki for k in ("paket", "schluessel", "modell")), True)
+        pruefe("ohne Schluessel: keiner da", ki["schluessel"], False)
+        anfrage = json.dumps({"system": "s", "nachricht": "n",
+                              "schema": {"type": "object"}})
+        code, roh = d.ruf("/api/ki", daten=anfrage)
+        antwort = json.loads(roh) if code == 200 else {}
+        pruefe("Anfrage ohne Schluessel: ruhiger Satz statt Absturz",
+               (code, antwort.get("ok"), bool(antwort.get("fehler"))), (200, False, True))
+        code, roh = d.ruf("/api/ki", daten=json.dumps({"system": 1}))
+        pruefe("unsinnige Anfrage wird abgelehnt",
+               json.loads(roh).get("ok") if code == 200 else code, False)
+        pruefe("Anfrage ohne Token", d.ruf("/api/ki", token=False, daten=anfrage)[0], 403)
+
+        probe_text = "/* probe */ " + vorher
+        code, roh = d.ruf("/api/probe", daten=probe_text)
+        pruefe("Probe ablegen", code, 200)
+        url = json.loads(roh)["url"] if code == 200 else ""
+        teile = urllib.parse.urlsplit(url)
+        js = teile.path.rsplit("/", 1)[0] + "/folien.js?" + teile.query
+        code, inhalt = d.roh(js)
+        pruefe("die Probe kommt statt der folien.js",
+               (code, inhalt.decode("utf-8") == probe_text), (200, True))
+        ohne = re.sub(r"&t=[^&]+", "", js)
+        pruefe("Probe ohne Token", d.roh(ohne)[0], 403)
+        falsch = re.sub(r"probe=[^&]+", "probe=gibtsnicht", js)
+        pruefe("erfundene Probe", d.roh(falsch)[0], 404)
+        pruefe("die echte folien.js bleibt, wie sie ist",
+               io.open(datei, encoding="utf-8", newline="").read() == vorher, True)
+        pruefe("Probe ablegen ohne Token",
+               d.ruf("/api/probe", token=False, daten=probe_text)[0], 403)
+
+        print("")
         print("== Lage")
         code, roh = d.ruf("/api/lage")
         pruefe("Lage abrufbar", code, 200)

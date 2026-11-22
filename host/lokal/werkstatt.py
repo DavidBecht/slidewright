@@ -36,6 +36,7 @@ sys.path.insert(0, HIER)
 import schluessel as S                                        # noqa: E402
 import unterlagen as U                                        # noqa: E402
 import verlauf as V                                           # noqa: E402
+import ki as K                                                # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -63,6 +64,13 @@ BROWSER = (
 EXTERN = None
 EXTERN_NAME = None
 PRAEFIX = "/extern/"
+
+# Proben: eine Fassung der folien.js, die noch nicht geschrieben ist. Der
+# versteckte iframe der Werkstatt laedt sie, um einen Vorschlag des Modells
+# laufen zu sehen, bevor er auf die Platte darf (Regel 7). Nur im Speicher,
+# nur die letzten paar, und nur mit Token abrufbar.
+PROBEN = {}
+PROBEN_MAX = 8
 
 
 def unterhalb(pfad, basis):
@@ -278,9 +286,16 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(daten)
             return
 
+        # Eine Probe statt der echten folien.js - nur mit Token
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if pfad.endswith("/folien.js") and frage.get("probe"):
+            return self._probe_liefern(frage)
+
         if pfad.startswith("/api/"):
             if not self._befugt():
                 return
+            if pfad == "/api/ki":
+                return self._json(K.stand())
             if pfad == "/api/folien":
                 return self._folien_lesen()
             if pfad == "/api/unterlagen":
@@ -450,6 +465,74 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Schluessel in der Hand.
             self.send_error(500, "Der Schluessel liess sich nicht ablegen.")
 
+    # ------------------------------------------------------------- Modell
+
+    def _ki(self):
+        """Eine Anfrage an das Modell. Was hineingeht, hat die Oberflaeche
+        gebaut und vorher gezeigt; hier wird es nur weitergereicht.
+
+        Antwort immer 200 mit {ok, ...}: Ein abgelehnter Schluessel oder
+        eine gestoerte API ist kein Fehler der Anfrage, sondern ein Satz
+        fuer die Oberflaeche.
+        """
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > K.MAX_ZEICHEN * 4 + 100_000:
+                raise ValueError("Anfrage zu gross.")
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("Erwartet wird ein Objekt.")
+            ergebnis = K.anfragen(daten.get("system"), daten.get("nachricht"),
+                                  daten.get("schema"))
+        except ValueError as e:
+            return self._json({"ok": False, "fehler": str(e)})
+        except K.KiFehler as e:
+            return self._json({"ok": False, "fehler": str(e)})
+        except Exception as e:
+            # Unerwartet - Art nennen, Inhalt nicht. Der Text einer fremden
+            # Ausnahme koennte mehr verraten, als hier stehen soll.
+            return self._json({"ok": False,
+                               "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__})
+        ergebnis["ok"] = True
+        return self._json(ergebnis)
+
+    def _probe_ablegen(self):
+        """Legt eine ungeschriebene Fassung ab und nennt die Adresse dazu."""
+        try:
+            vortrag = self._vortrag()
+            vortragsordner(vortrag)                     # prueft den Namen
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 5_000_000:
+                raise ValueError("Zu gross fuer eine Probe.")
+            text = self.rfile.read(laenge).decode("utf-8")
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        nr = secrets.token_urlsafe(9)
+        PROBEN[nr] = text
+        while len(PROBEN) > PROBEN_MAX:
+            PROBEN.pop(next(iter(PROBEN)))
+        extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
+        seite = ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) + "/index.html")
+        self._json({"probe": nr,
+                    "url": seite + "?probe=" + nr + "&t=" + urllib.parse.quote(TOKEN)})
+
+    def _probe_liefern(self, frage):
+        if not secrets.compare_digest((frage.get("t") or [""])[0], TOKEN):
+            self.send_error(403, "Falscher oder fehlender Token.")
+            return
+        text = PROBEN.get((frage.get("probe") or [""])[0])
+        if text is None:
+            self.send_error(404, "Diese Probe gibt es nicht (mehr).")
+            return
+        daten = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(daten)
+
     def _waehlen(self):
         """Auswahldialog des Betriebssystems. Liefert einen Pfad oder null.
 
@@ -494,6 +577,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._schluessel_setzen()
         if pfad == "/api/verlauf":
             return self._zuruecknehmen()
+        if pfad == "/api/ki":
+            return self._ki()
+        if pfad == "/api/probe":
+            return self._probe_ablegen()
         if pfad != "/api/folien":
             self.send_error(404)
             return

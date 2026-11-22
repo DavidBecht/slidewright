@@ -11,6 +11,7 @@
 <pre id="ergebnis">laeuft …</pre>
 
 <script src="../kern/folien_quelle.js"></script>
+<script src="../ki/ki.js"></script>
 <script src="../../kern/helfer.js"></script>
 <script>
 (function () {
@@ -359,6 +360,68 @@
     pruefe('Vorlagezettel ohne Backtick-Rest', html.indexOf('`') < 0, html);
   }
 
+  /* ----------------------------------------------------- KI: bauen, pruefen */
+
+  function kiFaelle() {
+    zeilen.push('');
+    zeilen.push('== KI: Anfrage bauen und Antwort pruefen');
+    var quelle = "(function () {\n  var folien = [];\n  var TEILE = 1;\n\n" +
+      "  folien.push({\n    titel: 'Erste',\n    inhalt: '<p>Hallo 3 Welt</p>'\n  });\n\n" +
+      "  folien.push({\n    titel: 'Zweite',\n    inhalt: '<p class=\"lead\">Text</p>'\n  });\n\n" +
+      "  window.FOLIEN = folien;\n})();\n";
+    var o = { quelltext: quelle, folieNr: 1, wunsch: 'Mach den Text kraeftiger',
+              auswahl: { element: 'p.lead', beschreibung: 'Text', html: 'Text' },
+              anleitung: '# x\n## Eine Folie\nFORMAT\n## Prüfen\nNICHT', helfer: ['F', 'kasten'],
+              bilder: [], vortrag: 'probe' };
+    var a = KI.anfrageBauen(o);
+    pruefe('Anfrage nennt die Folie', a.nachricht.indexOf("titel: 'Zweite'") >= 0);
+    pruefe('Anfrage enthaelt die andere Folie nicht', a.nachricht.indexOf("inhalt: '<p>Hallo") < 0);
+    pruefe('Gliederung markiert die Folie', /2\. Zweite\s+<- diese/.test(a.nachricht), a.nachricht);
+    pruefe('Dateikopf ist dabei', a.nachricht.indexOf('var TEILE = 1') >= 0);
+    pruefe('Auswahl ist dabei', a.nachricht.indexOf('Element: p.lead') >= 0);
+    pruefe('Anleitung nur der Formatteil', a.system.indexOf('FORMAT') >= 0 && a.system.indexOf('NICHT') < 0);
+    pruefe('Helferliste steht im System', a.system.indexOf('F, kasten') >= 0);
+    pruefe('Teile summieren sich', a.teile.reduce(function (s, x) { return s + x.zeichen; }, 0) > 0 &&
+           a.teile.map(function (x) { return x.was; }).join() === 'Anleitung,Dateikopf,Folie 2,Auswahl,Wunsch',
+           a.teile.map(function (x) { return x.was; }).join());
+    pruefe('Schema ist strikt', a.schema.additionalProperties === false &&
+           a.schema.required.join() === 'antwort,folie');
+
+    var leer = KI.antwortPruefen({ antwort: 'Was meinst du?', folie: '' }, o);
+    pruefe('leere Folie heisst: nichts aendern', leer.aendert === false && !leer.fehler);
+    pruefe('falsche Form wird erkannt', !!KI.antwortPruefen({ antwort: 1 }, o).fehler);
+
+    var gut = KI.antwortPruefen({ antwort: 'Fett.', folie:
+      "{\n    titel: 'Zweite',\n    inhalt: '<p class=\"lead\"><b>Text</b></p>'\n  }" }, o);
+    pruefe('gueltiger Vorschlag geht durch', gut.aendert && !gut.fehler, gut.fehler);
+    pruefe('nur diese Folie aendert sich', gut.neuText && gut.neuText.indexOf('Hallo 3 Welt') > 0 &&
+           gut.neuText.indexOf('<b>Text</b>') > 0);
+    pruefe('Diff zeigt genau eine Zeile weg, eine dazu',
+           gut.diff && gut.diff.filter(function (z) { return z.art === '-'; }).length === 1 &&
+           gut.diff.filter(function (z) { return z.art === '+'; }).length === 1);
+    pruefe('Verpackung folien.push( wird verziehen', !KI.antwortPruefen({ antwort: '', folie:
+      "folien.push({ titel: 'Zweite' });" }, o).fehler);
+
+    var f;
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: H.zeitstrahl() }" }, o);
+    pruefe('erfundener Helfer wird abgelehnt', /H\.zeitstrahl/.test(f.fehler || ''), f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: H.kasten({}) }" }, o);
+    pruefe('vorhandener Helfer geht durch', !f.fehler, f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p style=\"left:3px\">x</p>' }" }, o);
+    pruefe('neues style-Attribut wird abgelehnt', /style/.test(f.fehler || ''), f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', start: function () { document.querySelector('p'); } }" }, o);
+    pruefe('document.querySelector wird abgelehnt', /document/.test(f.fehler || ''), f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p>x</p>' " }, o);
+    pruefe('fehlende Klammer wird abgelehnt', !!f.fehler, f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' }); folien.push({ titel: 'Dritte' }" }, o);
+    pruefe('eine zusaetzliche Folie wird abgelehnt', !!f.fehler, f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p>42 % der Fälle</p>' }" }, o);
+    pruefe('neue Zahl wird als Hinweis gemeldet', !f.fehler && f.hinweise.length === 1 &&
+           f.hinweise[0].indexOf('42') >= 0, JSON.stringify(f.hinweise));
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', schritte: 3 }" }, o);
+    pruefe('Zahl im Code ist kein Hinweis', !f.fehler && f.hinweise.length === 0, JSON.stringify(f.hinweise));
+  }
+
   function fertig() {
     zeilen.unshift(fehler === 0
       ? 'ERGEBNIS: alle Pruefungen bestanden'
@@ -385,6 +448,7 @@
     });
     kaputteFaelle();
     markdownFaelle();
+    kiFaelle();
     fertig();
   });
 })();

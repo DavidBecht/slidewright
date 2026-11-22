@@ -1,0 +1,175 @@
+"""ki.py -- Der einzige Ort, an dem die Werkstatt ein Modell ruft.
+
+Was gesendet wird, baut die Oberflaeche (werkstatt/ki/ki.js) und zeigt es
+vorher an (Regel 6). Hier wird nur noch geschickt: mit dem Schluessel des
+Nutzers, ueber das offizielle SDK, und mit einer Antwort in fester Form.
+
+Zwei Auflagen aus CLAUDE.md:
+
+1. Nur diese Datei importiert `anthropic`. Und zwar erst beim Aufruf -
+   fehlt das Paket, startet die Werkstatt trotzdem, und die Oberflaeche
+   sagt ruhig, was zu tun ist.
+2. Der Schluessel verlaesst dieses Modul nicht. Er steht in keiner Antwort,
+   keiner Fehlermeldung, keinem Protokoll. Fehler werden deshalb hier in
+   eigene Saetze uebersetzt, statt den Text der Ausnahme weiterzureichen.
+
+Die Antwort kommt als JSON nach einem Schema (output_config.format), nicht
+als Prosa. Ein erzwungener Werkzeugaufruf waere die andere Form - auf
+claude-opus-5-5 gibt tool_choice "tool"/"any" aber 400, und wo der Aufruf
+nur dazu da waere, JSON zu bekommen, ist das Schema der direkte Weg.
+"""
+
+import json
+
+import schluessel as S
+
+MODELL = "claude-opus-5-5"
+
+# Die Antwort ist eine Folie und ein paar Saetze - grosszuegig, damit eine
+# lange Folie nicht mitten im Code abbricht. Gestreamt wird ohnehin.
+MAX_TOKENS = 32000
+
+# Mehr geht nicht hinaus, egal was die Oberflaeche baut. Ein Netz gegen den
+# Ordner voller Skripten, der versehentlich mit in die Anfrage rutscht.
+MAX_ZEICHEN = 400_000
+
+# Denken: adaptiv ist auf diesem Modell ohnehin an. Effort "high", weil
+# eine Folie Code ist - start(), schritt(), SVG - und Fehler dort die
+# Seite weiss machen.
+AUFWAND = "high"
+
+# Lehnt das Modell aus Sicherheitsgruenden ab, uebernimmt serverseitig ein
+# anderes - nach Kategorie, ohne dass wir eine Liste pflegen.
+AUSWEICHEN_BETA = "server-side-fallback-2026-07-01"
+
+
+class KiFehler(Exception):
+    """Ein Fehler mit einem Satz, den die Oberflaeche zeigen darf."""
+
+
+def _paket():
+    try:
+        import anthropic                                   # noqa: F401
+        return anthropic
+    except ImportError:
+        return None
+
+
+def stand():
+    """Was die Oberflaeche wissen muss, bevor sie etwas anbietet.
+
+    Nie der Schluessel - nur ob einer da ist. Den Rest (woher, letzte vier
+    Zeichen) liefert schluessel.auskunft() an anderer Stelle.
+    """
+    paket = _paket()
+    return {
+        "paket": bool(paket),
+        "paketversion": getattr(paket, "__version__", None) if paket else None,
+        "schluessel": bool(S.lesen()),
+        "modell": MODELL,
+        "max_zeichen": MAX_ZEICHEN,
+        "hinweis": None if paket else
+            "Das Paket 'anthropic' fehlt. Einmal im Terminal: pip install anthropic "
+            "- dann die Werkstatt neu starten.",
+    }
+
+
+def _pruefen(system, nachricht, schema):
+    if not isinstance(system, str) or not isinstance(nachricht, str):
+        raise ValueError("system und nachricht muessen Text sein.")
+    if not isinstance(schema, dict) or schema.get("type") != "object":
+        raise ValueError("Das Schema muss ein JSON-Objekt beschreiben.")
+    zeichen = len(system) + len(nachricht)
+    if zeichen > MAX_ZEICHEN:
+        raise ValueError("Die Anfrage waere %d Zeichen lang, erlaubt sind %d."
+                         % (zeichen, MAX_ZEICHEN))
+    if not nachricht.strip():
+        raise ValueError("Leere Nachricht.")
+
+
+def anfragen(system, nachricht, schema, client=None):
+    """Schickt eine Anfrage und liefert die Antwort als Objekt.
+
+    Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id}
+    Wirft ValueError bei unzulaessiger Eingabe, KiFehler bei allem, was
+    unterwegs schiefgeht - beides mit einem Satz, der gezeigt werden darf.
+
+    `client` nur fuer die Pruefung (pruefe_ki.py), sonst None.
+    """
+    _pruefen(system, nachricht, schema)
+
+    anthropic = _paket()
+    if anthropic is None:
+        raise KiFehler(stand()["hinweis"])
+    if client is None:
+        schl = S.lesen()
+        if not schl:
+            raise KiFehler("Kein API-Schluessel hinterlegt. Oben in der Leiste "
+                           "auf den Schluessel klicken und ihn eintragen.")
+        client = anthropic.Anthropic(api_key=schl, max_retries=2, timeout=600)
+
+    try:
+        with client.beta.messages.stream(
+            model=MODELL,
+            max_tokens=MAX_TOKENS,
+            # Die Anleitung aendert sich zwischen zwei Fragen nicht - sie
+            # darf im Cache liegen. Was sich aendert, steht in der Nachricht.
+            system=[{"type": "text", "text": system,
+                     "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": nachricht}],
+            thinking={"type": "adaptive"},
+            output_config={
+                "effort": AUFWAND,
+                "format": {"type": "json_schema", "schema": schema},
+            },
+            betas=[AUSWEICHEN_BETA],
+            fallbacks="default",
+        ) as strom:
+            fertig = strom.get_final_message()
+    except anthropic.AuthenticationError:
+        raise KiFehler("Der Schluessel wurde abgelehnt. Ist er noch gueltig?")
+    except anthropic.PermissionDeniedError:
+        raise KiFehler("Der Schluessel darf dieses Modell nicht benutzen.")
+    except anthropic.NotFoundError:
+        raise KiFehler("Modell %s nicht gefunden." % MODELL)
+    except anthropic.RateLimitError:
+        raise KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal.")
+    except anthropic.BadRequestError as e:
+        # Die Meldung der API nennt, was an der Anfrage nicht passt; den
+        # Schluessel enthaelt sie nicht. Gekuerzt, falls sie lang wird.
+        raise KiFehler("Die API lehnt die Anfrage ab: " + str(getattr(e, "message", ""))[:300])
+    except anthropic.APIStatusError as e:
+        if getattr(e, "status_code", 0) >= 500:
+            raise KiFehler("Der Dienst ist gerade gestoert (%s). Spaeter noch einmal."
+                           % e.status_code)
+        raise KiFehler("Die API meldet Fehler %s." % getattr(e, "status_code", "?"))
+    except anthropic.APIConnectionError:
+        raise KiFehler("Keine Verbindung zur API. Ist der Rechner online?")
+
+    stop = fertig.stop_reason
+    if stop == "refusal":
+        art = getattr(getattr(fertig, "stop_details", None), "category", None)
+        raise KiFehler("Das Modell hat abgelehnt" + (" (%s)." % art if art else "."))
+    if stop == "max_tokens":
+        raise KiFehler("Die Antwort wurde abgeschnitten - die Folie ist zu lang "
+                       "fuer eine Antwort.")
+
+    text = next((b.text for b in fertig.content if getattr(b, "type", "") == "text"), "")
+    try:
+        antwort = json.loads(text)
+    except ValueError:
+        raise KiFehler("Die Antwort war kein gueltiges JSON.")
+
+    n = fertig.usage
+    return {
+        "antwort": antwort,
+        "nutzung": {
+            "ein": getattr(n, "input_tokens", 0) or 0,
+            "aus": getattr(n, "output_tokens", 0) or 0,
+            "cache_gelesen": getattr(n, "cache_read_input_tokens", 0) or 0,
+            "cache_geschrieben": getattr(n, "cache_creation_input_tokens", 0) or 0,
+        },
+        "modell": getattr(fertig, "model", MODELL),
+        "stop": stop,
+        "anfrage_id": getattr(fertig, "_request_id", None),
+    }

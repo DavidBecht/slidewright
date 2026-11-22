@@ -259,6 +259,10 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
+    // Nur die Vorschau spricht mit uns. Die Prueflaeufe der KI-Vorschlaege
+    // sind auch Folienseiten und melden 'bereit' und 'stand' - die duerfen
+    // weder die Folie noch die Auswahl verstellen.
+    if (e.source !== vorschau.contentWindow) return;
 
     if (d.sw === 'markdown') {
       var ruf = markdownWarte[d.id];
@@ -284,6 +288,7 @@
         (d.schritte ? '   ·   Schritt ' + d.schritt + ' / ' + d.schritte : '');
       zeichneListe();
       if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
+      sendezeileSetzen();
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
 
     } else if (d.sw === 'wahllage') {
@@ -349,6 +354,7 @@
   }
 
   function auswahlZeigen(d, fest) {
+    if (fest || !d) sendezeileSetzen();
     var falte = E('a-auswahl');
     falte.hidden = !d;
     kontextSetzen();
@@ -724,23 +730,295 @@
     n.appendChild(t);
     E('chatverlauf').appendChild(n);
     E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
+    return n;
+  }
+
+  /* ----------------------------------------------------- KI-Schleife */
+
+  /* Fahrplan Schritt 3, eng: eine Folie aendern.
+       Wunsch -> Anfrage bauen (werkstatt/ki/ki.js) und vorher zeigen, was
+       hinausgeht (Sendezeile, Regel 6) -> HOST.ki -> Antwort pruefen ->
+       Probe im versteckten iframe -> Karte mit Diff -> Uebernehmen geht
+       ueber anwenden(), also denselben Schreibweg mit Schnappschuss wie
+       jede Aenderung von Hand (Regel 7). Das Modell schreibt nie selbst. */
+
+  var kiStand = null;           // vom Gehaeuse: {paket, schluessel, modell, …}
+  var anleitungMd = null;       // docs/vortrag-bauen.md, fuer das Prompt
+  var kiLaeuft = false;
+
+  function kannKi() {
+    return !!(HOST.ki && HOST.kiStand && HOST.probe && typeof KI !== 'undefined');
+  }
+
+  /** Was window.H und window.BILD in der Vorschau wirklich koennen - aus
+      der laufenden Seite, nicht aus einer Liste, die veralten kann. */
+  function vorschauNamen(name) {
+    try {
+      var w = vorschau.contentWindow;
+      return w && w[name] ? Object.keys(w[name]).sort() : [];
+    } catch (e) { return []; }
+  }
+
+  function kiAnfrage(wunsch) {
+    return KI.anfrageBauen({
+      quelltext: quelltext,
+      folieNr: jetzt,
+      wunsch: wunsch,
+      auswahl: gewaehlt && gewaehlt.folie - 1 === jetzt ? gewaehlt : null,
+      anleitung: anleitungMd,
+      helfer: vorschauNamen('H'),
+      bilder: vorschauNamen('BILD'),
+      vortrag: HOST.vortragName ? HOST.vortragName() : ''
+    });
+  }
+
+  /** Warum gerade nicht gesendet werden kann - oder null. */
+  function kiHindernis() {
+    if (!kannKi()) return 'Dieses Gehäuse kann kein Modell rufen.';
+    if (!kiStand) return 'Prüfe, ob ein Modell erreichbar ist …';
+    if (!kiStand.paket) return kiStand.hinweis || 'Das Paket anthropic fehlt.';
+    if (!kiStand.schluessel) return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen.';
+    if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
+    return null;
+  }
+
+  var sendeUhr = null;
+  function sendezeileSetzen() {
+    clearTimeout(sendeUhr);
+    sendeUhr = setTimeout(function () {
+      var z = E('sendezeile');
+      var hindernis = kiHindernis();
+      z.classList.toggle('gesperrt', !!hindernis);
+      if (hindernis) { z.textContent = hindernis; return; }
+      try {
+        var a = kiAnfrage(E('chateingabe').value || '');
+        z.textContent = '→ ' + kiStand.modell + ' · ' +
+          a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') +
+          ' Zeichen · Unterlagen gehen in diesem Schritt nicht mit';
+        z.title = 'Genau das ginge beim Senden hinaus, zusammen ' + zahl(a.zeichen) +
+          ' Zeichen. Nichts davon verlässt den Rechner, bevor du sendest.';
+      } catch (e) {
+        z.textContent = String(e.message || e);
+      }
+    }, 150);
+  }
+
+  function kiLaden() {
+    if (!kannKi()) { sendezeileSetzen(); return; }
+    HOST.kiStand().then(function (s) { kiStand = s; sendezeileSetzen(); })
+      .catch(function () { kiStand = null; sendezeileSetzen(); });
+    // Die Anleitung liegt neben dem Projekt; fehlt sie, geht es ohne
+    fetch('../../docs/vortrag-bauen.md').then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (t) { anleitungMd = t; sendezeileSetzen(); })
+      .catch(function () { anleitungMd = null; });
   }
 
   function chatSenden() {
     var feld = E('chateingabe');
     var text = feld.value.trim();
-    if (!text) return;
-    chatSagen('ich', (gewaehlt ? '[' + gewaehlt.element + '] ' : '') + text);
+    if (!text || kiLaeuft) return;
+    var hindernis = kiHindernis();
+    chatSagen('ich', (gewaehlt ? '@' + elementName(gewaehlt) + ' · ' : '') + text);
     feld.value = '';
-    chatSagen('es', 'Noch nicht angebunden — die Verbindung zum Modell ist der ' +
-      'nächste Schritt. Dein Schlüssel liegt schon bereit, die Auswahl und die ' +
-      'Unterlagen auch.');
+    if (hindernis) { chatSagen('es', hindernis); sendezeileSetzen(); return; }
+
+    var anfrage;
+    try { anfrage = kiAnfrage(text); }
+    catch (e) { chatSagen('es', String(e.message || e)); return; }
+
+    // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
+    var lage = {
+      quelltext: quelltext, folieNr: jetzt, wunsch: text,
+      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD')
+    };
+    var warte = chatSagen('es', kiStand.modell + ' denkt nach … (' + zahl(anfrage.zeichen) +
+                          ' Zeichen gesendet)');
+    warte.classList.add('wartet');
+    kiLaeuft = true;
+    E('b-chat').disabled = true;
+
+    HOST.ki({ system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema })
+      .then(function (r) {
+        warte.remove();
+        if (!r.ok) { chatSagen('es', r.fehler || 'Unbekannter Fehler.').classList.add('fehler'); return; }
+        var g = KI.antwortPruefen(r.antwort, lage);
+        karteZeigen(g, r, lage);
+      })
+      .catch(function (e) {
+        warte.remove();
+        chatSagen('es', 'Das Gehäuse antwortet nicht: ' + e).classList.add('fehler');
+      })
+      .then(function () { kiLaeuft = false; E('b-chat').disabled = false; sendezeileSetzen(); });
+  }
+
+  function nutzungText(r) {
+    var n = r.nutzung || {};
+    return (r.modell || '') + ' · ' + zahl(n.ein) + ' Token hin' +
+      (n.cache_gelesen ? ' (davon ' + zahl(n.cache_gelesen) + ' aus dem Cache)' : '') +
+      ', ' + zahl(n.aus) + ' zurück';
+  }
+
+  /** Die Antwort als Karte: was das Modell sagt, und - wenn es etwas
+      aendern will - der Unterschied, der Befund aus dem versteckten
+      iframe und die zwei Knoepfe. Kein Fliesstext, der nur erzaehlt. */
+  function karteZeigen(g, r, lage) {
+    var leer = E('chatverlauf').querySelector('.leer');
+    if (leer) leer.remove();
+    var k = document.createElement('div');
+    k.className = 'nachricht karte-ki';
+    var kopf = document.createElement('div');
+    kopf.className = 'wer';
+    kopf.textContent = g.aendert ? 'Vorschlag für Folie ' + (lage.folieNr + 1) : 'Slidewright';
+    k.appendChild(kopf);
+
+    var satz = document.createElement('div');
+    satz.className = 'text';
+    satz.textContent = g.antwort || (g.aendert ? '' : '(keine Antwort)');
+    if (satz.textContent) k.appendChild(satz);
+
+    if (g.fehler) {
+      var ab = document.createElement('div');
+      ab.className = 'befund schlecht';
+      ab.textContent = 'Nicht übernommen, weil: ' + g.fehler;
+      k.appendChild(ab);
+    }
+
+    if (g.aendert && !g.fehler) {
+      var befund = document.createElement('div');
+      befund.className = 'befund';
+      befund.textContent = 'Wird im versteckten iframe geprüft …';
+      k.appendChild(befund);
+
+      var bild = document.createElement('div');
+      bild.className = 'probebild';
+      k.appendChild(bild);
+
+      g.hinweise.forEach(function (h) {
+        var w = document.createElement('div');
+        w.className = 'befund warn';
+        w.textContent = h;
+        k.appendChild(w);
+      });
+
+      var diff = document.createElement('pre');
+      diff.className = 'kidiff';
+      g.diff.forEach(function (z, i) {
+        // Unveraenderte Zeilen nur in der Naehe einer Aenderung
+        var nah = g.diff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
+        if (z.art === ' ' && !nah) return;
+        var zeile = document.createElement('div');
+        zeile.className = z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '';
+        zeile.textContent = z.art + ' ' + z.text;
+        diff.appendChild(zeile);
+      });
+      k.appendChild(diff);
+
+      var knoepfe = document.createElement('div');
+      knoepfe.className = 'knoepfe';
+      var ja = document.createElement('button');
+      ja.className = 'speichern';
+      ja.textContent = 'Übernehmen';
+      ja.disabled = true;
+      var nein = document.createElement('button');
+      nein.textContent = 'Verwerfen';
+      knoepfe.appendChild(ja);
+      knoepfe.appendChild(nein);
+      k.appendChild(knoepfe);
+
+      var erledigt = function (text, art) {
+        knoepfe.innerHTML = '';
+        var s = document.createElement('span');
+        s.className = 'erledigt ' + (art || '');
+        s.textContent = text;
+        knoepfe.appendChild(s);
+      };
+      nein.addEventListener('click', function () { erledigt('Verworfen.'); });
+      ja.addEventListener('click', function () {
+        if (quelltext !== lage.quelltext) {
+          melden('Die Datei hat sich seit der Frage geändert — bitte neu fragen.', 'schlecht');
+          erledigt('Veraltet — die Datei hat sich seither geändert.', 'warn');
+          return;
+        }
+        anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen').then(function (ok) {
+          if (ok) {
+            erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
+            verlaufLaden();
+          }
+        });
+      });
+
+      probePruefen(g.neuText, lage.folieNr, befund, bild, ja);
+    }
+
+    var fuss = document.createElement('div');
+    fuss.className = 'zahl kifuss';
+    fuss.textContent = nutzungText(r);
+    k.appendChild(fuss);
+
+    E('chatverlauf').appendChild(k);
+    E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
+  }
+
+  /** Laesst den Vorschlag laufen, bevor er geschrieben werden darf: im
+      versteckten iframe mit ?pruefen (Laufzeitfehler, Ueberstand) und
+      klein auf der Karte, damit man ihn sieht. */
+  function probePruefen(neuText, folieNr, befund, bild, ja) {
+    HOST.probe(neuText).then(function (url) {
+      var hier = '&w=' + Date.now();
+      // Klein auf der Karte, im Endzustand der Folie
+      var klein = document.createElement('iframe');
+      klein.setAttribute('tabindex', '-1');
+      klein.title = 'Vorschau des Vorschlags';
+      klein.src = url + hier + '#' + (folieNr + 1) + '.99';
+      bild.appendChild(klein);
+
+      // Versteckt, mit Pruefbefund
+      var p = document.createElement('iframe');
+      p.className = 'probeversteckt';
+      p.setAttribute('aria-hidden', 'true');
+      p.src = url + '&pruefen' + hier + '#' + (folieNr + 1);
+      document.body.appendChild(p);
+
+      var bis = Date.now() + 12000;
+      (function warten() {
+        var d = null;
+        try { d = p.contentDocument; } catch (e) { d = null; }
+        var fehler = d && d.getElementById('prueffehler');
+        var roh = d && d.getElementById('pruefbefund');
+        if (!fehler && !roh && Date.now() < bis) { setTimeout(warten, 200); return; }
+        p.remove();
+        if (fehler && !roh) {
+          befund.className = 'befund schlecht';
+          befund.textContent = 'Läuft nicht: ' + fehler.textContent.trim();
+          return;
+        }
+        if (!roh) {
+          befund.className = 'befund schlecht';
+          befund.textContent = 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
+          return;
+        }
+        var b = (JSON.parse(roh.textContent) || [])[folieNr] || {};
+        var teile = [];
+        if (fehler) teile.push('wirft unterwegs: ' + fehler.textContent.trim());
+        if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+        if (b.leer) teile.push('zeigt nichts an');
+        befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
+        befund.textContent = teile.length
+          ? 'Geprüft, aber: ' + teile.join(' · ') + '.'
+          : 'Geprüft: läuft und passt auf die Bühne.';
+        ja.disabled = false;
+      })();
+    }).catch(function (e) {
+      befund.className = 'befund schlecht';
+      befund.textContent = 'Probe nicht möglich: ' + e;
+    });
   }
 
   function chatLeer() {
     E('chatverlauf').innerHTML =
-      '<p class="leer">Hier entsteht die Verbindung zum Modell. ' +
-      'Ein Element auf der Folie auswählen, dann sagen, was damit passieren soll.</p>';
+      '<p class="leer">Sag, was an dieser Folie anders werden soll — oder zeig ' +
+      'erst auf ein Element. Das Modell macht einen Vorschlag, du siehst den ' +
+      'Unterschied und entscheidest. Geschrieben wird erst, wenn du übernimmst.</p>';
   }
 
   /* --------------------------------------------------------------- Verlauf */
@@ -836,6 +1114,8 @@
   }
 
   function schluesselStandZeigen(stand) {
+    // Ein neuer oder entfernter Schluessel aendert, ob gesendet werden kann
+    if (kiStand && kiStand.schluessel !== !!stand.da) kiLaden();
     var knopf = E('b-schluessel');
     knopf.hidden = false;
     // Nur die letzten vier Zeichen - mehr bekommt die Oberflaeche nie
@@ -1061,6 +1341,7 @@
       zeichneListe();
       zeichneFelder();
       zettelSetzen();
+      sendezeileSetzen();
     }).catch(function (e) {
       melden('folien.js nicht lesbar: ' + e, 'schlecht');
     });
@@ -1073,6 +1354,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.seite'), function (s) {
       s.hidden = s.dataset.seite !== name;
     });
+    document.body.classList.toggle('chatoffen', name === 'chat');
     document.body.classList.remove('untenzu');
     E('b-unten').textContent = '▾';
   }
@@ -1149,6 +1431,7 @@
   E('b-unten').addEventListener('click', untenUmschalten);
 
   E('b-chat').addEventListener('click', chatSenden);
+  E('chateingabe').addEventListener('input', sendezeileSetzen);
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
   });
@@ -1243,6 +1526,7 @@
 
   symboleSetzen();
   leistenLaden();
+  kiLaden();
   hervorhebenStand();
   chatLeer();
   auswahlZeigen(null, false);

@@ -80,18 +80,32 @@ def befunde_holen(browser, vortrag):
     ergebnis = chrome(browser, ["--dump-dom", adresse(vortrag, "?druck&pruefen")])
     dom = ergebnis.stdout or ""
     marke = 'id="pruefbefund"'
+    # Neuere Engines schreiben Laufzeitfehler als #prueffehler in die Seite
+    fehler = []
+    if 'id="prueffehler"' in dom:
+        roh = dom.split('id="prueffehler"', 1)[1].split(">", 1)[1].split("</pre>", 1)[0]
+        fehler = [z for z in html.unescape(roh).splitlines() if z.strip()]
+        # Unter file:// verraet Chrome keine Einzelheiten aus Skriptdateien
+        fehler = [z + ("  (Einzelheiten zeigt die Werkstatt, die Seite "
+                       "ueber http laedt)" if z.startswith("Script error") else "")
+                  for z in fehler]
     if marke not in dom:
+        if fehler:
+            abbruch("Die Seite bricht beim Aufbau ab:\n      " + "\n      ".join(fehler))
         abbruch("Kein Pruefbefund in der Seite.\n"
                 "      Bindet die index.html ../kern/vortrag.js ein?\n"
                 + (ergebnis.stderr or "").strip()[:500])
     # <pre id="pruefbefund" style="display: none;">[ ... ]</pre>
     roh = dom.split(marke, 1)[1].split(">", 1)[1].split("</pre>", 1)[0]
-    return json.loads(html.unescape(roh))
+    return json.loads(html.unescape(roh)), fehler
 
 
 def pruefen(browser, vortrag):
-    befunde = befunde_holen(browser, vortrag)
+    befunde, fehler = befunde_holen(browser, vortrag)
     treffer = 0
+    for f in fehler:
+        treffer += 1
+        print("[vorschau] Fehler beim Aufbau: " + f)
     for b in befunde:
         hinweise = []
         if b["leer"]:
@@ -156,7 +170,7 @@ def main():
         bild(browser, vortrag, a.folie, a.schritt, ziel_dir)
     else:
         # Wie viele es sind, weiss nur die Seite selbst
-        anzahl = len(befunde_holen(browser, vortrag))
+        anzahl = len(befunde_holen(browser, vortrag)[0])
         print(f"[vorschau] {anzahl} Folien, das dauert einen Moment.")
         for nr in range(1, anzahl + 1):
             bild(browser, vortrag, nr, None, ziel_dir)

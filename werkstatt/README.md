@@ -6,6 +6,7 @@ Code, nicht statt ihm.
 ```
 werkstatt/
   kern/folien_quelle.js   liest und ändert folien.js
+  ki/ki.js                baut die Anfrage ans Modell, prüft die Antwort
   ui/                     die Oberfläche, kennt ihr Gehäuse nicht
   test/                   Prüfstand: test.html für den Parser,
                           fern.html für die Fernsteuerung
@@ -89,6 +90,39 @@ und sucht ihn danach in jeder Antwort.
 
 Ohne Schlüssel läuft **alles außer dem Chat**.
 
+## Der Chat — eine Folie ändern lassen
+
+Fahrplan Schritt 3, eng gehalten: **genau die aktuelle Folie**, nicht der
+ganze Vortrag. Der Weg einer Frage:
+
+1. **Was hinausginge, steht unter der Eingabe**, bevor gesendet wird:
+   Modell, Anleitung, Dateikopf, Folie, Auswahl, Wunsch — je mit Zeichen.
+   Unterlagen gehen in diesem Schritt nicht mit, und das steht auch da.
+   Gebaut wird die Anfrage in `ki/ki.js`; was dort entsteht, ist genau das,
+   was die Zeile zählt.
+2. **Das Gehäuse schickt** (`host/lokal/ki.py`, der einzige Netzaufruf):
+   `claude-opus-5-5`, adaptives Denken, Antwort als JSON nach Schema
+   `{antwort, folie}`. Ein erzwungener Werkzeugaufruf ginge auf diesem
+   Modell nicht (400), das Schema ist der direkte Weg zu fester Form.
+3. **Die Antwort wird geprüft**, bevor sie als Vorschlag erscheint:
+   Klammern, Folienzahl, keine erfundenen Helfer (`H.*` und `BILD.*` gegen
+   das, was die laufende Seite wirklich hat), keine neuen `style`-Attribute,
+   kein `document.querySelector`. Neue Zahlen im Text sperren nicht, werden
+   aber genannt (Regel 5).
+4. **Die Probe**: Der Vorschlag läuft als ungeschriebene Fassung
+   (`HOST.probe`) in einem versteckten iframe mit `?pruefen`. Wirft er,
+   bleibt *Übernehmen* gesperrt, und die Karte zeigt die Meldung mit Zeile.
+   Läuft er unten aus der Bühne, steht das als Warnung da.
+5. **Die Karte**: Satz des Modells, Befund, die Folie klein im Endzustand,
+   der Diff — und *Übernehmen* / *Verwerfen*. Übernehmen geht durch
+   denselben Schreibweg wie eine Änderung von Hand, mit Schnappschuss
+   (Grund `ki`). Hat sich die Datei seit der Frage geändert, wird nicht
+   geschrieben.
+
+Ohne Paket `anthropic` oder ohne Schlüssel sagt die Sendezeile, was fehlt;
+alles andere läuft weiter. `host/lokal/pruefe_ki.py` prüft `ki.py` gegen
+ein nachgebautes SDK — ohne Netz, ohne Kosten.
+
 ## Sprechzettel
 
 Unter der Folie, wie in PowerPoint, mit **N** oder dem Knopf umschaltbar.
@@ -127,6 +161,9 @@ HOST.lage()                  -> Promise<{vortrag,extern,ordner}> (freiwillig)
 HOST.verlauf()               -> Promise<Eintraege>             (freiwillig)
 HOST.verlaufUnterschied(m)   -> Promise<diff-Zeilen>           (freiwillig)
 HOST.verlaufZurueck(m)       -> Promise<Eintraege>             (freiwillig)
+HOST.kiStand()               -> Promise<{paket,schluessel,modell}> (freiwillig)
+HOST.ki({system,nachricht,schema}) -> Promise<{ok, antwort|fehler}> (freiwillig)
+HOST.probe(text)             -> Promise<url>  ungeschriebene Fassung (freiwillig)
 ```
 
 **Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser

@@ -12,6 +12,32 @@
 (function () {
   'use strict';
 
+  // ?pruefen: Laufzeitfehler in die Seite schreiben, statt sie nur in die
+  // Konsole zu werfen. Sonst bricht der Aufbau ab, es gibt keinen Befund,
+  // und wer prueft - vorschau.py, der versteckte iframe der Werkstatt -
+  // sieht nur eine leere Seite und nicht, woran es lag.
+  if (/(^|[?&])pruefen($|[=&])/.test(location.search)) {
+    window.addEventListener('error', function (e) {
+      var k = document.getElementById('prueffehler');
+      if (!k) {
+        k = document.createElement('pre');
+        k.id = 'prueffehler';
+        k.style.display = 'none';
+        document.body.appendChild(k);
+      }
+      k.textContent += (e.message || 'Fehler') +
+        (e.lineno ? ' (' + String(e.filename || '').split('/').pop().split('?')[0] +
+                    ' Zeile ' + e.lineno + ')' : '') + '\n';
+    });
+    if (!window.FOLIEN) {
+      var k0 = document.createElement('pre');
+      k0.id = 'prueffehler';
+      k0.style.display = 'none';
+      k0.textContent = 'folien.js hat keine Folien geliefert (window.FOLIEN fehlt).\n';
+      document.body.appendChild(k0);
+    }
+  }
+
   var folien = window.FOLIEN;
   var buehne = document.getElementById('buehne');
   var balken = document.getElementById('balken');

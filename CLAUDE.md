@@ -192,8 +192,11 @@ Was daraus folgt:
   Wiederholungen und Fehlerformen von Hand nachzubauen lohnt nicht, und die
   Schnittstelle verschiebt sich schneller, als ein Eigenbau nachkommt.
 - **Voreinstellungen:** Modell `claude-opus-5-5`, adaptives Denken, Streaming
-  bei allem, was lang werden kann. Antwort als Werkzeugaufruf mit Schema,
-  nicht als Prosa. Bei Zweifeln den `claude-api`-Skill laden statt raten.
+  bei allem, was lang werden kann. Antwort nach Schema, nicht als Prosa —
+  über `output_config.format`, weil ein erzwungener Werkzeugaufruf auf
+  diesem Modell 400 gibt. Lehnt das Modell ab, übernimmt serverseitig ein
+  anderes (`fallbacks: "default"`). Bei Zweifeln den `claude-api`-Skill
+  laden statt raten.
 
 ### Das kostet die erste Abhängigkeit
 
@@ -217,8 +220,9 @@ kern/              das Format. Frei, stabil, von allen benutzt.
 vorlage/           lauffähiger Beispielvortrag, zeigt jedes Bauteil einmal
 werkstatt/         der Editor
   kern/            folien_quelle.js — liest und ändert folien.js
+  ki/              ki.js — Anfrage ans Modell bauen, Antwort prüfen
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
-  test/            test.html (Parser, Markdown), fern.html (Fernsteuerung)
+  test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -243,9 +247,11 @@ host/lokal/
   unterlagen.py      Material finden, zählen, Einstellungen lesen/schreiben
   schluessel.py      Schlüssel verwahren — nur hinein, nie heraus
   verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
+  ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
+  pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -255,13 +261,10 @@ eine `index.html` lädt ihre Engine über `../kern/`, und ohne die Nachbarn
 bliebe die Vorschau weiß. Geschrieben wird trotzdem nur die eine
 `folien.js`.
 
-**Geplant, noch nicht da:**
-
-```
-werkstatt/ki/        Promptbau, Werkzeugdefinitionen, Antwortprüfung
-                     — kennt das Gehäuse nicht, ruft nichts selbst auf
-host/lokal/ki.py     der einzige Ort, an dem ein Netzaufruf passiert
-```
+`werkstatt/ki/` kennt das Gehäuse nicht und ruft nichts selbst auf;
+`host/lokal/ki.py` ist der einzige Ort, an dem ein Netzaufruf passiert.
+Wie eine Frage durch beide läuft, steht in `werkstatt/README.md` unter
+*Der Chat*.
 
 **Wo was liegt, das nicht Quelltext ist:**
 
@@ -382,8 +385,9 @@ Bevor etwas als fertig gilt:
   keines installiert werden.
 - `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
   Fernsteuerung berührt wurde.
-- `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py` und
-  `pruefe_dienst.py` laufen durch, wenn das lokale Gehäuse berührt wurde.
+- `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
+  `pruefe_ki.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
+  Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
   Dasselbe für die Werkstatt: `python werkzeug/werkstatt_bild.py`, wenn
@@ -459,10 +463,12 @@ mit Unterschied, Wiederherstellen über denselben Schreibweg. Das ist die
 Hälfte von Regel 7, und sie musste vor dem ersten Modellaufruf stehen:
 Ein Sicherheitsnetz, das man nachträglich spannt, hat schon versagt.
 
-**3 · Die KI-Schleife, erst eng.** Anfang: **eine ausgewählte Folie ändern**,
+**3 · Die KI-Schleife, erst eng.** ✓ *gebaut, gegen ein nachgebautes SDK
+geprüft; der erste Lauf gegen die echte API steht aus* — eine Folie ändern,
 Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
 Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
-danach und ist dieselbe Schleife mehrfach.
+danach und ist dieselbe Schleife mehrfach. Offen: Chatverlauf in
+`werkstatt.json` ablegen, Rückfragen über mehrere Runden.
 
 **4 · Die Oberfläche eines KI-Clients.** Reiter, Nachrichtenliste,
 Änderungskarten, Auswahl-Chip, Dunkelansicht. Erst wenn Schritt 3 steht:

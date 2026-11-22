@@ -709,7 +709,14 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 body.untenzu #untenraum { display: none; }
 
 .seite { height: 100%; }
-.seite[hidden] { display: none; }
+/* !important, weil .seite[data-seite="zettel"] weiter unten display:grid
+   setzt und bei gleicher Gewichtung gewinnt - der Chat-Reiter zeigte
+   sonst weiter den Sprechzettel und den Chat darunter, ausser Sicht. */
+.seite[hidden] { display: none !important; }
+
+/* Im Chat stehen Karten mit Bild und Diff - die brauchen mehr Hoehe als
+   ein Sprechzettel. Die Buehne gibt dafuer etwas ab und passt sich an. */
+body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 
 /* ----------------------------------------------------------- Sprechzettel */
 
@@ -832,6 +839,102 @@ body.untenzu #untenraum { display: none; }
 }
 
 #chateingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
+
+/* Regel 6, sichtbar: was beim Senden hinausginge */
+#sendezeile {
+  font-family: var(--fest);
+  font-size: 11px;
+  color: var(--leise);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sendezeile.gesperrt { color: var(--warn); white-space: normal; }
+
+#chatverlauf .nachricht.wartet .text { color: var(--leise); font-style: italic; }
+#chatverlauf .nachricht.fehler .text { color: var(--schlecht); }
+
+/* Die Antwort des Modells als Karte: Satz, Befund, Bild, Diff, Knoepfe */
+#chatverlauf .karte-ki {
+  max-width: 900px;
+  padding: 10px 12px;
+  border: 1px solid var(--linie);
+  border-left: 3px solid var(--primaer);
+  border-radius: var(--rund-gross);
+  background: var(--karte);
+  display: grid;
+  gap: 8px;
+}
+#chatverlauf .karte-ki .text { background: none; padding: 0; display: block; }
+#chatverlauf .karte-ki .wer { color: var(--primaer); }
+
+.befund {
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: var(--rund);
+  background: var(--feld);
+  color: var(--tinte-weich);
+}
+.befund.gut { color: var(--gut); }
+.befund.warn { color: var(--warn); }
+.befund.schlecht { color: var(--schlecht); }
+.befund.gut::before { content: "✓ "; }
+.befund.warn::before { content: "! "; }
+.befund.schlecht::before { content: "✕ "; }
+
+/* Die Folie klein, im Endzustand: 1280 x 720 auf ein Viertel */
+.probebild {
+  width: 320px;
+  height: 180px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--linie);
+  background: var(--papier);
+}
+.probebild:empty { display: none; }
+.probebild iframe {
+  width: 1280px;
+  height: 720px;
+  border: 0;
+  transform: scale(0.25);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.kidiff {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--fest);
+  font-size: 11.5px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: var(--rund);
+  background: var(--papier);
+  border: 1px solid var(--linie);
+  white-space: pre;
+}
+.kidiff .dazu { background: #12332a; color: #7fd9b8; }
+.kidiff .weg { background: #3a1d24; color: #f0909f; }
+
+.karte-ki .knoepfe { display: flex; gap: 8px; align-items: center; }
+.karte-ki .erledigt { font-size: 12px; color: var(--leise); }
+.karte-ki .erledigt.gut { color: var(--gut); }
+.karte-ki .erledigt.warn { color: var(--warn); }
+.kifuss { font-size: 10.5px; }
+
+/* Der Pruefrahmen laeuft, ist aber nicht zu sehen: volle Buehnengroesse,
+   weit ausserhalb des Fensters - sonst misst er falsch */
+.probeversteckt {
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  width: 1280px;
+  height: 720px;
+  border: 0;
+  visibility: hidden;
+}
 
 /* ---------------------------------------------------------------- Blätter */
 

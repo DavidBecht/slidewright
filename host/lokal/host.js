@@ -111,6 +111,37 @@
       return api('vortraege').then(alsJson).then(function (d) { return d.vortraege; });
     },
 
+    /* -------------------------------------------------------- Modell */
+
+    /** Ob ein Modell gerufen werden kann: {paket, schluessel, modell,
+        max_zeichen, hinweis}. Nie der Schluessel. */
+    kiStand: function () {
+      return api('ki').then(alsJson);
+    },
+
+    /** Schickt, was werkstatt/ki/ki.js gebaut und die Oberflaeche gezeigt
+        hat: {system, nachricht, schema}. Liefert {ok, antwort, nutzung,
+        modell} oder {ok: false, fehler}. Der Netzaufruf passiert im
+        Gehaeuse (host/lokal/ki.py), nie im Browser. */
+    ki: function (anfrage) {
+      return api('ki', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(anfrage)
+      }).then(alsJson);
+    },
+
+    /** Legt eine ungeschriebene Fassung der folien.js ab und liefert die
+        Adresse, unter der die Vorschau sie statt der echten laedt. Fuer
+        die Pruefung im versteckten iframe, bevor etwas geschrieben wird. */
+    probe: function (text) {
+      return api('probe', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body: text
+      }).then(alsJson).then(function (d) { return d.url; });
+    },
+
     /* ---------------------------------------------------- Schluessel */
 
     /** Was es ueber den Schluessel zu wissen gibt - nie er selbst.
