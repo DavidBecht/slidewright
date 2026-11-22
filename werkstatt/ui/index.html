@@ -107,6 +107,17 @@
       <span id="kontextort" class="zahl"></span>
     </div>
 
+    <!-- Woerter einfaerben: markieren, Rolle waehlen. Nur Rollen aus
+         kern/stil.css, nie ein freier Farbwert (Regel 4). Wirkt auf das
+         zuletzt benutzte Textfeld und geht denselben Schreibweg. -->
+    <div id="hervorheben">
+      <span class="hv-titel">Markierung</span>
+      <button data-rolle="hervor" title="Markiertes Wort hervorheben (.hervor)"><i class="tupfen hervor"></i>hervor</button>
+      <button data-rolle="gut" title="Markiertes als gut färben (.gut)"><i class="tupfen gut"></i>gut</button>
+      <button data-rolle="schlecht" title="Markiertes als schlecht färben (.schlecht)"><i class="tupfen schlecht"></i>schlecht</button>
+      <button data-rolle="warn" title="Markiertes als Warnung färben (.warn)"><i class="tupfen warn"></i>warn</button>
+    </div>
+
     <details id="a-auswahl" hidden open>
       <summary>Auswahl</summary>
       <div class="falte">

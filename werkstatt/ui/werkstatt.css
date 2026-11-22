@@ -510,6 +510,44 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 #kontext.wahl #kontextname { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
 #kontextort { margin-left: auto; flex: none; }
 
+/* Markierung einfaerben. Die Tupfen zeigen die Farben der Folie
+   (kern/stil.css) - als Probe dessen, was auf der Folie erscheint, nicht
+   als Farbe der Bedienung. Die Knoepfe selbst bleiben neutral. */
+#hervorheben {
+  --rolle-hervor: #4b3fd4;
+  --rolle-gut: #11926b;
+  --rolle-schlecht: #d33b57;
+  --rolle-warn: #c27608;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px 2px 16px;
+}
+#hervorheben .hv-titel {
+  font-family: var(--fest);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--leise);
+  margin-right: 4px;
+}
+#hervorheben button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  padding: 3px 8px;
+}
+.tupfen {
+  width: 9px; height: 9px; border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.tupfen.hervor { background: var(--rolle-hervor); }
+.tupfen.gut { background: var(--rolle-gut); }
+.tupfen.schlecht { background: var(--rolle-schlecht); }
+.tupfen.warn { background: var(--rolle-warn); }
+
 /* Die Abschnitte als Karten, wie im Template: eine Flaeche hoeher als die
    Spalte, mit Rand. Aufklappbar bleiben sie - was man selten braucht,
    soll nicht jedes Mal mitgescrollt werden. */

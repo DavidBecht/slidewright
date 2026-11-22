@@ -152,10 +152,33 @@
                  !!r && Math.abs(r.x - (echt.left - buehne.left) / s) < 2 &&
                  Math.abs(r.b - echt.width / s) < 2,
                  JSON.stringify(r));
+          pruefe('wahl nennt einen Pfad',
+                 !!(letzte.wahl && Array.isArray(letzte.wahl.pfad) && letzte.wahl.pfad.length),
+                 JSON.stringify(letzte.wahl && letzte.wahl.pfad));
           // Im Wahlmodus darf ein Klick nicht weiterblaettern
           pruefe('Klicken blaettert nicht weiter',
                  letzte.stand && letzte.stand.folie === 1 && letzte.stand.schritt === 0,
                  JSON.stringify(letzte.stand && [letzte.stand.folie, letzte.stand.schritt]));
+        },
+
+        // Nach einem Neuladen gibt die Werkstatt den Pfad zurueck
+        function () {
+          hin({ sw: 'wahl-weg' });
+          letzte.wahllage = null;
+          hin({ sw: 'waehle', folie: letzte.wahl.folie, pfad: letzte.wahl.pfad });
+        },
+        function () {
+          var r = letzte.wahllage && letzte.wahllage.wahlRahmen;
+          pruefe('waehle stellt die Wahl her und meldet die Lage',
+                 !!r && !!letzte.wahl.wahlRahmen && r.x === letzte.wahl.wahlRahmen.x &&
+                 r.b === letzte.wahl.wahlRahmen.b,
+                 JSON.stringify([r, letzte.wahl.wahlRahmen]));
+          letzte.wahllage = null;
+          hin({ sw: 'waehle', folie: 1, pfad: [99, 99] });
+        },
+        function () {
+          pruefe('ein falscher Pfad bleibt still', !letzte.wahllage,
+                 JSON.stringify(letzte.wahllage));
         },
 
         function () { hin({ sw: 'wahlmodus', an: false }); },

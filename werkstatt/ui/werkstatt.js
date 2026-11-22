@@ -265,10 +265,18 @@
       if (ruf) { delete markdownWarte[d.id]; ruf(d.html); }
 
     } else if (d.sw === 'bereit') {
+      vorschauLaedt = false;
+      clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
+      // Die frische Seite kennt die Wahl nicht mehr - zurueckgeben, damit
+      // Rahmen und Leiste nach dem Speichern stehen bleiben
+      if (gewaehlt && gewaehlt.pfad) {
+        anVorschau({ sw: 'waehle', folie: gewaehlt.folie, pfad: gewaehlt.pfad });
+      }
 
     } else if (d.sw === 'stand') {
+      if (vorschauLaedt) return;
       jetzt = d.folie - 1;
       schritt = d.schritt;
       E('schrittanzeige').textContent =
@@ -279,6 +287,7 @@
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
 
     } else if (d.sw === 'wahllage') {
+      if (vorschauLaedt) return;
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
 
     } else if (d.sw === 'ueber') {
@@ -299,8 +308,21 @@
     // Die index.html des Vortrags haengt ihn an ihre eigenen Dateien weiter.
     // Ohne das laedt der Browser die alte folien.js aus dem Cache.
     var url = HOST.vorschauUrl();
-    vorschau.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=' + Date.now();
+    // Gleich auf der richtigen Folie anfangen (#2.3 = Folie 2, Schritt 3),
+    // sonst blitzt nach jedem Speichern Folie 1 auf.
+    vorschau.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=' + Date.now() +
+      '#' + (jetzt + 1) + (schritt > 0 ? '.' + schritt : '');
+    // Bis 'bereit' kommt, zaehlt kein 'stand': Die frische Seite meldet beim
+    // Aufbau ihren Startzustand, und frueher sprang die Werkstatt danach
+    // auf Folie 1 - jede weitere Aenderung suchte dann in der falschen
+    // Folie. Die Frist fuer Engines, die kein 'bereit' schicken.
+    vorschauLaedt = true;
+    clearTimeout(ladeUhr);
+    ladeUhr = setTimeout(function () { vorschauLaedt = false; }, 4000);
   }
+
+  var vorschauLaedt = false;
+  var ladeUhr = null;
 
   /* --------------------------------------------------------------- Auswahl */
 
@@ -481,6 +503,79 @@
       }
       kasten.appendChild(div);
     });
+  }
+
+  /* ------------------------------------------------------- Hervorheben */
+
+  /* Ein markiertes Stueck Text bekommt <span class="ROLLE"> darum - oder
+     verliert ihn, wenn es schon genau so umschlossen ist. Das ist eine
+     Textaenderung wie jede andere: Sie loest das input-Ereignis des Feldes
+     aus und geht von dort den bekannten Weg (Schnappschuss, schreiben).
+     Eine Klasse an einem Element zu setzen, ist bewusst nicht dabei - dazu
+     der Bericht des architekt: Wo Farbe Bedeutung traegt (Karten aus
+     Listen, Bauteile), gibt es keine eindeutige Stelle im Quelltext. */
+
+  var ROLLEN = ['hervor', 'gut', 'schlecht', 'warn'];
+  var HTML_FELDER = ['kicker', 'titel', 'lead', 'fuss'];
+  var letztesFeld = null;
+
+  function hervorhebbar(el) {
+    if (!el || el.readOnly || el.disabled) return false;
+    if (el.id === 'auswahltextfeld') return true;
+    var feld = el.closest && el.closest('.feld');
+    return !!(feld && HTML_FELDER.indexOf(feld.dataset.feld) >= 0);
+  }
+
+  function hervorhebenStand() {
+    var an = hervorhebbar(letztesFeld) && document.body.contains(letztesFeld);
+    var markiert = an && letztesFeld.selectionStart !== letztesFeld.selectionEnd;
+    Array.prototype.forEach.call(document.querySelectorAll('#hervorheben button'), function (b) {
+      b.disabled = !markiert;
+    });
+    E('hervorheben').title = !an
+      ? 'In ein Textfeld der Auswahl oder des Folienkopfs klicken und Text markieren'
+      : (markiert ? '' : 'Text im Feld markieren');
+  }
+
+  function hervorheben(rolle) {
+    var el = letztesFeld;
+    if (!hervorhebbar(el)) return;
+    var a = el.selectionStart, z = el.selectionEnd;
+    var wert = el.value;
+    var stueck = wert.slice(a, z);
+    if (!stueck.trim()) { melden('Erst Text im Feld markieren.'); return; }
+    if (/[<>]/.test(stueck)) {
+      melden('Die Markierung enthält HTML. Nur reinen Text markieren — ' +
+             'Auszeichnung darin ändert die KI.', 'schlecht');
+      return;
+    }
+    var auf = '<span class="' + rolle + '">';
+    var zu = '</span>';
+    var neu, start, ende;
+    if (wert.slice(a - auf.length, a) === auf && wert.slice(z, z + zu.length) === zu) {
+      // Schon so umschlossen: wieder herausnehmen
+      neu = wert.slice(0, a - auf.length) + stueck + wert.slice(z + zu.length);
+      start = a - auf.length;
+      ende = start + stueck.length;
+    } else {
+      // In einem anderen span anzufangen, gaebe verschachtelte Farben -
+      // erst den alten entfernen
+      var davor = wert.slice(0, a);
+      var offenesSpan = davor.lastIndexOf('<span') > davor.lastIndexOf('</span>');
+      if (offenesSpan) {
+        melden('Das steht schon in einer Hervorhebung. Die erst entfernen: ' +
+               'genau ihren Text markieren und dieselbe Farbe noch einmal drücken.', 'schlecht');
+        return;
+      }
+      neu = wert.slice(0, a) + auf + stueck + zu + wert.slice(z);
+      start = a + auf.length;
+      ende = start + stueck.length;
+    }
+    el.value = neu;
+    el.focus();
+    el.setSelectionRange(start, ende);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    hervorhebenStand();
   }
 
   /* ----------------------------------------------------- Selbst speichern */
@@ -1093,6 +1188,20 @@
   E('b-weiter').addEventListener('click', function () { anVorschau({ sw: 'weiter' }); });
   E('b-zurueck').addEventListener('click', function () { anVorschau({ sw: 'zurueck' }); });
 
+  // Welches Feld zuletzt benutzt wurde - die Knoepfe nehmen den Fokus,
+  // also muss das vorher festgehalten sein
+  E('felder').addEventListener('focusin', function (ev) {
+    if (ev.target.matches('textarea, input')) { letztesFeld = ev.target; hervorhebenStand(); }
+  });
+  document.addEventListener('selectionchange', hervorhebenStand);
+  E('felder').addEventListener('keyup', hervorhebenStand);
+  E('felder').addEventListener('mouseup', hervorhebenStand);
+  Array.prototype.forEach.call(document.querySelectorAll('#hervorheben button'), function (b) {
+    // mousedown nicht weiterreichen: sonst verliert das Feld Fokus und Markierung
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    b.addEventListener('click', function () { hervorheben(b.dataset.rolle); });
+  });
+
   E('b-links-zu').addEventListener('click', function () { leisteSetzen('links', true); });
   E('b-links-auf').addEventListener('click', function () { leisteSetzen('links', false); });
   E('b-rechts-zu').addEventListener('click', function () { leisteSetzen('rechts', true); });
@@ -1134,6 +1243,7 @@
 
   symboleSetzen();
   leistenLaden();
+  hervorhebenStand();
   chatLeer();
   auswahlZeigen(null, false);
   einpassen();

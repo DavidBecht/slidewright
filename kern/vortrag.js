@@ -220,6 +220,12 @@
               {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
                            wahlRahmen}
               {sw:'wahllage', folie, wahlRahmen}
+
+     'wahl' traegt ausserdem pfad: die Kindindizes von der Folie bis zum
+     Element. Nach einem Neuladen gibt die Werkstatt ihn mit
+     {sw:'waehle', folie, pfad} zurueck, und die Wahl steht wieder -
+     beantwortet mit 'wahllage'. Passt der Pfad nicht mehr, bleibt es
+     still; die Werkstatt zeigt dann eben keinen Rahmen.
      'ueber' und 'wahl' gibt es nur im Wahlmodus.
 
      wahlRahmen ist {x, y, b, h} in Buehnenkoordinaten (1280 x 720,
@@ -262,6 +268,26 @@
   }
 
   var lageUhr = null;
+
+  /** Kindindizes von der Folie bis zum Element - ueberlebt ein Neuladen,
+      solange sich am Aufbau nichts geaendert hat. */
+  function pfadVon(el) {
+    var pfad = [];
+    while (el && !el.classList.contains('folie')) {
+      var eltern = el.parentElement;
+      if (!eltern) return null;
+      pfad.unshift(Array.prototype.indexOf.call(eltern.children, el));
+      el = eltern;
+    }
+    return el ? pfad : null;
+  }
+
+  function elementBeiPfad(folieNr, pfad) {
+    var el = knoten[folieNr - 1];
+    if (!el || !Array.isArray(pfad)) return null;
+    for (var i = 0; i < pfad.length && el; i++) el = el.children[pfad[i]];
+    return el || null;
+  }
 
   /** Nur die Lage der Wahl - ein eigener Typ, damit kein 'stand' ohne
       Sprechzettel bei einer Referentenansicht den Zettel leert. */
@@ -311,6 +337,10 @@
         if (!wahlmodus) { zeigerMerken(null); gewaehltEl = null; }
         break;
       case 'wahl-weg': gewaehltEl = null; break;
+      case 'waehle':
+        gewaehltEl = elementBeiPfad(parseInt(d.folie, 10), d.pfad);
+        if (gewaehltEl) lageMelden();
+        break;
       case 'stand?': standMelden(); break;
       // Markdown setzen, ohne dass die Werkstatt einen eigenen Wandler
       // braucht - H.markdown steht hier ohnehin. Eine Kopie davon in der
@@ -408,6 +438,7 @@
     d.schritt = schritt;
     gewaehltEl = el;
     d.wahlRahmen = rahmenVon(el);
+    d.pfad = pfadVon(el);
     hinaus(d);
   }, true);
 
