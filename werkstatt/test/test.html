@@ -443,6 +443,10 @@
     pruefe('Bidi-Steuerzeichen werden abgelehnt', /Steuerzeichen/.test(f.fehler || ''), f.fehler || 'durchgelassen');
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zwei\u200bte' }" }, o);
     pruefe('Nullbreiten werden abgelehnt', /Steuerzeichen/.test(f.fehler || ''), f.fehler || 'durchgelassen');
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', start: function (el) { var \u3164 = 1; } }" }, o);
+    pruefe('Hangul-Fueller (unsichtbarer Bezeichner) wird abgelehnt', /Steuerzeichen/.test(f.fehler || ''), f.fehler || 'durchgelassen');
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite\u00e4\u00df' }" }, o);
+    pruefe('Umlaute und sz bleiben erlaubt', !f.fehler, f.fehler);
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p>42 % der Fälle</p>' }" }, o);
     pruefe('neue Zahl wird als Hinweis gemeldet', !f.fehler && f.hinweise.length === 1 &&
            f.hinweise[0].indexOf('42') >= 0, JSON.stringify(f.hinweise));

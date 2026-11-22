@@ -323,6 +323,21 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def _eigener_port(self):
         return PORT
 
+    def _hauptport_darf(self, pfad):
+        """Was der Hauptport statisch ausliefert: die Werkstatt selbst, die
+        Anleitung fuer das Prompt - und Vortragsdateien nur zu einer Probe,
+        die gerade abgelegt ist.
+
+        Lieferte er jeden Vortrag aus, konnte sich eine Folie aus der
+        Vorschau (zweiter Port) selbst hierher neu laden und waere wieder
+        dieselbe Herkunft wie die Werkstatt - mit Token, Schreibweg und
+        Schluessel (nachgestellt vom sicherheits-pruefer).
+        """
+        if pfad.startswith("/werkstatt/") or pfad == "/docs/vortrag-bauen.md":
+            return True
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        return (frage.get("probe") or [""])[0] in PROBEN
+
     def _statisch_verboten(self):
         """Darf diese Adresse als Datei ausgeliefert werden?"""
         try:
@@ -349,6 +364,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         # Ordneradresse dieselbe Seite ohne sie aus (sicherheits-pruefer).
         if getattr(self, "_probe_csp", False):
             self.send_header("Content-Security-Policy", PROBE_CSP)
+        if self._eigener_port() == PORT:
+            # Den Hauptport bettet niemand ein, und die Werkstatt teilt ihr
+            # Fenster mit keinem Popup, das sich von dort hochhangeln koennte
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         super().end_headers()
 
     def list_directory(self, pfad):
@@ -407,7 +427,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return
 
-        if self._statisch_verboten():
+        if self._statisch_verboten() or not self._hauptport_darf(pfad):
             self.send_error(404)
             return
         super().do_GET()
@@ -532,9 +552,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             "vortrag": vortrag,
             "extern": extern,
             "ordner": ordner,
-            "vorschau": (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
+            # Die Vorschau liegt auf dem zweiten Port - eine Adresse auf
+            # dem Hauptport gibt es dafuer mit Absicht nicht
+            "vorschau": ("http://127.0.0.1:%d" % (VORSCHAU_PORT or 0)) + (
+                        (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
                         if extern else
-                        ("/" + urllib.parse.quote(vortrag) + "/index.html"),
+                        ("/" + urllib.parse.quote(vortrag) + "/index.html")),
         })
 
     def _schluessel_setzen(self):
@@ -643,7 +666,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def _probe_seite(self):
         """Die index.html eines Vortrags, aber mit enger CSP: Hier laeuft ein
         Vorschlag, den noch niemand uebernommen hat."""
-        if self._statisch_verboten():
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if self._statisch_verboten() or (frage.get("probe") or [""])[0] not in PROBEN:
             self.send_error(404)
             return
         try:

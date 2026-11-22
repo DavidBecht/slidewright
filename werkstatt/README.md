@@ -140,8 +140,10 @@ in der Sendezeile. So hat „kürzer" einen Bezug. Sie leben nur, solange das
 Fenster offen ist.
 
 **Die Vorschau hat eine andere Herkunft** als die Werkstatt: Sie kommt
-vom zweiten Port des Dienstes, der nur Vortragsdateien ausliefert. So
-erreicht ein übernommener Vorschlag weder Token noch Schreibweg. Die
+vom zweiten Port des Dienstes, der nur Vortragsdateien ausliefert, und
+ihr Rahmen ist abgeschottet (`sandbox` ohne `allow-same-origin`). Der
+Hauptport liefert umgekehrt keine Vortragsdateien. So erreicht ein
+übernommener Vorschlag weder Token noch Schreibweg. Die
 Werkstatt spricht mit ihr nur über Nachrichten; was `H` und `BILD` können,
 erfährt sie mit `{sw:'namen?'}`.
 

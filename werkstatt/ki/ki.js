@@ -251,7 +251,10 @@
     // Unsichtbare Steuerzeichen: Bidi-Umschalter ordnen eine Zeile in der
     // Anzeige um ("Trojan Source"), Nullbreiten verstecken Text. Der Diff
     // muss zeigen, was geschrieben wird - also gibt es die gar nicht.
-    if (/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u2028\u2029]/.test(f)) {
+    // \p{Cf}: alle Formatzeichen (Bidi, Nullbreiten, weiche Trennung, Tags);
+    // dazu die Hangul-Fueller und Variationswaehler - unsichtbar, aber in
+    // JavaScript-Bezeichnern gueltig ("unsichtbare Hintertuer").
+    if (/[\p{Cf}\u115f\u1160\u3164\uffa0\ufe00-\ufe0f\u2028\u2029]/u.test(f)) {
       return { aendert: true, antwort: satz,
                fehler: 'Der Vorschlag enthält unsichtbare Steuerzeichen, die den ' +
                        'Unterschied anders aussehen lassen könnten, als er ist.' };

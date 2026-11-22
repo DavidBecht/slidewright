@@ -77,7 +77,10 @@ ersten Modellaufruf zu sein hatte:
   von außen).
 - **Ein übernommener Vorschlag lief mit allen Rechten der Werkstatt** —
   die Vorschau hatte denselben Ursprung. Jetzt kommt sie von einem zweiten
-  Port, der nur Vortragsdateien ausliefert.
+  Port, der Hauptport liefert keine Vortragsdateien mehr, und der
+  Vorschau-Rahmen ist abgeschottet.
+- Ein Vorschlag konnte im Probelauf eine Datei in `Downloads` legen; jetzt
+  landet sie im Wegwerfprofil.
 
 ### Werkzeug
 

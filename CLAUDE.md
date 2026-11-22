@@ -553,6 +553,13 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   Vortragsdateien, kein `/api/`, keine Werkstatt), und die Werkstatt
   spricht mit ihr nur über `postMessage`. Wer etwas aus der Vorschau
   wissen will, fragt per Nachricht (`namen?`), nie per `contentWindow`.
+  Zwei Netze dazu, weil das erste allein nicht hielt (eine Folie lud sich
+  einfach auf dem Werkstatt-Port neu): Der Hauptport liefert **keine**
+  Vortragsdateien mehr — nur `/werkstatt/`, die Anleitung und Dateien zu
+  einer gerade abgelegten Probe —, und der Vorschau-Rahmen ist
+  `sandbox="allow-scripts allow-popups …"` **ohne** `allow-same-origin`,
+  also abgeschottet, egal von welchem Port er kommt. Dazu
+  `frame-ancestors 'none'` und COOP auf dem Hauptport.
   Ein übernommener Vorschlag kann weiter ins Netz — wie jede Folie, die
   man im Browser öffnet. Das ist sein Vortrag; was er tut, stand im Diff.
 - **Statische Dateien fragen nach keinem Token.** Deshalb prüft der Dienst

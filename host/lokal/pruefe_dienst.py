@@ -74,7 +74,7 @@ class Dienst:
             self.prozess.kill()
             sys.exit("[dienst] keine Adresse gemeldet")
 
-    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None):
+    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None, frist=10):
         frage = "?vortrag=" + urllib.parse.quote(VORTRAG)
         if token:
             frage += "&t=" + (self.token if token is True else token)
@@ -88,15 +88,15 @@ class Dienst:
             method="POST" if daten is not None else "GET",
             headers=kopf or {})
         try:
-            with urllib.request.urlopen(anfrage, timeout=10) as a:
+            with urllib.request.urlopen(anfrage, timeout=frist) as a:
                 return a.status, a.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             return e.code, ""
 
-    def roh(self, pfad, kopf=None):
+    def roh(self, pfad, kopf=None, basis=None):
         """Eine Adresse ohne Token und ohne Vortrag - fuer statische Dateien."""
         try:
-            anfrage = urllib.request.Request(self.basis + pfad, headers=kopf or {})
+            anfrage = urllib.request.Request((basis or self.basis) + pfad, headers=kopf or {})
             with urllib.request.urlopen(anfrage, timeout=10) as a:
                 return a.status, a.read()
         except urllib.error.HTTPError as e:
@@ -135,7 +135,25 @@ def main():
                d.ruf("/api/folien", kopf={"Host": "boese.invalid:%s" % d.basis.rsplit(":", 1)[1]})[0], 403)
         pruefe("fremder Host an statischen Dateien",
                d.roh("/kern/stil.css", kopf={"Host": "boese.invalid"})[0], 403)
-        pruefe("statische Datei mit richtigem Host", d.roh("/kern/stil.css")[0], 200)
+        pruefe("statische Datei mit richtigem Host", d.roh("/werkstatt/ui/werkstatt.css")[0], 200)
+
+        # Der Hauptport liefert keine Vortragsdateien: Sonst laedt sich eine
+        # Folie aus der Vorschau hier neu und ist wieder dieselbe Herkunft
+        # wie die Werkstatt (sicherheits-pruefer, dritte Runde)
+        pruefe("Hauptport: kein Vortrag", d.roh("/" + VORTRAG + "/index.html")[0], 404)
+        pruefe("Hauptport: keine folien.js", d.roh("/" + VORTRAG + "/folien.js")[0], 404)
+        pruefe("Hauptport: kein kern/", d.roh("/kern/vortrag.js")[0], 404)
+        pruefe("Hauptport: auch nicht mit erfundener Probe",
+               d.roh("/" + VORTRAG + "/index.html?probe=geraten")[0], 404)
+        try:
+            with urllib.request.urlopen(d.basis + "/werkstatt/ui/index.html", timeout=10) as a:
+                kopf = a.headers
+            pruefe("die Werkstatt laesst sich nicht einbetten",
+                   "frame-ancestors 'none'" in " ".join(kopf.get_all("Content-Security-Policy") or []), True)
+            pruefe("und teilt ihr Fenster mit keinem Popup",
+                   kopf.get("Cross-Origin-Opener-Policy"), "same-origin")
+        except urllib.error.HTTPError as e:
+            pruefe("Werkstatt-Seite abrufbar", e.code, 200)
         pruefe("Punktordner bleiben zu (.git)", d.roh("/.git/HEAD")[0], 404)
         pruefe("Punktordner bleiben zu (.claude)", d.roh("/.claude/agents/designer.md")[0], 404)
         pruefe("Verlauf bleibt zu",
@@ -318,6 +336,24 @@ def main():
                d.ruf("/api/probelauf", token=False, extra={"probe": nr, "folie": "1"})[0], 403)
         code, roh = d.ruf("/api/probelauf", extra={"probe": "gibtsnicht", "folie": "1"})
         pruefe("Probelauf einer erfundenen Probe", json.loads(roh).get("ok"), False)
+
+        # Ein Vorschlag, der einen Download ausloest, darf nichts in den
+        # Downloads-Ordner des Nutzers legen
+        name = "slidewright-pruefe-%d.txt" % os.getpid()
+        ziel = os.path.join(os.path.expanduser("~"), "Downloads", name)
+        laden = vorher.replace("folien.push({", "(function(){ try { var a = document.createElement('a');"
+                               " a.href = URL.createObjectURL(new Blob(['x'])); a.download = '%s';"
+                               " document.body.appendChild(a); a.click(); } catch (e) {} })();\nfolien.push({"
+                               % name, 1)
+        nr = json.loads(d.ruf("/api/probe", daten=laden)[1])["probe"]
+        import time
+        t0 = time.time()
+        d.ruf("/api/probelauf", extra={"probe": nr, "folie": "1"}, frist=200)
+        print("     (Probelauf mit Download: %.0f s)" % (time.time() - t0))
+        gelandet = os.path.isfile(ziel)
+        if gelandet:
+            os.remove(ziel)
+        pruefe("ein Download aus dem Probelauf landet nicht in ~/Downloads", gelandet, False)
         pruefe("die echte folien.js bleibt, wie sie ist",
                io.open(datei, encoding="utf-8", newline="").read() == vorher, True)
         pruefe("Probe ablegen ohne Token",
@@ -330,8 +366,8 @@ def main():
         lage = json.loads(roh)
         pruefe("kennt den Vortrag", lage["vortrag"], VORTRAG)
         pruefe("weiss, dass er nicht extern ist", lage["extern"], False)
-        pruefe("nennt die Vorschauadresse",
-               lage["vorschau"], "/" + VORTRAG + "/index.html")
+        pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
+               lage["vorschau"], d.vorschau_basis + "/" + VORTRAG + "/index.html")
 
         print("")
         print("== Schreibweg")
@@ -449,7 +485,7 @@ def extern_pruefen():
             lage = json.loads(roh)
             pruefe("als extern erkannt", lage["extern"], True)
             pruefe("Vorschau zeigt unter /extern/",
-                   lage["vorschau"], "/extern/fremd/index.html")
+                   lage["vorschau"], d.vorschau_basis + "/extern/fremd/index.html")
             code, inhalt = d.roh("/extern/Profil/Slidewright/anthropic.schluessel")
             pruefe("der Schluessel im Elternordner geht NICHT hinaus",
                    (code, b"sk-ant" in inhalt), (404, False))
@@ -465,10 +501,13 @@ def extern_pruefen():
                            encoding="utf-8").read().find("'B'") > 0, True)
 
             # Statische Auslieferung: der Vortrag und sein Nachbar
-            pruefe("index.html wird ausgeliefert",
-                   d.roh("/extern/fremd/index.html")[0], 200)
+            pruefe("index.html wird ausgeliefert (Vorschau-Port)",
+                   d.roh("/extern/fremd/index.html", basis=d.vorschau_basis)[0], 200)
             pruefe("der Nachbarordner auch - sonst bliebe die Vorschau weiss",
-                   d.roh("/extern/gemeinsam/motor.js")[0], 200)
+                   d.roh("/extern/gemeinsam/motor.js", basis=d.vorschau_basis)[0], 200)
+            pruefe("der Schluessel auch dort nicht",
+                   d.roh("/extern/Profil/Slidewright/anthropic.schluessel",
+                         basis=d.vorschau_basis)[0], 404)
             pruefe("aus dem Elternordner heraus geht nichts",
                    d.roh("/extern/../../geheim.txt")[0] in (400, 403, 404), True)
         finally:

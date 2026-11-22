@@ -47,6 +47,14 @@ def browser():
 
 def _chrome(port, args):
     profil = tempfile.mkdtemp(prefix="slidewright-probelauf-")
+    # Ein Vorschlag kann einen Download ausloesen (a.download + Blob) - der
+    # landete sonst in ~/Downloads, mit freiem Namen und Inhalt. Hier geht
+    # er ins Wegwerfprofil und verschwindet mit ihm.
+    os.makedirs(os.path.join(profil, "Default"))
+    with open(os.path.join(profil, "Default", "Preferences"), "w", encoding="utf-8") as f:
+        json.dump({"download": {"default_directory": os.path.join(profil, "ablage"),
+                                "prompt_for_download": False},
+                   "savefile": {"default_directory": os.path.join(profil, "ablage")}}, f)
     try:
         return subprocess.run(
             [browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
@@ -64,7 +72,7 @@ def _chrome(port, args):
              "--run-all-compositor-stages-before-draw",
              "--virtual-time-budget=8000"] + args,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=60)
+            timeout=25)   # normal sind es wenige Sekunden; haengt er, ist etwas faul
     finally:
         shutil.rmtree(profil, ignore_errors=True)
 
@@ -84,16 +92,17 @@ def laufen(port, seite, folie):
     basis = "http://127.0.0.1:%d" % port
 
     pruef = _chrome(port, ["--dump-dom", basis + seite + "&pruefen#%d" % folie])
-    dom = pruef.stdout or ""
-    roh_befund = _pre(dom, "pruefbefund")
-    roh_fehler = _pre(dom, "prueffehler")
+    # Was aus der Seite kommt, kommt von der Folie - die kann es aufblasen
+    dom = (pruef.stdout or "")[:2_000_000]
+    roh_befund = (_pre(dom, "pruefbefund") or "")[:200_000]
+    roh_fehler = (_pre(dom, "prueffehler") or "")[:20_000]
     befunde = None
     if roh_befund:
         try:
             befunde = json.loads(roh_befund)
         except ValueError:
             befunde = None
-    fehler = [z for z in (roh_fehler or "").splitlines() if z.strip()]
+    fehler = [z[:300] for z in roh_fehler.splitlines() if z.strip()][:50]
 
     bild = None
     ziel = tempfile.mkdtemp(prefix="slidewright-probebild-")

@@ -144,10 +144,13 @@ class Browser:
             s.bind(("127.0.0.1", 0))
             return s.getsockname()[1]
 
-    def ruf(self, methode, **werte):
+    def ruf(self, methode, _sitzung=None, **werte):
         self.nr += 1
         nr = self.nr
-        self.ws.senden(json.dumps({"id": nr, "method": methode, "params": werte}))
+        nachricht = {"id": nr, "method": methode, "params": werte}
+        if _sitzung:
+            nachricht["sessionId"] = _sitzung
+        self.ws.senden(json.dumps(nachricht))
         while True:
             d = json.loads(self.ws.empfangen())
             if d.get("method") == "Runtime.exceptionThrown":
@@ -175,8 +178,27 @@ class Browser:
 
         Die Vorschau der Werkstatt hat eine andere Herkunft - die Seite
         selbst darf nicht hineinsehen, und das soll so bleiben. Das
-        DevTools-Protokoll darf: eine isolierte Welt im Rahmen, mit Zugriff
-        auf dessen DOM (nicht auf seine Skriptvariablen)."""
+        DevTools-Protokoll darf. Ein abgeschotteter Rahmen (sandbox ohne
+        allow-same-origin) laeuft in einem eigenen Prozess; an den haengt
+        sich die Pruefung als eigenes Ziel. Sonst: eine isolierte Welt im
+        Rahmen, mit Zugriff auf sein DOM."""
+        ziele = self.ruf("Target.getTargets")["targetInfos"]
+        rahmen = [z for z in ziele if z.get("type") == "iframe"]
+        if rahmen:
+            sitzung = self.ruf("Target.attachToTarget", targetId=rahmen[0]["targetId"],
+                               flatten=True)["sessionId"]
+            try:
+                r = self.ruf("Runtime.evaluate", _sitzung=sitzung, expression=ausdruck,
+                             awaitPromise=True, returnByValue=True)
+            finally:
+                try:
+                    self.ruf("Target.detachFromTarget", sessionId=sitzung)
+                except RuntimeError:
+                    pass
+            if "exceptionDetails" in r:
+                raise RuntimeError("JS im Rahmen: " + str(r["exceptionDetails"].get("exception", {})
+                                                         .get("description", r["exceptionDetails"]))[:500])
+            return r.get("result", {}).get("value")
         baum = self.ruf("Page.getFrameTree")["frameTree"]
         kinder = baum.get("childFrames") or []
         if not kinder:

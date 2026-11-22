@@ -293,10 +293,14 @@
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
 
     } else if (d.sw === 'namen') {
-      vorschauNamenStand = {
-        H: Array.isArray(d.H) ? d.H.map(String) : [],
-        BILD: Array.isArray(d.BILD) ? d.BILD.map(String) : []
+      // Kommt aus der Vorschau, also von der Folie: nur, was wie ein
+      // Bezeichner aussieht, und nicht beliebig viel davon
+      var namen = function (l) {
+        return (Array.isArray(l) ? l : []).map(String).filter(function (n) {
+          return /^[A-Za-z_$][\w$]{0,40}$/.test(n);
+        }).slice(0, 200);
       };
+      vorschauNamenStand = { H: namen(d.H), BILD: namen(d.BILD) };
 
     } else if (d.sw === 'wahllage') {
       if (vorschauLaedt) return;
@@ -681,7 +685,8 @@
     TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, IMG: 1
   };
   // Diese fliegen samt Inhalt raus; alles andere Unbekannte wird ausgepackt
-  var WEG_MIT_INHALT = /^(SCRIPT|STYLE|SVG|MATH|IFRAME|FRAME|FRAMESET|OBJECT|EMBED|TEMPLATE|NOSCRIPT|FORM|INPUT|BUTTON|SELECT|TEXTAREA|LINK|META|BASE|AUDIO|VIDEO|SOURCE|TRACK|CANVAS|PORTAL)$/;
+  // /i: In SVG und MathML haben Elemente kleine tagNames
+  var WEG_MIT_INHALT = /^(SCRIPT|STYLE|SVG|MATH|IFRAME|FRAME|FRAMESET|OBJECT|EMBED|TEMPLATE|NOSCRIPT|FORM|INPUT|BUTTON|SELECT|TEXTAREA|LINK|META|BASE|AUDIO|VIDEO|SOURCE|TRACK|CANVAS|PORTAL)$/i;
 
   /** HTML aus dem Sprechzettel, bevor es in die Werkstatt darf.
 
@@ -712,7 +717,8 @@
           var bleibt =
             n === 'class' || n === 'title' ||
             (k.tagName === 'A' && n === 'href' && /^(https?:|#|\/|\.|[a-z0-9_-]+(\/|\.|$))/.test(w) &&
-             !/^[a-z][a-z0-9+.-]*:/.test(w.replace(/^https?:/, ''))) ||
+             !/^[a-z][a-z0-9+.-]*:/.test(w.replace(/^https?:/, '')) &&
+             !/^[\/\\]{2}|^\/\\/.test(w)) ||
             (k.tagName === 'IMG' && n === 'alt') ||
             (k.tagName === 'IMG' && n === 'src' && /^data:image\/(png|gif|jpeg|webp);/.test(w)) ||
             (/^(TD|TH)$/.test(k.tagName) && /^(colspan|rowspan)$/.test(n));
