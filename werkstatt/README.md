@@ -9,7 +9,10 @@ werkstatt/
   ki/ki.js                baut die Anfrage ans Modell, prüft die Antwort
   ui/                     die Oberfläche, kennt ihr Gehäuse nicht
   test/                   Prüfstand: test.html für den Parser,
-                          fern.html für die Fernsteuerung
+                          fern.html für die Fernsteuerung,
+                          pruefe_ki_oberflaeche.py für die KI-Schleife
+                          durch die echte Oberfläche (nachbau/ ist das
+                          nachgebaute SDK dafür)
 ```
 
 Die Oberfläche steht **einmal** in `ui/index.html`. Das VS-Code-Gehäuse

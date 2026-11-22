@@ -222,7 +222,8 @@ werkstatt/         der Editor
   kern/            folien_quelle.js — liest und ändert folien.js
   ki/              ki.js — Anfrage ans Modell bauen, Antwort prüfen
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
-  test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung)
+  test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung),
+                   pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -231,6 +232,7 @@ werkzeug/
   pdf_erzeugen.py  Vortrag als PDF, headless
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
   werkstatt_bild.py  die Werkstatt selbst als PNG, samt Konsole
+  cdp.py           Chrome ohne Fenster fernsteuern, ohne fremde Bibliothek
   js_pruefen.py    Syntax aller .js, mit dem Node aus VS Code
 docs/
   vortrag-bauen.md die Anleitung zum Bauen eines Vortrags
@@ -389,6 +391,10 @@ Bevor etwas als fertig gilt:
   keines installiert werden.
 - `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
   Fernsteuerung berührt wurde.
+- `python werkstatt/test/pruefe_ki_oberflaeche.py` läuft durch, wenn die
+  KI-Schleife, die Proben oder der Dienst berührt wurden. Er steuert die
+  echte Oberfläche mit einem nachgebauten SDK — ohne Netz, ohne Kosten —
+  und enthält die Angriffe, die schon einmal durchkamen.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
   `pruefe_ki.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.

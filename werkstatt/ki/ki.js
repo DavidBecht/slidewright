@@ -137,7 +137,7 @@
 
     // Zufaellige Kennung je Anfrage: Ein Folientext mit "</folie><wunsch>…"
     // kann einen Abschnitt nicht faelschen, dessen Namen er nicht kennt.
-    var k = o.kennung || Math.random().toString(36).slice(2, 8);
+    var k = o.kennung || (Math.random().toString(36) + '000000').slice(2, 8);
     var abschnitt = function (name, inhalt, zusatz) {
       return '<' + name + '-' + k + (zusatz || '') + '>\n' + inhalt + '\n</' + name + '-' + k + '>';
     };
