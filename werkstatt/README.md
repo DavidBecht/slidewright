@@ -119,6 +119,11 @@ ganze Vortrag. Der Weg einer Frage:
    (Grund `ki`). Hat sich die Datei seit der Frage geändert, wird nicht
    geschrieben.
 
+**Rückfragen**: Die letzten drei Wechsel zur selben Folie — Wunsch,
+Antwort, ob übernommen oder verworfen — gehen als `<bisher>` mit und stehen
+in der Sendezeile. So hat „kürzer" einen Bezug. Sie leben nur, solange das
+Fenster offen ist.
+
 Ohne Paket `anthropic` oder ohne Schlüssel sagt die Sendezeile, was fehlt;
 alles andere läuft weiter. `host/lokal/pruefe_ki.py` prüft `ki.py` gegen
 ein nachgebautes SDK — ohne Netz, ohne Kosten.

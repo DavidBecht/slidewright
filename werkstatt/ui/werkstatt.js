@@ -745,6 +745,9 @@
   var kiStand = null;           // vom Gehaeuse: {paket, schluessel, modell, …}
   var anleitungMd = null;       // docs/vortrag-bauen.md, fuer das Prompt
   var kiLaeuft = false;
+  // Was zu welcher Folie schon gefragt wurde - geht als <bisher> mit, damit
+  // ein "kuerzer" einen Bezug hat. Nur im Speicher, nur dieser Sitzung.
+  var kiBisher = [];
 
   function kannKi() {
     return !!(HOST.ki && HOST.kiStand && HOST.probe && typeof KI !== 'undefined');
@@ -768,6 +771,7 @@
       anleitung: anleitungMd,
       helfer: vorschauNamen('H'),
       bilder: vorschauNamen('BILD'),
+      bisher: kiBisher,
       vortrag: HOST.vortragName ? HOST.vortragName() : ''
     });
   }
@@ -842,7 +846,12 @@
         warte.remove();
         if (!r.ok) { chatSagen('es', r.fehler || 'Unbekannter Fehler.').classList.add('fehler'); return; }
         var g = KI.antwortPruefen(r.antwort, lage);
-        karteZeigen(g, r, lage);
+        var runde = { folieNr: lage.folieNr, wunsch: text, antwort: g.antwort || '',
+                      ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler
+                              : g.aendert ? 'vorgeschlagen' : 'nichts geändert' };
+        kiBisher.push(runde);
+        if (kiBisher.length > 20) kiBisher.shift();
+        karteZeigen(g, r, lage, runde);
       })
       .catch(function (e) {
         warte.remove();
@@ -861,7 +870,7 @@
   /** Die Antwort als Karte: was das Modell sagt, und - wenn es etwas
       aendern will - der Unterschied, der Befund aus dem versteckten
       iframe und die zwei Knoepfe. Kein Fliesstext, der nur erzaehlt. */
-  function karteZeigen(g, r, lage) {
+  function karteZeigen(g, r, lage, runde) {
     var leer = E('chatverlauf').querySelector('.leer');
     if (leer) leer.remove();
     var k = document.createElement('div');
@@ -932,7 +941,10 @@
         s.textContent = text;
         knoepfe.appendChild(s);
       };
-      nein.addEventListener('click', function () { erledigt('Verworfen.'); });
+      nein.addEventListener('click', function () {
+        if (runde) runde.ergebnis = 'verworfen';
+        erledigt('Verworfen.');
+      });
       ja.addEventListener('click', function () {
         if (quelltext !== lage.quelltext) {
           melden('Die Datei hat sich seit der Frage geändert — bitte neu fragen.', 'schlecht');
@@ -941,6 +953,7 @@
         }
         anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen').then(function (ok) {
           if (ok) {
+            if (runde) runde.ergebnis = 'übernommen';
             erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
             verlaufLaden();
           }

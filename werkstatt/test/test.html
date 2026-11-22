@@ -384,6 +384,14 @@
     pruefe('Teile summieren sich', a.teile.reduce(function (s, x) { return s + x.zeichen; }, 0) > 0 &&
            a.teile.map(function (x) { return x.was; }).join() === 'Anleitung,Dateikopf,Folie 2,Auswahl,Wunsch',
            a.teile.map(function (x) { return x.was; }).join());
+    o.bisher = [{ folieNr: 1, wunsch: 'Fetter', antwort: 'Gemacht.', ergebnis: 'verworfen' },
+                { folieNr: 0, wunsch: 'ANDERE FOLIE', antwort: 'x' }];
+    var a2 = KI.anfrageBauen(o);
+    pruefe('Bisher: nur Wechsel zu dieser Folie', a2.nachricht.indexOf('Wunsch: Fetter') > 0 &&
+           a2.nachricht.indexOf('ANDERE FOLIE') < 0 && a2.nachricht.indexOf('Ergebnis: verworfen') > 0);
+    pruefe('Bisher steht in den Teilen', a2.teile.some(function (x) { return x.was === 'Bisher (1)'; }));
+    pruefe('Bisher steht vor dem Wunsch', a2.nachricht.indexOf('<bisher>') < a2.nachricht.indexOf('<wunsch>'));
+    delete o.bisher;
     pruefe('Schema ist strikt', a.schema.additionalProperties === false &&
            a.schema.required.join() === 'antwort,folie');
 

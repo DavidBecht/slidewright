@@ -1,5 +1,62 @@
 # Änderungen
 
+## Unveröffentlicht — Zweig `werkstatt-oberflaeche`
+
+Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
+sie ein Modell fragen.
+
+### Neu: Eine Folie vom Modell ändern lassen
+
+Im Reiter *Chat* sagen, was an der aktuellen Folie anders werden soll —
+oder erst auf ein Element zeigen. Unter der Eingabe steht, **bevor**
+gesendet wird, was hinausginge: Modell, Anleitung, Dateikopf, Folie,
+Auswahl, Wunsch, je mit Zeichen. Unterlagen gehen in diesem Schritt nicht
+mit, und das steht auch da.
+
+Die Antwort ist eine **Karte**, kein Fließtext: was das Modell sagt, ob der
+Vorschlag läuft (geprüft in einem versteckten Rahmen, bevor irgendetwas
+geschrieben ist), die Folie klein im Endzustand, der Unterschied — und
+*Übernehmen* oder *Verwerfen*. Übernehmen geht denselben Weg wie eine
+Änderung von Hand, mit Schnappschuss; zurück über den Verlauf.
+
+Rückfragen wie „kürzer" oder „nein, wie vorher" verstehen sich: Die
+letzten Wechsel zur selben Folie gehen mit, sichtbar in der Sendezeile.
+
+Abgelehnt wird ein Vorschlag, der Helfer erfindet (`H.zeitstrahl()`),
+`style`-Attribute setzt, `document` statt `el` abfragt oder die Datei
+zerbricht. Neue Zahlen sperren nicht, werden aber genannt.
+
+Braucht einmal `pip install anthropic` und einen Schlüssel; ohne beides
+läuft alles andere wie bisher.
+
+### Neu: Aussehen nach dem Design-Template
+
+Dunkel, Orange für die Bedienung (die Folien bleiben violett), Systemschrift.
+Schlüssel und Unterlagen als Chips in der Kopfleiste, Seitenleisten
+einklappbar (Strg+B, Strg+Alt+B). Am gewählten Element ein Rahmen mit
+Etikett und eine Leiste *Text bearbeiten* · *Mit KI anpassen*. Markierten
+Text einfärben (hervor, gut, schlecht, warn) im Feld der Auswahl und im
+Folienkopf.
+
+### Behoben
+
+- **Nach jedem Speichern sprang die Vorschau auf Folie 1** — und die
+  Werkstatt glaubte das auch, sodass die nächste Änderung in der falschen
+  Folie gesucht wurde.
+- **Die Sprechzettel-Vorschau zeigte bei jedem Start „Ungesetzt"** und den
+  Zettel der Startfolie: Die Frist einer verlorenen ersten Anfrage
+  überschrieb die richtige Anzeige.
+- **Der Chat-Reiter zeigte weiter den Sprechzettel.**
+- **Im kleinen Fenster blieben für die Folienliste anderthalb Zeilen.**
+- **`vorschau.py --pruefen` sah bei einem Laufzeitfehler nur eine leere
+  Seite.** Jetzt nennt es den Fehler.
+
+### Werkzeug
+
+`python werkzeug/werkstatt_bild.py` nimmt die Werkstatt selbst als Bild auf
+und meldet jede Zeile in der Konsole; der Skill `/werkstatt-ansehen` sagt,
+worauf man im Bild achtet.
+
 ## 0.4.0 — 6. November 2026
 
 Zwei Dinge, die vor der KI-Schleife dran waren: an echtem Material

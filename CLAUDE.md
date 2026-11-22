@@ -467,8 +467,9 @@ Ein Sicherheitsnetz, das man nachträglich spannt, hat schon versagt.
 geprüft; der erste Lauf gegen die echte API steht aus* — eine Folie ändern,
 Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
 Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
-danach und ist dieselbe Schleife mehrfach. Offen: Chatverlauf in
-`werkstatt.json` ablegen, Rückfragen über mehrere Runden.
+danach und ist dieselbe Schleife mehrfach. Rückfragen („kürzer") kennen
+die letzten drei Wechsel zur selben Folie. Offen: den Chatverlauf in
+`werkstatt.json` ablegen — bisher lebt er nur, solange das Fenster offen ist.
 
 **4 · Die Oberfläche eines KI-Clients.** Reiter, Nachrichtenliste,
 Änderungskarten, Auswahl-Chip, Dunkelansicht. Erst wenn Schritt 3 steht:
