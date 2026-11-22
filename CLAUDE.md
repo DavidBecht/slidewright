@@ -226,6 +226,7 @@ host/
 werkzeug/
   pdf_erzeugen.py  Vortrag als PDF, headless
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
+  werkstatt_bild.py  die Werkstatt selbst als PNG, samt Konsole
   js_pruefen.py    Syntax aller .js, mit dem Node aus VS Code
 docs/
   vortrag-bauen.md die Anleitung zum Bauen eines Vortrags
@@ -282,25 +283,89 @@ Akzentfarbe, Fließtext in der Systemschrift und Technisches in der festen.
 Keine Werkzeugleisten voller Symbole — was man selten braucht, steht im
 Menü, nicht auf dem Bildschirm.
 
+**Das Zielbild steht in [`design_template/design.html`](design_template/design.html).**
+Es ist ein Entwurf, kein Code zum Übernehmen: Er lädt Tailwind und Google
+Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
+Übernommen wird das **Aussehen**, übertragen in die Variablen von
+`werkstatt/ui/werkstatt.css`.
+
 ```
-┌ Kopf: Vortrag · Modell · Schlüssel · Unterlagen (3) ───────────────┐
-│ links        │ Mitte                        │ rechts              │
-│ Folien       │ Bühne 1280 × 720             │ [Chat] [Felder]     │
-│ Unterlagen   │ Schrittleiste                │  Nachrichten        │
-│ Vorlagen     │ Sprechzettel                 │  Auswahl-Chip       │
-│              │                              │  Eingabe            │
+┌ Kopf: Marke · Vortrag │ ••••a9f2 · 3 Unterlagen │ PDF · Vorschau ───┐
+│ links Strg+B │ Mitte                         │ rechts Strg+Alt+B   │
+│ Folienbaum   │ Bühne 1280 × 720              │ Eigenschaften       │
+│              │  Auswahl: Rahmen, Etikett,    │  der Auswahl        │
+│              │  Leiste [Text] [Mit KI]       │  (Felder)           │
+│ Unterlagen   ├───────────────────────────────┤                     │
+│ Vorlagen     │ Schrittleiste                 │                     │
+│              │ [Sprechzettel] [KI]  · Modell │                     │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-Die rechte Spalte hat **zwei Reiter, nicht zwei Spalten**: *Chat* und
-*Felder*. Ein Klick auf ein Element springt auf *Felder* — Text ändert man
-sofort selbst, das ist der schnellere Weg. Daneben steht ein Knopf **„an die
-KI"**, der die Auswahl als Chip in die Eingabe legt. So beantwortet dieselbe
-Auswahl beide Fragen aus Punkt 2 der Anforderung.
+**Was aus dem Template gilt:**
+
+- **Dunkel, dicht, eine Fläche je Ebene.** Grund, Seitenleiste, Karte, Feld —
+  vier Flächenstufen, nicht die vierzig Rollen aus dem Material-Export.
+  Etwa zehn eigene Variablen reichen.
+- **Die Kopfleiste zeigt, was Regel 3 und 6 versprechen:** den Schlüssel als
+  `••••` plus die letzten vier Zeichen, die Zahl der aktiven Unterlagen.
+  Kein Avatar — es gibt keine Konten.
+- **Die Seitenleisten klappen ein** (Strg+B links, Strg+Alt+B rechts — wie
+  in VS Code; `⌘\` aus dem Template braucht auf deutscher Tastatur AltGr).
+  Die Bühne kann
+  so die ganze Breite haben, etwa beim Vorführen.
+- **Sprechzettel und KI teilen sich unten zwei Reiter**, über die Breite der
+  Bühne. Rechts stehen nur die Felder der Auswahl. Das löst die frühere
+  Fassung ab, in der *Chat* und *Felder* rechts Reiter waren — so hat es
+  auch der Code schon gebaut.
+- **Die Auswahl bekommt eine kleine Leiste am Element:** *Text bearbeiten*
+  springt in die Felder, *Mit KI anpassen* legt die Auswahl als Chip in die
+  KI-Eingabe. Dieselbe Auswahl beantwortet so beide Fragen aus Punkt 2 der
+  Anforderung, und zwar dort, wo man gerade hinsieht. Es gibt **ein**
+  KI-Eingabefeld, nicht eines im Chat und ein zweites im Inspektor.
+
+**Was aus dem Template nicht gilt:**
+
+- **Kein Tailwind, keine Webfonts, kein Symbol-Font.** Die Werkstatt startet
+  offline und fragt beim Start niemanden im Netz (Regel 6). Symbole als
+  Inline-SVG, eine Handvoll, nicht mehr.
+- **Keine Werkzeugleiste mit Verschieben, Bereich wählen, Zeichnen, Grafik
+  einfügen** — das ist Regel 4, und Zeichnen ist zurückgestellt.
+- **Keine Ziehgriffe an der Auswahl.** Ein Rahmen und ein Etikett. Griffe
+  versprechen eine Größenänderung, die es nicht gibt.
+- **Keine benannten Schritte** („1. Fetch … 5. Writeback“), solange das
+  Format nur `schritte: n` kennt. Das wäre eine Formatänderung in `kern/`
+  und gehört vorher zum `architekt`.
+- **Eine Farbwahl im Inspektor nur aus den Farbrollen**, nie als freier
+  Farbwert — und erst, wenn `folien_quelle.js` sie zurückschreiben kann.
+- **Nichts unter 11 px**, Text auf Fläche mindestens 4.5:1. Das Template
+  geht bis 7 px hinunter.
+
+**Entschieden am 15. November 2026:**
+
+- **Die Oberfläche ist orange, die Folien bleiben violett.** Eine
+  Akzentfarbe *je Ebene*: `--primaer` `#ffb599` (kräftig `#e46f3d`) in
+  `werkstatt.css`, `#4b3fd4` in `kern/stil.css`. So sieht man auf einen
+  Blick, was Werkzeug und was Werkstück ist. Orange kommt nie auf eine
+  Folie, Violett nie in die Bedienung.
+- **Systemschrift.** Segoe UI unter Windows, `system-ui` sonst; fest
+  Cascadia Mono bzw. `ui-monospace`. Geist aus dem Template wird nicht
+  übernommen — nichts zu bündeln, nichts zu lizenzieren, nichts aus dem Netz.
+- **Nur dunkel.** Eine helle Fassung gibt es vorerst nicht; `body.dunkel`
+  aus dem VS-Code-Gehäuse bleibt wirkungslos stehen.
 
 **Eine Antwort des Modells ist kein Fließtext, sondern eine Karte**: was es
 ändern will, als Diff, mit *Übernehmen* und *Verwerfen*. Wer nur erzählt
-bekommt, was man tun könnte, hat ein Chatfenster, keinen Editor.
+bekommt, was man tun könnte, hat ein Chatfenster, keinen Editor. Die
+Vorher/Nachher-Zeile im Template ersetzt diesen Diff nicht.
+
+**Umbauen, ohne die eingefrorenen Gehäuse zu brechen:** Das VS-Code-Gehäuse
+liest den Rumpf aus `werkstatt/ui/index.html`. Die ids bleiben, wie sie
+sind; die neue Gestalt kommt über CSS und neue, freiwillige Elemente.
+
+**Reihenfolge:** Haut und Ränder (Farben, Kopfleiste, Einklappen) dürfen
+jetzt kommen — sie sind billig und gestalten keinen Ablauf, den es noch
+nicht gibt. Auswahlleiste, Inspektor und Änderungskarte kommen mit
+Fahrplan-Schritt 3 und 4.
 
 Der `designer`-Agent führt das aus; die Regeln dafür stehen in seiner Datei.
 
@@ -321,6 +386,8 @@ Bevor etwas als fertig gilt:
   `pruefe_dienst.py` laufen durch, wenn das lokale Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
+  Dasselbe für die Werkstatt: `python werkzeug/werkstatt_bild.py`, wenn
+  `werkstatt/ui/` berührt wurde.
 - **Jede Modelländerung wurde als Diff gelesen, bevor sie geschrieben wurde** —
   auch die eigene beim Entwickeln.
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
@@ -367,6 +434,7 @@ Die vollständigen Anweisungen stehen in `.claude/agents/`.
 | `/folie-pruefen` | rendert und misst einen Vortrag, meldet Befunde |
 | `/bauteil-neu` | legt ein neues interaktives Bauteil samt Demofolie an |
 | `/vortrag-neu` | legt einen Vortrag aus der Vorlage an |
+| `/werkstatt-ansehen` | nimmt die Werkstatt-Oberfläche als PNG auf, prüft Konsole und Gehäuse |
 
 ## Fahrplan
 

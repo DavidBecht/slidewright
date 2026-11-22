@@ -59,9 +59,12 @@ darf nichts verschieben: `outline` statt `border`, Farbe statt Breite,
 `transform` statt `top`. Eine Oberfläche, die unter dem Zeiger wackelt, ist
 unbenutzbar.
 
-**Dunkel ist kein Nachgedanke.** Die Werkstatt erbt das Thema von VS Code,
-und `body.dunkel` überschreibt nur Variablen. Setzt du irgendwo eine feste
-Farbe, prüfe sie im Dunkeln mit, oder mach eine Variable daraus.
+**Die Werkstatt ist dunkel, die Folie hell — zwei Ebenen, zwei Akzente.**
+Die Oberfläche ist orange (`--primaer` in `werkstatt/ui/werkstatt.css`),
+die Folien violett (`kern/stil.css`). Orange kommt nie auf eine Folie,
+Violett nie in die Bedienung. Setzt du in `werkstatt.css` eine feste Farbe,
+mach eine Variable daraus — die Flächenstufen `--grund`, `--papier`,
+`--karte`, `--feld`, `--hebung` reichen fast immer.
 
 **Zustand hat immer zwei Zeichen.** Farbe allein reicht nicht — wer
 rot-grün-blind ist, sieht den Unterschied nicht. Dazu gehört ein Umriss, ein
@@ -92,7 +95,9 @@ kaputte Folie.
 - **Keine freie Positionierung.** Harte Regel 4: Der Editor bearbeitet
   Struktur, keine Pixel. Was nicht durch Spalte, Schritt, Rahmen oder Farbe
   auszudrücken ist, gehört nicht in die Oberfläche.
-- **Keine Schriftart dazu.** Inter und JetBrains Mono, sonst nichts.
+- **Keine Schriftart dazu.** In der Werkstatt die Systemschrift (Segoe UI /
+  `system-ui`, fest Cascadia Mono / `ui-monospace`) — keine Webfonts, nichts
+  gebündelt. Für die Folien gilt, was in `kern/stil.css` steht.
 - **Keine Bilddateien.** Alles ist SVG im Code.
 - **Kein Umbau ohne Vorher-Nachher.** Du zeigst beide Bilder.
 

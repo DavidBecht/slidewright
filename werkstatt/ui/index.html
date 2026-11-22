@@ -20,18 +20,29 @@
   <span class="marke">Slidewright</span>
   <span id="vortragname">—</span>
   <span class="luecke"></span>
+  <!-- Was ein Modell bekaeme: der Schluessel (nur die letzten vier
+       Zeichen) und die Unterlagen mit Haken. Regel 3 und 6, sichtbar. -->
+  <span id="chips">
+    <button id="b-schluessel" class="chip" hidden>Schlüssel</button>
+    <button id="k-unterlagen" class="chip" data-sym="unterlagen" hidden
+            title="Unterlagen mit Haken — das ginge an ein Modell"><span id="k-unterlagen-text"></span></button>
+  </span>
+  <span class="luecke"></span>
   <span id="speicherstand"></span>
   <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden>+ Vortrag</button>
-  <button id="b-wahl" title="Auf der Folie zeigen und anklicken">Element wählen</button>
-  <button id="b-verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
-  <button id="b-schluessel" hidden>Schlüssel</button>
-  <button id="b-neu" title="Vorschau neu laden">↻</button>
+  <button id="b-wahl" data-sym="zeiger" title="Auf der Folie zeigen und anklicken">Element wählen</button>
+  <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
+  <button id="b-neu" class="nur-symbol" data-sym="neu" title="Vorschau neu laden" aria-label="Vorschau neu laden"></button>
 </div>
 
 <div id="raum">
 
   <aside id="liste">
-    <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
+    <div class="spaltenkopf">
+      <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
+      <button id="b-links-zu" class="nur-symbol klein" data-sym="links"
+              title="Folien einklappen (Strg+B)" aria-label="Folien einklappen"></button>
+    </div>
     <ol id="folienliste"></ol>
     <p class="hinweis" id="listehinweis"></p>
 
@@ -56,7 +67,25 @@
   </aside>
 
   <main id="buehne">
-    <div id="rahmen"><iframe id="vorschau" title="Vorschau"></iframe></div>
+    <!-- Eingeklappte Seitenleisten kommen ueber diese zwei Knoepfe zurueck.
+         Sie sitzen am Rand der Buehne, nicht auf der Folie. -->
+    <button id="b-links-auf" class="aufklapper links" data-sym="links" hidden
+            title="Folien einblenden (Strg+B)">Folien</button>
+    <button id="b-rechts-auf" class="aufklapper rechts" data-sym="rechts" hidden
+            title="Eigenschaften einblenden (Strg+Alt+B)">Eigenschaften</button>
+    <div id="rahmen">
+      <iframe id="vorschau" title="Vorschau"></iframe>
+      <!-- Die gewaehlte Stelle, ueber die Folie gelegt, nicht in sie
+           hinein: Rahmen und Etikett gehoeren dem Werkzeug. Keine Griffe -
+           es gibt nichts zu ziehen (Regel 4). -->
+      <div id="wahlrahmen" hidden><span id="wahletikett"></span></div>
+      <div id="wahlleiste" hidden>
+        <button id="b-wahl-text" data-sym="text">Text bearbeiten</button>
+        <button id="b-wahl-ki" class="speichern" data-sym="ki">Mit KI anpassen</button>
+        <button id="b-wahl-los" class="nur-symbol klein" data-sym="zu"
+                title="Auswahl lösen (Esc)" aria-label="Auswahl lösen"></button>
+      </div>
+    </div>
     <div id="schrittleiste">
       <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
       <span id="schrittanzeige">—</span>
@@ -65,16 +94,30 @@
   </main>
 
   <aside id="felder">
+    <div class="spaltenkopf">
+      <h2>Eigenschaften</h2>
+      <button id="b-rechts-zu" class="nur-symbol klein" data-sym="rechts"
+              title="Eigenschaften einklappen (Strg+Alt+B)" aria-label="Eigenschaften einklappen"></button>
+    </div>
+
+    <!-- Was gerade bearbeitet wird: die Auswahl, sonst die Folie -->
+    <div id="kontext">
+      <span class="punkt"></span>
+      <span id="kontextname">—</span>
+      <span id="kontextort" class="zahl"></span>
+    </div>
+
     <details id="a-auswahl" hidden open>
       <summary>Auswahl</summary>
       <div class="falte">
+        <p id="auswahlart"></p>
         <p id="auswahltext" class="hinweis"></p>
         <div id="auswahlfeld" hidden>
           <label for="auswahltextfeld">Text</label>
           <textarea id="auswahltextfeld" rows="3" spellcheck="false"></textarea>
         </div>
         <p class="hinweis" id="auswahlgrund" hidden></p>
-        <button id="b-auswahl-ki">An die KI übergeben</button>
+        <button id="b-auswahl-ki" data-sym="ki">Mit KI anpassen</button>
       </div>
     </details>
 

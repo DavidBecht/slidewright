@@ -6,22 +6,51 @@
 
    Die Buehne bleibt frei. Alles Bedienende sitzt an den Raendern, und was
    man selten braucht, steckt in einem Aufklapper statt auf dem Bildschirm.
-   In VS Code gewinnen die Themefarben, wo wir sie abgreifen koennen. */
+
+   Dunkel zuerst, nach design_template/design.html. Die Oberflaeche ist
+   orange, die Folien bleiben violett: Werkzeug und Werkstueck sollen sich
+   auf einen Blick unterscheiden. Fuenf Flaechenstufen von tief nach hoch,
+   eine Akzentfarbe, drei Signalfarben - mehr Rollen braucht es nicht. */
 
 :root {
-  --papier: #f4f2fa;
-  --karte: #ffffff;
-  --tinte: #15131f;
-  --leise: #6a6680;
-  --linie: #e2defa;
-  --primaer: #4b3fd4;
-  --primaer-weich: #ebe8fd;
-  --gut: #11926b;
-  --schlecht: #d33b57;
-  --warn: #c27608;
-  --serifenlos: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --fest: "Cascadia Mono", Consolas, "Courier New", monospace;
-  --unten: 230px;
+  color-scheme: dark;
+
+  /* Flaechen, von tief nach hoch */
+  --grund: #0b0e17;          /* um die Buehne herum */
+  --papier: #10131c;         /* Eingabefelder, eingelassene Flaechen */
+  --karte: #181b24;          /* Kopf, Seitenleisten, Band unten */
+  --feld: #1c1f29;           /* Knoepfe, ausgewaehlte Zeilen */
+  --hebung: #272a33;         /* Hover */
+  --linie: #2a2d37;
+
+  /* Schrift */
+  --tinte: #e0e2ef;
+  --tinte-weich: #c9cbd8;    /* Fliesstext zweiter Ordnung */
+  --leise: #9a9fb2;          /* Etiketten, Zahlen - 6.6:1 auf --karte */
+
+  /* Akzent */
+  --primaer: #ffb599;
+  --primaer-kraeftig: #e46f3d;
+  --auf-primaer: #3d1300;
+  --primaer-weich: rgba(255, 181, 153, 0.10);
+  --primaer-rand: rgba(255, 181, 153, 0.28);
+
+  /* Signale */
+  --gut: #5fd4a6;
+  --schlecht: #ffb4ab;
+  --warn: #f5c56b;
+  --schlecht-flaeche: #93000a;
+  --gut-flaeche: #0e4a36;
+
+  --schatten: 0 1px 8px rgba(0, 0, 0, 0.45);
+  --rund: 6px;
+  --rund-gross: 10px;
+
+  --serifenlos: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fest: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  /* Das Band unten waechst mit dem Fenster, aber nie ueber 230 px:
+     Fest 230 px liessen in kleinen Fenstern der Buehne kaum Platz. */
+  --unten: clamp(130px, 24vh, 230px);
 }
 
 * { box-sizing: border-box; }
@@ -29,17 +58,23 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: var(--papier);
+  background: var(--grund);
   color: var(--tinte);
   font-family: var(--serifenlos);
-  font-size: 14px;
+  font-size: 13px;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   display: grid;
-  grid-template-rows: 42px 1fr auto;
+  grid-template-rows: 44px 1fr auto;
 }
+
+::selection { background: rgba(255, 181, 153, 0.30); }
+
+/* Schmale, ruhige Rollbalken statt der hellen Standardbalken */
+* { scrollbar-width: thin; scrollbar-color: var(--hebung) transparent; }
 
 /* ------------------------------------------------------------------ Leiste */
 
@@ -50,15 +85,38 @@ body {
   padding: 0 14px;
   background: var(--karte);
   border-bottom: 1px solid var(--linie);
+  box-shadow: var(--schatten);
+  position: relative;
+  z-index: 10;
 }
 
 #leiste .marke {
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--primaer);
+  color: var(--tinte);
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-#vortragname { font-family: var(--fest); font-size: 12px; color: var(--leise); }
+/* Das Zeichen vor der Marke: ein Quadrat in der Akzentfarbe, rein CSS */
+#leiste .marke::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--primaer-kraeftig);
+  box-shadow: inset 0 0 0 5px var(--primaer-kraeftig), inset 0 0 0 7px var(--auf-primaer);
+}
+
+#vortragname {
+  font-size: 13px;
+  color: var(--tinte-weich);
+  padding-left: 10px;
+  margin-left: 4px;
+  border-left: 1px solid var(--linie);
+}
 #leiste .luecke { flex: 1; }
 
 #speicherstand {
@@ -74,23 +132,58 @@ body {
 
 button {
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   padding: 5px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--linie);
-  background: var(--karte);
+  border-radius: var(--rund);
+  border: 1px solid transparent;
+  background: var(--feld);
   color: var(--tinte);
   cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
-button:hover { border-color: var(--primaer); color: var(--primaer); }
-button.an { background: var(--primaer); border-color: var(--primaer); color: #fff; }
+button:hover { background: var(--hebung); }
+button:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }
+button.an { background: var(--primaer); color: var(--auf-primaer); font-weight: 600; }
 button:disabled { opacity: 0.4; cursor: default; }
+button:disabled:hover { background: var(--feld); }
 button[hidden] { display: none; }
 
-.speichern { background: var(--primaer); border-color: var(--primaer); color: #fff; }
-.speichern:hover { color: #fff; filter: brightness(1.1); }
-.speichern:disabled { background: var(--leise); border-color: var(--leise); }
+.speichern { background: var(--primaer); color: var(--auf-primaer); font-weight: 600; }
+.speichern:hover { background: var(--primaer-kraeftig); color: var(--auf-primaer); }
+.speichern:disabled, .speichern:disabled:hover { background: var(--hebung); color: var(--leise); }
+
+/* Symbole: 15 px, Strich in der Schriftfarbe. Steht immer vor einem Wort,
+   ausser bei .nur-symbol - dort traegt der title die Bedeutung. */
+.sym {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+button[data-sym], .chip { display: inline-flex; align-items: center; gap: 6px; }
+button[data-sym][hidden], .chip[hidden] { display: none; }
+button.nur-symbol { padding: 5px 7px; }
+button.klein { padding: 3px 4px; background: none; color: var(--leise); }
+button.klein:hover { background: var(--feld); color: var(--tinte); }
+
+/* Chips in der Kopfleiste: was ein Modell bekaeme */
+#chips { display: flex; gap: 6px; }
+
+.chip {
+  font-family: var(--fest);
+  font-size: 11px;
+  padding: 4px 9px;
+  color: var(--tinte-weich);
+}
+.chip .sym { width: 13px; height: 13px; color: var(--primaer); }
+.chip.fehlt { color: var(--warn); border-color: var(--warn); }
+.chip.fehlt .sym { color: var(--warn); }
 
 .zahl {
   font-family: var(--fest);
@@ -102,11 +195,35 @@ button[hidden] { display: none; }
 
 /* ------------------------------------------------------------------- Raum */
 
+/* Die Spalten sind fest zugeordnet: Klappt eine Leiste weg, darf die
+   Buehne nicht in ihre Spalte nachruecken. */
 #raum {
+  --links: 240px;
+  --rechts: 300px;
   display: grid;
-  grid-template-columns: 240px 1fr 300px;
+  grid-template-columns: var(--links) minmax(0, 1fr) var(--rechts);
   min-height: 0;
 }
+
+#liste { grid-column: 1; }
+#buehne { grid-column: 2; }
+#felder { grid-column: 3; }
+
+body.linkszu #raum { --links: 0px; }
+body.rechtszu #raum { --rechts: 0px; }
+body.linkszu #liste, body.rechtszu #felder { display: none; }
+
+/* Kopf einer Seitenleiste: Ueberschrift links, Einklappen rechts */
+.spaltenkopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.spaltenkopf h2 { margin: 0 !important; }
+#felder > .spaltenkopf { padding: 0 12px 8px 16px; margin: 0; border-bottom: 1px solid var(--linie); }
+#felder { padding-bottom: 16px; }
 
 aside {
   background: var(--karte);
@@ -160,10 +277,16 @@ aside h2 {
   line-height: 1.3;
 }
 
-#folienliste li:hover { background: var(--primaer-weich); }
-#folienliste li.hier { background: var(--primaer); color: #fff; }
-#folienliste li b { font-family: var(--fest); font-size: 11px; color: var(--leise); }
-#folienliste li.hier b { color: #fff; }
+#folienliste li { color: var(--tinte-weich); border: 1px solid transparent; }
+#folienliste li:hover { background: var(--feld); color: var(--tinte); }
+/* Zwei Zeichen fuer "hier": Flaeche mit Rand und die Nummer in Orange */
+#folienliste li.hier {
+  background: var(--hebung);
+  border-color: var(--primaer-rand);
+  color: var(--tinte);
+}
+#folienliste li b { font-family: var(--fest); font-size: 11px; font-weight: 500; color: var(--leise); }
+#folienliste li.hier b { color: var(--primaer); font-weight: 700; }
 #folienliste li span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #folienliste li .schub { display: none; gap: 2px; }
 #folienliste li:hover .schub, #folienliste li.hier .schub { display: flex; }
@@ -176,11 +299,14 @@ aside h2 {
 
 /* --------------------------------------------------------- Unterlagen */
 
+/* Hoechstens ein Drittel der Fensterhoehe. Eine Prozentangabe griff hier
+   nie (die Rasterzeile ist "auto"), und in einem 700 px hohen Fenster
+   blieben fuer die Folien anderthalb Zeilen. */
 #material {
   margin-top: 12px;
   border-top: 1px solid var(--linie);
   padding-top: 12px;
-  max-height: 42%;
+  max-height: 30vh;
   overflow-y: auto;
 }
 #material[hidden] { display: none; }
@@ -204,7 +330,7 @@ aside h2 {
 
 .stoffliste li .zahl { grid-column: 2 / 4; }
 
-.stoffliste li:hover { background: var(--primaer-weich); }
+.stoffliste li:hover { background: var(--feld); }
 .stoffliste li.aus .stoffname, .stoffliste li.aus .zahl { opacity: 0.45; }
 .stoffliste li.fehlt .stoffname { color: var(--schlecht); text-decoration: line-through; }
 .stoffliste li.fehlt .zahl { color: var(--schlecht); }
@@ -240,9 +366,29 @@ aside h2 {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 14px;
+  padding: 16px;
   gap: 10px;
+  background: var(--grund);
+  position: relative;
 }
+
+/* Die Knoepfe, die eine eingeklappte Leiste zurueckholen. Sie schweben
+   am oberen Rand der Buehne, ueber dem Rahmen, nie auf der Folie: Der
+   Rahmen bekommt oben Platz, solange einer sichtbar ist. */
+.aufklapper {
+  position: absolute;
+  top: 10px;
+  z-index: 5;
+  font-size: 11px;
+  padding: 4px 9px;
+  background: var(--hebung);
+  border-color: var(--linie);
+  box-shadow: var(--schatten);
+}
+.aufklapper .sym { color: var(--primaer); width: 14px; height: 14px; }
+.aufklapper.links { left: 12px; }
+.aufklapper.rechts { right: 12px; }
+body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 
 #rahmen {
   flex: 1;
@@ -264,11 +410,64 @@ aside h2 {
   height: 720px;
   margin: -360px 0 0 -640px;
   border: 1px solid var(--linie);
-  border-radius: 10px;
-  background: var(--karte);
+  border-radius: var(--rund-gross);
+  /* Der Grund hinter der Folie, solange sie laedt - nicht weiss, sonst
+     blitzt es bei jedem Neuladen im dunklen Fenster auf */
+  background: var(--papier);
   transform-origin: center center;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
 }
+
+/* ------------------------------------------------------ Wahl auf der Buehne */
+
+/* Rahmen und Leiste liegen ueber dem iframe, im Koordinatensystem von
+   #rahmen. Orange, weil sie dem Werkzeug gehoeren - die violette
+   Hervorhebung beim Zeigen kommt von der Folie selbst. */
+#wahlrahmen {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  outline: 2px solid var(--primaer);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+#wahlrahmen[hidden], #wahlleiste[hidden] { display: none; }
+
+#wahletikett {
+  position: absolute;
+  left: -5px;
+  bottom: calc(100% + 6px);
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--fest);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--primaer);
+  color: var(--auf-primaer);
+}
+#wahlrahmen.innen #wahletikett { bottom: auto; top: 6px; left: 6px; }
+
+#wahlleiste {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--karte);
+  border: 1px solid var(--primaer-rand);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+#wahlleiste button { font-size: 11.5px; padding: 4px 9px; }
+#wahlleiste button .sym { width: 13px; height: 13px; }
+#wahlleiste button.klein { padding: 4px 5px; }
 
 #schrittleiste {
   display: flex;
@@ -277,15 +476,48 @@ aside h2 {
   gap: 12px;
 }
 
-#schrittanzeige { font-family: var(--fest); font-size: 12px; color: var(--leise); }
+#schrittanzeige { font-family: var(--fest); font-size: 12px; color: var(--leise); min-width: 90px; text-align: center; }
+#schrittleiste button { width: 28px; height: 26px; padding: 0; font-size: 15px; line-height: 1; }
 
 /* ------------------------------------------------------- Eigenschaften */
 
 /* Aufklapper statt einer langen Liste von Feldern: Was man selten
    braucht, soll nicht jedes Mal mitgescrollt werden. */
 
-#felder details {
+/* Kontextzeile: woran die Felder darunter arbeiten. Punkt in Orange bei
+   einer Auswahl, sonst leise - dazu der Ort als Wort, nicht nur Farbe. */
+#kontext {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: var(--feld);
   border-bottom: 1px solid var(--linie);
+  font-size: 12.5px;
+  min-width: 0;
+}
+#kontext .punkt {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--leise);
+  flex: none;
+}
+#kontext.wahl .punkt { background: var(--primaer); }
+#kontextname {
+  font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0;
+}
+#kontext.wahl #kontextname { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
+#kontextort { margin-left: auto; flex: none; }
+
+/* Die Abschnitte als Karten, wie im Template: eine Flaeche hoeher als die
+   Spalte, mit Rand. Aufklappbar bleiben sie - was man selten braucht,
+   soll nicht jedes Mal mitgescrollt werden. */
+#felder details {
+  margin: 10px 12px 0;
+  background: var(--feld);
+  border: 1px solid var(--linie);
+  border-radius: 8px;
 }
 
 #felder details[hidden] { display: none; }
@@ -296,7 +528,7 @@ aside h2 {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--leise);
-  padding: 10px 16px;
+  padding: 9px 12px;
   cursor: pointer;
   user-select: none;
   list-style: none;
@@ -315,8 +547,9 @@ aside h2 {
 #felder summary:hover { color: var(--primaer); }
 #felder details[open] > summary { color: var(--tinte); }
 
-.falte { padding: 2px 16px 14px; }
-#felder .hinweis { padding: 0 16px; }
+.falte { padding: 2px 12px 12px; }
+#felder > .hinweis { padding: 0 16px; margin: 12px 0 0; font-size: 11.5px; }
+#felder .falte .hinweis { margin: 0; }
 
 /* ----------------------------------------------------------------- Felder */
 
@@ -339,7 +572,7 @@ aside h2 {
   line-height: 1.45;
   padding: 7px 9px;
   border: 1px solid var(--linie);
-  border-radius: 7px;
+  border-radius: var(--rund);
   background: var(--papier);
   color: var(--tinte);
   resize: vertical;
@@ -348,11 +581,11 @@ aside h2 {
 .feld textarea:focus, .feld input:focus, #auswahlfeld textarea:focus {
   outline: none;
   border-color: var(--primaer);
-  background: var(--karte);
+  background: var(--grund);
 }
 
 .feld.gesperrt textarea {
-  background: #f1eff7;
+  background: var(--feld);
   color: var(--leise);
   font-family: var(--fest);
   font-size: 11.5px;
@@ -362,17 +595,27 @@ aside h2 {
 
 /* --------------------------------------------------------------- Auswahl */
 
+#auswahlart {
+  margin: 0 0 4px;
+  font-family: var(--fest);
+  font-size: 11.5px;
+  color: var(--primaer);
+}
+
+/* Die Beschreibung ist zum Wiedererkennen, nicht zum Lesen: zwei Zeilen */
 #auswahltext {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: var(--tinte);
-  max-height: 4.2em;
+  margin: 0 0 10px !important;
+  font-size: 12px;
+  color: var(--leise);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-#auswahlgrund { margin: 6px 0 0; color: var(--warn); }
-#a-auswahl { background: var(--primaer-weich); }
-#b-auswahl-ki { width: 100%; margin-top: 10px; }
+#auswahlgrund { margin: 6px 0 0 !important; color: var(--warn); }
+#a-auswahl { border-color: var(--primaer-rand); box-shadow: inset 2px 0 0 var(--primaer); }
+#b-auswahl-ki { width: 100%; margin-top: 10px; justify-content: center; }
 
 /* ------------------------------------------------------------------ Unten */
 
@@ -391,26 +634,28 @@ aside h2 {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 14px 0;
+  padding: 8px 14px 8px;
+  border-bottom: 1px solid var(--linie);
 }
 
 #untenreiter .luecke { flex: 1; }
 
+/* Reiter als Pillen wie im Template. Der aktive hat Flaeche, Rand und
+   Akzentschrift - drei Zeichen, nicht nur Farbe. */
 .reiter {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--rund);
   background: none;
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 4px 12px;
+  font-size: 12px;
   color: var(--leise);
 }
 
-.reiter:hover { color: var(--primaer); }
-.reiter.an {
-  background: none;
-  color: var(--tinte);
-  border-bottom-color: var(--primaer);
+.reiter:hover { color: var(--tinte); background: var(--feld); }
+.reiter.an, .reiter.an:hover {
+  background: var(--hebung);
+  border-color: var(--primaer-rand);
+  color: var(--primaer);
   font-weight: 600;
 }
 
@@ -444,22 +689,23 @@ body.untenzu #untenraum { display: none; }
   line-height: 1.55;
   padding: 10px 12px;
   border: 1px solid var(--linie);
-  border-radius: 8px;
+  border-radius: var(--rund);
   background: var(--papier);
   color: var(--tinte);
   resize: none;
 }
 
-#zetteleingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+#zetteleingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
 
 #zettelvorschau {
   overflow-y: auto;
   padding: 10px 14px;
   border: 1px solid var(--linie);
   border-left: 3px solid var(--primaer);
-  border-radius: 8px;
+  border-radius: var(--rund);
   font-size: 13.5px;
   line-height: 1.55;
+  color: var(--tinte-weich);
 }
 
 #zettelvorschau p { margin: 0 0 8px; }
@@ -468,7 +714,10 @@ body.untenzu #untenraum { display: none; }
 }
 #zettelvorschau ul, #zettelvorschau ol { margin: 0 0 8px; padding-left: 22px; }
 #zettelvorschau li { margin: 0 0 3px; }
-#zettelvorschau code { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
+#zettelvorschau code {
+  font-family: var(--fest); font-size: 12px; color: var(--primaer);
+  background: var(--feld); padding: 1px 4px; border-radius: 4px;
+}
 #zettelvorschau blockquote {
   margin: 0 0 8px; padding-left: 11px;
   border-left: 2px solid var(--linie); color: var(--leise);
@@ -504,9 +753,9 @@ body.untenzu #untenraum { display: none; }
 }
 #chatverlauf .nachricht .text {
   display: inline-block; padding: 7px 11px;
-  border-radius: 10px; background: var(--papier); text-align: left;
+  border-radius: var(--rund-gross); background: var(--feld); text-align: left;
 }
-#chatverlauf .nachricht.ich .text { background: var(--primaer-weich); }
+#chatverlauf .nachricht.ich .text { background: var(--primaer-weich); border: 1px solid var(--primaer-rand); }
 
 #chatfuss { display: grid; gap: 6px; }
 
@@ -516,9 +765,10 @@ body.untenzu #untenraum { display: none; }
   gap: 8px;
   align-self: start;
   padding: 3px 6px 3px 10px;
-  border: 1px solid var(--primaer);
+  border: 1px solid var(--primaer-rand);
   border-radius: 999px;
   background: var(--primaer-weich);
+  color: var(--primaer);
   font-size: 12px;
   max-width: 100%;
 }
@@ -537,20 +787,20 @@ body.untenzu #untenraum { display: none; }
   line-height: 1.45;
   padding: 8px 11px;
   border: 1px solid var(--linie);
-  border-radius: 9px;
+  border-radius: var(--rund-gross);
   background: var(--papier);
   color: var(--tinte);
   resize: none;
 }
 
-#chateingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+#chateingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
 
 /* ---------------------------------------------------------------- Blätter */
 
 #verlauffeld, #schluesselfeld {
   position: fixed;
   inset: 0;
-  background: rgba(21, 19, 31, 0.45);
+  background: rgba(5, 7, 12, 0.66);
   display: grid;
   place-items: center;
   z-index: 60;
@@ -564,8 +814,8 @@ body.untenzu #untenraum { display: none; }
   padding: 20px 22px 18px;
   background: var(--karte);
   border: 1px solid var(--linie);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+  border-radius: var(--rund-gross);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
 .blatt.gross {
@@ -588,12 +838,12 @@ body.untenzu #untenraum { display: none; }
   font-size: 13px;
   padding: 8px 10px;
   border: 1px solid var(--linie);
-  border-radius: 7px;
+  border-radius: var(--rund);
   background: var(--papier);
   color: var(--tinte);
 }
 
-#schluesseleingabe:focus { outline: none; border-color: var(--primaer); background: var(--karte); }
+#schluesseleingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
 #b-schluessel.fehlt { color: var(--warn); border-color: var(--warn); }
 
 #verlaufraum {
@@ -611,9 +861,10 @@ body.untenzu #untenraum { display: none; }
 }
 
 #verlaufliste li { display: grid; gap: 1px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
-#verlaufliste li:hover { background: var(--primaer-weich); }
-#verlaufliste li.hier { background: var(--primaer); color: #fff; }
-#verlaufliste li.hier .zahl { color: #d8d4ff; }
+#verlaufliste li { border: 1px solid transparent; }
+#verlaufliste li:hover { background: var(--feld); }
+#verlaufliste li.hier { background: var(--hebung); border-color: var(--primaer-rand); }
+#verlaufliste li.hier .zahl { color: var(--primaer); }
 
 #verlaufdiff {
   margin: 0;
@@ -623,14 +874,14 @@ body.untenzu #untenraum { display: none; }
   line-height: 1.45;
   background: var(--papier);
   border: 1px solid var(--linie);
-  border-radius: 8px;
+  border-radius: var(--rund);
   padding: 10px 12px;
   white-space: pre;
 }
 
 /* Farbe allein genügt nicht — das Vorzeichen steht ohnehin in der Zeile */
-#verlaufdiff .dazu { background: #e2f4ee; color: #0b6b4f; }
-#verlaufdiff .weg { background: #fce9ec; color: #a32943; }
+#verlaufdiff .dazu { background: #12332a; color: #7fd9b8; }
+#verlaufdiff .weg { background: #3a1d24; color: #f0909f; }
 #verlaufdiff .stelle { color: var(--leise); margin-top: 6px; }
 
 /* ---------------------------------------------------------------- Meldung */
@@ -642,8 +893,10 @@ body.untenzu #untenraum { display: none; }
   left: 50%;
   top: 52px;
   transform: translateX(-50%) translateY(-200%);
-  background: var(--tinte);
-  color: #fff;
+  background: var(--hebung);
+  color: var(--tinte);
+  border: 1px solid var(--linie);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   padding: 9px 18px;
   border-radius: 999px;
   font-size: 13px;
@@ -652,22 +905,17 @@ body.untenzu #untenraum { display: none; }
   z-index: 70;
 }
 
-#meldung.da { transform: translateX(-50%); }
-#meldung.schlecht { background: var(--schlecht); }
-#meldung.gut { background: var(--gut); }
+/* Nur Hochschieben reicht nicht: Schatten und Rand der leeren Pille
+   ragten sonst in die Kopfleiste. Sichtbarkeit wechselt erst, wenn die
+   Bewegung zu Ende ist. */
+#meldung { visibility: hidden; transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.25s; }
+#meldung.da { transform: translateX(-50%); visibility: visible; transition-delay: 0s; }
+#meldung.schlecht { background: var(--schlecht-flaeche); border-color: var(--schlecht); color: #ffdad6; }
+#meldung.gut { background: var(--gut-flaeche); border-color: var(--gut); color: #c9f5e2; }
 
-/* ------------------------------------------------------- VS-Code-Dunkelheit */
+/* --------------------------------------------------------- Gehaeuse-Thema */
 
-body.dunkel {
-  --papier: #1e1e1e;
-  --karte: #252526;
-  --tinte: #e7e7e7;
-  --leise: #9a97a8;
-  --linie: #3a3a3d;
-  --primaer: #6f63ff;
-  --primaer-weich: #2d2a4a;
-}
-
-body.dunkel .feld.gesperrt textarea { background: #2a2a2b; }
-body.dunkel #verlaufdiff .dazu { background: #12332a; color: #7fd9b8; }
-body.dunkel #verlaufdiff .weg { background: #3a1d24; color: #f0909f; }
+/* Die Werkstatt ist jetzt immer dunkel. body.dunkel setzt das VS-Code-
+   Gehaeuse (eingefroren) weiter - die Klasse bleibt harmlos und aendert
+   nichts mehr. Eine helle Fassung kommt, wenn jemand sie braucht, als
+   eigener Variablensatz hier. */

@@ -65,6 +65,60 @@
 
   function zahl(n) { return (n || 0).toLocaleString('de-AT'); }
 
+  /* --------------------------------------------------------------- Symbole */
+
+  /* Eine Handvoll eigener Zeichen, 24er-Raster, nur Striche in currentColor.
+     Kein Symbol-Font, nichts aus dem Netz - und jedes Symbol steht neben
+     einem Wort oder hat einen title, nie allein als Bedeutungstraeger. */
+  var SYMBOLE = {
+    schluessel: '<circle cx="7.5" cy="12" r="3.5"/><path d="M11 12h10M18 12v3M21 12v2"/>',
+    unterlagen: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+    zeiger: '<path d="M5 4l13 6.5-5.5 1.8L10.7 18z"/>',
+    verlauf: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+    neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
+    text: '<path d="M4 20h4L18.5 9.5l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+    ki: '<path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+    zu: '<path d="M7 7l10 10M17 7L7 17"/>',
+    links: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+    rechts: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>'
+  };
+
+  function symbol(name) {
+    return '<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">' +
+           (SYMBOLE[name] || '') + '</svg>';
+  }
+
+  function symboleSetzen() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sym]'), function (el) {
+      el.insertAdjacentHTML('afterbegin', symbol(el.dataset.sym));
+    });
+  }
+
+  /* -------------------------------------------------------- Seitenleisten */
+
+  /* Beide Seitenleisten lassen sich einklappen, damit die Buehne die ganze
+     Breite haben kann. Der Zustand gilt je Rechner, nicht je Vortrag, und
+     ist eine Bequemlichkeit - fehlt der Speicher, geht nichts kaputt. */
+  var LEISTEN = { links: 'linkszu', rechts: 'rechtszu' };
+
+  function leisteSetzen(seite, zu) {
+    document.body.classList.toggle(LEISTEN[seite], zu);
+    E('b-' + seite + '-auf').hidden = !zu;
+    try { localStorage.setItem('slidewright.' + LEISTEN[seite], zu ? '1' : ''); } catch (e) { /* egal */ }
+  }
+
+  function leisteUmschalten(seite) {
+    leisteSetzen(seite, !document.body.classList.contains(LEISTEN[seite]));
+  }
+
+  function leistenLaden() {
+    Object.keys(LEISTEN).forEach(function (seite) {
+      var zu = false;
+      try { zu = localStorage.getItem('slidewright.' + LEISTEN[seite]) === '1'; } catch (e) { /* egal */ }
+      leisteSetzen(seite, zu);
+    });
+  }
+
   /* -------------------------------------------------------------- Einpassen */
 
   /* Die Buehne ist 1280x720 und wird per Transform eingepasst. Ein
@@ -81,6 +135,90 @@
     if (!r.clientHeight) return;
     var s = Math.min(r.clientWidth / 1280, r.clientHeight / 720);
     vorschau.style.transform = 'scale(' + s + ')';
+    wahlLeisteSetzen();
+  }
+
+  /* ----------------------------------------------------------- Wahlleiste */
+
+  /* Rahmen, Etikett und eine kleine Leiste an der gewaehlten Stelle. Die
+     Lage meldet die Folienseite in Buehnenkoordinaten (wahlRahmen); hier
+     wird sie nur mit dem eigenen Massstab umgerechnet. Meldet die Engine
+     keine Lage (aeltere kern/), bleibt die Leiste weg - die rechte Spalte
+     kann dasselbe. */
+  var wahlRahmen = null;
+
+  function wahlLeisteSetzen() {
+    var rahmenEl = E('wahlrahmen');
+    var leiste = E('wahlleiste');
+    if (!gewaehlt || !wahlRahmen) {
+      rahmenEl.hidden = true;
+      leiste.hidden = true;
+      return;
+    }
+    var rr = E('rahmen').getBoundingClientRect();
+    var vr = vorschau.getBoundingClientRect();
+    var s = vr.width / 1280;
+    if (!s) return;
+    var x = vr.left - rr.left + wahlRahmen.x * s;
+    var y = vr.top - rr.top + wahlRahmen.y * s;
+    var b = wahlRahmen.b * s;
+    var h = wahlRahmen.h * s;
+
+    rahmenEl.hidden = false;
+    rahmenEl.style.left = x + 'px';
+    rahmenEl.style.top = y + 'px';
+    rahmenEl.style.width = b + 'px';
+    rahmenEl.style.height = h + 'px';
+    // Oben kein Platz fuer das Etikett: dann innen an die Kante
+    rahmenEl.classList.toggle('innen', y < 24);
+
+    leiste.hidden = false;
+    var lb = leiste.offsetWidth;
+    var lh = leiste.offsetHeight;
+    var oben = y - lh - (y < 24 ? 8 : 30);      // ueber dem Etikett
+    if (oben < 4) oben = y + h + 8;             // sonst darunter
+    if (oben + lh > rr.height - 4) oben = Math.max(4, y + 8);  // sonst hinein
+    var links = Math.max(4, Math.min(x, rr.width - lb - 4));
+    leiste.style.left = links + 'px';
+    leiste.style.top = oben + 'px';
+  }
+
+  /** Wie ein gewaehltes Element heisst: Tag und Klassen, ohne die
+      Zustandsklassen der Engine - die sagen nichts darueber, *was* es ist. */
+  function elementName(d) {
+    return (d && d.element || 'Auswahl')
+      .replace(/\.(sichtbar|weg|aktiv|sw-ueber)(?=\.|$)/g, '');
+  }
+
+  /** Die Zeile unter dem Spaltenkopf: woran die Felder darunter gerade
+      arbeiten. Die feste Auswahl, sonst die Folie. */
+  function kontextSetzen() {
+    var f = folien[jetzt];
+    if (gewaehlt) {
+      E('kontextname').textContent = elementName(gewaehlt);
+      E('kontextort').textContent = 'Auswahl · Folie ' + gewaehlt.folie;
+    } else {
+      E('kontextname').textContent = f ? ((f.felder.titel && f.felder.titel.wert) ||
+        (f.felder.kurz && f.felder.kurz.wert) || 'Folie ' + (jetzt + 1)) : '—';
+      E('kontextort').textContent = f ? 'Folie ' + (jetzt + 1) + ' / ' + folien.length : '';
+    }
+    E('kontext').classList.toggle('wahl', !!gewaehlt);
+  }
+
+  function wahlLeisteBeschriften(d) {
+    var etikett = elementName(d);
+    if (d.schrittAb) etikett += ' · ab Schritt ' + d.schrittAb;
+    E('wahletikett').textContent = etikett;
+    var knopf = E('b-wahl-text');
+    knopf.disabled = !auswahlText;
+    knopf.title = auswahlText
+      ? 'Den Text rechts in den Feldern ändern'
+      : 'Dieser Text steht nicht eindeutig im Quelltext — änderbar über die KI';
+  }
+
+  function auswahlLoesen() {
+    gewaehlt = null;
+    auswahlZeigen(null, false);
   }
 
   window.addEventListener('resize', einpassen);
@@ -138,6 +276,10 @@
         (d.schritte ? '   ·   Schritt ' + d.schritt + ' / ' + d.schritte : '');
       zeichneListe();
       if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
+      if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
+
+    } else if (d.sw === 'wahllage') {
+      if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
 
     } else if (d.sw === 'ueber') {
       if (!gewaehlt) auswahlZeigen(d.leer ? null : d, false);
@@ -145,6 +287,9 @@
     } else if (d.sw === 'wahl') {
       gewaehlt = d;
       auswahlZeigen(d, true);
+      wahlRahmen = d.wahlRahmen || null;
+      wahlLeisteBeschriften(d);
+      wahlLeisteSetzen();
       if (d.folie - 1 !== jetzt) gehe(d.folie - 1, d.schritt);
     }
   });
@@ -184,12 +329,23 @@
   function auswahlZeigen(d, fest) {
     var falte = E('a-auswahl');
     falte.hidden = !d;
+    kontextSetzen();
     if (!d) {
       auswahlText = null;
       chatAuswahl(null);
+      if (!gewaehlt) {
+        wahlRahmen = null;
+        wahlLeisteSetzen();
+        anVorschau({ sw: 'wahl-weg' });
+      }
       return;
     }
     falte.open = true;
+    // Bei fester Wahl nennt die Kontextzeile den Namen schon - hier dann
+    // nur noch, ab welchem Schritt es erscheint
+    E('auswahlart').textContent = (fest ? '' : elementName(d)) +
+      (d.schrittAb ? (fest ? '' : ' · ') + 'ab Schritt ' + d.schrittAb : '');
+    E('auswahlart').hidden = !E('auswahlart').textContent;
     E('auswahltext').textContent = d.beschreibung || '(ohne Text)';
 
     auswahlText = fest ? aenderbarerSchnipsel(d) : null;
@@ -272,12 +428,13 @@
   function zeichneFelder() {
     var f = folien[jetzt];
     E('feldernr').textContent = f ? (jetzt + 1) : '—';
+    kontextSetzen();
     offen = {};
     felderGruppe(E('feldliste'), KOPF, f);
     felderGruppe(E('feldliste-rest'), REST, f);
     E('felderhinweis').textContent = f
-      ? 'Änderungen wirken sofort. Was hier nicht steht — Inhalt, Animation, ' +
-        'Schritte — gehört in folien.js oder in den Chat.'
+      ? 'Änderungen wirken nach kurzer Pause, vorher entsteht ein Schnappschuss. ' +
+        'Was hier nicht steht — Inhalt, Animation, Schritte — geht über den Chat.'
       : '';
   }
 
@@ -409,13 +566,22 @@
     zettelVorschau();
   }
 
+  /* Nur die juengste Anfrage darf die Vorschau setzen. Sonst ueberschreibt
+     eine alte, deren Frist spaeter ablaeuft, die richtige Anzeige - genau
+     das passierte bei jedem Start: Die erste Anfrage geht an den noch
+     ladenden iframe und verloren, die zweite wird beantwortet, und 1,5 s
+     danach setzte die erste "Ungesetzt" mit dem Zettel der Startfolie. */
+  var zettelNr = 0;
+
   function zettelVorschau() {
+    var nr = ++zettelNr;
     var text = E('zetteleingabe').value;
     if (!text.trim()) {
       E('zettelvorschau').innerHTML = '<p class="leer">Kein Sprechzettel für diese Folie.</p>';
       return;
     }
     markdownSetzen(text).then(function (html) {
+      if (nr !== zettelNr) return;          // laengst ueberholt
       if (html !== null) { E('zettelvorschau').innerHTML = html; return; }
       // Ein aelterer Vortrag kennt den Befehl 'markdown' noch nicht. Dann
       // lieber roh zeigen als eine Fehlermeldung: Lesen kann man es so
@@ -577,7 +743,13 @@
   function schluesselStandZeigen(stand) {
     var knopf = E('b-schluessel');
     knopf.hidden = false;
-    knopf.textContent = stand.da ? 'Schlüssel ✓' : 'Schlüssel fehlt';
+    // Nur die letzten vier Zeichen - mehr bekommt die Oberflaeche nie
+    knopf.innerHTML = symbol('schluessel') + '<span></span>';
+    knopf.querySelector('span').textContent =
+      stand.da ? '••••' + (stand.endung || '') : 'Schlüssel fehlt';
+    knopf.title = stand.da
+      ? 'API-Schlüssel' + (stand.quelle === 'umgebung' ? ' aus der Umgebungsvariablen' : '') + ' — ändern'
+      : 'Ohne Schlüssel geht alles außer dem Chat — eintragen';
     knopf.classList.toggle('fehlt', !stand.da);
     var text;
     if (stand.quelle === 'umgebung') {
@@ -736,6 +908,15 @@
     E('materialsumme').textContent = bestand.unterlagen.length
       ? aktiv.length + ' von ' + bestand.unterlagen.length : '';
     E('materialhinweis').textContent = hinweisText();
+
+    // Derselbe Stand in der Kopfleiste: was an ein Modell ginge
+    var woerter = aktiv.reduce(function (s, u) { return s + Math.round(u.zeichen / 6); }, 0);
+    E('k-unterlagen').hidden = false;
+    E('k-unterlagen-text').textContent = aktiv.length +
+      (aktiv.length === 1 ? ' Unterlage' : ' Unterlagen');
+    E('k-unterlagen').title = aktiv.length
+      ? aktiv.length + ' mit Haken, zusammen etwa ' + zahl(woerter) + ' Wörter — das ginge an ein Modell'
+      : 'Keine Unterlage mit Haken — an ein Modell ginge nur die Folie';
   }
 
   function hinweisText() {
@@ -841,6 +1022,22 @@
     E('chateingabe').focus();
   });
 
+  // Die Leiste an der Auswahl fuehrt auf dieselben zwei Wege wie die
+  // rechte Spalte - es gibt keinen dritten.
+  E('b-wahl-text').addEventListener('click', function () {
+    if (!auswahlText) return;
+    leisteSetzen('rechts', false);
+    E('a-auswahl').open = true;
+    var feld = E('auswahltextfeld');
+    feld.focus();
+    feld.select();
+  });
+  E('b-wahl-ki').addEventListener('click', function () {
+    reiterWaehlen('chat');
+    E('chateingabe').focus();
+  });
+  E('b-wahl-los').addEventListener('click', auswahlLoesen);
+
   E('zetteleingabe').addEventListener('input', function () {
     clearTimeout(zettelUhr);
     zettelUhr = setTimeout(zettelGeaendert, 250);
@@ -860,10 +1057,7 @@
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
   });
-  E('b-chatauswahl-weg').addEventListener('click', function () {
-    gewaehlt = null;
-    auswahlZeigen(null, false);
-  });
+  E('b-chatauswahl-weg').addEventListener('click', auswahlLoesen);
 
   E('b-verlauf').addEventListener('click', function () { verlauffeld(true); });
   E('b-verlauf-zu').addEventListener('click', function () { verlauffeld(false); });
@@ -899,8 +1093,27 @@
   E('b-weiter').addEventListener('click', function () { anVorschau({ sw: 'weiter' }); });
   E('b-zurueck').addEventListener('click', function () { anVorschau({ sw: 'zurueck' }); });
 
+  E('b-links-zu').addEventListener('click', function () { leisteSetzen('links', true); });
+  E('b-links-auf').addEventListener('click', function () { leisteSetzen('links', false); });
+  E('b-rechts-zu').addEventListener('click', function () { leisteSetzen('rechts', true); });
+  E('b-rechts-auf').addEventListener('click', function () { leisteSetzen('rechts', false); });
+
+  // Der Chip fuehrt zu den Unterlagen - auch wenn die linke Leiste zu ist
+  E('k-unterlagen').addEventListener('click', function () {
+    leisteSetzen('links', false);
+    E('material').scrollIntoView({ block: 'nearest' });
+  });
+
   document.addEventListener('keydown', function (e) {
+    // Wie in VS Code: Strg+B links, Strg+Alt+B rechts. Auch aus einem
+    // Eingabefeld heraus - fett gibt es dort ohnehin nicht.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      leisteUmschalten(e.altKey ? 'rechts' : 'links');
+      return;
+    }
     if (e.target.matches('input, textarea')) return;
+    if (e.key === 'Escape' && gewaehlt) { auswahlLoesen(); return; }
     if (e.key === 'ArrowRight') anVorschau({ sw: 'weiter' });
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
     if (e.key === 'ArrowDown') gehe(jetzt + 1, 0);
@@ -919,6 +1132,8 @@
     }).catch(function () { /* dann eben nur der Name */ });
   }
 
+  symboleSetzen();
+  leistenLaden();
   chatLeer();
   auswahlZeigen(null, false);
   einpassen();
