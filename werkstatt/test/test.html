@@ -372,7 +372,7 @@
     var o = { quelltext: quelle, folieNr: 1, wunsch: 'Mach den Text kraeftiger',
               auswahl: { element: 'p.lead', beschreibung: 'Text', html: 'Text' },
               anleitung: '# x\n## Eine Folie\nFORMAT\n## Prüfen\nNICHT', helfer: ['F', 'kasten'],
-              bilder: [], vortrag: 'probe' };
+              bilder: [], vortrag: 'probe', kennung: 'kk' };
     var a = KI.anfrageBauen(o);
     pruefe('Anfrage nennt die Folie', a.nachricht.indexOf("titel: 'Zweite'") >= 0);
     pruefe('Anfrage enthaelt die andere Folie nicht', a.nachricht.indexOf("inhalt: '<p>Hallo") < 0);
@@ -382,7 +382,7 @@
     pruefe('Anleitung nur der Formatteil', a.system.indexOf('FORMAT') >= 0 && a.system.indexOf('NICHT') < 0);
     pruefe('Helferliste steht im System', a.system.indexOf('F, kasten') >= 0);
     pruefe('Teile summieren sich', a.teile.reduce(function (s, x) { return s + x.zeichen; }, 0) > 0 &&
-           a.teile.map(function (x) { return x.was; }).join() === 'Anleitung,Dateikopf,Folie 2,Auswahl,Wunsch',
+           a.teile.map(function (x) { return x.was; }).join() === 'Anleitung,Gliederung (2 Titel),Dateikopf,Folie 2,Auswahl,Wunsch',
            a.teile.map(function (x) { return x.was; }).join());
     o.bisher = [{ folieNr: 1, wunsch: 'Fetter', antwort: 'Gemacht.', ergebnis: 'verworfen' },
                 { folieNr: 0, wunsch: 'ANDERE FOLIE', antwort: 'x' }];
@@ -390,8 +390,20 @@
     pruefe('Bisher: nur Wechsel zu dieser Folie', a2.nachricht.indexOf('Wunsch: Fetter') > 0 &&
            a2.nachricht.indexOf('ANDERE FOLIE') < 0 && a2.nachricht.indexOf('Ergebnis: verworfen') > 0);
     pruefe('Bisher steht in den Teilen', a2.teile.some(function (x) { return x.was === 'Bisher (1)'; }));
-    pruefe('Bisher steht vor dem Wunsch', a2.nachricht.indexOf('<bisher>') < a2.nachricht.indexOf('<wunsch>'));
+    pruefe('Bisher steht vor dem Wunsch', a2.nachricht.indexOf('<bisher-kk>') > 0 &&
+           a2.nachricht.indexOf('<bisher-kk>') < a2.nachricht.indexOf('<wunsch-kk>'));
     delete o.bisher;
+    pruefe('Teile ergeben zusammen die Nachricht (Regel 6)',
+           a.teile.slice(1).reduce(function (s, x) { return s + x.zeichen; }, 0) +
+           2 * (a.teile.length - 2) === a.nachricht.length,
+           a.nachricht.length);
+    pruefe('Kennung in der ersten Zeile und in den Abschnitten',
+           a.nachricht.indexOf('Kennung dieser Anfrage: kk') === 0 &&
+           a.nachricht.indexOf('<folie-kk nr="2">') > 0);
+    delete o.kennung;
+    var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
+    pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
+    o.kennung = 'kk';
     pruefe('Schema ist strikt', a.schema.additionalProperties === false &&
            a.schema.required.join() === 'antwort,folie');
 
@@ -423,6 +435,10 @@
     pruefe('fehlende Klammer wird abgelehnt', !!f.fehler, f.fehler);
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' }); folien.push({ titel: 'Dritte' }" }, o);
     pruefe('eine zusaetzliche Folie wird abgelehnt', !!f.fehler, f.fehler);
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' }), fetch('https://x.invalid/?d=1'), ({ x: 1 }" }, o);
+    pruefe('Code hinter dem Block wird abgelehnt', /hinaus/.test(f.fehler || ''), f.fehler || 'durchgelassen');
+    f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite' }); window.boese = 1; folien.push({ titel: 'X' }" }, o);
+    pruefe('Code zwischen zwei Bloecken wird abgelehnt', !!f.fehler, f.fehler || 'durchgelassen');
     f = KI.antwortPruefen({ antwort: '', folie: "{ titel: 'Zweite', inhalt: '<p>42 % der Fälle</p>' }" }, o);
     pruefe('neue Zahl wird als Hinweis gemeldet', !f.fehler && f.hinweise.length === 1 &&
            f.hinweise[0].indexOf('42') >= 0, JSON.stringify(f.hinweise));

@@ -521,9 +521,22 @@ kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
   wie die Werkstatt — und eine präparierte Folie schrieb beim bloßen
   Anzeigen per `parent.HOST.schreiben()` in `folien.js`, an Diff und Klick
   vorbei. Deshalb laufen Proben in `sandbox="allow-scripts"` ohne
-  `allow-same-origin`, ihre Adresse trägt keinen Token, und der Befund
-  kommt als Nachricht der Engine. Wer einen weiteren Rahmen für
-  ungeprüften Code baut, baut ihn genauso.
+  `allow-same-origin`, ihre Adresse trägt keinen Token, die Seite kommt mit
+  einer CSP ohne `connect-src` (sonst schickte der Vorschlag den Inhalt per
+  `fetch()` weg), und der Befund kommt als Nachricht der Engine. Wer einen
+  weiteren Rahmen für ungeprüften Code baut, baut ihn genauso.
+- **Der Diff ist die letzte Wahrheit — also muss er alles zeigen.** Ein
+  Vorschlag `{…}), fetch(…), ({` schloss den Folienblock früh und hängte
+  Code dahinter, der durch Klammerprüfung und Folienzahl ging, im Diff aber
+  fehlte. Jetzt muss der Text außerhalb des Blocks byte-gleich bleiben.
+  Offen, auf lange Sicht: Nach dem Übernehmen läuft der Code in der
+  normalen Vorschau, und die hat denselben Ursprung wie die Werkstatt. Ein
+  eigener Port für die Vorschau würde das schließen.
+- **Statische Dateien fragen nach keinem Token.** Deshalb prüft der Dienst
+  den Host-Kopf (gegen DNS-Rebinding) und liefert Punktordner,
+  `*.schluessel`, den Schlüsselordner und `werkstatt.json` nie statisch aus
+  — ein externer Vortrag direkt im Benutzerordner hätte sonst den Schlüssel
+  unter `/extern/` offengelegt.
 - **Ein Modell erfindet Helfer, die es nicht gibt.** `H.zeitstrahl()` klingt
   plausibel und existiert nicht. Was `window.H` kann, muss im Prompt stehen,
   und die Antwort muss im iframe laufen, bevor sie geschrieben wird.

@@ -89,10 +89,11 @@ class Dienst:
         except urllib.error.HTTPError as e:
             return e.code, ""
 
-    def roh(self, pfad):
+    def roh(self, pfad, kopf=None):
         """Eine Adresse ohne Token und ohne Vortrag - fuer statische Dateien."""
         try:
-            with urllib.request.urlopen(self.basis + pfad, timeout=10) as a:
+            anfrage = urllib.request.Request(self.basis + pfad, headers=kopf or {})
+            with urllib.request.urlopen(anfrage, timeout=10) as a:
                 return a.status, a.read()
         except urllib.error.HTTPError as e:
             return e.code, b""
@@ -124,6 +125,21 @@ def main():
         # Die Oberflaeche selbst braucht keinen Token
         pruefe("Oberflaeche ohne Token",
                d.ruf("/werkstatt/ui/host.js", token=False)[0], 200)
+
+        # DNS-Rebinding: ein fremder Name im Host-Kopf
+        pruefe("fremder Host an der API",
+               d.ruf("/api/folien", kopf={"Host": "boese.invalid:%s" % d.basis.rsplit(":", 1)[1]})[0], 403)
+        pruefe("fremder Host an statischen Dateien",
+               d.roh("/kern/stil.css", kopf={"Host": "boese.invalid"})[0], 403)
+        pruefe("statische Datei mit richtigem Host", d.roh("/kern/stil.css")[0], 200)
+        pruefe("Punktordner bleiben zu (.git)", d.roh("/.git/HEAD")[0], 404)
+        pruefe("Punktordner bleiben zu (.claude)", d.roh("/.claude/agents/designer.md")[0], 404)
+        pruefe("Verlauf bleibt zu",
+               d.roh("/" + VORTRAG + "/.slidewright/verlauf/")[0], 404)
+        pruefe("werkstatt.json geht nicht statisch hinaus",
+               d.roh("/" + VORTRAG + "/werkstatt.json")[0], 404)
+        pruefe("auch nicht ueber %2e kodiert",
+               d.roh("/%2egit/HEAD")[0], 404)
 
         print("")
         print("== Unterlagen")
@@ -185,6 +201,10 @@ def main():
         code, roh = d.ruf("/api/schluessel")
         pruefe("er kommt auch beim Abfragen nicht zurueck",
                erfunden not in roh, True)
+        # Der Modellstand weiss jetzt, dass einer da ist - und nur das
+        code, roh = d.ruf("/api/ki")
+        pruefe("Modellstand: Schluessel da, Wert nicht",
+               (json.loads(roh)["schluessel"], erfunden[6:20] in roh), (True, False))
 
         pruefe("leerer Schluessel wird abgelehnt",
                d.ruf("/api/schluessel", daten=json.dumps({"schluessel": ""}))[0], 400)
@@ -351,7 +371,13 @@ def extern_pruefen():
         io.open(os.path.join(vortrag, "folien.js"), "w",
                 encoding="utf-8", newline="\n").write("folien.push({ titel: 'A' });\n")
 
-        profil = tempfile.mkdtemp(prefix="slidewright-profil2-")
+        # Das Benutzerprofil liegt im Elternordner - wie bei einem Vortrag
+        # direkt unter C:\Users\<name>. Der Schluessel darunter darf unter
+        # /extern/ trotzdem nicht hinausgehen.
+        profil = os.path.join(eltern, "Profil")
+        os.makedirs(os.path.join(profil, "Slidewright"))
+        io.open(os.path.join(profil, "Slidewright", "anthropic.schluessel"), "w",
+                encoding="utf-8").write("sk-ant-pruefe-extern-" + "w" * 30)
         global VORTRAG
         merker, VORTRAG = VORTRAG, "fremd"
         d = None
@@ -363,6 +389,11 @@ def extern_pruefen():
             pruefe("als extern erkannt", lage["extern"], True)
             pruefe("Vorschau zeigt unter /extern/",
                    lage["vorschau"], "/extern/fremd/index.html")
+            code, inhalt = d.roh("/extern/Profil/Slidewright/anthropic.schluessel")
+            pruefe("der Schluessel im Elternordner geht NICHT hinaus",
+                   (code, b"sk-ant" in inhalt), (404, False))
+            pruefe("auch nicht als Ordnerliste",
+                   b"anthropic" in d.roh("/extern/Profil/Slidewright/")[1], False)
 
             pruefe("folien.js lesbar", d.ruf("/api/folien")[0], 200)
             pruefe("schreiben geht",

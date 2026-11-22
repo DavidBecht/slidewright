@@ -96,7 +96,11 @@ Fahrplan Schritt 3, eng gehalten: **genau die aktuelle Folie**, nicht der
 ganze Vortrag. Der Weg einer Frage:
 
 1. **Was hinausginge, steht unter der Eingabe**, bevor gesendet wird:
-   Modell, Anleitung, Dateikopf, Folie, Auswahl, Wunsch — je mit Zeichen.
+   Modell, Anleitung, Gliederung, Dateikopf, Folie, Auswahl, Wunsch — je
+   mit Zeichen; zusammen ergeben sie genau die Nachricht. Beim Senden wird
+   die Zeile aus genau der Anfrage gesetzt, die hinausgeht. Die Abschnitte
+   tragen eine je Anfrage neu gewürfelte Kennung im Namen, damit ein
+   Folientext keinen Abschnitt fälschen kann.
    Unterlagen gehen in diesem Schritt nicht mit, und das steht auch da.
    Gebaut wird die Anfrage in `ki/ki.js`; was dort entsteht, ist genau das,
    was die Zeile zählt.
@@ -115,8 +119,12 @@ ganze Vortrag. Der Weg einer Frage:
    und Stelle. Läuft er unten aus der Bühne, steht das als Warnung da.
    **Beide Proberahmen sind abgeschottet** (`sandbox="allow-scripts"`, keine
    gemeinsame Herkunft, kein Token in der Adresse): Ein Vorschlag, der
-   läuft, kommt weder an `parent.HOST` noch an die API. Den Befund schickt
-   die Engine als Nachricht (`pruefbefund`, `prueffehler`).
+   läuft, kommt weder an `parent.HOST` noch an die API, und eine CSP ohne
+   `connect-src` hält ihn vom Netz fern. Den Befund schickt die Engine als
+   Nachricht (`pruefbefund`, `prueffehler`). Er ist eine Selbstauskunft —
+   eine Folie könnte ihn fälschen. Die letzte Wahrheit ist deshalb der
+   Diff, und der muss alles zeigen: Ein Vorschlag, der außerhalb seines
+   Folienblocks etwas ändert, wird abgelehnt.
 5. **Die Karte**: Satz des Modells, Befund, die Folie klein im Endzustand,
    der Diff — und *Übernehmen* / *Verwerfen*. Übernehmen geht durch
    denselben Schreibweg wie eine Änderung von Hand, mit Schnappschuss

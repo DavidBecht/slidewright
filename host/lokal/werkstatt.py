@@ -78,6 +78,27 @@ PRAEFIX = "/extern/"
 PROBEN = {}
 PROBEN_MAX = 8
 
+# Der Port dieses Laufs - fuer die Pruefung des Host-Kopfs
+PORT = None
+
+# Was statisch nie hinausgeht, auch nicht unter /extern/: Punktordner
+# (.git, .slidewright mit dem Verlauf), Schluesseldateien, und
+# werkstatt.json - darin stehen Pfade des Nutzers, und die Oberflaeche
+# liest sie ohnehin ueber /api/unterlagen.
+NIE_STATISCH = ("werkstatt.json",)
+
+# Was ein Vorschlag in der Probe darf: seine eigenen Dateien laden, die
+# Schriften der Folien - und sonst nichts. Kein fetch, kein Bild von
+# draussen, kein Formular. Ohne das konnte ein abgeschotteter Vorschlag
+# den Folieninhalt noch per fetch() wegschicken (Regel 6).
+PROBE_CSP = ("default-src 'none'; "
+             "script-src 'self' 'unsafe-inline'; "
+             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+             "font-src 'self' data: https://fonts.gstatic.com; "
+             "img-src 'self' data: blob:; media-src 'self' data: blob:; "
+             "connect-src 'none'; frame-src 'none'; worker-src 'none'; "
+             "form-action 'none'; base-uri 'none'")
+
 
 def unterhalb(pfad, basis):
     """Liegt pfad wirklich unter basis? Symlinks mitgedacht."""
@@ -277,7 +298,42 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     # ---------------------------------------------------------------- GET
 
+    def _host_passt(self):
+        """Nur Anfragen an 127.0.0.1 oder localhost mit unserem Port.
+
+        Gegen DNS-Rebinding: Eine fremde Seite, deren Name auf 127.0.0.1
+        zeigt, schickt ihren eigenen Namen im Host-Kopf - und dann passt auch
+        ihr Origin zum Host. Statische Dateien fragen nach keinem Token.
+        """
+        host = (self.headers.get("Host") or "").strip().lower()
+        if PORT and host in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
+            return True
+        self.send_error(403, "Unbekannter Host.")
+        return False
+
+    def _statisch_verboten(self):
+        """Darf diese Adresse als Datei ausgeliefert werden?"""
+        try:
+            voll = os.path.realpath(self.translate_path(self.path))
+        except Exception:
+            return True
+        basis = os.path.realpath(EXTERN if (EXTERN and
+                                            urllib.parse.urlparse(self.path).path.startswith(PRAEFIX))
+                                 else WURZEL)
+        rel = os.path.relpath(voll, basis) if unterhalb(voll, basis) else voll
+        teile = [x for x in rel.replace("\\", "/").split("/") if x]
+        if any(x.startswith(".") for x in teile):
+            return True
+        name = os.path.basename(voll).lower()
+        if name.endswith(".schluessel") or name in NIE_STATISCH:
+            return True
+        if unterhalb(voll, S.ordner()):
+            return True
+        return False
+
     def do_GET(self):
+        if not self._host_passt():
+            return
         pfad = urllib.parse.urlparse(self.path).path
 
         # Das Gehaeuse liefert sein eigenes host.js an die Oberflaeche
@@ -296,6 +352,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
+        if pfad.endswith("/index.html") and frage.get("probe"):
+            return self._probe_seite()
 
         if pfad.startswith("/api/"):
             if not self._befugt():
@@ -319,6 +377,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return
 
+        if self._statisch_verboten():
+            self.send_error(404)
+            return
         super().do_GET()
 
     # ------------------------------------------------------------ Zugang
@@ -484,13 +545,16 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             if laenge > K.MAX_ZEICHEN * 4 + 100_000:
-                raise ValueError("Anfrage zu gross.")
-            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+                raise K.AnfrageFehler("Anfrage zu gross.")
+            try:
+                daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            except ValueError:
+                raise K.AnfrageFehler("Die Anfrage ist kein JSON.")
             if not isinstance(daten, dict):
-                raise ValueError("Erwartet wird ein Objekt.")
+                raise K.AnfrageFehler("Erwartet wird ein Objekt.")
             ergebnis = K.anfragen(daten.get("system"), daten.get("nachricht"),
                                   daten.get("schema"))
-        except ValueError as e:
+        except K.AnfrageFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
         except K.KiFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
@@ -521,6 +585,26 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
         seite = ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) + "/index.html")
         self._json({"probe": nr, "url": seite + "?probe=" + nr})
+
+    def _probe_seite(self):
+        """Die index.html eines Vortrags, aber mit enger CSP: Hier laeuft ein
+        Vorschlag, den noch niemand uebernommen hat."""
+        if self._statisch_verboten():
+            self.send_error(404)
+            return
+        try:
+            with open(self.translate_path(self.path), "rb") as f:
+                daten = f.read()
+        except OSError:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", PROBE_CSP)
+        self.end_headers()
+        self.wfile.write(daten)
 
     def _probe_liefern(self, frage):
         text = PROBEN.get((frage.get("probe") or [""])[0])
@@ -567,6 +651,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # --------------------------------------------------------------- POST
 
     def do_POST(self):
+        if not self._host_passt():
+            return
         pfad = urllib.parse.urlparse(self.path).path
         if not pfad.startswith("/api/"):
             self.send_error(404)
@@ -674,7 +760,9 @@ def main():
         sys.exit("[werkstatt] Unbekannt: %s\n   Vorhanden: %s"
                  % (vortrag, ", ".join(vorhanden)))
 
+    global PORT
     port = freier_port()
+    PORT = port
     # Die Vorschauadresse kommt mit, weil die Oberflaeche sie beim ersten
     # Zeichnen braucht - ein Nachfragen waere ein Flackern.
     vorschau = ((PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")

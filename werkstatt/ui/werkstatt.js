@@ -672,6 +672,33 @@
     zettelVorschau();
   }
 
+  /** HTML aus dem Sprechzettel, bevor es in die Werkstatt darf.
+
+      H.markdown() laesst HTML-Bloecke unveraendert durch - fuer alte Zettel
+      richtig, aber die Werkstatt setzt das Ergebnis in ihre eigene Seite.
+      Ein Zettel mit <img onerror=…> liefe dann als Code im Ursprung der
+      Werkstatt, mit Zugriff auf HOST. Also: nur Text und Auszeichnung,
+      keine Skripte, keine Rahmen, keine Ereignisse, keine javascript:-Links.
+      (Hinweis des sicherheits-pruefer.) */
+  function entschaerfen(html) {
+    var doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
+    var wurzel = doc.body.firstChild;
+    Array.prototype.forEach.call(
+      wurzel.querySelectorAll('script, iframe, frame, object, embed, link, meta, base, style, form, svg script'),
+      function (el) { el.remove(); });
+    Array.prototype.forEach.call(wurzel.querySelectorAll('*'), function (el) {
+      Array.prototype.slice.call(el.attributes).forEach(function (a) {
+        var n = a.name.toLowerCase();
+        var w = String(a.value).replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
+        if (n.indexOf('on') === 0 || n === 'srcdoc' ||
+            (/^(href|src|xlink:href|action|formaction)$/.test(n) && /^(javascript|data|vbscript):/.test(w))) {
+          el.removeAttribute(a.name);
+        }
+      });
+    });
+    return wurzel.innerHTML;
+  }
+
   /* Nur die juengste Anfrage darf die Vorschau setzen. Sonst ueberschreibt
      eine alte, deren Frist spaeter ablaeuft, die richtige Anzeige - genau
      das passierte bei jedem Start: Die erste Anfrage geht an den noch
@@ -688,7 +715,7 @@
     }
     markdownSetzen(text).then(function (html) {
       if (nr !== zettelNr) return;          // laengst ueberholt
-      if (html !== null) { E('zettelvorschau').innerHTML = html; return; }
+      if (html !== null) { E('zettelvorschau').innerHTML = entschaerfen(html); return; }
       // Ein aelterer Vortrag kennt den Befehl 'markdown' noch nicht. Dann
       // lieber roh zeigen als eine Fehlermeldung: Lesen kann man es so
       // auch, und wer seine Engine nachzieht, bekommt den Satz dazu.
@@ -800,16 +827,26 @@
       z.classList.toggle('gesperrt', !!hindernis);
       if (hindernis) { z.textContent = hindernis; return; }
       try {
-        var a = kiAnfrage(E('chateingabe').value || '');
-        z.textContent = '→ ' + kiStand.modell + ' · ' +
-          a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') +
-          ' Zeichen · Unterlagen gehen in diesem Schritt nicht mit';
-        z.title = 'Genau das ginge beim Senden hinaus, zusammen ' + zahl(a.zeichen) +
-          ' Zeichen. Nichts davon verlässt den Rechner, bevor du sendest.';
+        sendezeileAus(kiAnfrage(E('chateingabe').value.trim()), false);
       } catch (e) {
         z.textContent = String(e.message || e);
       }
     }, 150);
+  }
+
+  /** Schreibt eine gebaute Anfrage in die Sendezeile. Beim Senden wird
+      genau die Anfrage eingetragen, die hinausgeht - nicht eine, die vor
+      150 ms fuer die Anzeige gebaut wurde. */
+  function sendezeileAus(a, gesendet) {
+    clearTimeout(sendeUhr);
+    var z = E('sendezeile');
+    z.classList.remove('gesperrt');
+    z.textContent = (gesendet ? 'gesendet → ' : '→ ') + kiStand.modell + ' · ' +
+      a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') +
+      ' Zeichen · Unterlagen gehen in diesem Schritt nicht mit';
+    z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
+      ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
+      (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.');
   }
 
   function kiLaden() {
@@ -834,6 +871,7 @@
     var anfrage;
     try { anfrage = kiAnfrage(text); }
     catch (e) { chatSagen('es', String(e.message || e)); return; }
+    sendezeileAus(anfrage, true);
 
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
     var lage = {

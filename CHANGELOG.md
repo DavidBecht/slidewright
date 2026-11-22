@@ -53,6 +53,22 @@ Folienkopf.
   `start()` und `schritt()`, die die Druckvorbereitung bisher stumm
   verschluckte.
 
+### Sicherheit — vor dem ersten echten Lauf
+
+Ein Angriffstest und der `sicherheits-pruefer` haben gefunden, was vor dem
+ersten Modellaufruf zu sein hatte:
+
+- **Ein Vorschlag konnte beim bloßen Anzeigen schreiben.** Seine Probe lief
+  mit derselben Herkunft wie die Werkstatt. Jetzt abgeschottet, ohne Token,
+  mit CSP ohne Netz.
+- **Der Diff konnte Code verschweigen**, der hinter dem Folienblock
+  eingeschmuggelt war. Jetzt wird abgelehnt, was über die Folie hinausreicht.
+- **Bei einem Vortrag im Benutzerordner lag der Schlüssel unter `/extern/`
+  offen**, ohne Token. Jetzt gehen Punktordner, Schlüsseldateien und
+  `werkstatt.json` nie statisch hinaus, und der Host-Kopf wird geprüft.
+- Die Sendezeile verschwieg die Gliederung; Abschnitte im Prompt ließen
+  sich fälschen; HTML im Sprechzettel lief ungefiltert in die Werkstatt.
+
 ### Werkzeug
 
 `python werkzeug/werkstatt_bild.py` nimmt die Werkstatt selbst als Bild auf

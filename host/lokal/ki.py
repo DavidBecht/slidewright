@@ -20,6 +20,7 @@ nur dazu da waere, JSON zu bekommen, ist das Schema der direkte Weg.
 """
 
 import json
+import re
 
 import schluessel as S
 
@@ -45,6 +46,17 @@ AUSWEICHEN_BETA = "server-side-fallback-2026-07-01"
 
 class KiFehler(Exception):
     """Ein Fehler mit einem Satz, den die Oberflaeche zeigen darf."""
+
+
+class AnfrageFehler(Exception):
+    """Die Anfrage selbst taugt nicht. Eigene Klasse statt ValueError: Ein
+    ValueError aus dem SDK soll nicht mit seinem Text bis in die
+    Oberflaeche durchrutschen."""
+
+
+def _ohne_schluessel(text):
+    """Vorsorglich: alles, was wie ein Schluessel aussieht, schwaerzen."""
+    return re.sub(r"sk-ant-[A-Za-z0-9_\-]+", "sk-ant-…", str(text))
 
 
 def _paket():
@@ -76,22 +88,22 @@ def stand():
 
 def _pruefen(system, nachricht, schema):
     if not isinstance(system, str) or not isinstance(nachricht, str):
-        raise ValueError("system und nachricht muessen Text sein.")
+        raise AnfrageFehler("system und nachricht muessen Text sein.")
     if not isinstance(schema, dict) or schema.get("type") != "object":
-        raise ValueError("Das Schema muss ein JSON-Objekt beschreiben.")
+        raise AnfrageFehler("Das Schema muss ein JSON-Objekt beschreiben.")
     zeichen = len(system) + len(nachricht)
     if zeichen > MAX_ZEICHEN:
-        raise ValueError("Die Anfrage waere %d Zeichen lang, erlaubt sind %d."
+        raise AnfrageFehler("Die Anfrage waere %d Zeichen lang, erlaubt sind %d."
                          % (zeichen, MAX_ZEICHEN))
     if not nachricht.strip():
-        raise ValueError("Leere Nachricht.")
+        raise AnfrageFehler("Leere Nachricht.")
 
 
 def anfragen(system, nachricht, schema, client=None):
     """Schickt eine Anfrage und liefert die Antwort als Objekt.
 
     Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id}
-    Wirft ValueError bei unzulaessiger Eingabe, KiFehler bei allem, was
+    Wirft AnfrageFehler bei unzulaessiger Eingabe, KiFehler bei allem, was
     unterwegs schiefgeht - beides mit einem Satz, der gezeigt werden darf.
 
     `client` nur fuer die Pruefung (pruefe_ki.py), sonst None.
@@ -137,7 +149,8 @@ def anfragen(system, nachricht, schema, client=None):
     except anthropic.BadRequestError as e:
         # Die Meldung der API nennt, was an der Anfrage nicht passt; den
         # Schluessel enthaelt sie nicht. Gekuerzt, falls sie lang wird.
-        raise KiFehler("Die API lehnt die Anfrage ab: " + str(getattr(e, "message", ""))[:300])
+        raise KiFehler("Die API lehnt die Anfrage ab: " +
+                       _ohne_schluessel(getattr(e, "message", ""))[:300])
     except anthropic.APIStatusError as e:
         if getattr(e, "status_code", 0) >= 500:
             raise KiFehler("Der Dienst ist gerade gestoert (%s). Spaeter noch einmal."

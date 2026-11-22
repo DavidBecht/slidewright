@@ -116,7 +116,7 @@ def main():
         try:
             K.anfragen(*args, client=Client(Nachricht("{}")))
             pruefe(name + " wird abgelehnt", False, True)
-        except ValueError:
+        except K.AnfrageFehler:
             pruefe(name + " wird abgelehnt", True, True)
 
     print("")
@@ -168,6 +168,22 @@ def main():
         satz = fehlt(ausnahme) or ""
         pruefe(name + ": eigener Satz", muss in satz, True)
         pruefe(name + ": Schluessel nicht im Satz", geheim[:12] in satz, False)
+
+    # Die Meldung einer 400 geht mit - aber gekuerzt und ohne Schluessel
+    satz = fehlt(A.BadRequestError("schema ungueltig bei " + geheim + " " + "x" * 500, 400)) or ""
+    pruefe("400: Grund der API steht im Satz", "schema ungueltig" in satz, True)
+    pruefe("400: Schluessel geschwaerzt", geheim[8:20] in satz, False)
+    pruefe("400: gekuerzt", len(satz) < 400, True)
+
+    # Was keine bekannte Ausnahme ist, laeuft weiter zum Dienst - der nennt
+    # nur den Typ (werkstatt.py, _ki)
+    try:
+        K.anfragen("s", "n", SCHEMA, client=Client(RuntimeError(geheim)))
+        pruefe("unbekannte Ausnahme laeuft weiter", False, True)
+    except RuntimeError:
+        pruefe("unbekannte Ausnahme laeuft weiter", True, True)
+    except K.KiFehler:
+        pruefe("unbekannte Ausnahme laeuft weiter", False, True)
 
     print("")
     print("== Ohne Paket")
