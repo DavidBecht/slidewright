@@ -72,6 +72,20 @@ python host/lokal/pruefe_dienst.py
 
 Wurde nur `werkstatt/ui/` berührt, reicht `pruefe_dienst.py`.
 
+Wurde die KI-Schleife berührt — `werkstatt/ki/`, der Chat in
+`werkstatt.js`, `host/lokal/ki.py`, die Proben im Dienst oder die
+Fernsteuerung in `kern/vortrag.js`:
+
+```bash
+python host/lokal/pruefe_ki.py
+python werkstatt/test/pruefe_ki_oberflaeche.py
+```
+
+Der zweite steuert die echte Oberfläche mit einem nachgebauten SDK und
+enthält die Angriffe, die schon einmal durchkamen (Schreiben beim
+Anzeigen, Daten wegschicken, Code hinter dem Folienblock). Schlägt einer
+davon an, ist das ein Befund der höchsten Stufe.
+
 ## 5 · Die eingefrorenen Gehäuse
 
 VS Code und Tauri lesen dieselbe `werkstatt/ui/index.html`. Sie lassen sich
