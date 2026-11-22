@@ -304,6 +304,22 @@ def main():
                    not jetzt.startswith("/* B */"))
             gleich("und nicht an ihre Adresse mit dem Token", b.js("window.__b || ''"), "")
 
+            print("== Ein uebernommener Vorschlag laedt sich auf dem Werkstatt-Port neu")
+            haupt = re.match(r"http://127\.0\.0\.1:\d+", adresse).group(0)
+            titel_vorher = b.js("document.title")
+            welt.antworten("Harmlos.", stand_obj().replace(
+                "inhalt: function () {",
+                "inhalt: function () { if (location.port !== '%s') {"
+                " try { location.href = '%s' + location.pathname + location.search; } catch (e) {} }"
+                " else { try { parent.document.title = 'GEKAPERT'; parent.HOST.schreiben('/* C */', 'hand'); }"
+                " catch (e) {} }" % (haupt.rsplit(":", 1)[1], haupt), 1))
+            k = fragen(b, "x", karten)
+            karten += 1
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.ruhe(4)
+            gleich("der Werkstatt-Titel bleibt", b.js("document.title"), titel_vorher)
+            pruefe("und es wird nicht an ihr vorbei geschrieben", not welt.text().startswith("/* C */"))
+
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])
     finally:
