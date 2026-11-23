@@ -75,6 +75,7 @@
     unterlagen: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     zeiger: '<path d="M5 4l13 6.5-5.5 1.8L10.7 18z"/>',
     verlauf: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+    export: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
     neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
     text: '<path d="M4 20h4L18.5 9.5l-4-4L4 16z"/><path d="M13 7l4 4"/>',
     ki: '<path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
@@ -732,6 +733,47 @@
     }
     offen = {};
     anwenden(neu, 'hand');
+  }
+
+  /* ------------------------------------------------------- Veroeffentlichen */
+
+  /* Der Vortrag als eine .html-Datei zum Weitergeben (Fahrplan 4b). Das
+     Gehaeuse baut sie (host/lokal/einzeldatei.py) und schreibt nichts; hier
+     wird sie zum Herunterladen angeboten. Es geht nur hinaus, was die
+     index.html selbst laedt - kein Chat, keine Unterlagen, kein Verlauf. */
+
+  function kbText(bytes) {
+    return bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString('de-AT') + ' KB';
+  }
+
+  function exportieren() {
+    if (!HOST.exportieren) return;
+    // Exportiert wird, was auf der Platte steht - Ungespeichertes fehlte
+    if (E('speicherstand').classList.contains('offen')) {
+      melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
+      return;
+    }
+    var knopf = E('b-export');
+    knopf.disabled = true;
+    HOST.exportieren().then(function (r) {
+      if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+      var blob = new Blob([r.html], { type: 'text/html;charset=utf-8' });
+      var adresse = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = adresse;
+      a.download = r.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(adresse); }, 60000);
+      melden(r.name + ' · ' + kbText(r.bytes) + ' · läuft per Doppelklick und offline' +
+             (r.entfernt && r.entfernt.length
+               ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
+                 ' ins Netz entfernt (Webschriften)'
+               : ''), 'gut');
+    }).catch(function (e) {
+      melden('Nicht veröffentlicht: ' + e, 'schlecht');
+    }).then(function () { knopf.disabled = false; });
   }
 
   /** Der einzige Weg, der die Datei anfasst. Erst rechnen, dann pruefen,
@@ -1950,6 +1992,7 @@
   E('b-chatauswahl-weg').addEventListener('click', auswahlLoesen);
 
   E('b-verlauf').addEventListener('click', function () { verlauffeld(true); });
+  E('b-export').addEventListener('click', exportieren);
   E('b-verlauf-zu').addEventListener('click', function () { verlauffeld(false); });
   E('b-verlauf-zurueck').addEventListener('click', verlaufZurueck);
   E('verlauffeld').addEventListener('click', function (ev) {
@@ -2056,6 +2099,8 @@
   leistenLaden();
   untenLaden();
   kiLaden();
+  // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)
+  E('b-export').hidden = !HOST.exportieren;
   hervorhebenStand();
   chatLeer();
   chatLaden();

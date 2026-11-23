@@ -16,6 +16,15 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Neu: Veröffentlichen — ein Vortrag als eine Datei
+
+Ein Knopf in der Kopfleiste lädt den Vortrag als eine einzige `.html`
+herunter: Stil und Skripte eingebettet, läuft per Doppelklick und offline.
+Chat, Unterlagen, Verlauf und Pfade dieses Rechners gehen nicht mit;
+Webschriften aus dem Netz werden entfernt und genannt. Geprüft: keine
+einzige Netzanfrage beim Öffnen, jede Folie zeichen- und pixelgleich mit
+dem Original. Auch ohne Werkstatt: `python host/lokal/einzeldatei.py`.
+
 ### Geändert: Farben nach `design_template/DESIGN.md`
 
 Die Werkstatt hat die Palette aus `DESIGN.md`: Graphit in vier Stufen,

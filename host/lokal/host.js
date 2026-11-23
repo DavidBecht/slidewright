@@ -146,6 +146,13 @@
       }).then(alsJson);
     },
 
+    /** Der Vortrag als eine Datei: {ok, name, html, bytes, eingebettet,
+        entfernt} oder {ok: false, fehler}. Geschrieben wird nichts - die
+        Oberflaeche bietet die Datei zum Herunterladen an. */
+    exportieren: function () {
+      return api('export').then(alsJson);
+    },
+
     /** Schickt, was werkstatt/ki/ki.js gebaut und die Oberflaeche gezeigt
         hat: {system, nachricht, schema}. Liefert {ok, antwort, nutzung,
         modell} oder {ok: false, fehler}. Der Netzaufruf passiert im

@@ -137,6 +137,7 @@ class Browser:
         self.ws = WebSocket(adresse)
         self.nr = 0
         self.ausnahmen = []
+        self.anfragen = []          # mit netz_mitschreiben(): jede Adresse, die die Seite holt
         self.ruf("Runtime.enable")
         self.ruf("Page.enable")
         # Ohne Fenster hat die Seite nie den Fokus - Eingabefelder brauchen ihn
@@ -177,6 +178,8 @@ class Browser:
         self.ws.senden(json.dumps(nachricht))
         while True:
             d = json.loads(self.ws.empfangen())
+            if d.get("method") == "Network.requestWillBeSent":
+                self.anfragen.append(d["params"]["request"]["url"])
             if d.get("method") == "Runtime.exceptionThrown":
                 e = d["params"]["exceptionDetails"]
                 self.ausnahmen.append((e.get("exception") or {}).get("description")
@@ -185,6 +188,10 @@ class Browser:
                 if "error" in d:
                     raise RuntimeError(d["error"].get("message"))
                 return d.get("result", {})
+
+    def netz_mitschreiben(self):
+        """Ab jetzt landet jede Anfrage der Seite in self.anfragen."""
+        self.ruf("Network.enable")
 
     def oeffnen(self, adresse):
         # Beim Wegnavigieren gaebe es die Abdeckung der alten Seite nicht mehr

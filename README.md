@@ -70,6 +70,20 @@ python host/lokal/werkstatt.py vorlage   # als eigenes Fenster, ohne Installatio
 In VS Code dann in der Befehlspalette: **Slidewright: Werkstatt öffnen**.
 Mehr dazu in [`werkstatt/README.md`](werkstatt/README.md).
 
+### Veröffentlichen: ein Vortrag als eine Datei
+
+In der Werkstatt oben *Veröffentlichen* — heraus kommt `<vortrag>.html`,
+eine einzige Datei mit allem darin. Sie läuft per Doppelklick und
+offline und lässt sich per Mail, Moodle oder Stick weitergeben. Chat,
+Unterlagen und Verlauf gehen nicht mit. Ohne Werkstatt:
+
+```
+python host/lokal/einzeldatei.py vorlage -o vorlage.html
+```
+
+Webschriften aus dem Netz (die Vorlage lädt Inter von Google Fonts)
+werden dabei entfernt; die Folien nehmen dann die Systemschrift.
+
 ### Mit einem Modell
 
 Im eigenen Fenster kann die Werkstatt eine Folie von Claude ändern lassen.

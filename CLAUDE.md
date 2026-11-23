@@ -353,11 +353,34 @@ deterministisch (sortiert, feste Zeitstempel).
 
 ## Ein Vortrag als eine Datei
 
-**Entschieden am 23. November 2026; kommt direkt nach 4a.** Ein Knopf
-*Veröffentlichen* in der Kopfleiste erzeugt `<vortrag>.html` — **eine**
-Datei, die alles enthält: `stil.css`, `vortrag.js`, `helfer.js`,
-`folien.js`, `bilder.js`, `eigen.css`. Läuft per Doppelklick und offline
-(Regel 2), geht per Mail, Moodle oder Stick weiter.
+**Steht seit 23. November 2026.** Ein Knopf *Veröffentlichen* in der
+Kopfleiste erzeugt `<vortrag>.html` — **eine** Datei, die alles enthält,
+was die `index.html` lädt: `stil.css`, `eigen.css` als `<style>`,
+`helfer.js`, `bilder.js`, `folien.js`, `vortrag.js` als `<script>`, in
+derselben Reihenfolge. Läuft per Doppelklick und offline (Regel 2), geht
+per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
+`python host/lokal/einzeldatei.py <vortragsordner> -o ziel.html`.
+
+- **Gebaut im Gehäuse, geschrieben wird nichts.** `host/lokal/einzeldatei.py`
+  (reines Python) baut, `GET /api/export` liefert, die Oberfläche bietet
+  die Datei zum Herunterladen an. So entsteht kein zweiter Schreibweg, und
+  der Nutzer wählt selbst, wohin sie geht. Mit ungespeicherten Änderungen
+  wird nicht exportiert — exportiert wird, was auf der Platte steht.
+- **Gelesen wird nur aus dem Vortragsordner und `../kern/`**, nur `.js`
+  und `.css`, keine Punktdateien. Eine `index.html`, die anderswo lädt,
+  ein Symbol oder Bild per `src`/`href` einbinden will oder ihre Skripte
+  auf eine unbekannte Art nachlädt, wird abgelehnt — mit Satz, statt eine
+  Datei auszugeben, die beim Öffnen leer bleibt. Erkannt werden
+  `<script src>` und der `document.write`-Lader der Vorlage.
+- **Verweise ins Netz werden entfernt und genannt.** Die Vorlage lädt
+  Inter und JetBrains Mono von Google Fonts; im Export fallen sie weg,
+  die Folien nehmen die nächste Schrift aus `stil.css` (Segoe UI, Cascadia
+  Mono). Die Meldung sagt das.
+- **`</script>` und `<!--` im Code** werden zu `<\/script>` und `<\!--`
+  — dasselbe in Zeichenkette, Ausdruck und Kommentar, aber kein vorzeitiges
+  Ende des Blocks. Ebenso `</style>`.
+- **Kein Pfad dieses Rechners** darf in der Datei stehen; steht einer in
+  `folien.js`, wird abgelehnt.
 
 - **Nichts aus der Werkstatt geht mit:** kein Chat, kein `.slidewright/`,
   keine Pfade, keine Unterlagen. Der Lizenzhinweis aus `kern/` bleibt
@@ -366,9 +389,13 @@ Datei, die alles enthält: `stil.css`, `vortrag.js`, `helfer.js`,
   Datei wird nie zurückgelesen. Alles in einer Datei als Arbeitsform wäre
   schlechter: Jede Änderung schriebe die große Datei um, und der Diff
   wäre unlesbar.
-- **Geprüft:** die exportierte Datei läuft durch `vorschau.py --pruefen`;
-  jede Folie gleicht als Bild dem Original; beim Öffnen keine einzige
-  Netzanfrage; kein Pfad und kein Werkstatt-Rest im Text.
+- **Geprüft** (`werkstatt/test/pruefe_export.py`): die exportierte Vorlage
+  allein in einem leeren Ordner — beim Öffnen und beim Durchblättern keine
+  einzige Anfrage außer an sich selbst, keine Ausnahme; jede Folie im
+  Druckbild zeichengleich und Pixel für Pixel wie das Original (beide mit
+  gesperrtem Netz, Animationen angehalten); dazu 26 Fälle ohne Browser
+  (was abgelehnt wird, was nie mitgeht) und der Knopf in der echten
+  Werkstatt bis zur heruntergeladenen Datei.
 - Zahlt direkt auf das Erfolgsmaß ein: Ein Vortrag, den man als eine
   Datei weitergeben kann, ist einer, den andere sehen.
 
@@ -480,7 +507,8 @@ werkstatt/         der Editor
   test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung),
                    pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche),
                    pruefe_auswahl.py (Element wählen, Text ändern),
-                   pruefe_leiste.py (das Band unten ziehen)
+                   pruefe_leiste.py (das Band unten ziehen),
+                   pruefe_export.py (ein Vortrag als eine Datei)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -509,6 +537,7 @@ host/lokal/
   verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
+  einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
@@ -701,6 +730,9 @@ Bevor etwas als fertig gilt:
   `beschreibe()` in `kern/vortrag.js` berührt wurden. Eigene Folie mit
   Tabelle aus einem Array, doppeltem und berechnetem Text; gewählt in der
   Vorschau, geprüft auf der Platte.
+- `python werkstatt/test/pruefe_export.py` läuft durch, wenn der Export,
+  eine `index.html`-Vorlage oder `kern/` berührt wurde — `kern/` landet
+  in jeder veröffentlichten Datei.
 - `python werkstatt/test/pruefe_leiste.py` läuft durch, wenn das Band
   unten oder die Anordnung der Werkstatt berührt wurde. Zieht mit echten
   Mausereignissen.
@@ -836,7 +868,7 @@ in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; ~~Auswahl mit einem
 Feld je Textstück~~ ✓; ~~Tests mit Grenzwerten und gemessener Abdeckung~~ ✓; ~~untere Leiste
 in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
 
-**4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
+**4b · Ein Vortrag als eine Datei** ✓ *steht* — *Veröffentlichen*, siehe dort.
 
 **5 · Projekte und ganze Vorträge** — in Scheiben, siehe *Projekte*:
 
@@ -893,6 +925,21 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 - **Ein Feld muss danach zeigen, was in der Datei steht.** Ein Umbruch
   wird beim Schreiben zum Leerzeichen; merkte sich das Feld den Text mit
   Umbruch, fand die nächste Änderung ihren alten Text nicht mehr.
+- **Ein Bildvergleich, der grün ist, kann fast nichts prüfen.** Der erste
+  Vergleich Export gegen Original war sofort grün — das Bild zeigte aber
+  nur die obere Hälfte der ersten Folie, weil der Druckmodus die Folien
+  nur in der Druckansicht stapelt. Erst mit `media=print` waren alle neun
+  im Bild, und dann wich eine ab: nicht der Export, sondern eine
+  CSS-Animation, die beim Bild woanders stand. Deshalb jetzt drei Dinge:
+  prüfen, dass das Bild alles zeigt (Höhe), Animationen in beiden
+  Fassungen anhalten, und den Inhalt zeichengleich vergleichen. Ein
+  Prüfbild wird angesehen, bevor man ihm glaubt.
+- **Die Vorlage lädt Schriften von Google.** Jede geöffnete `index.html`
+  fragt `fonts.googleapis.com` — offline fällt sie still auf Systemschrift
+  zurück, online erfährt Google von jedem Öffnen. Der Export nimmt das
+  heraus; in `vorlage/index.html` und den Vorträgen steht es noch. Ob die
+  Schriften gebündelt (Lizenz: beide OFL) oder ganz weggelassen werden,
+  ist eine Entscheidung für den `designer`.
 - **Was nie gemessen wird, ist nie getestet.** Die erste Messung zeigte
   den langen Zeilenumbruch beim Schreiben eines Felds als nie gelaufen —
   und der Test dazu fand sofort einen Fehler: Die erste Zeile wurde bis

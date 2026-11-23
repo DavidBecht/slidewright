@@ -69,6 +69,7 @@ PRUEFUNGEN_OBERFLAECHE = [
     "werkstatt/test/pruefe_ki_oberflaeche.py",
     "werkstatt/test/pruefe_auswahl.py",
     "werkstatt/test/pruefe_leiste.py",
+    "werkstatt/test/pruefe_export.py",
 ]
 
 SITECUSTOMIZE = '''import os, threading

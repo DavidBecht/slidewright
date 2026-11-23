@@ -39,6 +39,7 @@ import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
 import ki_abo as KA                                           # noqa: E402
+import einzeldatei as EZ                                      # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -468,6 +469,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(KA.anmeldestand())
             if pfad == "/api/probelauf":
                 return self._probelauf()
+            if pfad == "/api/export":
+                return self._export()
             if pfad == "/api/chat":
                 return self._chat_lesen()
             if pfad == "/api/folien":
@@ -553,6 +556,25 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, str(e))
             return
         self._unterlagen_lesen()
+
+    def _export(self):
+        """Der Vortrag als eine Datei. Geschrieben wird hier nichts - die
+        Oberflaeche bietet sie zum Herunterladen an. So entsteht kein
+        zweiter Schreibweg, und der Nutzer waehlt selbst, wohin sie geht."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        try:
+            e = EZ.bauen(ordner)
+        except EZ.ExportFehler as f:
+            return self._json({"ok": False, "fehler": str(f)})
+        except Exception as f:
+            return self._json({"ok": False, "fehler": "Export nicht moeglich (%s)." % type(f).__name__})
+        e["ok"] = True
+        e["bytes"] = len(e["html"].encode("utf-8"))
+        return self._json(e)
 
     def _chat_lesen(self):
         try:
