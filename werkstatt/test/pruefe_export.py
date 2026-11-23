@@ -161,6 +161,28 @@ def teil_ohne_browser(tmp):
     pruefe("schlichtes <script src> wird eingebettet", e["eingebettet"] == ["folien.js"], e)
     pruefe("... ein Skript aus dem Netz entfernt und genannt",
            e["entfernt"] == ["https://cdn.example/y.js"] and "cdn.example" not in e["html"], e["entfernt"])
+    o = vortrag(tmp, "leerliste", skripte=())
+    wirft("ein Lader ohne Dateien", lambda: E.bauen(o), "nennt keine Dateien")
+    o = vortrag(tmp, "andererlink", kopf='<link rel="author" href="leute.txt">')
+    wirft("ein anderer Verweis auf eine Datei bleibt nicht still stehen", lambda: E.bauen(o), "src/href")
+
+    print("== Als Kommandozeile")
+    import subprocess
+    skript = os.path.join(WURZEL, "host", "lokal", "einzeldatei.py")
+    ziel = os.path.join(tmp, "cli.html")
+    r = subprocess.run([sys.executable, skript, os.path.join(tmp, "gut"), "-o", ziel],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    pruefe("baut die Datei", r.returncode == 0 and os.path.isfile(ziel), r.stdout + r.stderr)
+    pruefe("nennt, was eingebettet und was entfernt wurde",
+           "eingebettet:" in r.stdout and "entfernt (Netz)" in r.stdout, r.stdout)
+    r = subprocess.run([sys.executable, skript, os.path.join(tmp, "fehlt")],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=tmp)
+    pruefe("ein Fehler: Rueckgabewert und ein Satz", r.returncode != 0 and "fehlt" in r.stderr, r.stderr)
+    r = subprocess.run([sys.executable, skript, os.path.join(tmp, "gut")],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=tmp)
+    pruefe("ohne -o: <name>.html im aktuellen Ordner", os.path.isfile(os.path.join(tmp, "gut.html")),
+           r.stdout + r.stderr)
+
     o = vortrag(tmp, "gross")
     with open(os.path.join(o, "folien.js"), "wb") as f:
         f.truncate(E.GROESSE_MAX + 1)
