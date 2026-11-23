@@ -1,0 +1,219 @@
+"""pruefe_werkstatt.py -- Die Hilfsfunktionen von werkstatt.py, ohne Dienst.
+
+    python host/lokal/pruefe_werkstatt.py
+
+pruefe_dienst.py spricht mit dem laufenden Dienst. Hier wird werkstatt.py
+nur importiert und Stueck fuer Stueck geprueft: die Klammerpruefung (das
+zweite Netz gegen die weisse Seite, dieselbe Heuristik wie in
+folien_quelle.js), Vortragsnamen, der gemerkte Weg zum Modell, der
+Dateidialog und der Start mit falschen Argumenten. Kein Browser, kein Netz.
+Rueckgabewert 0, wenn alles besteht.
+"""
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+
+fehler = 0
+
+
+def pruefe(name, ist, soll):
+    global fehler
+    if ist == soll:
+        print("OK   %-60s %s" % (name, str(ist)[:40]))
+    else:
+        fehler += 1
+        print("FEHL %-60s %r statt %r" % (name, ist, soll))
+
+
+def wirft(name, art, fn):
+    global fehler
+    try:
+        fn()
+    except art:
+        print("OK   %-60s wirft %s" % (name, art.__name__))
+        return
+    except BaseException as e:                       # noqa: BLE001
+        fehler += 1
+        print("FEHL %-60s warf %r" % (name, e))
+        return
+    fehler += 1
+    print("FEHL %-60s warf nicht" % name)
+
+
+def main():
+    profil = tempfile.mkdtemp(prefix="slidewright-pw-")
+    # Vor dem Import: Der Schluesselordner haengt an APPDATA
+    os.environ["APPDATA"] = profil
+    os.environ["XDG_CONFIG_HOME"] = profil
+    import werkstatt as W
+    import ki_abo as KA
+
+    try:
+        print("== Klammerpruefung (bilanz_stimmt)")
+        faelle = [
+            ("leer", "", True),
+            ("einfach", "folien.push({ titel: 'x' });", True),
+            ("fehlt }", "folien.push({ titel: 'x' );", False),
+            ("zu viel }", "folien.push({ titel: 'x' }});", False),
+            ("falsch verschachtelt", "a([)]", False),
+            ("schliesst zuerst", ")(", False),
+            ("Klammer in Zeichenkette", "f('{', \"(\", `[`)", True),
+            ("maskiertes Anfuehrungszeichen", "f('\\'{')", True),
+            ("Zeilenkommentar", "f() // {\n", True),
+            ("Blockkommentar", "f() /* { ( [ */", True),
+            ("Blockkommentar ohne Ende", "f() /* {", True),
+            ("regulaerer Ausdruck", "var r = /['\"{]/g; f(r)", True),
+            ("Klasse mit / und ]", "var r = /[/\\]]/; f()", True),
+            ("Maskiertes im Ausdruck", "var r = /\\/{/; f()", True),
+            ("Ausdruck ohne Ende vor Zeilenende", "var r = /abc\nf()", True),
+            ("Division ist kein Ausdruck", "var a = (b / c) / (d);", True),
+            ("Ausdruck nach return", "function f() { return /{/.test(x); }", True),
+            ("Ausdruck nach typeof-Wort", "if (typeof /x/ === 'object') {}", True),
+            ("Division nach Bezeichner", "var x = a / b / c;", True),
+            ("Ausdruck ganz am Anfang", "/{/.test(x)", True),
+            ("Schablone mit Klammer", "f(`{ ${a} (`)", True),
+        ]
+        for name, text, soll in faelle:
+            pruefe("bilanz: " + name, W.bilanz_stimmt(text), soll)
+        vorlage = io.open(os.path.join(W.WURZEL, "vorlage", "folien.js"), encoding="utf-8").read()
+        pruefe("bilanz: die ganze Vorlage", W.bilanz_stimmt(vorlage), True)
+        ohne = vorlage.rstrip()
+        k = ohne.rfind("}")
+        pruefe("bilanz: die Vorlage ohne ihre letzte geschweifte Klammer",
+               W.bilanz_stimmt(ohne[:k] + ohne[k + 1:]), False)
+
+        print("== Vortragsnamen")
+        for name in ("", ".", "..", ".slidewright", "a/b", "a\\b", "../vorlage"):
+            wirft("unzulaessiger Name %r" % name, ValueError, lambda n=name: W.vortragsordner(n))
+        wirft("unbekannter Vortrag", ValueError, lambda: W.vortragsordner("gibtsnicht"))
+        pruefe("kern/ ist kein Vortrag", "kern" in W.vortraege(), False)
+        pruefe("werkstatt/ ist kein Vortrag", "werkstatt" in W.vortraege(), False)
+        pruefe("die Vorlage ist einer", "vorlage" in W.vortraege(), True)
+        pruefe("sicherer_pfad endet auf folien.js",
+               W.sicherer_pfad("vorlage").endswith(os.path.join("vorlage", "folien.js")), True)
+
+        print("== unterhalb")
+        pruefe("derselbe Ordner", W.unterhalb(profil, profil), True)
+        pruefe("ein Unterordner", W.unterhalb(os.path.join(profil, "x"), profil), True)
+        pruefe("Nachbar mit gleichem Anfang", W.unterhalb(profil + "x", profil), False)
+        pruefe("darueber", W.unterhalb(os.path.dirname(profil), profil), False)
+
+        print("== Vortrag ausserhalb der Wurzel")
+        leer = os.path.join(profil, "ohneindex")
+        os.makedirs(leer)
+        wirft("ohne index.html: abgelehnt", ValueError, lambda: W.externen_vortrag_festlegen(leer))
+        pruefe("ein Pfad innerhalb der Wurzel wird zum Namen",
+               W.externen_vortrag_festlegen(os.path.join(W.WURZEL, "vorlage") + os.sep), "vorlage")
+        pruefe("... und setzt keinen externen Ordner", W.EXTERN, None)
+        fremd = os.path.join(profil, "aussen", "fremd")
+        os.makedirs(fremd)
+        io.open(os.path.join(fremd, "index.html"), "w").write("<p>x</p>")
+        pruefe("ein Pfad ausserhalb: sein Name", W.externen_vortrag_festlegen(fremd), "fremd")
+        pruefe("... der Elternordner wird ausgeliefert", W.EXTERN, os.path.dirname(fremd))
+        pruefe("... und er steht in der Liste", "fremd" in W.vortraege(), True)
+        pruefe("... sein Ordner ist der externe", W.vortragsordner("fremd"), fremd)
+        W.EXTERN = W.EXTERN_NAME = None
+
+        print("== Der gemerkte Weg zum Modell")
+        datei = os.path.join(W.S.ordner(), W.WEG_DATEI)
+        pruefe("nichts gemerkt", W.weg_gemerkt(), None)
+        W.weg_merken("abo")
+        pruefe("gemerkt: abo", W.weg_gemerkt(), "abo")
+        io.open(datei, "w", encoding="utf-8").write(json.dumps({"modellweg": "api", "anderes": 1}))
+        W.weg_merken("abo")
+        pruefe("andere Einstellungen bleiben stehen",
+               json.load(io.open(datei, encoding="utf-8")), {"modellweg": "abo", "anderes": 1})
+        io.open(datei, "w", encoding="utf-8").write("kein json")
+        pruefe("kaputte Datei: nichts gemerkt", W.weg_gemerkt(), None)
+        W.weg_merken("api")
+        pruefe("kaputte Datei wird beim Merken ersetzt", W.weg_gemerkt(), "api")
+        io.open(datei, "w", encoding="utf-8").write("[1, 2]")
+        pruefe("eine Liste statt Objekt: nichts gemerkt", W.weg_gemerkt(), None)
+        W.weg_merken("abo")
+        pruefe("eine Liste wird beim Merken ersetzt", W.weg_gemerkt(), "abo")
+        io.open(datei, "w", encoding="utf-8").write(json.dumps({"modellweg": "boese"}))
+        pruefe("ein unbekannter Weg zaehlt nicht", W.weg_gemerkt(), None)
+        os.remove(datei)
+        os.makedirs(datei)                               # ein Ordner, wo die Datei hingehoert
+        W.weg_merken("abo")
+        pruefe("nicht schreibbar: kein Absturz", W.weg_gemerkt(), None)
+        os.rmdir(datei)
+
+        print("== Modellstand")
+        alt_programm = KA._programm
+        W.MODELLWEG = W.K
+        KA._programm = os.path.join(profil, "gibt-es-nicht.exe")
+        gemerkt_which = KA.shutil.which
+        KA.programm = (lambda: None)
+        s = W.modellstand()
+        pruefe("ohne Claude Code: nur der API-Weg", [w["weg"] for w in s["wege"]], ["api"])
+        pruefe("ohne Claude Code: kein Anmeldestand", "abo" in s, False)
+        pruefe("der Weg heisst api", (s["weg"], W.weg_name()), ("api", "api"))
+        pruefe("weg_name fuer ki_abo", W.weg_name(KA), "abo")
+        del KA.programm
+        KA._programm = alt_programm
+        KA.shutil.which = gemerkt_which
+
+        print("== Dateidialog")
+        echt = W.subprocess.run
+
+        class Fertig:
+            def __init__(self, code, aus):
+                self.returncode, self.stdout = code, aus
+
+        W.subprocess.run = lambda *a, **k: Fertig(0, "  C:/da/datei.txt \n")
+        pruefe("gewaehlt: der Pfad", W.waehler_oeffnen("datei"), "C:/da/datei.txt")
+        W.subprocess.run = lambda *a, **k: Fertig(0, "")
+        pruefe("abgebrochen: None", W.waehler_oeffnen("ordner"), None)
+        W.subprocess.run = lambda *a, **k: Fertig(1, "x")
+        pruefe("Tk fehlt: None", W.waehler_oeffnen("ordner"), None)
+
+        def wirf(*a, **k):
+            raise subprocess.TimeoutExpired("x", 1)
+        W.subprocess.run = wirf
+        pruefe("Zeitueberschreitung: None", W.waehler_oeffnen("ordner"), None)
+        W.subprocess.run = echt
+
+        print("== Fenster")
+        gestartet = []
+        echt_popen, echt_browser, echt_open = W.subprocess.Popen, W.BROWSER, W.webbrowser.open
+        W.subprocess.Popen = lambda befehl, **k: gestartet.append(befehl)
+        attrappe = os.path.join(profil, "msedge.exe")
+        io.open(attrappe, "w").write("")
+        W.BROWSER = (os.path.join(profil, "fehlt.exe"), attrappe)
+        pruefe("der erste vorhandene Browser", W.fenster_oeffnen("http://x"), "msedge.exe")
+        pruefe("... als App-Fenster", gestartet[0][1], "--app=http://x")
+        W.BROWSER = ()
+        W.webbrowser.open = lambda a: gestartet.append(a)
+        pruefe("ohne Browser: der Standardbrowser", W.fenster_oeffnen("http://y"), "Standardbrowser")
+        W.subprocess.Popen, W.BROWSER, W.webbrowser.open = echt_popen, echt_browser, echt_open
+        pruefe("freier Port ist eine Zahl", isinstance(W.freier_port(), int), True)
+
+        print("== Start mit falschen Argumenten")
+        echt_argv = sys.argv
+        for argv, was in ((["werkstatt.py", "gibtsnicht", "--kein-fenster"], "unbekannter Vortrag"),
+                          (["werkstatt.py", leer, "--kein-fenster"], "Pfad ohne index.html")):
+            sys.argv = argv
+            wirft("Start: " + was, SystemExit, W.main)
+        sys.argv = echt_argv
+        W.EXTERN = W.EXTERN_NAME = None
+    finally:
+        shutil.rmtree(profil, ignore_errors=True)
+
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    sys.exit(main())

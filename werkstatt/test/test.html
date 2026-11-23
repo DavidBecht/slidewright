@@ -432,6 +432,51 @@
     pruefe('zeichenketten: die Anfuehrungszeichen gehoeren nicht dazu', zk[7] === undefined && zk[10] === undefined && zk[11] === '"', JSON.stringify(zk));
   }
 
+  /* Lange Felder werden beim Schreiben auf mehrere Zeilen verteilt - die
+     folien.js soll man danach noch lesen koennen. Was zurueckkommt, muss
+     genau das sein, was hineinging. */
+  function umbruchFaelle() {
+    zeilen.push('== Lange Felder umbrechen');
+    var basis = "folien.push({\n  titel: 'Kurz'\n});\n";
+    function hinUndZurueck(name, wert) {
+      var neu = FQ.feldSetzen(basis, 0, 'lead', wert);
+      var r = FQ.pruefen(neu, 1);
+      var zurueck = r.gut ? FQ.lesen(neu)[0].felder.lead : null;
+      pruefe(name + ': gueltig', r.gut, r.grund);
+      pruefe(name + ': kommt genau so zurueck', !!zurueck && zurueck.wert === wert,
+             JSON.stringify(zurueck && zurueck.wert));
+      pruefe(name + ': bleibt aenderbar', !!zurueck && zurueck.aenderbar === true);
+      return neu;
+    }
+    var lang = 'Dies ist eine Einleitung, die deutlich laenger ist als eine Zeile ' +
+               'und deshalb beim Schreiben umgebrochen werden muss, ohne ein Wort zu verlieren.';
+    var n1 = hinUndZurueck('langer Text', lang);
+    var leadZeilen = n1.split('\n').filter(function (z) { return z.indexOf("'") >= 0 && z.indexOf('titel') < 0; });
+    pruefe('langer Text: auf mehrere Zeilen verteilt', leadZeilen.length > 1, n1);
+    pruefe('langer Text: keine Zeile ueber 80 Zeichen',
+           n1.split('\n').every(function (z) { return z.length <= 80; }), n1);
+    hinUndZurueck('mit Absaetzen', 'Erster Absatz mit genug Woertern, um eine Zeile zu fuellen und mehr.\n\n' +
+                  'Zweiter Absatz, ebenfalls lang genug, damit der Umbruch wirklich greift hier.');
+    hinUndZurueck('mit Anfuehrungszeichen und Backslash',
+                  "O'Brien sagt \"ja\" und schreibt C:\\Pfad\\datei in eine sehr lange Zeile hinein, bis sie umbricht.");
+    var wort = new Array(120).join('x');
+    var n2 = hinUndZurueck('ein Wort laenger als eine Zeile', 'Davor ' + wort + ' danach');
+    pruefe('ein ueberlanges Wort wird nicht zerschnitten', n2.indexOf(wort) > 0);
+    hinUndZurueck('genau an der Grenze', new Array(18).join('abcd'));   // 68 Zeichen
+    hinUndZurueck('Tabulator und Wagenruecklauf', 'Spalte\tSpalte\r\nZeile mit genug Text, damit sie umbrochen werden muss, ja.');
+    hinUndZurueck('Umlaute und Emoji', 'Größenänderung 😀 mit sehr langem Text, der über die Zeilenbreite hinausgeht, ganz sicher.');
+
+    // Verschieben an Stellen, die es nicht gibt
+    var drei = "folien.push({ titel: 'A' });\nfolien.push({ titel: 'B' });\nfolien.push({ titel: 'C' });\n";
+    wirft('verschieben: von zu gross', function () { FQ.verschieben(drei, 3, 0); });
+    wirft('verschieben: von negativ', function () { FQ.verschieben(drei, -1, 0); });
+    wirft('verschieben: nach zu gross', function () { FQ.verschieben(drei, 0, 3); });
+    wirft('verschieben: nach negativ', function () { FQ.verschieben(drei, 0, -1); });
+    pruefe('verschieben an dieselbe Stelle aendert nichts', FQ.verschieben(drei, 1, 1) === drei);
+    pruefe('verschieben ans Ende',
+           FQ.lesen(FQ.verschieben(drei, 0, 2)).map(function (f) { return f.felder.titel.wert; }).join('') === 'BCA');
+  }
+
   function markdownFaelle() {
     zeilen.push('');
     zeilen.push('== H.markdown()');
@@ -596,6 +641,7 @@
     });
     kaputteFaelle();
     textFaelle();
+    umbruchFaelle();
     markdownFaelle();
     kiFaelle();
     fertig();

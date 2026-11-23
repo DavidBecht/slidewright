@@ -74,8 +74,9 @@ class Dienst:
             self.prozess.kill()
             sys.exit("[dienst] keine Adresse gemeldet")
 
-    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None, frist=10):
-        frage = "?vortrag=" + urllib.parse.quote(VORTRAG)
+    def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None, frist=10,
+            vortrag=None):
+        frage = "?vortrag=" + urllib.parse.quote(VORTRAG if vortrag is None else vortrag)
         if token:
             frage += "&t=" + (self.token if token is True else token)
         if art:
@@ -92,6 +93,16 @@ class Dienst:
                 return a.status, a.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             return e.code, ""
+
+    def roh_art(self, art, pfad, basis=None):
+        """Nur der Statuscode einer Anfrage mit dieser Methode."""
+        try:
+            anfrage = urllib.request.Request((basis or self.basis) + pfad, method=art,
+                                             data=b"x" if art == "POST" else None)
+            with urllib.request.urlopen(anfrage, timeout=10) as a:
+                return a.status
+        except urllib.error.HTTPError as e:
+            return e.code
 
     def roh(self, pfad, kopf=None, basis=None):
         """Eine Adresse ohne Token und ohne Vortrag - fuer statische Dateien."""
@@ -486,6 +497,50 @@ def main():
                400)
         pruefe("Unterschied zu erfundener Marke wird abgewiesen",
                d.ruf("/api/verlauf", extra={"marke": ".."})[0], 400)
+        pruefe("zuruecknehmen ohne Objekt wird abgewiesen",
+               d.ruf("/api/verlauf", daten="[1]")[0], 400)
+
+        print("")
+        print("== Fehlerwege: ein ruhiges Nein statt eines Absturzes")
+        # Jeder Endpunkt mit einem Vortragsnamen, den es nicht gibt oder der
+        # aus dem Ordner hinaus will
+        for name in ("gibtsnicht", "../kern", ".slidewright", "a/b", ""):
+            for pfad in ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf", "/api/lage"):
+                pruefe("GET %s mit Vortrag %r: 400" % (pfad, name),
+                       d.ruf(pfad, vortrag=name)[0], 400)
+        for pfad, daten in (("/api/folien", vorher), ("/api/chat", json.dumps({"chat": []})),
+                            ("/api/verlauf", json.dumps({"marke": "x"})),
+                            ("/api/unterlagen", json.dumps({"unterlagen": []})),
+                            ("/api/probe", "x")):
+            pruefe("POST %s mit fremdem Vortrag: 400" % pfad,
+                   d.ruf(pfad, vortrag="../kern", daten=daten)[0], 400)
+        pruefe("POST an einen unbekannten Endpunkt: 404", d.ruf("/api/gibtsnicht", daten="{}")[0], 404)
+        pruefe("GET an einen unbekannten Endpunkt: 404", d.ruf("/api/gibtsnicht")[0], 404)
+        pruefe("POST ausserhalb von /api/: 404", d.ruf("/werkstatt/ui/index.html", daten="x")[0], 404)
+        pruefe("Dateidialog mit unbekannter Art: 400", d.ruf("/api/waehlen", art="quatsch")[0], 400)
+        pruefe("Chat: kein JSON", d.ruf("/api/chat", daten="{")[0], 400)
+        pruefe("Chat: chat ist keine Liste", d.ruf("/api/chat", daten=json.dumps({"chat": "x"}))[0], 400)
+        pruefe("Schluessel: Liste statt Objekt", d.ruf("/api/schluessel", daten="[]")[0], 400)
+        pruefe("Schluessel: kein JSON", d.ruf("/api/schluessel", daten="{")[0], 400)
+        pruefe("Unterlagen: kein JSON", d.ruf("/api/unterlagen", daten="{")[0], 400)
+        code, roh = d.ruf("/api/ki", daten="kein json")
+        pruefe("Modell: kein JSON gibt einen Satz",
+               (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        code, roh = d.ruf("/api/ki", daten="[1, 2]")
+        pruefe("Modell: Liste statt Objekt gibt einen Satz",
+               (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        code, roh = d.ruf("/api/probelauf", extra={"probe": "gibtsnicht"})
+        pruefe("Probelauf einer Probe, die es nicht gibt",
+               (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        code, roh = d.ruf("/api/probelauf", extra={"probe": "x", "folie": "keine zahl"})
+        pruefe("Probelauf mit unsinniger Foliennummer",
+               (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        pruefe("Weg: kein JSON", d.ruf("/api/kiweg", daten="{")[0], 400)
+        pruefe("Ordner ohne index.html: keine Liste, 404", d.roh("/werkstatt/")[0], 404)
+        pruefe("Vorschau-Port: HEAD wird abgelehnt",
+               d.roh_art("HEAD", "/" + VORTRAG + "/index.html", basis=d.vorschau_basis), 405)
+        pruefe("Vorschau-Port: POST wird abgelehnt",
+               d.roh_art("POST", "/" + VORTRAG + "/index.html", basis=d.vorschau_basis), 405)
     finally:
         # Immer zurueckstellen, auch wenn oben etwas geworfen hat
         io.open(datei, "w", encoding="utf-8", newline="").write(vorher)

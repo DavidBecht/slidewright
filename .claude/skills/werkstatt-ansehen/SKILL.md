@@ -93,6 +93,16 @@ enthält die Angriffe, die schon einmal durchkamen (Schreiben beim
 Anzeigen, Daten wegschicken, Code hinter dem Folienblock). Schlägt einer
 davon an, ist das ein Befund der höchsten Stufe.
 
+## 4a · Abdeckung (vor dem Abschluss einer Arbeit)
+
+```bash
+python werkzeug/abdeckung.py --zeilen
+```
+
+Lässt alle Prüfungen laufen und misst, welche Zeilen dabei nie liefen.
+Liegt eine Datei unter ihrem Ziel oder ist neuer Code nie gelaufen: Test
+dazu schreiben, nicht das Ziel senken.
+
 ## 5 · Die eingefrorenen Gehäuse
 
 VS Code und Tauri lesen dieselbe `werkstatt/ui/index.html`. Sie lassen sich

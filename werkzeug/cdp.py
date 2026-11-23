@@ -10,6 +10,10 @@ Erweiterungen, kein TLS - es geht nur an 127.0.0.1.
         b.oeffnen("http://127.0.0.1:8000/")
         b.js("document.title")
         b.bild("seite.png")
+
+Ist SW_ABDECKUNG_JS gesetzt (ein Ordner), schreibt jeder Browser die
+JavaScript-Abdeckung seiner Seiten dorthin - vor jedem oeffnen() und beim
+Schliessen. werkzeug/abdeckung.py setzt das und wertet es aus.
 """
 
 import base64
@@ -107,13 +111,13 @@ class WebSocket:
 class Browser:
     """Chrome headless mit einer Seite, gesteuert ueber CDP."""
 
-    def __init__(self, breite=1600, hoehe=950):
+    def __init__(self, breite=1600, hoehe=950, zusatz=None):
         self.port = self._freier_port()
         self.profil = tempfile.mkdtemp(prefix="slidewright-cdp-")
         self.prozess = subprocess.Popen(
             [browser_finden(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
              "--remote-debugging-port=%d" % self.port, "--user-data-dir=" + self.profil,
-             "--window-size=%d,%d" % (breite, hoehe), "about:blank"],
+             "--window-size=%d,%d" % (breite, hoehe)] + list(zusatz or []) + ["about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         adresse = None
         for _ in range(100):
@@ -137,6 +141,26 @@ class Browser:
         self.ruf("Page.enable")
         # Ohne Fenster hat die Seite nie den Fokus - Eingabefelder brauchen ihn
         self.ruf("Emulation.setFocusEmulationEnabled", enabled=True)
+        self.abdeckung = os.environ.get("SW_ABDECKUNG_JS")
+        if self.abdeckung:
+            self.ruf("Profiler.enable")
+            self.ruf("Profiler.startPreciseCoverage", callCount=True, detailed=True)
+
+    def abdeckung_sichern(self):
+        """Die Abdeckung bis hierher ablegen - nur unsere eigenen Dateien."""
+        if not self.abdeckung:
+            return
+        try:
+            daten = self.ruf("Profiler.takePreciseCoverage")["result"]
+        except (RuntimeError, OSError, ConnectionError):
+            return
+        daten = [d for d in daten if d.get("url", "").split("?")[0].endswith(".js")]
+        if not daten:
+            return
+        os.makedirs(self.abdeckung, exist_ok=True)
+        name = "cdp-%d-%d-%d.json" % (os.getpid(), self.port, int(time.time() * 1000))
+        with open(os.path.join(self.abdeckung, name), "w", encoding="utf-8") as f:
+            json.dump(daten, f)
 
     @staticmethod
     def _freier_port():
@@ -163,6 +187,8 @@ class Browser:
                 return d.get("result", {})
 
     def oeffnen(self, adresse):
+        # Beim Wegnavigieren gaebe es die Abdeckung der alten Seite nicht mehr
+        self.abdeckung_sichern()
         self.ruf("Page.navigate", url=adresse)
 
     def js(self, ausdruck):
@@ -248,6 +274,8 @@ class Browser:
 
     def zu(self):
         if getattr(self, "ws", None):
+            if getattr(self, "abdeckung", None):
+                self.abdeckung_sichern()
             self.ws.zu()
         try:
             self.prozess.kill()

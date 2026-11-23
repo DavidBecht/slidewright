@@ -268,8 +268,11 @@
    * Text zu Quelltext. Mit Einzug wird lang gewordener Text auf mehrere
    * Zeilen verteilt - eine folien.js soll man danach noch lesen koennen,
    * und eine 600 Zeichen lange Zeile kann das niemand.
+   *
+   * `spalte` ist, wo der Wert in seiner ersten Zeile anfaengt - davor
+   * steht noch `lead: `, und das zaehlt zur Zeilenbreite mit.
    */
-  function ankleiden(wert, einzug) {
+  function ankleiden(wert, einzug, spalte) {
     var roh = String(wert)
       .replace(/\\/g, '\\\\')
       .replace(/'/g, "\\'")
@@ -277,7 +280,8 @@
       .replace(/\t/g, '\\t')
       .replace(/\n/g, '\\n');
     var platz = 78 - (einzug ? einzug.length : 0) - 4;
-    if (einzug === undefined || roh.length <= platz) return "'" + roh + "'";
+    var platzErste = spalte === undefined ? platz : 78 - spalte - 4;
+    if (einzug === undefined || roh.length <= platzErste) return "'" + roh + "'";
 
     var zeilen = [];
     var laufend = '';
@@ -285,7 +289,8 @@
     var absaetze = roh.split('\\n\\n');
     absaetze.forEach(function (stueck, si) {
       stueck.split(' ').forEach(function (w) {
-        if (laufend && laufend.length + 1 + w.length > platz) {
+        var hier = zeilen.length ? platz : platzErste;
+        if (laufend && laufend.length + 1 + w.length > hier) {
           zeilen.push(laufend + ' ');
           laufend = w;
         } else {
@@ -358,14 +363,15 @@
           ' ist kein einfacher Text. Es muss im Code geaendert werden.');
       }
       return text.slice(0, st.wertStart) +
-             ankleiden(neuerWert, fortsetzungsEinzug(text, st.schluesselStart)) +
+             ankleiden(neuerWert, fortsetzungsEinzug(text, st.schluesselStart),
+                       st.wertStart - (text.lastIndexOf('\n', st.wertStart - 1) + 1)) +
              text.slice(st.wertEnde);
     }
 
     // Feld fehlt: hinter der oeffnenden Klammer einfuegen, Einrueckung raten
     var einzug = fortsetzungsEinzug(text, b.start);
     var einfuegung = '\n' + einzug + name + ': ' +
-                     ankleiden(neuerWert, einzug + '  ') + ',';
+                     ankleiden(neuerWert, einzug + '  ', einzug.length + name.length + 2) + ',';
     return text.slice(0, b.objStart + 1) + einfuegung + text.slice(b.objStart + 1);
   }
 

@@ -116,7 +116,10 @@ def dienst_starten(welt):
     os.makedirs(profil)
     umgebung = dict(os.environ)
     umgebung.update({
-        "PYTHONPATH": os.path.join(HIER, "nachbau"),
+        # Vorn anhaengen, nicht ersetzen: werkzeug/abdeckung.py legt dort
+        # sein sitecustomize ab
+        "PYTHONPATH": os.pathsep.join(p for p in (os.path.join(HIER, "nachbau"),
+                                                   os.environ.get("PYTHONPATH")) if p),
         "PYTHONIOENCODING": "utf-8",
         "APPDATA": profil, "XDG_CONFIG_HOME": profil,
         "ANTHROPIC_API_KEY": "sk-ant-pruefe-" + "q" * 30,

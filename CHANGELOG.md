@@ -16,6 +16,17 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Neu: Abdeckung messen
+
+`python werkzeug/abdeckung.py` lässt alle Prüfungen laufen und misst dabei,
+welcher Code wirklich ausgeführt wird — JavaScript über Chrome, Python über
+coverage.py, auch im Dienst als Unterprozess. Neue Prüfungen dazu:
+`pruefe_werkstatt.py` (Klammerprüfung mit Kommentaren, Ausdrücken und
+Schablonen, Vortragsnamen, gemerkter Weg, Dateidialog, Start mit falschen
+Argumenten), Fehlerwege des Dienstes in `pruefe_dienst.py`, lange Felder
+und Verschieben an ungültige Stellen in `test.html`. Behoben dabei: Die
+erste Zeile eines umbrochenen Felds wurde zu lang.
+
 ### Behoben: Element wählen bei Tabellen
 
 Eine gewählte Tabellenzeile zeigte nur ein Wort zum Ändern, der Rest stand

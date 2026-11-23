@@ -489,6 +489,7 @@ werkzeug/
   vorschau.py      Folie als PNG, und --pruefen misst jede Folie
   werkstatt_bild.py  die Werkstatt selbst als PNG, samt Konsole
   cdp.py           Chrome ohne Fenster fernsteuern, ohne fremde Bibliothek
+  abdeckung.py     alle Prüfungen laufen lassen und messen, was sie abdecken
   js_pruefen.py    Syntax aller .js, mit dem Node aus VS Code
 docs/
   vortrag-bauen.md die Anleitung zum Bauen eines Vortrags
@@ -512,6 +513,7 @@ host/lokal/
   pruefe_verlauf.py     ebenso
   pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
+  pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -695,7 +697,8 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py` und
+  `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
@@ -708,12 +711,20 @@ Bevor etwas als fertig gilt:
   genau an der Grenze und eins darüber, doppelt vorkommender Text,
   Anführungszeichen und `\'`, mit `+` verbundene Zeichenketten,
   Template-Literale, reguläre Ausdrücke, Umlaute und Emoji, sehr lange
-  Zeilen). Abdeckung für JavaScript über das DevTools-Protokoll
+  Zeilen). **`python werkzeug/abdeckung.py`** lässt alle Prüfungen laufen
+  und misst mit: JavaScript über das DevTools-Protokoll
   (`Profiler.takePreciseCoverage`, über `cdp.py`, keine neue Abhängigkeit),
-  für Python über `coverage.py` (Apache-2.0, nur zum Entwickeln, wird nie
-  ausgeliefert). Ziel etwa 85 % der Zeilen für `folien_quelle.js`, `ki.js`
-  und `host/lokal/*.py`; für `werkstatt.js` ehrlich niedriger, weil viel
-  davon Bedienung ist. Noch zu bauen.
+  Python über `coverage.py` (Apache-2.0, nur zum Entwickeln, wird nie
+  ausgeliefert) — auch im Dienst, den die Prüfungen als Unterprozess
+  starten. Ziele: 85 % für `folien_quelle.js`, `ki.js` und jede Datei in
+  `host/lokal/`; 70 % für `host.js`; 60 % für `werkstatt.js`, `vortrag.js`,
+  `helfer.js` (viel davon ist Bedienung, die nur ein Mensch auslöst).
+  Stand 23. November 2026: `folien_quelle.js` 100 %, `ki.js` 99,6 %,
+  JavaScript zusammen 83 %, Python zusammen 90 %. `--zeilen` nennt, was nie
+  lief. Die abgeschottete Vorschau misst nicht mit; `vortrag.js` kommt aus
+  `fern.html` und einem Durchlauf der Vorlage. Der Dienst wird hart beendet
+  — was in den letzten 0,2 s lief, kann fehlen, die Zahlen schwanken um
+  etwa einen Prozentpunkt.
 - Vor einem Release des Zips: Start in Windows Sandbox (ohne Python),
   `pruefe_dienst.py` gegen den ausgepackten Ordner.
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
@@ -804,7 +815,7 @@ Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 **4a · Was als Nächstes kommt** (entschieden am 23. November 2026, siehe
 *Wie die Oberfläche aussehen soll* und *Der zweite Weg*): ~~Wahl des Wegs
 in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; ~~Auswahl mit einem
-Feld je Textstück~~ ✓; Tests mit Grenzwerten und gemessener Abdeckung; untere Leiste
+Feld je Textstück~~ ✓; ~~Tests mit Grenzwerten und gemessener Abdeckung~~ ✓; untere Leiste
 in der Höhe ziehbar; Farben aus `DESIGN.md`.
 
 **4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
@@ -864,6 +875,15 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 - **Ein Feld muss danach zeigen, was in der Datei steht.** Ein Umbruch
   wird beim Schreiben zum Leerzeichen; merkte sich das Feld den Text mit
   Umbruch, fand die nächste Änderung ihren alten Text nicht mehr.
+- **Was nie gemessen wird, ist nie getestet.** Die erste Messung zeigte
+  den langen Zeilenumbruch beim Schreiben eines Felds als nie gelaufen —
+  und der Test dazu fand sofort einen Fehler: Die erste Zeile wurde bis
+  zu 82 Zeichen lang, weil `lead: ` davor nicht mitzählte.
+- **Ein hart beendeter Prozess schreibt keine Abdeckung.** Der Dienst wird
+  von den Prüfungen mit `kill()` beendet, ein `atexit` kommt nie. Deshalb
+  sichert das `sitecustomize` aus `abdeckung.py` laufend — und coverage.py
+  startet sich über seine `.pth` schon selbst, `process_startup()` liefert
+  dann `None`; die laufende Messung holt `Coverage.current()`.
 - **`hidden` beweist nicht, dass etwas unsichtbar ist.** Eine CSS-Regel
   mit `display` überstimmt es (`#auswahltext` mit `-webkit-box`). Wer neu
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
