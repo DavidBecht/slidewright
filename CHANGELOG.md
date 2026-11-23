@@ -16,6 +16,13 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Neu: Das Band unten lässt sich in der Höhe ziehen
+
+Die Kante zwischen Bühne und Sprechzettel/Chat lässt sich mit der Maus
+ziehen, mit den Pfeiltasten verschieben, per Doppelklick zurücksetzen.
+Die Höhe wird je Reiter gemerkt; die Bühne behält immer mindestens 180 px,
+auch wenn das Fenster kleiner wird.
+
 ### Neu: Abdeckung messen
 
 `python werkzeug/abdeckung.py` lässt alle Prüfungen laufen und misst dabei,

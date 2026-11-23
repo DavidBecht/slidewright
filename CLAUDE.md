@@ -479,7 +479,8 @@ werkstatt/         der Editor
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
   test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung),
                    pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche),
-                   pruefe_auswahl.py (Element wählen, Text ändern)
+                   pruefe_auswahl.py (Element wählen, Text ändern),
+                   pruefe_leiste.py (das Band unten ziehen)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -649,8 +650,12 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
   Deaktiviertes (3.4:1 reicht nicht für Hinweise). Nicht übernommen:
   Geist/JetBrains Mono (Systemschrift bleibt), 10 px (Untergrenze 11 px),
   Chat und Felder als Reiter rechts (Chat bleibt unten).
-- **Die untere Leiste lässt sich in der Höhe ziehen** — Trennlinie mit
-  kleinster und größter Höhe, gemerkt, mit Pfeiltasten bedienbar,
+- **Die untere Leiste lässt sich in der Höhe ziehen** ✓ (steht seit
+  23. November 2026) — Trennlinie `#untengriff` über der Kante, beim
+  Zeigen und mit Fokus orange. Gemerkt je Reiter (der Chat braucht mehr
+  als der Sprechzettel), mindestens 90 px, und die Bühne behält immer
+  mindestens 180 px — auch wenn das Fenster kleiner wird. Pfeiltasten
+  (mit Umschalt größere Schritte), Pos1/Ende, Enter klappt ein und aus,
   Doppelklick setzt zurück. Einklappen bleibt.
 - **Die Auswahl zeigt jedes Textstück als eigenes Feld** ✓ (steht seit
   23. November 2026). Steht das Element als Ganzes in einer Zeichenkette,
@@ -686,6 +691,9 @@ Bevor etwas als fertig gilt:
   `beschreibe()` in `kern/vortrag.js` berührt wurden. Eigene Folie mit
   Tabelle aus einem Array, doppeltem und berechnetem Text; gewählt in der
   Vorschau, geprüft auf der Platte.
+- `python werkstatt/test/pruefe_leiste.py` läuft durch, wenn das Band
+  unten oder die Anordnung der Werkstatt berührt wurde. Zieht mit echten
+  Mausereignissen.
 - `python werkstatt/test/pruefe_ki_oberflaeche.py` läuft durch, wenn die
   KI-Schleife, die Proben oder der Dienst berührt wurden. Er steuert die
   echte Oberfläche mit einem nachgebauten SDK — ohne Netz, ohne Kosten —
@@ -815,8 +823,8 @@ Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 **4a · Was als Nächstes kommt** (entschieden am 23. November 2026, siehe
 *Wie die Oberfläche aussehen soll* und *Der zweite Weg*): ~~Wahl des Wegs
 in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; ~~Auswahl mit einem
-Feld je Textstück~~ ✓; ~~Tests mit Grenzwerten und gemessener Abdeckung~~ ✓; untere Leiste
-in der Höhe ziehbar; Farben aus `DESIGN.md`.
+Feld je Textstück~~ ✓; ~~Tests mit Grenzwerten und gemessener Abdeckung~~ ✓; ~~untere Leiste
+in der Höhe ziehbar~~ ✓; Farben aus `DESIGN.md`.
 
 **4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
 
@@ -884,6 +892,10 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   sichert das `sitecustomize` aus `abdeckung.py` laufend — und coverage.py
   startet sich über seine `.pth` schon selbst, `process_startup()` liefert
   dann `None`; die laufende Messung holt `Coverage.current()`.
+- **Eine Grenze, die aus der jetzigen Anordnung gerechnet wird, stimmt
+  im Moment einer Änderung nicht.** Beim Verkleinern des Fensters maß die
+  Obergrenze des unteren Bands noch die alte Bühne, und es blieben 144 px
+  statt 180. Jetzt wird nach dem Setzen nachgemessen und nachgeregelt.
 - **`hidden` beweist nicht, dass etwas unsichtbar ist.** Eine CSS-Regel
   mit `display` überstimmt es (`#auswahltext` mit `-webkit-box`). Wer neu
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests

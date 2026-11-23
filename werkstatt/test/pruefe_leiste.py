@@ -1,0 +1,210 @@
+"""pruefe_leiste.py -- Das Band unten (Sprechzettel, Chat) in der Hoehe ziehen.
+
+    python werkstatt/test/pruefe_leiste.py
+
+Gezogen wird mit echten Mausereignissen ueber das DevTools-Protokoll, nicht
+mit nachgemachten Events - genau so, wie es ein Mensch tut. Geprueft:
+Hoehe folgt der Maus, Buehne passt sich an, Grenzen nach oben und unten,
+gemerkt je Reiter und nach dem Neuladen, Doppelklick setzt zurueck,
+Pfeiltasten, eingeklapptes Band, kleineres Fenster.
+
+Kein Netz, kein Modell. Rueckgabewert 0, wenn alles besteht.
+"""
+
+import os
+import sys
+import tempfile
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+import pruefe_ki_oberflaeche as P                             # noqa: E402
+from cdp import Browser                                       # noqa: E402
+
+fehler = 0
+
+
+def pruefe(name, bedingung, zusatz=""):
+    global fehler
+    if bedingung:
+        print("OK   " + name)
+    else:
+        fehler += 1
+        print("FEHL %s  -> %s" % (name, str(zusatz)[:300]))
+
+
+def nahe(name, ist, soll, spiel=3):
+    pruefe(name, ist is not None and abs(ist - soll) <= spiel, "%r statt %r" % (ist, soll))
+
+
+def hoehe(b):
+    return b.js("Math.round(document.getElementById('untenraum').getBoundingClientRect().height)")
+
+
+def buehne(b):
+    return b.js("Math.round(document.getElementById('rahmen').getBoundingClientRect().height)")
+
+
+def griff(b):
+    """Mitte der Trennlinie in Seitenkoordinaten."""
+    r = b.js("(function(){var r=document.getElementById('untengriff').getBoundingClientRect();"
+             "return [r.left + r.width / 2, r.top + r.height / 2];})()")
+    return r[0], r[1]
+
+
+def maus(b, art, x, y, knopf="left", klicks=1):
+    b.ruf("Input.dispatchMouseEvent", type=art, x=x, y=y, button=knopf,
+          buttons=1 if art != "mouseReleased" else 0, clickCount=klicks)
+
+
+def ziehen(b, dy, schritte=6):
+    x, y = griff(b)
+    maus(b, "mouseMoved", x, y)
+    maus(b, "mousePressed", x, y)
+    for i in range(1, schritte + 1):
+        maus(b, "mouseMoved", x, y + dy * i / schritte)
+        b.ruhe(0.03)
+    maus(b, "mouseReleased", x, y + dy)
+    b.ruhe(0.3)
+
+
+def taste(b, key, shift=False):
+    b.js("document.getElementById('untengriff').focus()")
+    b.ruf("Input.dispatchKeyEvent", type="keyDown", key=key,
+          code=key if key.startswith("Arrow") or key in ("Home", "End") else "Key" + key.upper(),
+          windowsVirtualKeyCode={"ArrowUp": 38, "ArrowDown": 40, "Home": 36, "End": 35,
+                                 "Enter": 13}.get(key, 0),
+          modifiers=8 if shift else 0)
+    b.ruf("Input.dispatchKeyEvent", type="keyUp", key=key)
+    b.ruhe(0.2)
+
+
+def gemerkt(b, reiter):
+    return b.js("localStorage.getItem('slidewright.unten.%s')" % reiter)
+
+
+def main():
+    welt = P.Welt()
+    dienst, adresse = P.dienst_starten(welt)
+    try:
+        with Browser(breite=1600, hoehe=950) as b:
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
+            b.ruhe(0.8)
+
+            print("== Ziehen")
+            vorgabe = hoehe(b)
+            buehne_vorher = buehne(b)
+            pruefe("die Trennlinie ist da und bedienbar",
+                   b.js("document.getElementById('untengriff').getAttribute('role') === 'separator' && "
+                        "document.getElementById('untengriff').tabIndex === 0"))
+            ziehen(b, -150)
+            nahe("150 px nach oben: das Band waechst um 150", hoehe(b), vorgabe + 150)
+            pruefe("die Buehne gibt dafuer Platz ab", buehne(b) < buehne_vorher, (buehne(b), buehne_vorher))
+            pruefe("gemerkt fuer den Sprechzettel",
+                   gemerkt(b, "zettel") == str(hoehe(b)), (gemerkt(b, "zettel"), hoehe(b)))
+            pruefe("nach dem Ziehen nichts mehr im Ziehmodus",
+                   b.js("!document.body.classList.contains('ziehen')"))
+            ziehen(b, 60)
+            nahe("60 px nach unten: es schrumpft wieder", hoehe(b), vorgabe + 90)
+
+            print("== Grenzen")
+            ziehen(b, -3000)
+            hoch = hoehe(b)
+            pruefe("nach oben begrenzt: die Buehne bleibt mindestens 180 px",
+                   buehne(b) >= 178, buehne(b))
+            nahe("... und genau an der Grenze", buehne(b), 180, 4)
+            pruefe("aria-valuemax stimmt mit der Grenze",
+                   abs(int(b.js("document.getElementById('untengriff').getAttribute('aria-valuemax')")) - hoch) <= 2)
+            ziehen(b, 3000)
+            nahe("nach unten begrenzt: 90 px bleiben", hoehe(b), 90, 1)
+
+            print("== Doppelklick setzt zurueck")
+            x, y = griff(b)
+            maus(b, "mousePressed", x, y, klicks=1)
+            maus(b, "mouseReleased", x, y, klicks=1)
+            maus(b, "mousePressed", x, y, klicks=2)
+            maus(b, "mouseReleased", x, y, klicks=2)
+            b.ruhe(0.3)
+            nahe("zurueck auf die Vorgabe", hoehe(b), vorgabe, 2)
+            pruefe("... und nichts mehr gemerkt", gemerkt(b, "zettel") is None, gemerkt(b, "zettel"))
+
+            print("== Tastatur")
+            taste(b, "ArrowUp")
+            nahe("Pfeil hoch: 16 px mehr", hoehe(b), vorgabe + 16, 2)
+            taste(b, "ArrowUp", shift=True)
+            nahe("Umschalt+Pfeil hoch: 64 px mehr", hoehe(b), vorgabe + 80, 2)
+            taste(b, "ArrowDown")
+            nahe("Pfeil runter: 16 px weniger", hoehe(b), vorgabe + 64, 2)
+            taste(b, "Home")
+            nahe("Pos1: das Minimum", hoehe(b), 90, 1)
+            taste(b, "End")
+            nahe("Ende: das Maximum", buehne(b), 180, 4)
+            gleich_aria = b.js("+document.getElementById('untengriff').getAttribute('aria-valuenow')")
+            nahe("aria-valuenow folgt", gleich_aria, hoehe(b), 2)
+
+            print("== Je Reiter eine Hoehe")
+            ziehen(b, 3000)                  # Sprechzettel aufs Minimum
+            zettel = hoehe(b)
+            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
+            b.ruhe(0.3)
+            chat_vorgabe = hoehe(b)
+            pruefe("der Chat hat seine eigene (groessere) Vorgabe", chat_vorgabe > zettel, (chat_vorgabe, zettel))
+            ziehen(b, -40)
+            chat = hoehe(b)
+            nahe("im Chat gezogen", chat, chat_vorgabe + 40)
+            b.js("document.querySelector('.reiter[data-seite=zettel]').click()")
+            b.ruhe(0.3)
+            nahe("zurueck im Sprechzettel: dessen Hoehe", hoehe(b), zettel, 1)
+            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
+            b.ruhe(0.3)
+            nahe("und wieder im Chat: dessen Hoehe", hoehe(b), chat, 1)
+
+            print("== Nach dem Neuladen")
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.ruhe(0.8)
+            nahe("der Sprechzettel kommt mit seiner Hoehe", hoehe(b), zettel, 1)
+
+            print("== Eingeklappt")
+            b.js("document.getElementById('b-unten').click()")
+            b.ruhe(0.3)
+            pruefe("eingeklappt: kein Band", hoehe(b) == 0, hoehe(b))
+            ziehen(b, -100)
+            pruefe("Ziehen klappt wieder auf", hoehe(b) > 0, hoehe(b))
+            taste(b, "Enter")
+            pruefe("Enter auf der Trennlinie klappt ein", hoehe(b) == 0, hoehe(b))
+            taste(b, "Enter")
+            pruefe("... und wieder auf", hoehe(b) > 0, hoehe(b))
+
+            print("== Kleineres Fenster")
+            taste(b, "End")
+            b.ruf("Emulation.setDeviceMetricsOverride", width=1100, height=640,
+                  deviceScaleFactor=1, mobile=False)
+            b.ruhe(0.6)
+            pruefe("die Buehne behaelt ihr Minimum", buehne(b) >= 176, buehne(b))
+            bild = os.path.join(tempfile.gettempdir(), "slidewright-leiste.png")
+            b.ruf("Emulation.clearDeviceMetricsOverride")
+            b.ruhe(0.4)
+            ziehen(b, 200)
+            x, y = griff(b)
+            maus(b, "mouseMoved", x, y)
+            b.ruhe(0.3)
+            b.bild(bild)
+            print("     Bild: " + bild)
+
+            pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
+    finally:
+        dienst.kill()
+        welt.weg()
+
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler
+                          else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    sys.exit(main())

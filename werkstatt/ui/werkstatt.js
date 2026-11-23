@@ -1739,13 +1739,142 @@
     document.body.classList.toggle('chatoffen', name === 'chat');
     document.body.classList.remove('untenzu');
     E('b-unten').textContent = '▾';
+    untenLaden();
   }
 
   function untenUmschalten() {
     var zu = document.body.classList.toggle('untenzu');
     E('b-unten').textContent = zu ? '▴' : '▾';
     einpassen();
+    griffStand();
   }
+
+  /* ------------------------------------------------- Hoehe des Bands unten */
+
+  /* Die Trennlinie zur Buehne laesst sich ziehen. Gemerkt je Reiter: Der
+     Chat braucht fuer Karten mit Bild und Diff mehr Hoehe als der
+     Sprechzettel. Nie so hoch, dass die Buehne verschwindet, nie so
+     niedrig, dass vom Band nichts bleibt. Ohne gemerkte Hoehe gilt die
+     Vorgabe aus werkstatt.css (--unten). Wie die Seitenleisten: eine
+     Bequemlichkeit je Rechner - fehlt der Speicher, geht nichts kaputt. */
+
+  var UNTEN_MIN = 90;            // wie min-height von #untenraum
+  var BUEHNE_MIN = 180;          // so viel Buehne bleibt immer
+  var UNTEN_SCHRITT = 16;
+
+  function untenReiter() {
+    return document.body.classList.contains('chatoffen') ? 'chat' : 'zettel';
+  }
+
+  function untenMax() {
+    var kopf = E('leiste').getBoundingClientRect().height;
+    var reiter = E('untenreiter').getBoundingClientRect().height;
+    var unterBuehne = E('buehne').getBoundingClientRect().height - E('rahmen').getBoundingClientRect().height;
+    return Math.max(UNTEN_MIN, Math.floor(window.innerHeight - kopf - reiter - unterBuehne - BUEHNE_MIN));
+  }
+
+  function untenHoehe() { return E('untenraum').getBoundingClientRect().height; }
+
+  function untenBegrenzt(h) { return Math.round(Math.max(UNTEN_MIN, Math.min(untenMax(), h))); }
+
+  /** Hoehe setzen (null: Vorgabe), optional merken. */
+  function untenSetzen(h, merken) {
+    var reiter = untenReiter();
+    if (h === null) document.body.style.removeProperty('--unten');
+    else {
+      h = untenBegrenzt(h);
+      document.body.style.setProperty('--unten', h + 'px');
+      // Die Grenze ist aus der bisherigen Anordnung geschaetzt - die kann
+      // gerade nicht stimmen (Fenster eben verkleinert). Nachmessen und
+      // nachregeln, bis die Buehne ihr Minimum hat.
+      for (var i = 0; i < 3 && h > UNTEN_MIN; i++) {
+        var fehlt = BUEHNE_MIN - E('rahmen').getBoundingClientRect().height;
+        if (fehlt <= 0.5) break;
+        h = Math.max(UNTEN_MIN, Math.floor(h - fehlt));
+        document.body.style.setProperty('--unten', h + 'px');
+      }
+    }
+    if (merken) {
+      try {
+        if (h === null) localStorage.removeItem('slidewright.unten.' + reiter);
+        else localStorage.setItem('slidewright.unten.' + reiter, String(h));
+      } catch (e) { /* egal */ }
+    }
+    einpassen();
+    griffStand();
+  }
+
+  /** Die gemerkte Hoehe des aktiven Reiters - oder die Vorgabe. */
+  function untenLaden() {
+    var h = null;
+    try { h = parseInt(localStorage.getItem('slidewright.unten.' + untenReiter()), 10); } catch (e) { /* egal */ }
+    untenSetzen(isFinite(h) && h > 0 ? h : null, false);
+  }
+
+  /** Was ein Bildschirmleser ueber die Trennlinie erfahren soll. */
+  function griffStand() {
+    var g = E('untengriff');
+    var zu = document.body.classList.contains('untenzu');
+    g.setAttribute('aria-valuemin', UNTEN_MIN);
+    g.setAttribute('aria-valuemax', untenMax());
+    g.setAttribute('aria-valuenow', zu ? 0 : Math.round(untenHoehe()));
+  }
+
+  function untenAufklappen() {
+    if (!document.body.classList.contains('untenzu')) return;
+    document.body.classList.remove('untenzu');
+    E('b-unten').textContent = '▾';
+  }
+
+  (function () {
+    var g = E('untengriff');
+    var start = null;          // {y, hoehe, id}
+    var plan = null;
+    g.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      untenAufklappen();
+      start = { y: ev.clientY, hoehe: untenHoehe(), id: ev.pointerId };
+      try { g.setPointerCapture(ev.pointerId); } catch (e) { /* aeltere Browser */ }
+      document.body.classList.add('ziehen');
+    });
+    g.addEventListener('pointermove', function (ev) {
+      if (!start) return;
+      var h = start.hoehe + (start.y - ev.clientY);
+      // Ein Bild je Frame genuegt - einpassen() misst und skaliert
+      if (plan) cancelAnimationFrame(plan);
+      plan = requestAnimationFrame(function () { plan = null; untenSetzen(h, false); });
+    });
+    function ende(ev) {
+      if (!start) return;
+      if (plan) { cancelAnimationFrame(plan); plan = null; }
+      untenSetzen(start.hoehe + (start.y - ev.clientY), true);
+      start = null;
+      document.body.classList.remove('ziehen');
+    }
+    g.addEventListener('pointerup', ende);
+    g.addEventListener('pointercancel', ende);
+    g.addEventListener('dblclick', function () { untenAufklappen(); untenSetzen(null, true); });
+    g.addEventListener('keydown', function (ev) {
+      var schritt = ev.shiftKey ? UNTEN_SCHRITT * 4 : UNTEN_SCHRITT;
+      var h = null;
+      if (ev.key === 'ArrowUp') h = untenHoehe() + schritt;
+      else if (ev.key === 'ArrowDown') h = untenHoehe() - schritt;
+      else if (ev.key === 'Home') h = UNTEN_MIN;
+      else if (ev.key === 'End') h = untenMax();
+      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); untenUmschalten(); return; }
+      else return;
+      ev.preventDefault();
+      untenAufklappen();
+      untenSetzen(h, true);
+    });
+    // Wird das Fenster kleiner, darf das Band die Buehne nicht verdraengen
+    window.addEventListener('resize', function () {
+      var gesetzt = document.body.style.getPropertyValue('--unten');
+      if (gesetzt) untenSetzen(parseInt(gesetzt, 10), false);
+      else griffStand();
+    });
+  })();
 
   if (typeof HOST === 'undefined') {
     document.body.innerHTML = '<p style="padding:40px;font-family:sans-serif">' +
@@ -1925,6 +2054,7 @@
 
   symboleSetzen();
   leistenLaden();
+  untenLaden();
   kiLaden();
   hervorhebenStand();
   chatLeer();

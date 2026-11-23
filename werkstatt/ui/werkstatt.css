@@ -683,7 +683,41 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
   border-top: 1px solid var(--linie);
   display: flex;
   flex-direction: column;
+  position: relative;
 }
+
+/* Die Trennlinie: ein unsichtbarer Streifen ueber der Kante, der beim
+   Zeigen und mit Fokus sichtbar wird. Breit genug zum Treffen, schmal
+   genug, dass er der Buehne nichts wegnimmt. */
+#untengriff {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  height: 9px;
+  cursor: row-resize;
+  z-index: 5;
+  touch-action: none;
+}
+#untengriff::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+#untengriff:hover::after, #untengriff:focus-visible::after, body.ziehen #untengriff::after {
+  height: 2px;
+  top: 3px;
+  background: var(--primaer);
+}
+#untengriff:focus-visible { outline: none; }
+/* Waehrend des Ziehens darf die Vorschau den Zeiger nicht verschlucken */
+body.ziehen { cursor: row-resize; user-select: none; }
+body.ziehen iframe { pointer-events: none; }
 
 #untenreiter {
   display: flex;

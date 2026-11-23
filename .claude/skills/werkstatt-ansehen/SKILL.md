@@ -88,6 +88,12 @@ Wurde die Auswahl oder die Felder rechts berührt:
 python werkstatt/test/pruefe_auswahl.py
 ```
 
+Wurde das Band unten oder die Anordnung berührt:
+
+```bash
+python werkstatt/test/pruefe_leiste.py
+```
+
 Der zweite der KI-Prüfungen steuert die echte Oberfläche mit einem nachgebauten SDK und
 enthält die Angriffe, die schon einmal durchkamen (Schreiben beim
 Anzeigen, Daten wegschicken, Code hinter dem Folienblock). Schlägt einer
