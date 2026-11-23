@@ -27,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
@@ -351,6 +352,9 @@ def main():
             welt.antworten("Gern, aber was genau?", "")
             fragen(b, "und jetzt?", 0)
             nachricht = json.load(io.open(welt.mitschrift, encoding="utf-8"))["messages"][0]["content"]
+            kennung = urllib.parse.parse_qs(urllib.parse.urlparse(b.js("location.href")).query)["vortrag"][0]
+            pruefe("die Nachricht nennt den Projektnamen, nicht die Kennung",
+                   'Vortrag "probe"' in nachricht and kennung not in nachricht, nachricht[:300])
             pruefe("die neue Frage kennt die geladenen Runden als <bisher>",
                    bool(re.search(r"<bisher-\w+>", nachricht)) and "Ergebnis:" in nachricht, nachricht[-400:])
             gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),

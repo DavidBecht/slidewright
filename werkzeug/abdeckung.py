@@ -63,6 +63,7 @@ PRUEFUNGEN_PY = [
     "host/lokal/pruefe_ki.py",
     "host/lokal/pruefe_ki_abo.py",
     "host/lokal/pruefe_werkstatt.py",
+    "host/lokal/pruefe_projekte.py",
     "host/lokal/pruefe_dienst.py",
 ]
 PRUEFUNGEN_OBERFLAECHE = [
@@ -70,6 +71,7 @@ PRUEFUNGEN_OBERFLAECHE = [
     "werkstatt/test/pruefe_auswahl.py",
     "werkstatt/test/pruefe_leiste.py",
     "werkstatt/test/pruefe_export.py",
+    "werkstatt/test/pruefe_projekte_oberflaeche.py",
 ]
 
 SITECUSTOMIZE = '''import os, threading

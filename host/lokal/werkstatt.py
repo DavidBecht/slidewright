@@ -1,7 +1,11 @@
 """werkstatt.py -- Die Slidewright-Werkstatt als eigenes Fenster.
 
-    python host/lokal/werkstatt.py 01-1_ISA
-    python host/lokal/werkstatt.py            # fragt, welcher Vortrag
+    python host/lokal/werkstatt.py                    # Projektauswahl
+    python host/lokal/werkstatt.py vorlage            # ein Vortrag neben kern/
+    python host/lokal/werkstatt.py C:/pfad/zum/vortrag
+
+Ein Projekt ist ein Ordner mit einer index.html, den der Nutzer waehlt und
+dem er damit vertraut (projekte.py). Gewechselt wird im laufenden Dienst.
 
 Startet einen kleinen Dienst auf 127.0.0.1 und oeffnet ihn in einem Fenster
 ohne Adresszeile (Edge oder Chrome im App-Modus, WebView2 ist auf Windows
@@ -40,6 +44,7 @@ import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
+import projekte as PJ                                         # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -61,12 +66,21 @@ BROWSER = (
 )
 
 
-# Ein Vortrag ausserhalb der Wurzel: sein Elternordner und sein Name.
-# Beim Start gesetzt, danach unveraendert. Mehr als einen gibt es je Lauf
-# nicht - damit bleibt ueberschaubar, was dieser Dienst sichtbar macht.
-EXTERN = None
-EXTERN_NAME = None
-PRAEFIX = "/extern/"
+# Das offene Projekt: {ordner, kennung, name} - oder None (Startseite).
+#
+# Ausgeliefert wird genau dieser Ordner, unter /projekt/, und kern/ der
+# Werkstatt unter /kern/ - fuer Vortraege, die ../kern/ laden. Frueher
+# ging bei einem Vortrag ausserhalb der Wurzel sein ganzer Elternordner
+# hinaus (/extern/), im Zweifel "Dokumente". Das gibt es nicht mehr.
+#
+# Die Kennung ist zufaellig und je Oeffnen neu. Jeder Aufruf, der ein
+# Projekt braucht, traegt sie (?vortrag=); passt sie nicht, antwortet der
+# Dienst 409 - so schreibt ein alter Tab nach einem Wechsel nicht in das
+# neue Projekt.
+PROJEKT = None
+PROJEKT_PRAEFIX = "/projekt/"
+KERN_PRAEFIX = "/kern/"
+WECHSEL = threading.Lock()
 
 # Proben: eine Fassung der folien.js, die noch nicht geschrieben ist. Der
 # versteckte iframe der Werkstatt laedt sie, um einen Vorschlag des Modells
@@ -141,7 +155,11 @@ def modellstand():
 # Token aus parent.location, Schreibweg, Schluessel, /api/ki auf Kosten des
 # Nutzers. Ueber Herkunftsgrenzen geht nur noch postMessage - und genau
 # das spricht die Fernsteuerung ohnehin.
+#
+# Je Projekt ein neuer Port: Eine Vorschau des alten Projekts bekommt so
+# keine Herkunft, unter der sie Dateien des neuen laden koennte.
 VORSCHAU_PORT = None
+VORSCHAU_SERVER = None
 
 # Was statisch nie hinausgeht, auch nicht unter /extern/: Punktordner
 # (.git, .slidewright mit dem Verlauf), Schluesseldateien, und
@@ -170,52 +188,84 @@ def unterhalb(pfad, basis):
 
 
 def vortraege():
-    """Jeder Unterordner mit index.html ist ein Vortrag."""
+    """Die Vortraege neben kern/ - fuer die Liste der Vorlagen."""
     aus = []
     for name in sorted(os.listdir(WURZEL)):
         if name in ("kern", "werkstatt", "host", "werkzeug", "docs"):
             continue
         if os.path.isfile(os.path.join(WURZEL, name, "index.html")):
             aus.append(name)
-    if EXTERN_NAME and EXTERN_NAME not in aus:
-        aus.append(EXTERN_NAME)
     return aus
 
 
-def vortragsordner(vortrag):
-    """Der Ordner eines Vortrags. Kein .., kein kern/, nichts Erfundenes."""
-    if not vortrag or "/" in vortrag or "\\" in vortrag or vortrag.startswith("."):
-        raise ValueError("Unzulaessiger Vortragsname.")
-    if EXTERN_NAME and vortrag == EXTERN_NAME:
-        return os.path.join(EXTERN, EXTERN_NAME)
-    if vortrag not in vortraege():
-        raise ValueError("Unbekannter Vortrag: " + vortrag)
-    return os.path.join(WURZEL, vortrag)
+class Gewechselt(ValueError):
+    """Die Kennung passt nicht zum offenen Projekt - 409."""
 
 
-def externen_vortrag_festlegen(pfad):
-    """Nimmt einen Vortrag ausserhalb der Wurzel an.
+def vortragsordner(kennung):
+    """Der Ordner des offenen Projekts - nur mit seiner Kennung."""
+    if not PROJEKT:
+        raise Gewechselt("Kein Projekt offen.")
+    if not kennung or not secrets.compare_digest(str(kennung), PROJEKT["kennung"]):
+        raise Gewechselt("Das Projekt wurde gewechselt - bitte die Werkstatt neu laden.")
+    return PROJEKT["ordner"]
 
-    Ausgeliefert wird dann nicht nur sein Ordner, sondern sein
-    **Elternordner** unter /extern/. Das muss so sein: Ein Vortrag laedt
-    seine Engine ueber ../kern/ oder ../gemeinsam/, und ohne die Nachbarn
-    bliebe die Vorschau weiss.
 
-    Geschrieben wird trotzdem nur seine folien.js - der Schreibweg kennt
-    diesen Umweg nicht.
-    """
-    global EXTERN, EXTERN_NAME
-    pfad = os.path.abspath(pfad.rstrip("/\\"))
+def projekt_setzen(ordner):
+    """Macht ordner zum offenen Projekt. Er muss ein Vortrag sein; ob ihm
+    vertraut wird, hat der Aufrufer vorher geklaert (projekte.py)."""
+    global PROJEKT
+    ordner = os.path.realpath(os.path.abspath(ordner))
+    if not PJ.ist_vortrag(ordner):
+        raise PJ.ProjektFehler("In diesem Ordner liegt kein Vortrag (keine index.html).")
+    PROJEKT = {"ordner": ordner, "kennung": secrets.token_urlsafe(9),
+               "name": os.path.basename(ordner)}
+    PROBEN.clear()
+    return PROJEKT
+
+
+def ordner_zum_start(angabe):
+    """Was beim Start angegeben wurde: ein Name neben kern/ oder ein Pfad."""
+    if angabe in vortraege():
+        return os.path.join(WURZEL, angabe)
+    pfad = os.path.abspath(angabe.rstrip("/\\"))
     if not os.path.isfile(os.path.join(pfad, "index.html")):
         raise ValueError("Kein Vortrag (keine index.html): " + pfad)
-    eltern = os.path.dirname(pfad)
-    name = os.path.basename(pfad)
-    if not name or not eltern:
-        raise ValueError("Pfad ohne Ordnernamen: " + pfad)
-    if unterhalb(pfad, WURZEL):
-        return os.path.relpath(pfad, WURZEL).replace(os.sep, "/")
-    EXTERN, EXTERN_NAME = eltern, name
-    return name
+    return pfad
+
+
+def vorschau_adresse():
+    return "http://127.0.0.1:%d%sindex.html" % (VORSCHAU_PORT or 0, PROJEKT_PRAEFIX)
+
+
+def werkstatt_adresse():
+    """Die Adresse des Fensters - mit Projekt oder fuer die Startseite."""
+    a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s" % (PORT or 0, TOKEN)
+    if PROJEKT:
+        a += "&vortrag=%s&v=%s" % (urllib.parse.quote(PROJEKT["kennung"]),
+                                   urllib.parse.quote(vorschau_adresse()))
+    return a
+
+
+def vorschau_starten():
+    """Den Vorschau-Dienst (neu) starten - auf einem neuen Port."""
+    global VORSCHAU_PORT, VORSCHAU_SERVER
+    alt = VORSCHAU_SERVER
+    port = freier_port()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), VorschauDienst)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    VORSCHAU_PORT, VORSCHAU_SERVER = port, srv
+    if alt is not None:
+        threading.Thread(target=lambda: (alt.shutdown(), alt.server_close()), daemon=True).start()
+
+
+def projekt_wechseln(ordner):
+    """Ein anderes Projekt oeffnen: neue Kennung, neuer Vorschau-Port, alte
+    Proben weg. Liefert die neue Adresse des Fensters."""
+    with WECHSEL:
+        projekt_setzen(ordner)
+        vorschau_starten()
+        return werkstatt_adresse()
 
 
 def sicherer_pfad(vortrag):
@@ -229,7 +279,18 @@ def waehler_oeffnen(art):
     Tk gehoert dem Hauptthread; dieser Dienst beantwortet Anfragen aber in
     vielen. Ein kurzlebiger Unterprozess umgeht das, stirbt mit dem Dialog
     und kann den Dienst nicht mitreissen, wenn Tk fehlt.
+
+    Nur fuer die Pruefungen: Zeigt SW_PRUEF_WAEHLER auf eine Datei, ist ihr
+    Inhalt die Auswahl (leer: abgebrochen). Ein Dialog des Betriebssystems
+    liesse sich ohne Fenster nicht bedienen.
     """
+    attrappe = os.environ.get("SW_PRUEF_WAEHLER")
+    if attrappe:
+        try:
+            with open(attrappe, encoding="utf-8") as f:
+                return f.read().strip() or None
+        except OSError:
+            return None
     programm = (
         "import sys, tkinter, tkinter.filedialog\n"
         "w = tkinter.Tk(); w.withdraw(); w.attributes('-topmost', True)\n"
@@ -338,25 +399,37 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def log_message(self, form, *args):
         pass                                   # das Terminal bleibt ruhig
 
-    def translate_path(self, pfad):
-        """Adressen unter /extern/ zeigen in den Ordner des externen Vortrags.
+    def _abbildung(self, pfad):
+        """(Basis, voller Pfad) fuer eine Adresse - oder None.
 
-        Alles andere bleibt in der Wurzel. Was aus dem erlaubten Ordner
-        herauszeigt, landet auf einem Namen, den es nicht gibt - die
-        Antwort ist dann 404 und nicht der Inhalt einer fremden Datei.
+        /projekt/ ist der Ordner des offenen Projekts, /kern/ das kern/ der
+        Werkstatt (fuer Vortraege, die ../kern/ laden), /werkstatt/ und
+        /docs/ die Werkstatt selbst. Sonst gibt es nichts."""
+        rein = urllib.parse.unquote(urllib.parse.urlparse(pfad).path)
+        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT:
+            basis, rest = PROJEKT["ordner"], rein[len(PROJEKT_PRAEFIX):]
+        elif rein.startswith(KERN_PRAEFIX):
+            basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
+        elif rein.startswith(("/werkstatt/", "/docs/")):
+            basis, rest = WURZEL, rein.lstrip("/")
+        else:
+            return None
+        voll = os.path.normpath(os.path.join(basis, rest))
+        if not unterhalb(voll, basis):
+            return None
+        return basis, voll
+
+    def translate_path(self, pfad):
+        """Was aus den erlaubten Ordnern herauszeigt, landet auf einem
+        Namen, den es nicht gibt - die Antwort ist dann 404 und nicht der
+        Inhalt einer fremden Datei.
 
         Der Platzhalter muss ein **gueltiger** Dateiname sein. Mit einem
         NUL-Byte darin wirft schon os.path.isdir(), und der Handler
         beendet die Verbindung ohne Antwort, statt 404 zu sagen.
         """
-        rein = urllib.parse.urlparse(pfad).path
-        if EXTERN and rein.startswith(PRAEFIX):
-            rest = urllib.parse.unquote(rein[len(PRAEFIX):])
-            voll = os.path.normpath(os.path.join(EXTERN, rest))
-            if not unterhalb(voll, EXTERN):
-                return os.path.join(EXTERN, "nicht-erlaubt")
-            return voll
-        return super().translate_path(pfad)
+        ab = self._abbildung(pfad)
+        return ab[1] if ab else os.path.join(WURZEL, "nicht-erlaubt")
 
     # ---------------------------------------------------------------- GET
 
@@ -390,19 +463,23 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if pfad.startswith("/werkstatt/") or pfad == "/docs/vortrag-bauen.md":
             return True
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        return (frage.get("probe") or [""])[0] in PROBEN
+        return (pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) and
+                (frage.get("probe") or [""])[0] in PROBEN)
 
     def _statisch_verboten(self):
         """Darf diese Adresse als Datei ausgeliefert werden?"""
         try:
-            voll = os.path.realpath(self.translate_path(self.path))
+            ab = self._abbildung(self.path)
         except Exception:
             return True
-        basis = os.path.realpath(EXTERN if (EXTERN and
-                                            urllib.parse.urlparse(self.path).path.startswith(PRAEFIX))
-                                 else WURZEL)
-        rel = os.path.relpath(voll, basis) if unterhalb(voll, basis) else voll
-        teile = [x for x in rel.replace("\\", "/").split("/") if x]
+        if not ab:
+            return True
+        basis, voll = os.path.realpath(ab[0]), os.path.realpath(ab[1])
+        if not unterhalb(voll, basis):
+            return True                       # ein Link, der hinauszeigt
+        rel = os.path.relpath(voll, basis)
+        # "." ist der Ordner selbst (die Ordneradresse /projekt/), kein Punktordner
+        teile = [x for x in rel.replace("\\", "/").split("/") if x and x != "."]
         if any(x.startswith(".") for x in teile):
             return True
         name = os.path.basename(voll).lower()
@@ -427,7 +504,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     def list_directory(self, pfad):
         """Keine Ordnerlisten. Was hier liegt, soll niemand durchblaettern
-        koennen - unter /extern/ waere das sonst der Benutzerordner."""
+        koennen."""
         self.send_error(404)
         return None
 
@@ -458,8 +535,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._probe_seite()
 
         if pfad.startswith("/api/"):
-            if not self._befugt():
+            if not self._befugt() or not self._projekt_passt(pfad):
                 return
+            if pfad == "/api/projekte":
+                return self._projekte()
             if pfad == "/api/ki":
                 return self._json(modellstand())
             if pfad == "/api/abo":
@@ -518,6 +597,80 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def _vortrag(self):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (frage.get("vortrag") or [""])[0]
+
+    # Was ein offenes Projekt braucht - mit der passenden Kennung
+    BRAUCHT_PROJEKT = ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf",
+                       "/api/lage", "/api/export", "/api/probe", "/api/probelauf")
+
+    def _projekt_passt(self, pfad):
+        """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
+        passt. Meldet selbst."""
+        if pfad not in self.BRAUCHT_PROJEKT:
+            return True
+        try:
+            vortragsordner(self._vortrag())
+            return True
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return False
+
+    # ---------------------------------------------------------- Projekte
+
+    def _projekte(self):
+        return self._json({
+            "offen": {"name": PROJEKT["name"], "ordner": PROJEKT["ordner"]} if PROJEKT else None,
+            "liste": PJ.liste(),
+        })
+
+    def _projekt(self):
+        """Projekt oeffnen, neu anlegen oder vergessen.
+
+        {tun: "oeffnen", pfad?, bestaetigt?} - ohne pfad der Ordnerdialog
+        {tun: "neu", name, eltern?}           - ohne eltern der Ordnerdialog
+        {tun: "vergessen", pfad}
+
+        Antwort: {adresse} (dann laedt die Oberflaeche dorthin neu),
+        {rueckfrage, pfad} (zweiter Klick noetig), {abgebrochen: true},
+        {fehler} oder {liste}.
+        """
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 10000)).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError
+        except ValueError:
+            self.send_error(400, "Erwartet wird ein Objekt.")
+            return
+        tun = daten.get("tun")
+        try:
+            if tun == "vergessen":
+                PJ.vergessen(str(daten.get("pfad") or ""))
+                return self._json({"liste": PJ.liste()})
+            if tun == "oeffnen":
+                pfad = daten.get("pfad") or waehler_oeffnen("ordner")
+                if not pfad:
+                    return self._json({"abgebrochen": True})
+                # Erst, ob der Ordner ueberhaupt ein Projekt sein darf - dann,
+                # ob ein Vortrag darin liegt
+                frage = PJ.pruefen(pfad)
+                if not PJ.ist_vortrag(pfad):
+                    raise PJ.ProjektFehler("In diesem Ordner liegt kein Vortrag (keine index.html). "
+                                           "Mit „Neu“ laesst sich einer anlegen.")
+                # Wem schon vertraut wurde, der fragt beim Wiederoeffnen nicht
+                if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
+                    return self._json({"rueckfrage": frage, "pfad": pfad})
+                return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad))})
+            if tun == "neu":
+                eltern = daten.get("eltern") or waehler_oeffnen("ordner")
+                if not eltern:
+                    return self._json({"abgebrochen": True})
+                ziel = PJ.neu_aus_vorlage(eltern, daten.get("name"), WURZEL)
+                return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ziel))})
+        except PJ.ProjektFehler as e:
+            return self._json({"fehler": str(e)})
+        except OSError as e:
+            return self._json({"fehler": "Das ging nicht (%s)." % type(e).__name__})
+        self.send_error(400, "Erwartet: tun = oeffnen, neu oder vergessen")
 
     def _json(self, daten, code=200):
         roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")
@@ -655,17 +808,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             self.send_error(400, str(e))
             return
-        extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
         self._json({
             "vortrag": vortrag,
-            "extern": extern,
+            "name": PROJEKT["name"],
             "ordner": ordner,
             # Die Vorschau liegt auf dem zweiten Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
-            "vorschau": ("http://127.0.0.1:%d" % (VORSCHAU_PORT or 0)) + (
-                        (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
-                        if extern else
-                        ("/" + urllib.parse.quote(vortrag) + "/index.html")),
+            "vorschau": vorschau_adresse(),
         })
 
     def _schluessel_setzen(self):
@@ -787,9 +936,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self._json({"probe": nr, "url": self._probe_adresse(vortrag, nr)})
 
     def _probe_adresse(self, vortrag, nr):
-        extern = bool(EXTERN_NAME and vortrag == EXTERN_NAME)
-        return ((PRAEFIX if extern else "/") + urllib.parse.quote(vortrag) +
-                "/index.html?probe=" + nr)
+        return PROJEKT_PRAEFIX + "index.html?probe=" + nr
 
     def _probelauf(self):
         """Laesst eine abgelegte Probe in einem eigenen Chrome ohne Netz
@@ -883,8 +1030,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if not pfad.startswith("/api/"):
             self.send_error(404)
             return
-        if not self._befugt():
+        if not self._befugt() or not self._projekt_passt(pfad):
             return
+        if pfad == "/api/projekt":
+            return self._projekt()
         if pfad == "/api/unterlagen":
             return self._unterlagen_schreiben()
         if pfad == "/api/schluessel":
@@ -958,7 +1107,7 @@ class VorschauDienst(Dienst):
         if not self._host_passt():
             return
         pfad = urllib.parse.urlparse(self.path).path
-        if pfad.startswith(("/api/", "/werkstatt/", "/host/")) or "probe" in \
+        if not pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) or "probe" in \
                 urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query):
             self.send_error(404)
             return
@@ -992,8 +1141,8 @@ def fenster_oeffnen(adresse):
 def main():
     parser = argparse.ArgumentParser(description="Slidewright-Werkstatt oeffnen.")
     parser.add_argument("vortrag", nargs="?",
-                        help="Ordnername (z.B. 01-1_ISA) oder ein Pfad zu "
-                             "einem Vortrag ausserhalb dieses Projekts")
+                        help="Ordnername neben kern/ (z.B. vorlage) oder ein Pfad zu "
+                             "einem Vortrag; ohne: die Projektauswahl")
     parser.add_argument("--kein-fenster", action="store_true",
                         help="nur den Dienst starten, nichts oeffnen")
     parser.add_argument("--abo", action="store_true",
@@ -1005,62 +1154,30 @@ def main():
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
 
-    # Ein Pfad statt eines Namens: Vortrag ausserhalb der Wurzel
-    if a.vortrag and (os.sep in a.vortrag or "/" in a.vortrag
-                      or os.path.isdir(a.vortrag)):
+    global PORT, MODELLWEG
+    # Ein Projekt beim Start: ein Name neben kern/ oder ein Pfad. Wer es
+    # so angibt, hat gewaehlt - eine Rueckfrage (Sammelordner) entfaellt.
+    if a.vortrag:
         try:
-            a.vortrag = externen_vortrag_festlegen(a.vortrag)
-        except ValueError as e:
+            ordner = ordner_zum_start(a.vortrag)
+            PJ.pruefen(ordner)
+            projekt_setzen(PJ.vertrauen(ordner))
+        except (ValueError, PJ.ProjektFehler) as e:
             sys.exit("[werkstatt] " + str(e))
 
-    vorhanden = vortraege()
-    if not vorhanden:
-        sys.exit("[werkstatt] Kein Vortrag gefunden (kein Ordner mit index.html).")
-
-    vortrag = a.vortrag
-    if not vortrag:
-        print("[werkstatt] Welcher Vortrag?")
-        for i, v in enumerate(vorhanden, 1):
-            print("   %d  %s" % (i, v))
-        wahl = input("[werkstatt] Nummer oder Name: ").strip()
-        vortrag = vorhanden[int(wahl) - 1] if wahl.isdigit() else wahl
-    if vortrag not in vorhanden:
-        sys.exit("[werkstatt] Unbekannt: %s\n   Vorhanden: %s"
-                 % (vortrag, ", ".join(vorhanden)))
-
-    global PORT, VORSCHAU_PORT, MODELLWEG
     # --abo waehlt fuer diesen Start; sonst gilt, was zuletzt in der
     # Oberflaeche gewaehlt wurde - wenn Claude Code noch da ist
     gemerkt = weg_gemerkt()
     if a.abo or (gemerkt == "abo" and KA.programm()):
         MODELLWEG = KA
-    port = freier_port()
-    PORT = port
-    VORSCHAU_PORT = freier_port()
-    # Die Vorschauadresse kommt mit, weil die Oberflaeche sie beim ersten
-    # Zeichnen braucht - ein Nachfragen waere ein Flackern. Sie zeigt auf
-    # den zweiten Port: eine andere Herkunft als die Werkstatt.
-    vorschau = ("http://127.0.0.1:%d" % VORSCHAU_PORT) + (
-                (PRAEFIX + urllib.parse.quote(vortrag) + "/index.html")
-                if EXTERN_NAME == vortrag else
-                ("/" + urllib.parse.quote(vortrag) + "/index.html"))
-    adresse = ("http://127.0.0.1:%d/werkstatt/ui/index.html"
-               "?vortrag=%s&t=%s&v=%s"
-               % (port, urllib.parse.quote(vortrag), TOKEN,
-                  urllib.parse.quote(vorschau)))
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Dienst)
+    PORT = freier_port()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Dienst)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    vorschau_server = http.server.ThreadingHTTPServer(("127.0.0.1", VORSCHAU_PORT),
-                                                      VorschauDienst)
-    threading.Thread(target=vorschau_server.serve_forever, daemon=True).start()
+    vorschau_starten()
+    adresse = werkstatt_adresse()
 
-    print("[werkstatt] Vortrag: " + vortrag)
-    if EXTERN:
-        print("[werkstatt] ausserhalb des Projekts: " +
-              os.path.join(EXTERN, EXTERN_NAME))
-        print("[werkstatt] ausgeliefert wird dafuer " + EXTERN +
-              " (der Vortrag braucht seine Nachbarordner)")
+    print("[werkstatt] " + ("Projekt: " + PROJEKT["ordner"] if PROJEKT
+                            else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))
     print("[werkstatt] " + adresse)
     if MODELLWEG is KA:
         print("[werkstatt] Modell ueber Claude Code (claude.ai-Abo): " +

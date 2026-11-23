@@ -5,7 +5,7 @@
 pruefe_dienst.py spricht mit dem laufenden Dienst. Hier wird werkstatt.py
 nur importiert und Stueck fuer Stueck geprueft: die Klammerpruefung (das
 zweite Netz gegen die weisse Seite, dieselbe Heuristik wie in
-folien_quelle.js), Vortragsnamen, der gemerkte Weg zum Modell, der
+folien_quelle.js), das offene Projekt, der gemerkte Weg zum Modell, der
 Dateidialog und der Start mit falschen Argumenten. Kein Browser, kein Netz.
 Rueckgabewert 0, wenn alles besteht.
 """
@@ -90,37 +90,59 @@ def main():
         pruefe("bilanz: die Vorlage ohne ihre letzte geschweifte Klammer",
                W.bilanz_stimmt(ohne[:k] + ohne[k + 1:]), False)
 
-        print("== Vortragsnamen")
-        for name in ("", ".", "..", ".slidewright", "a/b", "a\\b", "../vorlage"):
-            wirft("unzulaessiger Name %r" % name, ValueError, lambda n=name: W.vortragsordner(n))
-        wirft("unbekannter Vortrag", ValueError, lambda: W.vortragsordner("gibtsnicht"))
+        print("== Das offene Projekt")
+        W.PROJEKT = None
+        wirft("ohne Projekt: keine Kennung passt", W.Gewechselt, lambda: W.vortragsordner("x"))
+        pruefe("ohne Projekt: die Adresse der Startseite, ohne Kennung",
+               "vortrag=" not in W.werkstatt_adresse() and "t=" in W.werkstatt_adresse(), True)
+        leer = os.path.join(profil, "ohneindex")
+        os.makedirs(leer)
+        wirft("ein Ordner ohne index.html wird kein Projekt", W.PJ.ProjektFehler,
+              lambda: W.projekt_setzen(leer))
+        vorlage = os.path.join(W.WURZEL, "vorlage")
+        pr = W.projekt_setzen(vorlage)
+        pruefe("Projekt gesetzt: Ordner und Name", (pr["ordner"], pr["name"]),
+               (os.path.realpath(vorlage), "vorlage"))
+        pruefe("die Kennung ist zufaellig und lang genug", len(pr["kennung"]) >= 10, True)
+        pruefe("mit der Kennung: der Ordner", W.vortragsordner(pr["kennung"]), pr["ordner"])
+        for falsch in ("", "vorlage", pr["kennung"] + "x", pr["kennung"][:-1], None):
+            wirft("fremde Kennung %r: Gewechselt" % (falsch,), W.Gewechselt,
+                  lambda f=falsch: W.vortragsordner(f))
+        pruefe("Gewechselt ist ein ValueError (alte Handler fangen es)",
+               issubclass(W.Gewechselt, ValueError), True)
+        W.PROBEN["alt"] = "x"
+        zweite = W.projekt_setzen(vorlage)["kennung"]
+        pruefe("neu oeffnen: neue Kennung", zweite != pr["kennung"], True)
+        wirft("... die alte passt nicht mehr", W.Gewechselt, lambda: W.vortragsordner(pr["kennung"]))
+        pruefe("... und alte Proben sind weg", W.PROBEN, {})
+        pruefe("sicherer_pfad endet auf folien.js",
+               W.sicherer_pfad(zweite).endswith(os.path.join("vorlage", "folien.js")), True)
+        W.PORT, W.VORSCHAU_PORT = 1234, 5678
+        a = W.werkstatt_adresse()
+        pruefe("mit Projekt: Kennung und Vorschau in der Adresse",
+               "vortrag=" + zweite in a and "5678" in a and "/projekt/index.html" in
+               W.urllib.parse.unquote(a), True)
+        pruefe("die Vorschau liegt auf dem eigenen Port unter /projekt/",
+               W.vorschau_adresse(), "http://127.0.0.1:5678/projekt/index.html")
         pruefe("kern/ ist kein Vortrag", "kern" in W.vortraege(), False)
         pruefe("werkstatt/ ist kein Vortrag", "werkstatt" in W.vortraege(), False)
         pruefe("die Vorlage ist einer", "vorlage" in W.vortraege(), True)
-        pruefe("sicherer_pfad endet auf folien.js",
-               W.sicherer_pfad("vorlage").endswith(os.path.join("vorlage", "folien.js")), True)
+
+        print("== Start: Name oder Pfad")
+        pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), vorlage)
+        wirft("ein Ordner ohne index.html", ValueError, lambda: W.ordner_zum_start(leer))
+        wirft("einen, den es nicht gibt", ValueError, lambda: W.ordner_zum_start("gibtsnicht"))
+        fremd = os.path.join(profil, "aussen", "fremd")
+        os.makedirs(fremd)
+        io.open(os.path.join(fremd, "index.html"), "w").write("<p>x</p>")
+        pruefe("ein Pfad ausserhalb", W.ordner_zum_start(fremd + os.sep), fremd)
 
         print("== unterhalb")
         pruefe("derselbe Ordner", W.unterhalb(profil, profil), True)
         pruefe("ein Unterordner", W.unterhalb(os.path.join(profil, "x"), profil), True)
         pruefe("Nachbar mit gleichem Anfang", W.unterhalb(profil + "x", profil), False)
         pruefe("darueber", W.unterhalb(os.path.dirname(profil), profil), False)
-
-        print("== Vortrag ausserhalb der Wurzel")
-        leer = os.path.join(profil, "ohneindex")
-        os.makedirs(leer)
-        wirft("ohne index.html: abgelehnt", ValueError, lambda: W.externen_vortrag_festlegen(leer))
-        pruefe("ein Pfad innerhalb der Wurzel wird zum Namen",
-               W.externen_vortrag_festlegen(os.path.join(W.WURZEL, "vorlage") + os.sep), "vorlage")
-        pruefe("... und setzt keinen externen Ordner", W.EXTERN, None)
-        fremd = os.path.join(profil, "aussen", "fremd")
-        os.makedirs(fremd)
-        io.open(os.path.join(fremd, "index.html"), "w").write("<p>x</p>")
-        pruefe("ein Pfad ausserhalb: sein Name", W.externen_vortrag_festlegen(fremd), "fremd")
-        pruefe("... der Elternordner wird ausgeliefert", W.EXTERN, os.path.dirname(fremd))
-        pruefe("... und er steht in der Liste", "fremd" in W.vortraege(), True)
-        pruefe("... sein Ordner ist der externe", W.vortragsordner("fremd"), fremd)
-        W.EXTERN = W.EXTERN_NAME = None
+        W.PROJEKT = None
 
         print("== Der gemerkte Weg zum Modell")
         datei = os.path.join(W.S.ordner(), W.WEG_DATEI)
@@ -204,7 +226,7 @@ def main():
             sys.argv = argv
             wirft("Start: " + was, SystemExit, W.main)
         sys.argv = echt_argv
-        W.EXTERN = W.EXTERN_NAME = None
+        W.PROJEKT = None
     finally:
         shutil.rmtree(profil, ignore_errors=True)
 

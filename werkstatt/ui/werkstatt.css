@@ -270,7 +270,7 @@ aside {
 #liste {
   border-right: 1px solid var(--linie);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   overflow: hidden;
   padding-bottom: 12px;
 }
@@ -1121,3 +1121,135 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
    Gehaeuse (eingefroren) weiter - die Klasse bleibt harmlos und aendert
    nichts mehr. Eine helle Fassung kommt, wenn jemand sie braucht, als
    eigener Variablensatz hier. */
+
+
+/* ---------------------------------------------------------------- Projekte */
+
+/* Oben links das offene Projekt, wie bei Claude. Ein Klick zeigt die
+   letzten Projekte darunter, ueber der Folienliste. */
+#projektkopf {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  margin: -4px 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--linie);
+}
+#projektkopf[hidden] { display: none; }
+#b-projekt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+#projektname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#b-projekt .pfeil { color: var(--leise); font-size: 11px; }
+#projektwahl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 4px);
+  z-index: 20;
+  background: var(--feld);
+  border: 1px solid var(--linie);
+  border-radius: var(--rund-gross);
+  box-shadow: var(--schatten);
+  padding: 8px;
+}
+#projektwahl[hidden] { display: none; }
+#projektwahl .zwischen {
+  margin: 0 4px 6px;
+  font-family: var(--fest);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--leise);
+}
+#b-projekt-oeffnen { width: 100%; margin-top: 6px; justify-content: center; }
+
+.projektliste { list-style: none; margin: 0; padding: 0; }
+.projektliste li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--rund);
+}
+.projektliste li:hover { background: var(--hebung); }
+.projektliste .projektwahl {
+  min-width: 0;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+  padding: 6px 8px;
+  display: block;
+}
+.projektliste .projektwahl:hover { background: none; border-color: transparent; }
+.projektliste .pname { display: block; font-size: 13px; color: var(--tinte);
+                       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projektliste .portort { display: block; font-family: var(--fest); font-size: 11px; color: var(--leise);
+                         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl;
+                         text-align: left; }
+.projektliste li.hier .pname { color: var(--primaer); font-weight: 600; }
+.projektliste li.fehlt .pname { color: var(--leise); text-decoration: line-through; }
+.projektliste li.fehlt .portort::before { content: 'fehlt · '; color: var(--warn); }
+.projektliste .vergessen { background: none; border-color: transparent; color: var(--leise); padding: 4px 8px; }
+.projektliste .vergessen:hover { color: var(--tinte); }
+
+/* Ohne Projekt: nur die Startseite unter der Kopfleiste */
+body.ohneprojekt #raum, body.ohneprojekt #unten,
+body.ohneprojekt #b-wahl, body.ohneprojekt #b-export, body.ohneprojekt #b-verlauf,
+body.ohneprojekt #b-neu, body.ohneprojekt #k-unterlagen, body.ohneprojekt #speicherstand { display: none; }
+#startseite { grid-row: 2 / 4; overflow-y: auto; display: grid; place-items: start center; padding: 8vh 16px; }
+#startseite[hidden] { display: none; }
+.startkarte { width: 560px; max-width: 100%; }
+.startkarte h1 { margin: 0 0 8px; font-size: 26px; font-weight: 600; letter-spacing: -0.015em; }
+.startkarte h2 {
+  margin: 28px 0 8px;
+  font-family: var(--fest);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--leise);
+}
+.startknoepfe { display: flex; gap: 8px; margin-top: 16px; }
+.startknoepfe button { padding: 8px 14px; font-size: 13px; }
+#startliste li { border: 1px solid var(--linie); background: var(--karte); margin-bottom: 6px; }
+#startliste li:hover { background: var(--feld); }
+
+/* Blaetter fuer Neu und Rueckfrage - wie die anderen Blaetter */
+.blattgrund {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 7, 12, 0.66);
+}
+.blattgrund[hidden] { display: none; }
+.feldname {
+  display: block;
+  margin: 4px 0 6px;
+  font-family: var(--fest);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--leise);
+}
+#neuname {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  color: var(--tinte);
+  background: var(--papier);
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+}
+#neuname:focus { outline: none; border-color: var(--primaer-kraeftig); }

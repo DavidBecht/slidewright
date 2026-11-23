@@ -63,9 +63,17 @@ Die **Werkstatt** zeigt die Folie live neben dem Code, listet alle Folien zum
 Umsortieren und macht die Textfelder direkt änderbar:
 
 ```bash
+python host/lokal/werkstatt.py           # als eigenes Fenster: zeigt die Projekte
+python host/lokal/werkstatt.py vorlage   # gleich die Vorlage öffnen
 python host/vscode/bauen.py              # VS-Code-Erweiterung bauen und installieren
-python host/lokal/werkstatt.py vorlage   # als eigenes Fenster, ohne Installation
 ```
+
+**Projekte:** Ein Projekt ist ein Ordner mit einem Vortrag. Links oben in
+der Werkstatt stehen die letzten; *Neues Projekt* legt einen Ordner mit
+den Dateien der Vorlage und einer Kopie von `kern/` an — der läuft danach
+auch ohne Werkstatt per Doppelklick. Einen Ordner zu öffnen heißt, ihm zu
+vertrauen; Laufwerke, der Benutzerordner und Systemordner gehen nicht,
+Desktop, Dokumente und Downloads nur mit einer Rückfrage.
 
 In VS Code dann in der Befehlspalette: **Slidewright: Werkstatt öffnen**.
 Mehr dazu in [`werkstatt/README.md`](werkstatt/README.md).

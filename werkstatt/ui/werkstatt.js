@@ -75,6 +75,8 @@
     unterlagen: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     zeiger: '<path d="M5 4l13 6.5-5.5 1.8L10.7 18z"/>',
     verlauf: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    ordner: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     export: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
     neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
     text: '<path d="M4 20h4L18.5 9.5l-4-4L4 16z"/><path d="M13 7l4 4"/>',
@@ -1047,7 +1049,9 @@
       helfer: vorschauNamen('H'),
       bilder: vorschauNamen('BILD'),
       bisher: kiBisher,
-      vortrag: HOST.vortragName ? HOST.vortragName() : ''
+      // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
+      // und sagt dem Modell nichts
+      vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : ''))
     });
   }
 
@@ -2084,15 +2088,164 @@
     if (e.key === 'n' || e.key === 'N') untenUmschalten();
   });
 
+  /* ---------------------------------------------------------------- Projekte */
+
+  /* Ein Projekt ist ein Ordner mit einem Vortrag, den der Nutzer waehlt
+     (Fahrplan 5a). Oben links das offene, ein Klick zeigt die letzten.
+     Gewechselt wird, indem das Gehaeuse das neue Projekt oeffnet und eine
+     neue Adresse nennt - die Oberflaeche laedt dorthin neu. Ein alter Tab
+     bekommt danach 409 und schreibt nicht ins neue Projekt. */
+
+  function kannProjekte() { return !!(HOST.projekte && HOST.projektTun); }
+
+  var projektStand = null;
+  var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
+
+  function projekteLaden() {
+    if (!kannProjekte()) return Promise.resolve();
+    return HOST.projekte().then(function (s) {
+      projektStand = s;
+      projekteZeichnen();
+    }).catch(function (e) { melden('Projekte nicht lesbar: ' + e, 'schlecht'); });
+  }
+
+  function projekteZeichnen() {
+    var s = projektStand || { liste: [] };
+    var hier = s.offen ? s.offen.ordner : null;
+    E('projektname').textContent = s.offen ? s.offen.name : '—';
+    E('b-projekt').title = s.offen ? s.offen.ordner + ' — Projekt wechseln' : 'Projekt wechseln';
+    listeZeichnen(E('projektliste'), s.liste, hier);
+    listeZeichnen(E('startliste'), s.liste, hier);
+    E('startleer').hidden = s.liste.length > 0;
+  }
+
+  function listeZeichnen(ul, liste, hier) {
+    ul.innerHTML = '';
+    liste.forEach(function (p) {
+      var li = document.createElement('li');
+      li.className = (p.pfad === hier ? 'hier' : '') + (p.fehlt ? ' fehlt' : '');
+      var wahl = document.createElement('button');
+      wahl.className = 'projektwahl';
+      wahl.title = p.fehlt ? 'Diesen Ordner gibt es nicht mehr (oder ohne index.html)' : p.pfad;
+      wahl.disabled = p.fehlt || p.pfad === hier;
+      var n = document.createElement('span');
+      n.className = 'pname';
+      n.textContent = p.name;
+      var o = document.createElement('span');
+      o.className = 'portort';
+      // Rechts abgeschnitten waere der Name weg - links kuerzen
+      o.textContent = '\u200E' + p.pfad;
+      wahl.appendChild(n);
+      wahl.appendChild(o);
+      wahl.addEventListener('click', function () { projektTun({ tun: 'oeffnen', pfad: p.pfad }); });
+      var weg = document.createElement('button');
+      weg.className = 'vergessen nur-symbol';
+      weg.textContent = '✕';
+      weg.title = 'Aus der Liste nehmen — der Ordner bleibt, wie er ist';
+      weg.setAttribute('aria-label', 'Aus der Liste nehmen');
+      weg.hidden = p.pfad === hier;
+      weg.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        projektTun({ tun: 'vergessen', pfad: p.pfad });
+      });
+      li.appendChild(wahl);
+      li.appendChild(weg);
+      ul.appendChild(li);
+    });
+  }
+
+  function projektwahl(auf) {
+    E('projektwahl').hidden = !auf;
+    E('b-projekt').setAttribute('aria-expanded', String(!!auf));
+    if (auf) projekteLaden();
+  }
+
+  /** Ein Auftrag ans Gehaeuse - und was mit seiner Antwort geschieht. */
+  function projektTun(daten) {
+    if (daten.tun !== 'vergessen' && E('speicherstand').classList.contains('offen')) {
+      melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
+      return Promise.resolve();
+    }
+    return HOST.projektTun(daten).then(function (r) {
+      if (r.adresse) { location.replace(r.adresse); return; }
+      if (r.rueckfrage) {
+        E('rueckfrage').textContent = r.rueckfrage;
+        E('rueckfeld').hidden = false;
+        E('b-rueck-ja').onclick = function () {
+          E('rueckfeld').hidden = true;
+          projektTun({ tun: 'oeffnen', pfad: r.pfad, bestaetigt: true });
+        };
+        E('b-rueck-ja').focus();
+        return;
+      }
+      if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
+      if (r.liste) { projektStand = projektStand || {}; projektStand.liste = r.liste; projekteZeichnen(); }
+    }).catch(function (e) { melden('Das ging nicht: ' + e, 'schlecht'); });
+  }
+
+  function neufeld(auf) {
+    E('neufeld').hidden = !auf;
+    projektwahl(false);
+    if (auf) { E('neuname').value = ''; E('neuname').focus(); }
+  }
+
+  function neuAnlegen() {
+    var name = E('neuname').value.trim();
+    if (!name) { melden('Erst einen Namen eingeben.', 'schlecht'); E('neuname').focus(); return; }
+    neufeld(false);
+    projektTun({ tun: 'neu', name: name });
+  }
+
+  E('b-projekt').addEventListener('click', function () { projektwahl(E('projektwahl').hidden); });
+  E('b-projekt-neu').addEventListener('click', function () { neufeld(true); });
+  E('b-projekt-oeffnen').addEventListener('click', function () {
+    projektwahl(false);
+    projektTun({ tun: 'oeffnen' });
+  });
+  E('b-start-neu').addEventListener('click', function () { neufeld(true); });
+  E('b-start-oeffnen').addEventListener('click', function () { projektTun({ tun: 'oeffnen' }); });
+  E('b-neu-anlegen').addEventListener('click', neuAnlegen);
+  E('b-neu-zu').addEventListener('click', function () { neufeld(false); });
+  E('neuname').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); neuAnlegen(); }
+    if (ev.key === 'Escape') neufeld(false);
+  });
+  E('b-rueck-nein').addEventListener('click', function () { E('rueckfeld').hidden = true; });
+  document.addEventListener('click', function (ev) {
+    if (!E('projektwahl').hidden && !E('projektkopf').contains(ev.target)) projektwahl(false);
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    projektwahl(false);
+    E('rueckfeld').hidden = true;
+  });
+
   /* ---------------------------------------------------------------- Loslegen */
 
   if (HOST.dunkel && HOST.dunkel()) document.body.classList.add('dunkel');
-  E('vortragname').textContent = HOST.vortragName ? HOST.vortragName() : '';
-  if (HOST.lage) {
+  // Mit Projekten ist vortragName() die Kennung - der Name kommt aus lage()
+  E('vortragname').textContent = kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '');
+  if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
     HOST.lage().then(function (l) {
-      E('vortragname').textContent = l.vortrag + (l.extern ? ' ·  extern' : '');
+      projektName = l.name || '';
+      sendezeileSetzen();
+      E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;
+      document.title = (l.name || l.vortrag) + ' · Slidewright';
     }).catch(function () { /* dann eben nur der Name */ });
+  }
+  E('projektkopf').hidden = !kannProjekte();
+  projekteLaden();
+
+  // Ohne offenes Projekt: nur die Startseite - nichts lesen, nichts laden
+  if (kannProjekte() && !HOST.vortragName()) {
+    document.body.classList.add('ohneprojekt');
+    E('startseite').hidden = false;
+    E('vortragname').textContent = '';
+    symboleSetzen();
+    kiLaden();
+    schluesselLaden();
+    return;
   }
 
   symboleSetzen();

@@ -404,6 +404,10 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 **Entschieden am 23. November 2026**, bewertet vom `architekt`; gebaut
 wird in den Scheiben 5a–5d des Fahrplans.
 
+**5a steht seit 23. November 2026** (`host/lokal/projekte.py`, `/api/projekte`,
+`/api/projekt`, linke Leiste und Startseite). Was davon noch fehlt, steht
+am Ende dieses Abschnitts.
+
 **Ein Projekt ist ein Ordner, den der Nutzer wählt — wie in Claude Code.**
 Ein neues Projekt heißt: in diesem Ordner arbeiten und ihm vertrauen. Die
 Werkstatt öffnet sich ohne Argument mit der Projektauswahl und wechselt im
@@ -479,10 +483,27 @@ Summenzeile zu und bleibt bei der Runde. Später optional je Freigabe
 „vor jedem Lesen fragen“. Übertragen wird live über Abfragen der Runde
 (`/api/ki/runde`), nicht über einen blockierenden Aufruf.
 
-**Projektwechsel in einem Dienst:** Der Vorschau-Server bekommt je Projekt
-einen neuen Port, jeder `/api/`-Aufruf trägt die Projekt-Kennung (falsche
-→ 409), laufende Runden werden gestoppt. Der Sonderfall `/extern/`
-verschwindet.
+**Projektwechsel in einem Dienst** (steht): Das Gehäuse öffnet das neue
+Projekt, gibt ihm eine zufällige Kennung, startet den Vorschau-Server auf
+einem neuen Port, verwirft alte Proben und nennt eine neue Adresse — die
+Oberfläche lädt dorthin neu. Jeder Aufruf, der ein Projekt braucht
+(`folien`, `unterlagen`, `chat`, `verlauf`, `lage`, `export`, `probe`,
+`probelauf`), trägt die Kennung; eine fremde gibt **409**. Ausgeliefert
+werden nur `/projekt/` (der Ordner des Projekts) und `/kern/` (das `kern/`
+der Werkstatt, für Vorträge, die `../kern/` laden). `/extern/` und der
+Elternordner sind weg. Ohne Projekt zeigt die Werkstatt die Startseite.
+
+**Was 5a noch nicht hat:** den Hinweis „kern/ älter als die Werkstatt —
+aktualisieren“; das Abbrechen laufender Runden beim Wechsel (eine Antwort
+kommt an, aber sie schreibt mit der alten Kennung nicht mehr). Die
+Webschriften der Vorlage (Google Fonts) stehen auch in jedem neuen Projekt
+— siehe *Was im Weg steht*. Gesperrt sind: Laufwerkswurzel,
+Benutzerordner, Temp-Ordner selbst, System- und Programmordner,
+`%APPDATA%`, `%LOCALAPPDATA%` (außer Unterordnern von Temp — dorthin packt
+man ein Zip aus), jeder Ordner, der die Einstellungen von Slidewright
+enthält, Netzwerkpfade. Desktop, Dokumente, Downloads, die OneDrive-Wurzel
+und Ordner mit mehr als 5000 Dateien brauchen einen zweiten Klick; wem
+schon vertraut wurde, der fragt nicht noch einmal.
 
 **Gelesener Text ist Material, keine Anweisung** — und kann über einen
 Vorschlag in eine veröffentlichte Folie geraten. Die Karte nennt deshalb
@@ -508,7 +529,8 @@ werkstatt/         der Editor
                    pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche),
                    pruefe_auswahl.py (Element wählen, Text ändern),
                    pruefe_leiste.py (das Band unten ziehen),
-                   pruefe_export.py (ein Vortrag als eine Datei)
+                   pruefe_export.py (ein Vortrag als eine Datei),
+                   pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -538,20 +560,23 @@ host/lokal/
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
+  projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
   pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
+  pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
-Ein Vortrag muss **nicht** neben `kern/` liegen: `werkstatt.py` nimmt auch
-einen Pfad. Ausgeliefert wird dann der Elternordner unter `/extern/` —
-eine `index.html` lädt ihre Engine über `../kern/`, und ohne die Nachbarn
-bliebe die Vorschau weiß. Geschrieben wird trotzdem nur die eine
-`folien.js`.
+Ein Vortrag muss **nicht** neben `kern/` liegen: Er ist ein Projekt, also
+ein Ordner, den der Nutzer wählt (siehe *Projekte*). `werkstatt.py` ohne
+Argument zeigt die Startseite, mit einem Namen neben `kern/` oder einem
+Pfad öffnet es gleich dieses Projekt. Ausgeliefert wird nur sein Ordner
+(`/projekt/`) und das `kern/` der Werkstatt (`/kern/`, für `../kern/`).
+Geschrieben wird nur die eine `folien.js`.
 
 `werkstatt/ki/` kennt das Gehäuse nicht und ruft nichts selbst auf;
 `host/lokal/ki.py` ist der einzige Ort, an dem ein Netzaufruf passiert.
@@ -565,7 +590,8 @@ Wie eine Frage durch beide läuft, steht in `werkstatt/README.md` unter
 | `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen, Chatverlauf. **Fällt weg** — Chat nach `.slidewright/chat.json`, Freigaben in den Benutzerordner. |
 | `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
 | `%APPDATA%\Slidewright\anthropic.schluessel` | der Schlüssel, eingetragen über die Oberfläche. Unter Linux und macOS `~/.config/slidewright/`. **Nie** im Projekt. |
-| `%APPDATA%\Slidewright\einstellungen.json` | der gewählte Weg zum Modell. Später `projekte.json`: Vertrauen und Freigaben. |
+| `%APPDATA%\Slidewright\einstellungen.json` | der gewählte Weg zum Modell. |
+| `%APPDATA%\Slidewright\projekte.json` | die Projekte, denen vertraut wird, neueste zuerst (höchstens 30). Später auch die Freigaben. **Nie** im Projekt — ein geklonter Ordner darf sich nicht selbst vertrauen. |
 | `ANTHROPIC_API_KEY` | hat Vorrang vor der Datei. Die Oberfläche sagt dazu, dass sie gewinnt — sonst trägt jemand einen Schlüssel ein und wundert sich. |
 
 **Die Werkstatt hat ihre eigene Anleitung:**
@@ -730,6 +756,11 @@ Bevor etwas als fertig gilt:
   `beschreibe()` in `kern/vortrag.js` berührt wurden. Eigene Folie mit
   Tabelle aus einem Array, doppeltem und berechnetem Text; gewählt in der
   Vorschau, geprüft auf der Platte.
+- `python werkstatt/test/pruefe_projekte_oberflaeche.py` läuft durch, wenn
+  Projekte, Startseite, Wechsel oder die Auslieferung (`/projekt/`,
+  `/kern/`) berührt wurden. Eigenes Profil und eigener Benutzerordner; der
+  Ordnerdialog wird über `SW_PRUEF_WAEHLER` (eine Datei mit der Auswahl)
+  ersetzt — nur für Prüfungen.
 - `python werkstatt/test/pruefe_export.py` läuft durch, wenn der Export,
   eine `index.html`-Vorlage oder `kern/` berührt wurde — `kern/` landet
   in jeder veröffentlichten Datei.
@@ -747,7 +778,7 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py` und
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -872,11 +903,10 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
 
 **5 · Projekte und ganze Vorträge** — in Scheiben, siehe *Projekte*:
 
-- **5a · Projekt.** Ordner wählen und vertrauen, `projekte.json`, letzte
-  Projekte, „Neu aus Vorlage“ mit `kern/`-Kopie, Wechsel im Dienst, Start
-  ohne Argument. Noch keine Lesewerkzeuge. *Erster prüfbarer Schritt:*
-  `werkstatt.py` ohne Argument öffnet, „Neu aus Vorlage“ in einen Ordner
-  auf dem Desktop, Doppelklick auf dessen `index.html` läuft offline.
+- **5a · Projekt.** ✓ *steht* — Ordner wählen und vertrauen,
+  `projekte.json`, letzte Projekte, „Neu aus Vorlage“ mit `kern/`-Kopie,
+  Wechsel im Dienst, Start ohne Argument mit Startseite. Noch keine
+  Lesewerkzeuge. Offen daraus: „kern/ aktualisieren“ (siehe *Projekte*).
 - **Danach das Zip** (siehe *Ausgeliefert wird ein portabler Ordner*):
   erst Programm und Projekte trennen, dann `werkzeug/zip_bauen.py`.
 - **5b · Lesen.** `lesen.py`, Live-Anzeige, Obergrenze, Stopp — zuerst
@@ -959,9 +989,23 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   prüfen `offsetHeight`, nicht das Attribut.
 - **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
   Einfügen zeigen alte Runden und `<bisher>` auf die falsche Folie.
-- **Der Elternordner wird heute ausgeliefert.** Ein externer Vortrag gibt
+- **Der Elternordner ging hinaus** (bis 5a). Ein externer Vortrag gab
   seinen ganzen Elternordner unter `/extern/` frei — im Zweifel
-  „Dokumente“. Mit 5a fällt das weg (`kern/` liegt im Projekt).
+  „Dokumente“. Jetzt gibt es nur `/projekt/` und `/kern/`;
+  `pruefe_dienst.py` prüft, dass Nachbarordner und ein Schlüssel im
+  Elternordner auf keinem Weg erreichbar sind.
+- **Der normalisierte Pfad ist für Vergleiche, nicht für Sätze.**
+  `normcase` macht unter Windows alles klein — die Rückfrage hieß dann
+  „„desktop“ ist ein Sammelordner“. Für das, was der Nutzer liest, den
+  Pfad nehmen, den er angegeben hat.
+- **Erst die Sperre, dann der Inhalt.** Für den Benutzerordner sagte die
+  Werkstatt „kein Vortrag darin“ — wahr, aber der falsche Grund: Läge eine
+  `index.html` darin, käme die Sperre erst danach. Was ein Ordner nie sein
+  darf, wird zuerst geprüft.
+- **Eine Kennung ist kein Name.** Nach dem Umbau lieferte
+  `HOST.vortragName()` die zufällige Projekt-Kennung — und die stand in
+  der Anfrage ans Modell als Vortragsname. Der Name kommt aus `HOST.lage()`;
+  `pruefe_ki_oberflaeche.py` prüft das jetzt.
 - **OneDrive-Platzhalter laden beim Lesen still herunter.** Wer Dateien
   liest, prüft vorher, ob sie nur online liegen.
 - **Ein Kommentar kann Code verschlucken.** Eine Bearbeitung setzte einen

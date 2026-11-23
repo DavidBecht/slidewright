@@ -18,7 +18,7 @@
   // Die Vorschauadresse kommt vom Dienst mit: Ein Vortrag ausserhalb des
   // Projekts liegt unter /extern/, einer darin direkt unter seinem Namen.
   // Das auszurechnen ist Sache des Gehaeuses, nicht der Oberflaeche.
-  var vorschau = par.get('v') || ('/' + encodeURIComponent(vortrag) + '/index.html');
+  var vorschau = par.get('v') || '/projekt/index.html';
 
   function api(pfad, zusatz, einstellungen) {
     var frage = '?vortrag=' + encodeURIComponent(vortrag) +
@@ -36,6 +36,22 @@
     name: 'lokal',
 
     vortragName: function () { return vortrag; },
+
+    /* ----------------------------------------------------- Projekte */
+
+    /** {offen: {name, ordner} | null, liste: [{pfad, name, zuletzt, fehlt}]} */
+    projekte: function () { return api('projekte').then(alsJson); },
+
+    /** {tun: 'oeffnen'|'neu'|'vergessen', …} - siehe werkstatt.py _projekt.
+        Liefert {adresse} (dorthin neu laden), {rueckfrage, pfad},
+        {abgebrochen}, {fehler} oder {liste}. */
+    projektTun: function (daten) {
+      return api('projekt', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(daten)
+      }).then(alsJson);
+    },
 
     vorschauUrl: function () { return vorschau; },
 

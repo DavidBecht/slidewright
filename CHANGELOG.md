@@ -16,6 +16,23 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Neu: Projekte
+
+Ein Projekt ist ein Ordner mit einem Vortrag, den man wählt und dem man
+damit vertraut. `werkstatt.py` ohne Argument zeigt eine Startseite mit den
+letzten Projekten; links oben in der Werkstatt steht das offene, ein Klick
+zeigt die anderen. *Neues Projekt* legt einen Ordner mit den Dateien der
+Vorlage und einer Kopie von `kern/` an — er läuft danach für sich, per
+Doppelklick. Gewechselt wird im laufenden Dienst, mit neuer Vorschau; ein
+alter Tab kann danach nicht mehr ins neue Projekt schreiben (409).
+Laufwerke, Benutzer-, System- und Programmordner werden nie Projekt;
+Desktop, Dokumente, Downloads nur nach Rückfrage. Die Liste liegt im
+Benutzerordner, nie im Projekt.
+
+**Sicherheit:** Bei einem Vortrag außerhalb von Slidewright ging bisher sein
+ganzer Elternordner an die Vorschau (`/extern/`). Jetzt nur noch sein
+eigener Ordner und `kern/`.
+
 ### Neu: Veröffentlichen — ein Vortrag als eine Datei
 
 Ein Knopf in der Kopfleiste lädt den Vortrag als eine einzige `.html`

@@ -46,6 +46,19 @@
 <div id="raum">
 
   <aside id="liste">
+    <!-- Das offene Projekt, wie bei Claude oben links: ein Klick zeigt die
+         letzten Projekte. Nur da, wenn das Gehaeuse Projekte kennt. -->
+    <div id="projektkopf" hidden>
+      <button id="b-projekt" aria-haspopup="true" aria-expanded="false"
+              title="Projekt wechseln"><span id="projektname">—</span><span class="pfeil">▾</span></button>
+      <button id="b-projekt-neu" class="nur-symbol" data-sym="plus"
+              title="Neues Projekt aus der Vorlage" aria-label="Neues Projekt"></button>
+      <div id="projektwahl" hidden>
+        <p class="zwischen">Letzte Projekte</p>
+        <ul id="projektliste" class="projektliste"></ul>
+        <button id="b-projekt-oeffnen" data-sym="ordner">Ordner öffnen …</button>
+      </div>
+    </div>
     <div class="spaltenkopf">
       <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
       <button id="b-links-zu" class="nur-symbol klein" data-sym="links"
@@ -200,7 +213,51 @@
   </div>
 </section>
 
+<!-- Ohne offenes Projekt: die Auswahl, wie die Startseite eines Clients -->
+<section id="startseite" hidden>
+  <div class="startkarte">
+    <h1>Slidewright</h1>
+    <p class="hinweis">Ein Projekt ist ein Ordner mit einem Vortrag. Ihn zu öffnen heißt,
+      ihm zu vertrauen: Die Werkstatt zeigt und bearbeitet, was darin liegt.</p>
+    <div class="startknoepfe">
+      <button id="b-start-neu" class="speichern" data-sym="plus">Neues Projekt</button>
+      <button id="b-start-oeffnen" data-sym="ordner">Ordner öffnen …</button>
+    </div>
+    <h2>Letzte Projekte</h2>
+    <ul id="startliste" class="projektliste"></ul>
+    <p class="hinweis" id="startleer" hidden>Noch keines. Leg eines an oder öffne einen Ordner mit einem Vortrag.</p>
+  </div>
+</section>
+
 <div id="meldung"></div>
+
+<!-- Neues Projekt: ein Name, dann der Ort im Dialog des Betriebssystems -->
+<div id="neufeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Neues Projekt</h2>
+    <label for="neuname" class="feldname">Name des Ordners</label>
+    <input id="neuname" type="text" spellcheck="false" autocomplete="off" placeholder="z. B. Pipelining 4AHIF">
+    <p class="hinweis">Es entsteht ein Ordner mit diesem Namen: die Dateien der Vorlage und
+      eine Kopie von <code>kern/</code>. Er läuft danach auch ohne Werkstatt, per Doppelklick
+      auf <code>index.html</code>.</p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-neu-anlegen">Ort wählen und anlegen</button>
+      <button id="b-neu-zu">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Eine Rueckfrage, bevor ein Sammelordner Projekt wird -->
+<div id="rueckfeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Wirklich diesen Ordner?</h2>
+    <p id="rueckfrage" class="hinweis"></p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-rueck-ja">Trotzdem öffnen</button>
+      <button id="b-rueck-nein">Abbrechen</button>
+    </div>
+  </div>
+</div>
 
 <div id="verlauffeld" hidden>
   <div class="blatt gross">

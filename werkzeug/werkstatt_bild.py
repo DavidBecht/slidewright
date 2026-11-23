@@ -12,6 +12,7 @@ Verwendung:
     python werkzeug/werkstatt_bild.py -g 1280x760        # andere Fenstergroesse
     python werkzeug/werkstatt_bild.py -g 1600x950 -g 1100x700   # mehrere
     python werkzeug/werkstatt_bild.py -o C:/tmp          # Zielordner
+    python werkzeug/werkstatt_bild.py --start            # ohne Projekt: die Startseite
 
 Rueckgabewert 1, wenn die Seite Konsolenfehler hatte, 2 bei Abbruch.
 """
@@ -40,9 +41,10 @@ def abbruch(text):
 
 
 def dienst_starten(vortrag):
-    """Startet den Dienst und gibt (Prozess, Adresse) zurueck."""
+    """Startet den Dienst und gibt (Prozess, Adresse) zurueck. vortrag None:
+    ohne Projekt, die Startseite."""
     p = subprocess.Popen(
-        [sys.executable, "-u", DIENST, vortrag, "--kein-fenster"],
+        [sys.executable, "-u", DIENST] + ([vortrag] if vortrag else []) + ["--kein-fenster"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", cwd=WURZEL)
 
@@ -93,7 +95,10 @@ def main():
     a.add_argument("-g", "--groesse", action="append",
                    help="Fenstergroesse BREITExHOEHE, mehrfach moeglich (Vorgabe 1600x950)")
     a.add_argument("-o", "--ziel", default=os.path.join(tempfile.gettempdir(), "slidewright-werkstatt"))
+    a.add_argument("--start", action="store_true", help="ohne Projekt starten: die Startseite")
     args = a.parse_args()
+    if args.start:
+        args.vortrag = None
 
     groessen = args.groesse or ["1600x950"]
     for g in groessen:
@@ -104,13 +109,13 @@ def main():
     browser = browser_finden()
     prozess, adresse = dienst_starten(args.vortrag)
     # Das Token steht in der Adresse - es wird nicht ausgegeben
-    print("[werkstatt_bild] Dienst laeuft fuer " + args.vortrag)
+    print("[werkstatt_bild] Dienst laeuft fuer " + (args.vortrag or "die Startseite"))
 
     fehler = []
     try:
         for g in groessen:
             b, h = g.split("x")
-            datei = os.path.join(args.ziel, "werkstatt_%s_%s.png" % (args.vortrag, g))
+            datei = os.path.join(args.ziel, "werkstatt_%s_%s.png" % (args.vortrag or "start", g))
             r = chrome(browser, ["--hide-scrollbars", "--window-size=%s,%s" % (b, h),
                                  "--enable-logging=stderr", "--v=0",
                                  "--screenshot=" + datei, adresse])

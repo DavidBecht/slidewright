@@ -301,7 +301,7 @@ def teil_werkstatt(tmp):
             code = 200
         except urllib.error.HTTPError as e:
             code = e.code
-        pruefe("Export eines fremden Ordners: 400", code == 400, code)
+        pruefe("Export mit fremder Kennung: 409", code == 409, code)
 
         with Browser() as b:
             try:

@@ -65,6 +65,9 @@ class Dienst:
             m = re.search(r"(http://127\.0\.0\.1:\d+)\S*?[?&]t=([\w\-]+)", zeile)
             if m:
                 self.basis, self.token = m.group(1), m.group(2)
+                k = re.search(r"[?&]vortrag=([^&\s]+)", zeile)
+                # Die Kennung des offenen Projekts - je Start neu
+                self.kennung = urllib.parse.unquote(k.group(1)) if k else ""
                 v = re.search(r"[?&]v=([^&\s]+)", zeile)
                 ziel = urllib.parse.unquote(v.group(1)) if v else ""
                 self.vorschau = ziel
@@ -76,7 +79,7 @@ class Dienst:
 
     def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None, frist=10,
             vortrag=None):
-        frage = "?vortrag=" + urllib.parse.quote(VORTRAG if vortrag is None else vortrag)
+        frage = "?vortrag=" + urllib.parse.quote(self.kennung if vortrag is None else vortrag)
         if token:
             frage += "&t=" + (self.token if token is True else token)
         if art:
@@ -156,11 +159,13 @@ def main():
         # Der Hauptport liefert keine Vortragsdateien: Sonst laedt sich eine
         # Folie aus der Vorschau hier neu und ist wieder dieselbe Herkunft
         # wie die Werkstatt (sicherheits-pruefer, dritte Runde)
-        pruefe("Hauptport: kein Vortrag", d.roh("/" + VORTRAG + "/index.html")[0], 404)
-        pruefe("Hauptport: keine folien.js", d.roh("/" + VORTRAG + "/folien.js")[0], 404)
+        pruefe("Hauptport: kein Vortrag", d.roh("/projekt/index.html")[0], 404)
+        pruefe("Hauptport: keine folien.js", d.roh("/projekt/folien.js")[0], 404)
+        pruefe("Hauptport: auch nicht unter dem alten Namen", d.roh("/" + VORTRAG + "/index.html")[0], 404)
+        pruefe("Hauptport: kein kern/ ohne Probe", d.roh("/kern/vortrag.js")[0], 404)
         pruefe("Hauptport: kein kern/", d.roh("/kern/vortrag.js")[0], 404)
         pruefe("Hauptport: auch nicht mit erfundener Probe",
-               d.roh("/" + VORTRAG + "/index.html?probe=geraten")[0], 404)
+               d.roh("/projekt/index.html?probe=geraten")[0], 404)
         try:
             with urllib.request.urlopen(d.basis + "/werkstatt/ui/index.html", timeout=10) as a:
                 kopf = a.headers
@@ -173,9 +178,9 @@ def main():
         pruefe("Punktordner bleiben zu (.git)", d.roh("/.git/HEAD")[0], 404)
         pruefe("Punktordner bleiben zu (.claude)", d.roh("/.claude/agents/designer.md")[0], 404)
         pruefe("Verlauf bleibt zu",
-               d.roh("/" + VORTRAG + "/.slidewright/verlauf/")[0], 404)
+               d.roh("/projekt/.slidewright/verlauf/")[0], 404)
         pruefe("werkstatt.json geht nicht statisch hinaus",
-               d.roh("/" + VORTRAG + "/werkstatt.json")[0], 404)
+               d.roh("/projekt/werkstatt.json")[0], 404)
         pruefe("auch nicht ueber %2e kodiert",
                d.roh("/%2egit/HEAD")[0], 404)
 
@@ -395,11 +400,14 @@ def main():
                 return e.code
         pruefe("liefert den Vortrag aus", vor(d.vorschau[len(vb):]), 200)
         pruefe("und kern/", vor("/kern/vortrag.js"), 200)
-        pruefe("aber keine API", vor("/api/folien?t=" + d.token + "&vortrag=" + VORTRAG), 404)
+        pruefe("aber keine API", vor("/api/folien?t=" + d.token + "&vortrag=" + d.kennung), 404)
         pruefe("keine Werkstatt", vor("/werkstatt/ui/index.html"), 404)
         pruefe("kein host.js", vor("/werkstatt/ui/host.js"), 404)
-        pruefe("keine Proben", vor("/" + VORTRAG + "/folien.js?probe=x"), 404)
-        pruefe("kein POST", vor("/" + VORTRAG + "/folien.js", daten=b"x"), 405)
+        pruefe("keine Proben", vor("/projekt/folien.js?probe=x"), 404)
+        pruefe("kein POST", vor("/projekt/folien.js", daten=b"x"), 405)
+        pruefe("nichts unter dem alten Namen", vor("/" + VORTRAG + "/index.html"), 404)
+        pruefe("kern/ fuer Vortraege, die ../kern/ laden", vor("/kern/vortrag.js"), 200)
+        pruefe("aber nichts neben kern/", vor("/kern/../werkstatt/ui/index.html"), 404)
         pruefe("Punktordner auch hier zu", vor("/.git/HEAD"), 404)
         pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 
@@ -444,10 +452,10 @@ def main():
         code, roh = d.ruf("/api/lage")
         pruefe("Lage abrufbar", code, 200)
         lage = json.loads(roh)
-        pruefe("kennt den Vortrag", lage["vortrag"], VORTRAG)
-        pruefe("weiss, dass er nicht extern ist", lage["extern"], False)
+        pruefe("nennt die Kennung des Projekts", lage["vortrag"], d.kennung)
+        pruefe("und seinen Namen", lage["name"], VORTRAG)
         pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
-               lage["vorschau"], d.vorschau_basis + "/" + VORTRAG + "/index.html")
+               lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
 
         print("")
         print("== Schreibweg")
@@ -504,16 +512,17 @@ def main():
         print("== Fehlerwege: ein ruhiges Nein statt eines Absturzes")
         # Jeder Endpunkt mit einem Vortragsnamen, den es nicht gibt oder der
         # aus dem Ordner hinaus will
-        for name in ("gibtsnicht", "../kern", ".slidewright", "a/b", ""):
-            for pfad in ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf", "/api/lage"):
-                pruefe("GET %s mit Vortrag %r: 400" % (pfad, name),
-                       d.ruf(pfad, vortrag=name)[0], 400)
+        for name in ("gibtsnicht", "../kern", ".slidewright", "a/b", "", VORTRAG):
+            for pfad in ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf", "/api/lage",
+                         "/api/export", "/api/probelauf"):
+                pruefe("GET %s mit fremder Kennung %r: 409" % (pfad, name),
+                       d.ruf(pfad, vortrag=name)[0], 409)
         for pfad, daten in (("/api/folien", vorher), ("/api/chat", json.dumps({"chat": []})),
                             ("/api/verlauf", json.dumps({"marke": "x"})),
                             ("/api/unterlagen", json.dumps({"unterlagen": []})),
                             ("/api/probe", "x")):
-            pruefe("POST %s mit fremdem Vortrag: 400" % pfad,
-                   d.ruf(pfad, vortrag="../kern", daten=daten)[0], 400)
+            pruefe("POST %s mit fremder Kennung: 409" % pfad,
+                   d.ruf(pfad, vortrag="../kern", daten=daten)[0], 409)
         pruefe("POST an einen unbekannten Endpunkt: 404", d.ruf("/api/gibtsnicht", daten="{}")[0], 404)
         pruefe("GET an einen unbekannten Endpunkt: 404", d.ruf("/api/gibtsnicht")[0], 404)
         pruefe("POST ausserhalb von /api/: 404", d.ruf("/werkstatt/ui/index.html", daten="x")[0], 404)
@@ -538,9 +547,9 @@ def main():
         pruefe("Weg: kein JSON", d.ruf("/api/kiweg", daten="{")[0], 400)
         pruefe("Ordner ohne index.html: keine Liste, 404", d.roh("/werkstatt/")[0], 404)
         pruefe("Vorschau-Port: HEAD wird abgelehnt",
-               d.roh_art("HEAD", "/" + VORTRAG + "/index.html", basis=d.vorschau_basis), 405)
+               d.roh_art("HEAD", "/projekt/index.html", basis=d.vorschau_basis), 405)
         pruefe("Vorschau-Port: POST wird abgelehnt",
-               d.roh_art("POST", "/" + VORTRAG + "/index.html", basis=d.vorschau_basis), 405)
+               d.roh_art("POST", "/projekt/index.html", basis=d.vorschau_basis), 405)
     finally:
         # Immer zurueckstellen, auch wenn oben etwas geworfen hat
         io.open(datei, "w", encoding="utf-8", newline="").write(vorher)
@@ -571,9 +580,11 @@ def main():
 def extern_pruefen():
     """Ein Vortrag ausserhalb der Wurzel, in einem Wegwerfordner gebaut.
 
-    Der Vortrag liegt neben einem Ordner `gemeinsam`, weil genau das der
-    Fall ist, der den Umweg ueber /extern/ noetig macht: Die index.html
-    laedt ihre Engine ueber `../gemeinsam/`.
+    Frueher ging sein ganzer Elternordner unter /extern/ hinaus, damit ein
+    ../gemeinsam/ gefunden wurde - im Zweifel "Dokumente". Jetzt wird nur
+    der Ordner des Projekts ausgeliefert, und ../kern/ zeigt auf das kern/
+    der Werkstatt. Der Nachbar und der Schluessel im Elternordner bleiben
+    draussen.
     """
     global fehler
     print("")
@@ -588,33 +599,26 @@ def extern_pruefen():
                 encoding="utf-8").write("var motor = 1;\n")
         io.open(os.path.join(vortrag, "index.html"), "w", encoding="utf-8").write(
             "<!doctype html><meta charset='utf-8'>"
-            "<script src='../gemeinsam/motor.js'></script>")
+            "<script src='../kern/vortrag.js'></script>")
         io.open(os.path.join(vortrag, "folien.js"), "w",
                 encoding="utf-8", newline="\n").write("folien.push({ titel: 'A' });\n")
 
         # Das Benutzerprofil liegt im Elternordner - wie bei einem Vortrag
-        # direkt unter C:\Users\<name>. Der Schluessel darunter darf unter
-        # /extern/ trotzdem nicht hinausgehen.
+        # direkt unter C:\Users\<name>. Der Schluessel darunter darf nie
+        # hinausgehen.
         profil = os.path.join(eltern, "Profil")
         os.makedirs(os.path.join(profil, "Slidewright"))
         io.open(os.path.join(profil, "Slidewright", "anthropic.schluessel"), "w",
                 encoding="utf-8").write("sk-ant-pruefe-extern-" + "w" * 30)
-        global VORTRAG
-        merker, VORTRAG = VORTRAG, "fremd"
         d = None
         try:
             d = Dienst(profil, vortrag)
             code, roh = d.ruf("/api/lage")
             pruefe("Lage abrufbar", code, 200)
             lage = json.loads(roh)
-            pruefe("als extern erkannt", lage["extern"], True)
-            pruefe("Vorschau zeigt unter /extern/",
-                   lage["vorschau"], d.vorschau_basis + "/extern/fremd/index.html")
-            code, inhalt = d.roh("/extern/Profil/Slidewright/anthropic.schluessel")
-            pruefe("der Schluessel im Elternordner geht NICHT hinaus",
-                   (code, b"sk-ant" in inhalt), (404, False))
-            pruefe("auch nicht als Ordnerliste",
-                   b"anthropic" in d.roh("/extern/Profil/Slidewright/")[1], False)
+            pruefe("der Name ist der Ordnername", lage["name"], "fremd")
+            pruefe("die Vorschau zeigt unter /projekt/",
+                   lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
 
             pruefe("folien.js lesbar", d.ruf("/api/folien")[0], 200)
             pruefe("schreiben geht",
@@ -624,20 +628,29 @@ def extern_pruefen():
                    io.open(os.path.join(vortrag, "folien.js"),
                            encoding="utf-8").read().find("'B'") > 0, True)
 
-            # Statische Auslieferung: der Vortrag und sein Nachbar
+            vb = d.vorschau_basis
             pruefe("index.html wird ausgeliefert (Vorschau-Port)",
-                   d.roh("/extern/fremd/index.html", basis=d.vorschau_basis)[0], 200)
-            pruefe("der Nachbarordner auch - sonst bliebe die Vorschau weiss",
-                   d.roh("/extern/gemeinsam/motor.js", basis=d.vorschau_basis)[0], 200)
-            pruefe("der Schluessel auch dort nicht",
-                   d.roh("/extern/Profil/Slidewright/anthropic.schluessel",
-                         basis=d.vorschau_basis)[0], 404)
-            pruefe("aus dem Elternordner heraus geht nichts",
-                   d.roh("/extern/../../geheim.txt")[0] in (400, 403, 404), True)
+                   d.roh("/projekt/index.html", basis=vb)[0], 200)
+            pruefe("../kern/ findet das kern/ der Werkstatt",
+                   d.roh("/kern/vortrag.js", basis=vb)[0], 200)
+            pruefe("der Nachbarordner NICHT - der Elternordner geht nicht mehr hinaus",
+                   d.roh("/projekt/../gemeinsam/motor.js", basis=vb)[0], 404)
+            pruefe("/extern/ gibt es nicht mehr",
+                   d.roh("/extern/gemeinsam/motor.js", basis=vb)[0], 404)
+            for pfad in ("/projekt/../Profil/Slidewright/anthropic.schluessel",
+                         "/projekt/%2e%2e/Profil/Slidewright/anthropic.schluessel",
+                         "/extern/Profil/Slidewright/anthropic.schluessel"):
+                for basis in (vb, d.basis):
+                    code, inhalt = d.roh(pfad, basis=basis)
+                    pruefe("der Schluessel im Elternordner geht nicht hinaus: " + pfad,
+                           (code, b"sk-ant" in inhalt), (404, False))
+            vertrauen = os.path.join(profil, "Slidewright", "projekte.json")
+            pruefe("das Vertrauen liegt im Benutzerordner, nicht im Projekt",
+                   os.path.isfile(vertrauen) and not os.path.isfile(os.path.join(vortrag, "projekte.json")),
+                   True)
         finally:
             if d:
                 d.aus()
-            VORTRAG = merker
             shutil.rmtree(profil, ignore_errors=True)
     finally:
         shutil.rmtree(arbeit, ignore_errors=True)

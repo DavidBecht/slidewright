@@ -56,6 +56,8 @@ Jedes PNG mit dem Read-Werkzeug öffnen. Worauf achten:
 - **Im schmalen Bild:** Läuft etwas aus dem Fenster, überlappt etwas,
   wird Text abgeschnitten, den man braucht?
 
+Die Startseite ohne Projekt: `python werkzeug/werkstatt_bild.py --start`.
+
 Ist eine bestimmte Ansicht betroffen (Verlauf, Schlüsselblatt, Chat-Reiter),
 die beim Start nicht offen ist, sag das im Bericht — das Werkzeug zeigt nur
 den Startzustand.
@@ -86,6 +88,13 @@ Wurde die Auswahl oder die Felder rechts berührt:
 
 ```bash
 python werkstatt/test/pruefe_auswahl.py
+```
+
+Wurden Projekte, Startseite oder die Auslieferung berührt:
+
+```bash
+python host/lokal/pruefe_projekte.py
+python werkstatt/test/pruefe_projekte_oberflaeche.py
 ```
 
 Wurde das Band unten oder die Anordnung berührt:
