@@ -372,67 +372,141 @@
   /* ------------------------------------------------- Text mitten im Code */
 
   /**
-   * Findet einen Textschnipsel im Quelltext einer Folie - aber nur, wenn
-   * er **genau einmal** darin vorkommt.
+   * Welche Stellen im Text Inhalt einer Zeichenkette sind, und in welcher:
+   * liste[i] ist das Anfuehrungszeichen (', " oder `), wenn Position i
+   * zwischen den Anfuehrungszeichen einer Zeichenkette steht, sonst
+   * undefined. Die Anfuehrungszeichen selbst gehoeren nicht dazu, `${…}` in
+   * einer Schablone auch nicht - das ist Code.
    *
-   * Damit wird aenderbar, was nicht in einem Feld steht: Der Satz in einem
-   * `inhalt`, die Beschriftung einer Karte, die Zeile in einer Tabelle. Wer
-   * auf der Folie etwas anklickt, will es aendern koennen und nicht
-   * erfahren, in welcher Zeile es steht.
-   *
-   * Zweimal derselbe Text heisst: Wir wissen nicht, welcher gemeint ist,
-   * und raten nicht. Dann bleibt nur der Weg ueber den Code oder die KI.
-   *
-   * Gesucht wird in zwei Schreibweisen - roh und mit maskierten
-   * Anfuehrungszeichen -, weil im Quelltext 'Hans\\' Hut' steht, wo im
-   * Browser "Hans' Hut" ankommt.
-   *
-   * Liefert {start, ende, form} oder null. Die Positionen gelten fuer den
-   * ganzen Text, nicht fuer den Block.
+   * Baut auf codeMaske() auf: Eine Zeichenkette beginnt an einem
+   * Anfuehrungszeichen, das nicht Code ist, direkt hinter Code. Was in
+   * Kommentaren und regulaeren Ausdruecken steht, faellt so heraus.
    */
-  function textFinden(text, folieNr, suchtext) {
-    var b = bloecke(text)[folieNr];
-    if (!b || !suchtext) return null;
-    var abschnitt = text.slice(b.start, b.ende + 1);
-
-    var formen = [suchtext];
-    var maskiert = suchtext.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    if (maskiert !== suchtext) formen.push(maskiert);
-
-    for (var i = 0; i < formen.length; i++) {
-      var f = formen[i];
-      if (f.length < 2) continue;
-      var erstes = abschnitt.indexOf(f);
-      if (erstes < 0) continue;
-      if (abschnitt.indexOf(f, erstes + 1) >= 0) continue;    // mehrdeutig
-      return { start: b.start + erstes, ende: b.start + erstes + f.length,
-               form: f };
+  function zeichenketten(text) {
+    var maske = codeMaske(text);
+    var liste = new Array(text.length);
+    var n = text.length;
+    for (var i = 0; i < n; i++) {
+      var c = text[i];
+      if ((c !== "'" && c !== '"' && c !== '`') || maske[i] !== false) continue;
+      if (i > 0 && maske[i - 1] === false) continue;     // in Kommentar, Regex, Text
+      var j = i + 1;
+      var tiefe = 0;                                     // in ${ … } einer Schablone
+      while (j < n) {
+        var d = text[j];
+        if (tiefe === 0 && d === c) break;
+        if (d === '\\' && tiefe === 0) { liste[j] = c; liste[j + 1] = c; j += 2; continue; }
+        if (c === '`' && tiefe === 0 && d === '$' && text[j + 1] === '{') { tiefe = 1; j += 2; continue; }
+        if (tiefe > 0) {
+          if (d === '{') tiefe++;
+          else if (d === '}') tiefe--;
+          j++;
+          continue;
+        }
+        liste[j] = c;
+        j++;
+      }
+      i = j;
     }
-    return null;
+    return liste;
+  }
+
+  /** Wie ein Text in einer Zeichenkette mit diesem Anfuehrungszeichen steht. */
+  function maskieren(s, q) {
+    s = s.replace(/\\/g, '\\\\');
+    if (q === '`') return s.replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+    return s.split(q).join('\\' + q);
+  }
+
+  /** Wie der Browser HTML-Zeichen zeigt und wie sie im Quelltext stehen. */
+  function alsEntitaeten(s) {
+    return s.replace(/&/g, '&amp;').replace(/ /g, '&nbsp;')
+            .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /**
+   * Sucht einen Textschnipsel in der Folie - nur in Zeichenketten, nie im
+   * Code, und nur, wenn er **genau einmal** darin steht.
+   *
+   * Damit wird aenderbar, was nicht in einem Feld steht: der Satz in einem
+   * `inhalt`, die Beschriftung einer Karte, die Zelle einer Tabelle, deren
+   * Zeilen aus einem Array entstehen. Wer auf der Folie etwas anklickt,
+   * will es aendern koennen und nicht erfahren, in welcher Zeile es steht.
+   *
+   * Nur in Zeichenketten: Ein angeklicktes "lead" darf nie den Schluessel
+   * `lead:` treffen, ein "x" nie eine Variable. Und eine Fundstelle darf
+   * nicht ueber das Ende einer Zeichenkette hinausreichen - `'Hal' + 'lo'`
+   * ist zusammengesetzt, nicht aenderbar.
+   *
+   * Gesucht wird in jeder Schreibweise, in der der Text im Quelltext stehen
+   * kann: roh, mit maskierten Anfuehrungszeichen passend zur Zeichenkette
+   * ('Hans\' Hut'), und mit HTML-Entitaeten (&amp;, &nbsp;).
+   *
+   * Liefert {stelle: {start, ende, form, quote, entitaeten}} oder
+   * {grund: 'kurz' | 'fehlt' | 'mehrfach', anzahl}. Die Positionen gelten
+   * fuer den ganzen Text, nicht fuer den Block.
+   */
+  function textSuchen(text, folieNr, suchtext) {
+    var b = bloecke(text)[folieNr];
+    if (!b || typeof suchtext !== 'string') return { grund: 'fehlt', anzahl: 0 };
+    if (suchtext.trim().length < 2) return { grund: 'kurz', anzahl: 0 };
+    var zk = zeichenketten(text);
+    var funde = {};                                     // start -> stelle
+    var anzahl = 0;
+    [false, true].forEach(function (ent) {
+      var grund = ent ? alsEntitaeten(suchtext) : suchtext;
+      if (ent && grund === suchtext) return;
+      ["'", '"', '`'].forEach(function (q) {
+        var form = maskieren(grund, q);
+        var von = b.start;
+        while (true) {
+          var p = text.indexOf(form, von);
+          if (p < 0 || p + form.length > b.ende + 1) break;
+          von = p + 1;
+          var ok = true;
+          for (var k = p; k < p + form.length; k++) {
+            if (zk[k] !== q) { ok = false; break; }
+          }
+          if (!ok || funde[p]) continue;
+          funde[p] = { start: p, ende: p + form.length, form: form, quote: q, entitaeten: ent };
+          anzahl++;
+        }
+      });
+    });
+    if (anzahl === 1) {
+      for (var s in funde) return { stelle: funde[s] };
+    }
+    return { grund: anzahl ? 'mehrfach' : 'fehlt', anzahl: anzahl };
+  }
+
+  /** Wie textSuchen(), aber nur die Stelle oder null. */
+  function textFinden(text, folieNr, suchtext) {
+    return textSuchen(text, folieNr, suchtext).stelle || null;
   }
 
   /**
    * Ersetzt einen eindeutigen Textschnipsel. Wirft, wenn er nicht
-   * eindeutig ist - der Aufrufer muss vorher textFinden() fragen.
+   * eindeutig ist - der Aufrufer muss vorher textSuchen() fragen.
    *
-   * Der neue Text wird in derselben Schreibweise eingesetzt wie der alte
-   * gefunden wurde: War der alte maskiert, wird es der neue auch. Sonst
-   * zerlegt ein Anfuehrungszeichen im neuen Text die Datei.
+   * Der neue Text wird so eingesetzt, wie er in genau dieser Zeichenkette
+   * stehen muss: Anfuehrungszeichen und Backslash maskiert, in einer
+   * Schablone auch ` und ${. Sonst zerlegt ein Anfuehrungszeichen im neuen
+   * Text die Datei. Stand der alte Text mit Entitaeten da, bekommt ein
+   * nacktes & im neuen auch eines; spitze Klammern bleiben, wie sie sind -
+   * die Markierung (<span class="gut">) geht denselben Weg.
    */
   function textErsetzen(text, folieNr, alt, neu) {
     var stelle = textFinden(text, folieNr, alt);
     if (!stelle) {
-      throw new Error('Dieser Text kommt nicht genau einmal in der Folie vor.');
-    }
-    var maskieren = stelle.form !== alt;
-    var ersatz = String(neu);
-    if (maskieren) ersatz = ersatz.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    else if (/['\\]/.test(ersatz)) {
-      // Der alte Text brauchte keine Maskierung, der neue schon
-      ersatz = ersatz.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      throw new Error('Dieser Text kommt nicht genau einmal in einer Zeichenkette der Folie vor.');
     }
     // Zeilenumbrueche wuerden die Zeichenkette sprengen
-    ersatz = ersatz.replace(/\r?\n/g, ' ');
+    var ersatz = String(neu).replace(/\r?\n/g, ' ');
+    if (stelle.entitaeten) {
+      ersatz = ersatz.replace(/&(?![A-Za-z]+;|#[0-9]+;|#x[0-9A-Fa-f]+;)/g, '&amp;')
+                     .replace(/ /g, '&nbsp;');
+    }
+    ersatz = maskieren(ersatz, stelle.quote);
     return text.slice(0, stelle.start) + ersatz + text.slice(stelle.ende);
   }
 
@@ -523,6 +597,8 @@
     bloecke: bloecke,
     lesen: lesen,
     feldSetzen: feldSetzen,
+    zeichenketten: zeichenketten,
+    textSuchen: textSuchen,
     textFinden: textFinden,
     textErsetzen: textErsetzen,
     verschieben: verschieben,

@@ -478,7 +478,8 @@ werkstatt/         der Editor
   ki/              ki.js — Anfrage ans Modell bauen, Antwort prüfen
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
   test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung),
-                   pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche)
+                   pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche),
+                   pruefe_auswahl.py (Element wählen, Text ändern)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -649,12 +650,14 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
 - **Die untere Leiste lässt sich in der Höhe ziehen** — Trennlinie mit
   kleinster und größter Höhe, gemerkt, mit Pfeiltasten bedienbar,
   Doppelklick setzt zurück. Einklappen bleibt.
-- **Die Auswahl zeigt jedes Textstück als eigenes Feld.** Heute bekommt
-  man bei einer Tabellenzeile nur ein Wort: Die Zeile entsteht im Code aus
-  einem Array, als Ganzes steht sie nirgends im Quelltext, und die
-  Werkstatt nimmt das erste Stück, das sie findet. Künftig ein Feld je
-  Textknoten; änderbar, was eindeutig im Quelltext steht, die übrigen
-  gesperrt mit Grund („steht zweimal“, „wird zusammengesetzt“).
+- **Die Auswahl zeigt jedes Textstück als eigenes Feld** ✓ (steht seit
+  23. November 2026). Steht das Element als Ganzes in einer Zeichenkette,
+  ist es ein Feld mit Auszeichnung (dann geht die Markierung); sonst ein
+  Feld je Textknoten in Lesereihenfolge (`stuecke` in der `wahl`-Nachricht).
+  Änderbar ist, was genau einmal in einer Zeichenkette der Folie steht; die
+  übrigen stehen gesperrt da, mit Grund („steht 2-mal“, „wird berechnet
+  oder zusammengesetzt“, „zu kurz“). Gesucht wird nur in Zeichenketten,
+  nie im Code — ein angeklicktes „lead“ trifft nie den Schlüssel `lead:`.
 - **Die linke Leiste wie bei Claude:** oben Neu, Projekte, letzte
   Projekte; darunter das offene Projekt mit Folien, Unterlagen, Vorlagen,
   einklappbar (siehe *Projekte*).
@@ -676,6 +679,11 @@ Bevor etwas als fertig gilt:
   keines installiert werden.
 - `python werkstatt/test/pruefe.py` läuft durch, wenn der Parser oder die
   Fernsteuerung berührt wurde.
+- `python werkstatt/test/pruefe_auswahl.py` läuft durch, wenn die Auswahl,
+  die Felder rechts, `textSuchen`/`textErsetzen` in `folien_quelle.js` oder
+  `beschreibe()` in `kern/vortrag.js` berührt wurden. Eigene Folie mit
+  Tabelle aus einem Array, doppeltem und berechnetem Text; gewählt in der
+  Vorschau, geprüft auf der Platte.
 - `python werkstatt/test/pruefe_ki_oberflaeche.py` läuft durch, wenn die
   KI-Schleife, die Proben oder der Dienst berührt wurden. Er steuert die
   echte Oberfläche mit einem nachgebauten SDK — ohne Netz, ohne Kosten —
@@ -795,8 +803,8 @@ Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 
 **4a · Was als Nächstes kommt** (entschieden am 23. November 2026, siehe
 *Wie die Oberfläche aussehen soll* und *Der zweite Weg*): ~~Wahl des Wegs
-in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; Auswahl mit einem Feld je
-Textstück; Tests mit Grenzwerten und gemessener Abdeckung; untere Leiste
+in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; ~~Auswahl mit einem
+Feld je Textstück~~ ✓; Tests mit Grenzwerten und gemessener Abdeckung; untere Leiste
 in der Höhe ziehbar; Farben aus `DESIGN.md`.
 
 **4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
@@ -850,7 +858,16 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Einstellung hat genau einen Ort, alles andere zeigt sie nur an.
 - **Was im Code zusammengesetzt wird, steht nicht im Quelltext.** Eine
   Tabellenzeile aus einem Array gibt es als Ganzes nirgends; die Auswahl
-  griff zum ersten Wort, das sie fand. Jedes Textstück einzeln suchen.
+  griff zum ersten Wort, das sie fand. Jedes Textstück einzeln suchen —
+  und nur in Zeichenketten, sonst trifft ein Wort auch einen Schlüssel
+  oder eine Variable.
+- **Ein Feld muss danach zeigen, was in der Datei steht.** Ein Umbruch
+  wird beim Schreiben zum Leerzeichen; merkte sich das Feld den Text mit
+  Umbruch, fand die nächste Änderung ihren alten Text nicht mehr.
+- **`hidden` beweist nicht, dass etwas unsichtbar ist.** Eine CSS-Regel
+  mit `display` überstimmt es (`#auswahltext` mit `-webkit-box`). Wer neu
+  `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
+  prüfen `offsetHeight`, nicht das Attribut.
 - **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
   Einfügen zeigen alte Runden und `<bisher>` auf die falsche Folie.
 - **Der Elternordner wird heute ausgeliefert.** Ein externer Vortrag gibt

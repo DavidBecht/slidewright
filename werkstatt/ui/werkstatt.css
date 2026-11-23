@@ -642,6 +642,9 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 }
 
 .feld .warumgesperrt { font-size: 11.5px; color: var(--warn); margin: 4px 0 0; }
+#auswahlstuecke[hidden] { display: none; }
+#auswahlstuecke .feld { margin-top: 8px; }
+#auswahlstuecke .feld:first-child { margin-top: 0; }
 
 /* --------------------------------------------------------------- Auswahl */
 
@@ -652,7 +655,9 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
   color: var(--primaer);
 }
 
-/* Die Beschreibung ist zum Wiedererkennen, nicht zum Lesen: zwei Zeilen */
+/* Die Beschreibung ist zum Wiedererkennen, nicht zum Lesen: zwei Zeilen.
+   Stehen darunter Felder mit dem Text, faellt sie weg (hidden). */
+#auswahltext[hidden] { display: none; }
 #auswahltext {
   margin: 0 0 10px !important;
   font-size: 12px;

@@ -271,7 +271,7 @@
                            notizen, notizenHtml, material}
               {sw:'ueber', folie, element, beschreibung, schrittAb}
               {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
-                           wahlRahmen}
+                           texte, stuecke, html, wahlRahmen, pfad}
               {sw:'wahllage', folie, wahlRahmen}
               {sw:'namen', H, BILD}   Antwort auf {sw:'namen?'}
               {sw:'pruefbefund', befunde} · {sw:'prueffehler', text}
@@ -458,6 +458,10 @@
       var t = k.nodeValue;
       if (t && t.trim()) texte.push(t);
     }
+    // In Lesereihenfolge, ohne Rand: ein Feld je Stueck in der Werkstatt.
+    // Eine Tabellenzeile aus einem Array gibt es als Ganzes nirgends im
+    // Quelltext - ihre Zellen aber schon.
+    var stuecke = texte.slice(0, 40).map(function (s) { return s.trim().slice(0, 2000); });
     texte.sort(function (a, b) { return b.length - a.length; });
     return {
       element: el.tagName.toLowerCase() +
@@ -465,6 +469,7 @@
           ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''),
       beschreibung: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
       texte: texte.slice(0, 12),
+      stuecke: stuecke,
       html: (el.innerHTML || '').slice(0, 4000),
       schrittAb: el.hasAttribute && el.hasAttribute('data-ab')
         ? parseInt(el.getAttribute('data-ab'), 10) : null

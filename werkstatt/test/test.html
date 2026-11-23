@@ -316,6 +316,122 @@
 
   /* ------------------------------------------------- H.markdown() */
 
+
+  /* Die Auswahl auf der Folie: Text nur in Zeichenketten finden, genau
+     einmal, und so zurueckschreiben, wie er in dieser Zeichenkette stehen
+     muss. Jeder Fall hier war oder waere ein Fehler gewesen. */
+  function textFaelle() {
+    zeilen.push('== Text mitten im Code (Auswahl)');
+    function grund(t, nr, such) { return FQ.textSuchen(t, nr, such).grund || 'gefunden'; }
+    function gueltig(t, n) { var r = FQ.pruefen(t, n); return r.gut ? '' : r.grund; }
+
+    // Die Tabelle aus der Vorlage: Zeilen aus einem Array, keine Zeile
+    // steht als Ganzes im Quelltext - jede Zelle aber schon
+    var tab = "folien.push({\n  titel: 'Tabelle',\n  inhalt: function () {\n" +
+      "    var zeilen = [\n" +
+      "      ['Wo es herkommt', 'PowerPoint-Datei', 'eine JavaScript-Datei'],\n" +
+      "      ['Am Beamer', 'Pixelbilder', 'SVG, beliebig scharf', 1],\n" +
+      "      ['Versionierbar', 'kaum', 'Zeile für Zeile', 1]\n    ];\n" +
+      "    return zeilen.map(function (z) { return '<div class=\"vzeile\"><b>' + z[0] + '</b><span>' + z[1] + '</span></div>'; }).join('');\n" +
+      "  }\n});\n";
+    ['Wo es herkommt', 'Am Beamer', 'Pixelbilder', 'SVG, beliebig scharf', 'Zeile für Zeile', 'kaum']
+      .forEach(function (z) { pruefe('Tabellenzelle findbar: ' + z, grund(tab, 0, z) === 'gefunden', grund(tab, 0, z)); });
+    pruefe('die ganze Zeile steht nirgends', grund(tab, 0, 'Am BeamerPixelbilder') === 'fehlt');
+    var tab2 = FQ.textErsetzen(tab, 0, 'Pixelbilder', 'Rastergrafik');
+    pruefe('Zelle ersetzt, Datei gueltig', gueltig(tab2, 1) === '', gueltig(tab2, 1));
+    pruefe('nur diese Zelle geaendert',
+           tab2 === tab.replace("'Pixelbilder'", "'Rastergrafik'"), tab2);
+
+    // Nie Code treffen
+    var code = "folien.push({\n  lead: 'Einleitung',\n  inhalt: function () {\n" +
+      "    var zeilen = 1; // Kommentar mit Wortlaut\n    /* Block mit Wortlaut2 */\n" +
+      "    var rx = /Musterwort/g;\n    return '<p>' + zeilen + '</p>';\n  }\n});\n";
+    pruefe('ein Schluessel ist kein Text', grund(code, 0, 'lead') === 'fehlt', grund(code, 0, 'lead'));
+    pruefe('eine Variable ist kein Text', grund(code, 0, 'zeilen') === 'fehlt', grund(code, 0, 'zeilen'));
+    pruefe('ein Zeilenkommentar ist kein Text', grund(code, 0, 'Wortlaut') === 'fehlt');
+    pruefe('ein Blockkommentar ist kein Text', grund(code, 0, 'Wortlaut2') === 'fehlt');
+    pruefe('ein regulaerer Ausdruck ist kein Text', grund(code, 0, 'Musterwort') === 'fehlt');
+    wirft('Code wird nie ersetzt', function () { FQ.textErsetzen(code, 0, 'zeilen', 'x'); });
+
+    // Zusammengesetzt ist nicht aenderbar - die Fundstelle darf nicht ueber
+    // das Ende einer Zeichenkette reichen
+    var zus = "folien.push({ inhalt: '<p>Hal' + 'lo</p>' });\n";
+    pruefe('ueber zwei Zeichenketten hinweg: nicht gefunden', grund(zus, 0, 'Hallo') === 'fehlt');
+    pruefe('aber jedes Stueck fuer sich', grund(zus, 0, '<p>Hal') === 'gefunden');
+
+    // Grenzen: Laenge
+    var kurz = "folien.push({ inhalt: '<p>x</p><p>ab</p>' });\n";
+    pruefe('ein Zeichen ist zu kurz', grund(kurz, 0, 'x') === 'kurz');
+    pruefe('leer ist zu kurz', grund(kurz, 0, '') === 'kurz');
+    pruefe('nur Leerraum ist zu kurz', grund(kurz, 0, '   ') === 'kurz');
+    pruefe('zwei Zeichen gehen', grund(kurz, 0, 'ab') === 'gefunden', grund(kurz, 0, 'ab'));
+    pruefe('kein Text: fehlt statt Absturz', FQ.textSuchen(kurz, 0, null).grund === 'fehlt');
+    pruefe('Folie, die es nicht gibt: fehlt', FQ.textSuchen(kurz, 5, 'ab').grund === 'fehlt');
+
+    // Grenzen: Anzahl
+    var zwei = "folien.push({ inhalt: '<p>Gleich</p>' + '<p>Gleich</p>' });\n" +
+               "folien.push({ inhalt: '<p>Einmal</p><p>Gleich</p>' });\n";
+    var r2 = FQ.textSuchen(zwei, 0, 'Gleich');
+    pruefe('zweimal: mehrfach, mit Anzahl', r2.grund === 'mehrfach' && r2.anzahl === 2, JSON.stringify(r2));
+    pruefe('in einer anderen Folie zaehlt nicht mit', grund(zwei, 1, 'Gleich') === 'gefunden');
+
+    // Anfuehrungszeichen: in jeder Art von Zeichenkette richtig maskieren
+    var anf = "folien.push({ inhalt: \"<p>It's here</p>\" + '<p>Hans\\' Hut</p>' + `<p>Hallo ${name} Welt</p>` });\n";
+    pruefe('Apostroph in "…": roh gefunden', grund(anf, 0, "It's here") === 'gefunden');
+    pruefe("Apostroph in '…': maskiert gefunden", grund(anf, 0, "Hans' Hut") === 'gefunden');
+    pruefe('Schablone: Text vor ${…} gefunden', grund(anf, 0, '<p>Hallo ') === 'gefunden');
+    pruefe('Schablone: was in ${…} steht, ist Code', grund(anf, 0, 'name') === 'fehlt');
+    var a1 = FQ.textErsetzen(anf, 0, "It's here", 'Er sagt "ja"');
+    pruefe('" in "…" wird maskiert', a1.indexOf('Er sagt \\"ja\\"') > 0 && gueltig(a1, 1) === '', a1);
+    var a2 = FQ.textErsetzen(anf, 0, "Hans' Hut", "Ann's \"Kappe\"");
+    pruefe("' in '…' wird maskiert, \" nicht", a2.indexOf("Ann\\'s \"Kappe\"") > 0 && gueltig(a2, 1) === '', a2);
+    var a3 = FQ.textErsetzen(anf, 0, '<p>Hallo ', '<p>`Servus` ${x} ');
+    pruefe('` und ${ in einer Schablone werden maskiert',
+           a3.indexOf('<p>\\`Servus\\` \\${x} ') > 0 && gueltig(a3, 1) === '', a3);
+    var a4 = FQ.textErsetzen(anf, 0, "It's here", 'C:\\Pfad');
+    pruefe('ein Backslash wird verdoppelt', a4.indexOf('C:\\\\Pfad') > 0 && gueltig(a4, 1) === '', a4);
+
+    // HTML-Entitaeten: der Browser zeigt &, im Quelltext steht &amp;
+    var ent = "folien.push({ inhalt: '<p>Ein &amp; Aus</p><p>10&nbsp;ms</p><p>a &lt; b</p>' });\n";
+    pruefe('& wird als &amp; gefunden', grund(ent, 0, 'Ein & Aus') === 'gefunden');
+    pruefe('ein geschuetztes Leerzeichen als &nbsp;', grund(ent, 0, '10\u00a0ms') === 'gefunden');
+    pruefe('< als &lt;', grund(ent, 0, 'a < b') === 'gefunden');
+    var e1 = FQ.textErsetzen(ent, 0, 'Ein & Aus', 'Rein & Raus &lt;3');
+    pruefe('ein nacktes & bekommt &amp;, eine Entitaet bleibt',
+           e1.indexOf('Rein &amp; Raus &lt;3') > 0, e1);
+    var e2 = FQ.textErsetzen(ent, 0, 'Ein & Aus', 'Ein <span class="gut">&</span> Aus');
+    pruefe('eine Markierung bleibt Auszeichnung',
+           e2.indexOf('<span class="gut">&amp;</span>') > 0 && gueltig(e2, 1) === '', e2);
+
+    // Unicode, Laenge, Rand des Blocks
+    var uni = "folien.push({ inhalt: '<p>Spaß 😀 mit Ümläuten</p>' });\n";
+    var u1 = FQ.textErsetzen(uni, 0, 'Spaß 😀 mit Ümläuten', '漢字 und 🎉');
+    pruefe('Emoji und Umlaute hin und zurueck', u1.indexOf('漢字 und 🎉') > 0 && gueltig(u1, 1) === '', u1);
+    var lang = new Array(2001).join('Wort ');
+    var lg = "folien.push({ inhalt: '<p>" + lang + "</p>' });\n";
+    pruefe('ein sehr langer Text (10 000 Zeichen)', grund(lg, 0, lang) === 'gefunden');
+    var rand = "folien.push({ titel: 'Ganz am Ende' });\n";
+    pruefe('Text direkt vor dem Blockende', grund(rand, 0, 'Ganz am Ende') === 'gefunden');
+
+    // Eine Zeichenkette direkt hinter einem Kommentar wird nicht als Text
+    // erkannt - lieber nicht aenderbar als falsch
+    var nk = "folien.push({ inhalt: /*x*/'<p>Nach Kommentar</p>' });\n";
+    pruefe('hinter einem Kommentar: sicher nicht gefunden statt falsch',
+           grund(nk, 0, 'Nach Kommentar') !== 'mehrfach');
+
+    // Ersetzen, das den Text mehrdeutig macht, scheitert danach sauber
+    var mm = "folien.push({ inhalt: '<p>Alpha</p><p>Beta</p>' });\n";
+    var mm2 = FQ.textErsetzen(mm, 0, 'Alpha', 'Beta');
+    wirft('danach mehrdeutig: kein stilles Ersetzen', function () { FQ.textErsetzen(mm2, 0, 'Beta', 'X'); });
+
+    // zeichenketten() selbst
+    var zk = FQ.zeichenketten("a('x\\'y', \"z\")");
+    pruefe('zeichenketten: maskiertes Anfuehrungszeichen bleibt drin',
+           zk[3] === "'" && zk[4] === "'" && zk[5] === "'" && zk[6] === "'" && zk[2] === undefined,
+           JSON.stringify(zk));
+    pruefe('zeichenketten: die Anfuehrungszeichen gehoeren nicht dazu', zk[7] === undefined && zk[10] === undefined && zk[11] === '"', JSON.stringify(zk));
+  }
+
   function markdownFaelle() {
     zeilen.push('');
     zeilen.push('== H.markdown()');
@@ -479,6 +595,7 @@
       }
     });
     kaputteFaelle();
+    textFaelle();
     markdownFaelle();
     kiFaelle();
     fertig();

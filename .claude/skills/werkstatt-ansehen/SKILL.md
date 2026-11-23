@@ -82,7 +82,13 @@ python host/lokal/pruefe_ki_abo.py
 python werkstatt/test/pruefe_ki_oberflaeche.py
 ```
 
-Der zweite steuert die echte Oberfläche mit einem nachgebauten SDK und
+Wurde die Auswahl oder die Felder rechts berührt:
+
+```bash
+python werkstatt/test/pruefe_auswahl.py
+```
+
+Der zweite der KI-Prüfungen steuert die echte Oberfläche mit einem nachgebauten SDK und
 enthält die Angriffe, die schon einmal durchkamen (Schreiben beim
 Anzeigen, Daten wegschicken, Code hinter dem Folienblock). Schlägt einer
 davon an, ist das ein Befund der höchsten Stufe.

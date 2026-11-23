@@ -210,8 +210,8 @@
     if (d.schrittAb) etikett += ' · ab Schritt ' + d.schrittAb;
     E('wahletikett').textContent = etikett;
     var knopf = E('b-wahl-text');
-    knopf.disabled = !auswahlText;
-    knopf.title = auswahlText
+    knopf.disabled = !auswahlAenderbar();
+    knopf.title = auswahlAenderbar()
       ? 'Den Text rechts in den Feldern ändern'
       : 'Dieser Text steht nicht eindeutig im Quelltext — änderbar über die KI';
   }
@@ -347,21 +347,115 @@
      er hier direkt geaendert. Sonst sagt die Oberflaeche, warum nicht, und
      reicht die Auswahl an den Chat weiter. */
 
-  var auswahlText = null;      // der Schnipsel, der sich ersetzen laesst
+  var auswahlText = null;      // das ganze Element, wenn es so im Quelltext steht
+  var auswahlTeile = [];       // sonst je Textstueck: {alt, grund, anzahl}
 
-  function aenderbarerSchnipsel(d) {
-    if (!d) return null;
-    // Das Groesste zuerst: ganzes innerHTML, dann der ganze Text, dann die
-    // einzelnen Textknoten (die kommen schon nach Laenge sortiert).
-    var kandidaten = [];
-    if (d.html) kandidaten.push(d.html);
-    kandidaten = kandidaten.concat(d.texte || []);
-    for (var i = 0; i < kandidaten.length; i++) {
-      var k = kandidaten[i];
-      if (!k || k.trim().length < 2) continue;
-      if (FQ.textFinden(quelltext, jetzt, k)) return k;
+  /* Steht das Element als Ganzes (innerHTML) genau einmal in einer
+     Zeichenkette, ist es ein Feld - mit Auszeichnung, damit die Markierung
+     geht. Sonst ein Feld je Textstueck, in Lesereihenfolge: Eine
+     Tabellenzeile aus einem Array steht nirgends als Ganzes, ihre Zellen
+     aber schon. Was sich nicht eindeutig finden laesst, steht gesperrt da,
+     mit Grund - nicht stillschweigend weg. */
+  function auswahlTeileBauen(d) {
+    auswahlText = null;
+    auswahlTeile = [];
+    if (!d) return;
+    if (d.html && FQ.textFinden(quelltext, jetzt, d.html)) { auswahlText = d.html; return; }
+    // Aeltere Engines liefern nur texte (nach Laenge sortiert)
+    var stuecke = d.stuecke || (d.texte || []).map(function (t) { return t.trim(); });
+    var gesehen = {};
+    stuecke.forEach(function (t) {
+      if (!t || gesehen[t]) return;
+      gesehen[t] = true;
+      var r = FQ.textSuchen(quelltext, jetzt, t);
+      auswahlTeile.push({ alt: t, grund: r.stelle ? null : r.grund, anzahl: r.anzahl || 0 });
+    });
+  }
+
+  function auswahlAenderbar() {
+    return !!auswahlText || auswahlTeile.some(function (t) { return !t.grund; });
+  }
+
+  var GESPERRT_WEIL = {
+    fehlt: 'Wird im Code berechnet oder zusammengesetzt — änderbar über die KI.',
+    kurz: 'Zu kurz, um es sicher im Quelltext zu finden — änderbar über die KI.'
+  };
+
+  function teilGrund(t) {
+    if (t.grund === 'mehrfach') {
+      return 'Steht ' + t.anzahl + '-mal in dieser Folie — welche Stelle gemeint ist, ' +
+             'bleibt offen. Änderbar über die KI.';
     }
-    return null;
+    return GESPERRT_WEIL[t.grund] || 'Nicht änderbar.';
+  }
+
+  function auswahlStueckeZeichnen() {
+    var kasten = E('auswahlstuecke');
+    kasten.innerHTML = '';
+    kasten.hidden = !auswahlTeile.length;
+    auswahlTeile.forEach(function (t, i) {
+      var div = document.createElement('div');
+      div.className = 'feld' + (t.grund ? ' gesperrt' : '');
+      div.dataset.stueck = i;
+      var label = document.createElement('label');
+      label.textContent = 'Text ' + (i + 1) + (auswahlTeile.length > 1 ? ' von ' + auswahlTeile.length : '');
+      div.appendChild(label);
+      var feld = document.createElement('textarea');
+      feld.rows = t.alt.length > 120 ? 3 : t.alt.length > 45 ? 2 : 1;
+      feld.spellcheck = false;
+      feld.value = t.alt;
+      feld.id = 'auswahlstueck-' + i;
+      label.htmlFor = feld.id;
+      div.appendChild(feld);
+      if (t.grund) {
+        feld.readOnly = true;
+        var warum = document.createElement('p');
+        warum.className = 'warumgesperrt';
+        warum.textContent = teilGrund(t);
+        div.appendChild(warum);
+      } else {
+        feld.addEventListener('input', function () { stueckGeaendert(i); });
+        feld.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+            ev.preventDefault(); stueckSchreiben(i);
+          }
+        });
+      }
+      kasten.appendChild(div);
+    });
+  }
+
+  var stueckUhr = null, stueckOffen = null;
+  function stueckGeaendert(i) {
+    speicherstand('ungespeichert', 'offen');
+    // Wer schnell ins naechste Feld wechselt, verliert das vorige nicht
+    if (stueckOffen !== null && stueckOffen !== i) stueckSchreiben(stueckOffen);
+    clearTimeout(stueckUhr);
+    stueckOffen = i;
+    stueckUhr = setTimeout(function () { stueckSchreiben(i); }, 800);
+  }
+
+  function stueckSchreiben(i) {
+    clearTimeout(stueckUhr);
+    stueckOffen = null;
+    var t = auswahlTeile[i];
+    var feld = E('auswahlstueck-' + i);
+    if (!t || t.grund || !feld) return;
+    // So, wie es geschrieben wird: Ein Umbruch wird zum Leerzeichen (die
+    // Zeichenkette vertraegt keinen). Das Feld zeigt danach dasselbe wie
+    // die Datei - sonst findet die naechste Aenderung ihren Text nicht.
+    var neu = feld.value.replace(/\r?\n/g, ' ');
+    if (neu === t.alt) { feld.value = neu; return; }
+    if (!neu.trim()) {
+      melden('Leer lässt sich ein Stück hier nicht machen — zum Entfernen die KI fragen.', 'schlecht');
+      return;
+    }
+    var text;
+    try { text = FQ.textErsetzen(quelltext, jetzt, t.alt, neu); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    t.alt = neu;
+    if (feld.value !== neu) feld.value = neu;
+    anwenden(text, 'hand', 'Text geändert');
   }
 
   function auswahlZeigen(d, fest) {
@@ -370,7 +464,8 @@
     falte.hidden = !d;
     kontextSetzen();
     if (!d) {
-      auswahlText = null;
+      auswahlTeileBauen(null);
+      auswahlStueckeZeichnen();
       chatAuswahl(null);
       if (!gewaehlt) {
         wahlRahmen = null;
@@ -387,9 +482,12 @@
     E('auswahlart').hidden = !E('auswahlart').textContent;
     E('auswahltext').textContent = d.beschreibung || '(ohne Text)';
 
-    auswahlText = fest ? aenderbarerSchnipsel(d) : null;
+    auswahlTeileBauen(fest ? d : null);
     var feld = E('auswahlfeld');
     var grund = E('auswahlgrund');
+    // Die Felder zeigen den Text schon - doppelt, und dazu nicht
+    // aenderbar, verwirrte das nur
+    E('auswahltext').hidden = fest && (!!auswahlText || auswahlTeile.length > 0);
 
     if (!fest) {
       feld.hidden = true;
@@ -401,20 +499,27 @@
       E('auswahltextfeld').value = auswahlText;
     } else {
       feld.hidden = true;
-      grund.hidden = false;
-      grund.textContent = 'Dieser Text steht nicht eindeutig im Quelltext — ' +
-        'er wird berechnet oder kommt mehrfach vor. Änderbar über die KI.';
+      grund.hidden = auswahlAenderbar();
+      grund.textContent = auswahlTeile.length
+        ? 'Kein Stück davon steht eindeutig im Quelltext. Änderbar über die KI.'
+        : 'Dieses Element hat keinen Text. Änderbar über die KI.';
     }
+    auswahlStueckeZeichnen();
     if (fest) chatAuswahl(d);
   }
 
   function auswahlSchreiben() {
-    var neu = E('auswahltextfeld').value;
+    var neu = E('auswahltextfeld').value.replace(/\r?\n/g, ' ');
     if (!auswahlText || neu === auswahlText) return;
+    if (!neu.trim()) {
+      melden('Leer lässt sich der Text hier nicht machen — zum Entfernen die KI fragen.', 'schlecht');
+      return;
+    }
     var text;
     try { text = FQ.textErsetzen(quelltext, jetzt, auswahlText, neu); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     auswahlText = neu;
+    if (E('auswahltextfeld').value !== neu) E('auswahltextfeld').value = neu;
     anwenden(text, 'hand', 'Text geändert');
   }
 
@@ -539,6 +644,7 @@
   function hervorhebbar(el) {
     if (!el || el.readOnly || el.disabled) return false;
     if (el.id === 'auswahltextfeld') return true;
+    if (el.closest && el.closest('#auswahlstuecke')) return true;
     var feld = el.closest && el.closest('.feld');
     return !!(feld && HTML_FELDER.indexOf(feld.dataset.feld) >= 0);
   }
@@ -1678,10 +1784,11 @@
   // Die Leiste an der Auswahl fuehrt auf dieselben zwei Wege wie die
   // rechte Spalte - es gibt keinen dritten.
   E('b-wahl-text').addEventListener('click', function () {
-    if (!auswahlText) return;
+    if (!auswahlAenderbar()) return;
     leisteSetzen('rechts', false);
     E('a-auswahl').open = true;
-    var feld = E('auswahltextfeld');
+    var feld = auswahlText ? E('auswahltextfeld')
+      : E('auswahlstuecke').querySelector('textarea:not([readonly])');
     feld.focus();
     feld.select();
   });

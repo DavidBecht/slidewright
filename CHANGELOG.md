@@ -16,6 +16,16 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Behoben: Element wählen bei Tabellen
+
+Eine gewählte Tabellenzeile zeigte nur ein Wort zum Ändern, der Rest stand
+gesperrt darüber. Jetzt bekommt jedes Textstück ein eigenes Feld, in
+Lesereihenfolge; was nicht eindeutig im Quelltext steht, steht gesperrt da
+und sagt, warum. Gesucht wird nur noch in Zeichenketten — ein angeklicktes
+Wort kann keinen Schlüssel und keine Variable mehr treffen. Anführungs-
+zeichen, Backslash und `${` werden passend zur Zeichenkette maskiert,
+`&` in Texten mit Entitäten wird zu `&amp;`.
+
 ### Neu: Eine Folie vom Modell ändern lassen
 
 Im Reiter *Chat* sagen, was an der aktuellen Folie anders werden soll —

@@ -152,6 +152,18 @@
                  !!r && Math.abs(r.x - (echt.left - buehne.left) / s) < 2 &&
                  Math.abs(r.b - echt.width / s) < 2,
                  JSON.stringify(r));
+          // Ein Feld je Textstueck in der Werkstatt: die Stuecke in
+          // Lesereihenfolge, ohne Rand
+          var st = letzte.wahl && letzte.wahl.stuecke;
+          var erwartet = [];
+          var lauf = document.createTreeWalker ? dok().createTreeWalker(imZiel(), NodeFilter.SHOW_TEXT, null) : null;
+          var k;
+          while (lauf && (k = lauf.nextNode())) { if (k.nodeValue.trim()) erwartet.push(k.nodeValue.trim()); }
+          pruefe('wahl nennt die Textstuecke in Lesereihenfolge',
+                 Array.isArray(st) && JSON.stringify(st) === JSON.stringify(erwartet.slice(0, 40)),
+                 JSON.stringify([st, erwartet]));
+          pruefe('wahl nennt die Textstuecke ohne Rand',
+                 Array.isArray(st) && st.every(function (s) { return s === s.trim() && s.length > 0; }));
           pruefe('wahl nennt einen Pfad',
                  !!(letzte.wahl && Array.isArray(letzte.wahl.pfad) && letzte.wahl.pfad.length),
                  JSON.stringify(letzte.wahl && letzte.wahl.pfad));
