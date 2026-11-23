@@ -357,6 +357,30 @@ def main():
                                             encoding="utf-8")).get("chat", [])
             gleich("und wird selbst angehaengt", len(gespeichert), karten + 1)
 
+            print("== Der Weg zum Modell")
+            # Nur umstellen und ansehen - ueber das Abo wird hier nie gesendet
+            if shutil.which("claude"):
+                b.warte("!document.getElementById('kiwegfeld').hidden", 10)
+                pruefe("die Wahl steht unter dem Chat", True)
+                gleich("Vorgabe: API-Schluessel", b.js("document.getElementById('kiweg').value"), "api")
+                b.js("var w=document.getElementById('kiweg'); w.value='abo';"
+                     "w.dispatchEvent(new Event('change'))")
+                b.warte("/Abo/.test(document.getElementById('sendezeile').textContent)", 10)
+                pruefe("nach dem Umstellen nennt die Sendezeile das Abo", True)
+                pruefe("und ihr Tooltip die Kontobedingungen",
+                       "Training" in b.js("document.getElementById('sendezeile').title"))
+                bild = os.path.join(tempfile.gettempdir(), "slidewright-kiweg.png")
+                b.bild(bild)
+                print("     Bild: " + bild)
+                b.js("var w=document.getElementById('kiweg'); w.value='api';"
+                     "w.dispatchEvent(new Event('change'))")
+                b.warte("!/Abo/.test(document.getElementById('sendezeile').textContent)", 10)
+                pruefe("zurueck auf den Schluessel", True)
+            else:
+                print("     (Claude Code nicht installiert - die Wahl bleibt verborgen)")
+                gleich("ohne Claude Code keine Wahl",
+                       b.js("document.getElementById('kiwegfeld').hidden"), True)
+
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])
     finally:

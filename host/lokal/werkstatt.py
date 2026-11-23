@@ -38,6 +38,7 @@ import unterlagen as U                                        # noqa: E402
 import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
+import ki_abo as KA                                           # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 HOST_JS = os.path.join(HIER, "host.js")
@@ -81,6 +82,56 @@ PROBEN_MAX = 8
 
 # Der Port dieses Laufs - fuer die Pruefung des Host-Kopfs
 PORT = None
+
+# Welcher Weg zum Modell: ki (API-Schluessel, der Normalweg) oder ki_abo
+# (Claude Code mit dem claude.ai-Abo, nur fuer den eigenen Rechner). Gewaehlt
+# in der Oberflaeche, gemerkt im Benutzerordner neben dem Schluessel - nicht
+# im Vortrag, denn es ist eine Frage des Rechners, nicht des Vortrags.
+WEGE = {"api": K, "abo": KA}
+MODELLWEG = K
+WEG_DATEI = "einstellungen.json"
+
+
+def weg_name(modul=None):
+    return "abo" if (modul or MODELLWEG) is KA else "api"
+
+
+def weg_gemerkt():
+    try:
+        with open(os.path.join(S.ordner(), WEG_DATEI), encoding="utf-8") as f:
+            w = json.load(f).get("modellweg")
+        return w if w in WEGE else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def weg_merken(name):
+    pfad = os.path.join(S.ordner(), WEG_DATEI)
+    try:
+        os.makedirs(S.ordner(), exist_ok=True)
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                daten = json.load(f)
+            if not isinstance(daten, dict):
+                daten = {}
+        except (OSError, ValueError):
+            daten = {}
+        daten["modellweg"] = name
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump(daten, f, indent=2)
+    except OSError:
+        pass          # Gemerkt ist eine Bequemlichkeit, kein Muss
+
+
+def modellstand():
+    """Stand des gewaehlten Wegs, dazu welche Wege es auf diesem Rechner gibt.
+    Der Abo-Weg steht nur in der Liste, wenn Claude Code installiert ist."""
+    s = dict(MODELLWEG.stand())
+    s["weg"] = weg_name()
+    s["wege"] = [{"weg": "api", "name": "API-Schlüssel"}]
+    if KA.programm():
+        s["wege"].append({"weg": "abo", "name": "claude.ai-Abo (Claude Code)"})
+    return s
 
 # Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
 # Sonst liefe ein uebernommener Vorschlag mit allen Rechten der Werkstatt:
@@ -407,7 +458,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if not self._befugt():
                 return
             if pfad == "/api/ki":
-                return self._json(K.stand())
+                return self._json(modellstand())
             if pfad == "/api/probelauf":
                 return self._probelauf()
             if pfad == "/api/chat":
@@ -615,6 +666,25 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     # ------------------------------------------------------------- Modell
 
+    def _kiweg(self):
+        """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
+        global MODELLWEG
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
+            weg = daten.get("weg") if isinstance(daten, dict) else None
+        except ValueError:
+            weg = None
+        if weg not in WEGE:
+            self.send_error(400, "Erwartet: weg = api oder abo")
+            return
+        if weg == "abo" and not KA.programm():
+            self.send_error(400, "Claude Code ist nicht installiert")
+            return
+        MODELLWEG = WEGE[weg]
+        weg_merken(weg)
+        return self._json(modellstand())
+
     def _ki(self):
         """Eine Anfrage an das Modell. Was hineingeht, hat die Oberflaeche
         gebaut und vorher gezeigt; hier wird es nur weitergereicht.
@@ -633,8 +703,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 raise K.AnfrageFehler("Die Anfrage ist kein JSON.")
             if not isinstance(daten, dict):
                 raise K.AnfrageFehler("Erwartet wird ein Objekt.")
-            ergebnis = K.anfragen(daten.get("system"), daten.get("nachricht"),
-                                  daten.get("schema"))
+            # Einmal lesen: Umstellen waehrend einer Anfrage aendert sie nicht
+            weg = MODELLWEG
+            ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
+                                    daten.get("schema"))
         except K.AnfrageFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
         except K.KiFehler as e:
@@ -772,6 +844,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._zuruecknehmen()
         if pfad == "/api/ki":
             return self._ki()
+        if pfad == "/api/kiweg":
+            return self._kiweg()
         if pfad == "/api/probe":
             return self._probe_ablegen()
         if pfad == "/api/chat":
@@ -871,6 +945,11 @@ def main():
                              "einem Vortrag ausserhalb dieses Projekts")
     parser.add_argument("--kein-fenster", action="store_true",
                         help="nur den Dienst starten, nichts oeffnen")
+    parser.add_argument("--abo", action="store_true",
+                        help="mit dem Weg ueber Claude Code und das eigene "
+                             "claude.ai-Abo starten statt ueber den API-Schluessel "
+                             "- nur fuer den eigenen Rechner; umstellbar in der "
+                             "Oberflaeche")
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
@@ -898,7 +977,12 @@ def main():
         sys.exit("[werkstatt] Unbekannt: %s\n   Vorhanden: %s"
                  % (vortrag, ", ".join(vorhanden)))
 
-    global PORT, VORSCHAU_PORT
+    global PORT, VORSCHAU_PORT, MODELLWEG
+    # --abo waehlt fuer diesen Start; sonst gilt, was zuletzt in der
+    # Oberflaeche gewaehlt wurde - wenn Claude Code noch da ist
+    gemerkt = weg_gemerkt()
+    if a.abo or (gemerkt == "abo" and KA.programm()):
+        MODELLWEG = KA
     port = freier_port()
     PORT = port
     VORSCHAU_PORT = freier_port()
@@ -927,6 +1011,9 @@ def main():
         print("[werkstatt] ausgeliefert wird dafuer " + EXTERN +
               " (der Vortrag braucht seine Nachbarordner)")
     print("[werkstatt] " + adresse)
+    if MODELLWEG is KA:
+        print("[werkstatt] Modell ueber Claude Code (claude.ai-Abo): " +
+              (KA.programm() or "claude nicht gefunden"))
     if a.kein_fenster:
         print("[werkstatt] Fenster nicht geoeffnet (--kein-fenster).")
     else:

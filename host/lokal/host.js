@@ -119,6 +119,16 @@
       return api('ki').then(alsJson);
     },
 
+    /** Den Weg zum Modell umstellen: 'api' (Schluessel) oder 'abo'
+        (Claude Code mit dem claude.ai-Abo). Liefert den neuen Stand. */
+    kiWeg: function (weg) {
+      return api('kiweg', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ weg: weg })
+      }).then(alsJson);
+    },
+
     /** Schickt, was werkstatt/ki/ki.js gebaut und die Oberflaeche gezeigt
         hat: {system, nachricht, schema}. Liefert {ok, antwort, nutzung,
         modell} oder {ok: false, fehler}. Der Netzaufruf passiert im

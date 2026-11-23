@@ -78,6 +78,7 @@ Fernsteuerung in `kern/vortrag.js`:
 
 ```bash
 python host/lokal/pruefe_ki.py
+python host/lokal/pruefe_ki_abo.py
 python werkstatt/test/pruefe_ki_oberflaeche.py
 ```
 

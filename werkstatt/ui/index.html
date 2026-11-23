@@ -179,7 +179,13 @@
           <button id="b-chat" class="speichern">Senden</button>
         </div>
         <!-- Regel 6: bevor etwas hinausgeht, steht hier, was und wohin -->
-        <div id="sendezeile"></div>
+        <div id="sendefuss">
+          <div id="sendezeile"></div>
+          <!-- Nur zu sehen, wenn das Gehaeuse mehr als einen Weg kennt -->
+          <label id="kiwegfeld" hidden>über
+            <select id="kiweg" title="Wie das Modell gerufen wird"></select>
+          </label>
+        </div>
       </div>
     </div>
   </div>

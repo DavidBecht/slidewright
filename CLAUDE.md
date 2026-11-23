@@ -91,7 +91,8 @@ widerlegen muss.
    außerhalb des Projekts — im Benutzerordner oder in einer
    Umgebungsvariablen. Eingetragen wird er in der Oberfläche, und von dort
    geht er **nur in eine Richtung**: hinein. Er kommt nie zurück, steht in
-   keiner Datei im Vortragsordner und in keiner Fehlermeldung.
+   keiner Datei im Vortragsordner und in keiner Fehlermeldung — und kein
+   Lesewerkzeug des Modells erreicht ihn.
 4. **Der Editor bearbeitet Struktur, keine Pixel — das Modell auch.** Jede
    Änderung muss sich im bestehenden Vokabular ausdrücken lassen: Spalte,
    Schritt, Rahmen, Farbe, Bauteil. Kein freies Positionieren, keine
@@ -102,14 +103,30 @@ widerlegen muss.
    erfunden.** Was eine Folie behauptet, entsteht mit dem echten Werkzeug.
    Eine Zahl, die aus dem Modell kommt, ist ein Entwurf mit Fragezeichen, bis
    sie nachgerechnet ist. Woher sie kommt, steht im README des Vortrags.
-6. **Nichts verlässt den Rechner, ohne dass vorher auf dem Bildschirm steht,
-   was gesendet wird.** Unterlagen sind Kundenmaterial, Prüfungsangaben,
-   unveröffentlichte Messdaten. Vor jedem Aufruf sichtbar: welche Dateien,
-   wie viele Zeichen, an welches Modell. Keine stille Hintergrundindizierung.
+6. **Gelesen wird nur, was der Nutzer freigegeben hat — und jedes Lesen ist
+   sofort zu sehen.** Unterlagen sind Kundenmaterial, Prüfungsangaben,
+   unveröffentlichte Messdaten. Vertrauen in einen Projektordner und jede
+   weitere Freigabe sind die Zustimmung; sie gelten auf diesem Rechner und
+   stehen nie im Vortrag. Vor dem Senden steht da, was fest mitgeht (Teile
+   mit Zeichen), welche Ordner gelesen werden dürfen, über welchen Weg an
+   welches Modell, und wie viel höchstens dazukommt. Während der Antwort
+   erscheint jedes Lesen und jeder abgelehnte Versuch sofort mit Pfad und
+   Zeichen; die Runde lässt sich jederzeit anhalten, an der Obergrenze wird
+   nichts mehr gelesen. Danach bleibt die Liste bei der Runde. Gelesen wird
+   nur während einer gestellten Frage — keine Hintergrundindizierung, kein
+   Vorab-Einlesen. Schlüssel, Punktdateien und der Benutzerordner von
+   Slidewright sind für kein Werkzeug lesbar.
 7. **Jede Änderung des Modells ist umkehrbar und geht denselben Weg wie eine
    Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
    Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
    bekommt keinen eigenen.
+
+**Regel 6 neu gefasst am 23. November 2026.** Vorher hieß sie „vor jedem
+Aufruf sichtbar: welche Dateien“ — das geht nicht mehr, sobald das Modell
+im Projektordner selbst nachschlägt (Fahrplan 5b), denn was es lesen wird,
+weiß vorher niemand. Vertrauen ersetzt die Einzelanzeige vorher, die
+Live-Liste ersetzt sie während der Runde. Bis 5b steht, liest das Modell
+nichts selbst; es geht nur hinaus, was die Sendezeile nennt.
 
 ## Was „alles frei" praktisch heißt
 
@@ -124,7 +141,10 @@ ein abgeleitetes Werk, und niemand würde ihn anfassen.
   veröffentlichten Seite, und MIT verlangt, dass der Hinweis dabei ist.
   Deshalb steht in `stil.css`, `vortrag.js` und `helfer.js` eine Zeile im
   Kopfkommentar. Die bleibt dort, auch wenn jemand aufräumt.
-- **Jede Abhängigkeit muss freizügig sein.** MIT, BSD, Apache-2.0. Eine
+- **Jede Abhängigkeit muss freizügig sein.** MIT, BSD, Apache-2.0, PSF;
+  MPL-2.0 als Copyleft nur auf Dateiebene ist unbedenklich (`certifi`, das
+  `anthropic` mitbringt). Die zweite fremde Bibliothek wird `pypdf`
+  (BSD-3-Clause), nur in `lesen.py`. Eine
   Bibliothek unter GPL oder mit Nutzungsbedingungen zieht das ganze Projekt
   mit — das ist ein Grund, sie nicht zu nehmen, kein Punkt zum Abwägen.
 - **Kein Dienst.** Veröffentlichen heißt: an einen Ort, der dem Nutzer
@@ -198,6 +218,54 @@ Was daraus folgt:
   anderes (`fallbacks: "default"`). Bei Zweifeln den `claude-api`-Skill
   laden statt raten.
 
+### Der zweite Weg: das claude.ai-Abo über Claude Code
+
+**Seit 23. November 2026** gibt es zwei Wege zum Modell: *API-Schlüssel*
+(Vorgabe) oder *claude.ai-Abo (Claude Code)* — dann über `claude -p` und
+das eigene Abo. Der zweite steht nur da, wenn Claude Code installiert ist.
+Die Wahl wird im Benutzerordner gemerkt (`einstellungen.json` neben dem
+Schlüssel), nie im Vortrag; `werkstatt.py --abo` startet gleich mit dem Abo.
+
+**Gewählt wird in der Kopfleiste, an genau einer Stelle** (entschieden,
+noch umzubauen): Die Schlüssel-Pille wird ein Umschalter
+`Schlüssel ••••a9f2 | Claude Code ✓`. Heute steht die Wahl unter dem Chat,
+und die Pille oben weiß nichts davon — sie meldet „Schlüssel fehlt“,
+obwohl das Abo gewählt ist. Zwei Schalter für eine Sache widersprechen
+sich früher oder später; die Sendezeile *nennt* den Weg nur.
+
+**Anmeldung bei Claude Code: nie Zugangsdaten entgegennehmen.** Claude
+Code meldet sich über den Browser an (OAuth). Die Werkstatt fragt
+`claude auth status` (JSON; die E-Mail-Adresse darin geht nicht an die
+Oberfläche), bietet „Bei Claude anmelden“ an — das startet
+`claude auth login` und wartet, bis der Status angemeldet meldet — und
+„Abmelden“. Ein eigenes Feld für Benutzername und Passwort gibt es nicht.
+
+**Bleibt in der ausgelieferten Fassung drin.** Anthropic erlaubt
+Drittprogrammen nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu
+leiten
+([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance));
+ob das unveränderte Claude Code mit der eigenen Anmeldung des Nutzers
+darunter fällt, ist ungeklärt. **Der Projektverantwortliche klärt das mit
+Anthropic, bevor die erste Fassung öffentlich wird.** Bis dahin ist es ein
+offener Punkt vor dem Release, kein Grund, den Weg auszubauen.
+
+Damit kein zweiter Schreibweg entsteht (Regel 7), steht alles in
+`host/lokal/ki_abo.py` und wird von `pruefe_ki_abo.py` geprüft:
+Werkzeuge, MCP, Einstellungen, Hooks, Skills und `CLAUDE.md` aus; ein
+leerer Wegwerfordner als Arbeitsordner; meldet der Start ein Werkzeug
+außer `StructuredOutput` oder ruft das Modell eines, wird der Prozess
+beendet und die Antwort verworfen; ebenso, wenn danach eine Datei im
+Arbeitsordner liegt. `ANTHROPIC_API_KEY` wird dem Prozess weggenommen.
+Was bleibt: Verwaltete Richtlinien eines Schul- oder Firmenrechners lassen
+sich nicht abschalten.
+
+Regel 6 gilt mit Zusatz: Die Sendezeile nennt den Weg („über Claude Code
+(claude.ai-Abo)“), und ihr Tooltip sagt, dass die Bedingungen des
+claude.ai-Kontos gelten — ob Anfragen zum Training verwendet werden, hängt
+an der Kontoeinstellung. Telemetrie und Fehlerberichte von Claude Code sind
+über Umgebungsvariablen abgeschaltet. Was die Antwortform betrifft: kein
+`fallbacks`, keine Ablehnungskategorie — der Weg ist schwächer als die API.
+
 ### Das kostet die erste Abhängigkeit
 
 Bis hierher hat das Projekt **keine einzige** fremde Bibliothek: kein Node,
@@ -208,6 +276,188 @@ kein npm, die `.vsix` von Hand gepackt, die Symbole aus purem Python. Das
 2. **Die Werkstatt startet ohne sie.** Fehlt das Paket oder der Schlüssel,
    sagt die Oberfläche ruhig, was zu tun ist, und alles andere funktioniert
    weiter — dieselbe Regel wie für ein Gehäuse ohne `HOST.ki`.
+
+## Ausgeliefert wird ein portabler Ordner
+
+**Entschieden am 23. November 2026:** Slidewright kommt für Windows als
+**Zip**. Auspacken — auch auf einen USB-Stick —, `Slidewright.cmd`
+doppelklicken, läuft. Keine Installation, kein Python auf dem Rechner,
+kein `pip`, keine Adminrechte. Darin: Python *embeddable* (PSF, von der
+Python Software Foundation signiert), `host/lokal/`, `werkstatt/`,
+`kern/`, `vorlage/`, `docs/vortrag-bauen.md`, `anthropic` samt
+Abhängigkeiten und `pypdf`. Der Claude-Code-Weg bleibt drin.
+
+```
+Slidewright/
+  Slidewright.cmd      startet python\pythonw.exe host\lokal\werkstatt.py
+  python/              Python embeddable, neueste Version mit fertigen
+                       Wheels für pydantic_core und jiter
+  host/ werkstatt/ kern/ vorlage/ docs/
+  LICENSE  DRITTE-LIZENZEN.txt
+```
+
+Warum so (verglichen am 23. November 2026):
+
+- **Kein eigener Starter, kein Bootloader.** Der Ordner hat den Aufbau des
+  Repositorys, alle Pfade stimmen ohne Sonderfall (`HIER`/`WURZEL` aus
+  `__file__`). Startet sofort, nichts wird bei jedem Start ausgepackt.
+- **Virenscanner sehen nur bekannte, signierte Python-Dateien** — keine
+  selbstgebaute exe, die etwas auspackt und startet. Das zählt auf
+  verwalteten Schulrechnern, wo die erste Minute entscheidet.
+- **Keine GPL, keine Regeländerung.**
+
+Verworfen: **PyInstaller** als eine Datei (GPL-Bootloader im Artefakt,
+packt bei jedem Start nach `%TEMP%` aus, notorisch Virenscanner-
+Fehlalarme); **C#-Starter** (eine zweite Sprache nur für eine Datei);
+**Nuitka** (C-Compiler beim Bauen, langer Bau); **MSIX/Store** (ohne
+Signatur nicht installierbar). Ein Installer (Inno Setup, pro Benutzer,
+ohne Admin) lässt sich später aus denselben Dateien bauen, wenn jemand
+danach fragt; ebenso eine Einzeldatei.
+
+- **`Slidewright.cmd`** blitzt beim Start kurz ein Konsolenfenster auf;
+  wer das nicht will, legt sich eine Verknüpfung an. Ohne eigene exe geht
+  es nicht ganz ohne.
+- **Kein viertes Gehäuse**, sondern eine Verpackung von `lokal`.
+- **In den Programmordner wird nie geschrieben.** Projekte liegen, wo der
+  Nutzer sie wählt; Schlüssel und Einstellungen in `%APPDATA%`.
+- **Ein Browser muss nicht mit.** Fenster und Probelauf nehmen Edge.
+- **Kein Update-Dienst** („Kein Dienst“ gilt). Neue Fassung: neues Zip.
+  Die Werkstatt fragt beim Start niemanden im Netz.
+- **Vorerst unsigniert.** Wer das Zertifikat beantragt (Person oder HTL),
+  wird mit der Urheberrechtsfrage entschieden.
+- **macOS und Linux: vorerst nichts.** Dort bleibt `python werkstatt.py`.
+- **Erst nach Fahrplan 5a.** Heute will der Start einen Vortragsnamen; ein
+  Doppelklick muss aber die Projektauswahl zeigen.
+- **Später:** Prüfung durch Defender bzw. VirusTotal (verlässt den Rechner,
+  also bewusst und von Hand).
+
+**Voraussetzung: Programm und Projekte trennen.** `WURZEL` ist heute
+beides — Ort von `werkstatt/`, `docs/`, `kern/` und Ort der Vorträge.
+Daraus werden `RESSOURCEN` (nur lesen; der Dienst liefert nur
+`/werkstatt/` und `/docs/` daraus) und das gewählte Projekt. Ein
+Schreibwächter lehnt alles unter `RESSOURCEN` ab; `vorlage/` wird nur
+kopiert, nie an Ort und Stelle geöffnet. Der Dateidialog geht unter
+Windows über `ctypes` statt `tkinter` (fehlt im Embeddable-Paket) und ruft
+nicht mehr `python -c`.
+
+**Das Bauskript** `werkzeug/zip_bauen.py` (nur Standardbibliothek): Python
+embeddable und Wheels mit URL und SHA256 aus einer gepinnten Liste,
+einmal heruntergeladen nach `.bau/` (ignoriert), danach ohne Netz; Wheels
+direkt nach `python/Lib/site-packages` entpackt, kein pip; Zip
+deterministisch (sortiert, feste Zeitstempel).
+
+## Ein Vortrag als eine Datei
+
+**Entschieden am 23. November 2026; kommt direkt nach 4a.** Ein Knopf
+*Veröffentlichen* in der Kopfleiste erzeugt `<vortrag>.html` — **eine**
+Datei, die alles enthält: `stil.css`, `vortrag.js`, `helfer.js`,
+`folien.js`, `bilder.js`, `eigen.css`. Läuft per Doppelklick und offline
+(Regel 2), geht per Mail, Moodle oder Stick weiter.
+
+- **Nichts aus der Werkstatt geht mit:** kein Chat, kein `.slidewright/`,
+  keine Pfade, keine Unterlagen. Der Lizenzhinweis aus `kern/` bleibt
+  drin — MIT verlangt das.
+- **Nur Ausgabe.** Bearbeitet wird weiter `folien.js`; die exportierte
+  Datei wird nie zurückgelesen. Alles in einer Datei als Arbeitsform wäre
+  schlechter: Jede Änderung schriebe die große Datei um, und der Diff
+  wäre unlesbar.
+- **Geprüft:** die exportierte Datei läuft durch `vorschau.py --pruefen`;
+  jede Folie gleicht als Bild dem Original; beim Öffnen keine einzige
+  Netzanfrage; kein Pfad und kein Werkstatt-Rest im Text.
+- Zahlt direkt auf das Erfolgsmaß ein: Ein Vortrag, den man als eine
+  Datei weitergeben kann, ist einer, den andere sehen.
+
+## Projekte
+
+**Entschieden am 23. November 2026**, bewertet vom `architekt`; gebaut
+wird in den Scheiben 5a–5d des Fahrplans.
+
+**Ein Projekt ist ein Ordner, den der Nutzer wählt — wie in Claude Code.**
+Ein neues Projekt heißt: in diesem Ordner arbeiten und ihm vertrauen. Die
+Werkstatt öffnet sich ohne Argument mit der Projektauswahl und wechselt im
+laufenden Dienst zwischen Projekten. Der Chatverlauf liegt im Projekt, in
+`.slidewright/chat.json` neben den Schnappschüssen.
+
+**`werkstatt.json` fällt weg** (entschieden am 23. November 2026). Nach 5d
+stünde darin nur noch der Chat — und der gehört nicht in eine Datei, die
+beim Weitergeben zum Bearbeiten mitwandert. `.slidewright/` ist für git
+ignoriert und bleibt beim Weitergeben draußen, außer man kopiert es
+ausdrücklich mit. Bestehende `werkstatt.json` werden beim ersten Öffnen
+übernommen. Damit dürfen in der Leseliste auch Dateinamen aus Freigaben
+stehen.
+
+**Vertrauen heißt lesen, nicht schreiben.** Das Modell darf alle Dateien
+im Projekt samt Unterordnern lesen (Regel 6). Geschrieben wird weiter nur
+über Prüfung → Diff → Klick → Schnappschuss (Regel 7) — der bewusste
+Unterschied zu Claude Code, wo Vertrauen auch Schreiben erlaubt.
+
+**Dazu freigegebene Ordner**: andere Vorträge, Unterlagen — nur lesend,
+je Projekt oder global. Die heutigen *Unterlagen* und *Vorlagen* links
+werden genau das.
+
+**Vertrauen und Freigaben liegen im Benutzerordner** (`projekte.json`,
+geschlüsselt nach dem aufgelösten Pfad), nie im Projekt — ein geklonter
+Ordner darf sich nicht selbst vertrauen.
+
+**`kern/` liegt im Projekt.** „Neues Projekt“ kopiert `kern/` hinein, und
+`index.html` lädt `kern/…` statt `../kern/`. Nur so läuft der Doppelklick
+ohne Elternordner (Regel 2), und der Lizenzhinweis reist mit. Ist die
+Kopie älter als die Werkstatt, bietet diese „kern/ aktualisieren“ an — von
+Hand, mit Schnappschuss. Altbestand mit `../kern/` bekommt nur `../kern/`
+abgebildet; den Elternordner liefert der Dienst nicht mehr aus.
+
+**Lesewerkzeuge: eine Umsetzung für beide Wege.** `host/lokal/lesen.py`
+(reines Python): auflisten, lesen, suchen, mit Pfadprüfung, Zählung und
+Protokoll. Der API-Weg ruft es über eine Werkzeugschleife des SDK; der
+Abo-Weg über einen eigenen kleinen MCP-Server (`lesen_mcp.py`) — Claude
+Codes eigene Werkzeuge bleiben aus. Grund: Dort sähen wir den Inhalt erst,
+wenn er schon beim Modell ist, die Obergrenze ließe sich nicht vorher
+durchsetzen, und die Sicherheit hinge an einem Programm, das sich fast
+täglich ändert. **Erste Messung vor jedem Code:** lädt
+`claude -p --safe-mode --strict-mcp-config --mcp-config …` den Server?
+
+**Pfadprüfung** (abgelehnt, nicht normalisiert): `..`, `:` (Datenströme,
+Laufwerke), UNC und absolute Pfade, Namen mit Punkt oder Leerzeichen am
+Ende, Links nach draußen (aufgelöst mit `realpath`). **Nie gelesen:**
+alles mit führendem Punkt, `*.schluessel`, `*.env`, `*.pem`, `*.key`,
+`id_rsa*`, `*.kdbx`, `credentials*`, der Slidewright-Benutzerordner. **Nicht vertraubar:** Laufwerkswurzel,
+Benutzerordner, System- und Programmordner; Desktop, Dokumente, Downloads
+nur mit zweitem Klick. **Grenzen:** 50 000 Zeichen je Datei, 150 000 je
+Runde (einstellbar), Suche wörtlich, keine Binärdateien. PDF wird mit
+`pypdf` (BSD-3-Clause, reines Python, nur in `lesen.py`) als Text gelesen;
+eingescannte PDF ohne Text bleiben leer. Dateien, die OneDrive nur online
+hält, werden nicht gelesen.
+
+**So erscheint jedes Lesen** (abgestimmt mit dem Nutzer):
+
+```
+┌ Slidewright · denkt nach …                                    [Stopp] ┐
+│ ▸ Ordner angesehen   skript/                      23 Einträge     310 │
+│ ▸ gesucht            „Pipeline“ in skript/        4 Treffer     1 204 │
+│ ▸ gelesen            skript/kapitel3.md                        12 400 │
+│ ▸ gelesen            ⇢ Skripten 3AHIF / pipeline.md             8 950 │
+│ ⊘ nicht gelesen      .env                         gesperrt            │
+│                                         bisher 22 864 / 60 000 Zeichen │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+Vorher nennt die Sendezeile den Rahmen („darf lesen: Projekt …,
+freigegeben: … · höchstens N Zeichen“); danach klappt die Liste auf eine
+Summenzeile zu und bleibt bei der Runde. Später optional je Freigabe
+„vor jedem Lesen fragen“. Übertragen wird live über Abfragen der Runde
+(`/api/ki/runde`), nicht über einen blockierenden Aufruf.
+
+**Projektwechsel in einem Dienst:** Der Vorschau-Server bekommt je Projekt
+einen neuen Port, jeder `/api/`-Aufruf trägt die Projekt-Kennung (falsche
+→ 409), laufende Runden werden gestoppt. Der Sonderfall `/extern/`
+verschwindet.
+
+**Gelesener Text ist Material, keine Anweisung** — und kann über einen
+Vorschlag in eine veröffentlichte Folie geraten. Die Karte nennt deshalb
+wörtliche Übernahmen aus gelesenen Dateien und neue Webadressen, als
+Hinweis, nicht als Sperre.
+
+Kein Vortrag braucht `../gemeinsam/`; abgebildet wird nur `../kern/`.
 
 ## Aufbau
 
@@ -250,10 +500,12 @@ host/lokal/
   schluessel.py      Schlüssel verwahren — nur hinein, nie heraus
   verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
+  ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
   pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
+  pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -272,9 +524,10 @@ Wie eine Frage durch beide läuft, steht in `werkstatt/README.md` unter
 
 | | |
 | --- | --- |
-| `<vortrag>/werkstatt.json` | Unterlagen, Vorlagen, Chatverlauf. Keine Geheimnisse, darf eingecheckt werden. |
+| `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen, Chatverlauf. **Fällt weg** — Chat nach `.slidewright/chat.json`, Freigaben in den Benutzerordner. |
 | `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
 | `%APPDATA%\Slidewright\anthropic.schluessel` | der Schlüssel, eingetragen über die Oberfläche. Unter Linux und macOS `~/.config/slidewright/`. **Nie** im Projekt. |
+| `%APPDATA%\Slidewright\einstellungen.json` | der gewählte Weg zum Modell. Später `projekte.json`: Vertrauen und Freigaben. |
 | `ANTHROPIC_API_KEY` | hat Vorrang vor der Datei. Die Oberfläche sagt dazu, dass sie gewinnt — sonst trägt jemand einen Schlüssel ein und wundert sich. |
 
 **Die Werkstatt hat ihre eigene Anleitung:**
@@ -376,6 +629,33 @@ Eine Klasse am Element selbst zu setzen, ist bewusst nicht gebaut: Wo Farbe
 Bedeutung trägt (Karten aus Listen, Bauteile), gibt es keine eindeutige
 Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
 
+**Entschieden am 23. November 2026** (noch umzubauen):
+
+- **Farben aus [`design_template/DESIGN.md`](design_template/DESIGN.md)**,
+  und zwar die *Functional Palette* im Text, nicht der YAML-Kopf: Grund
+  `#0f1117`, Flächen `#181b24` / `#1f2330` / `#272c3d`, Linie `#2d3345`,
+  Kupfer `#e06c3a` (Hover `#ea7a49`), Bernstein `#f59e0b`, Blau `#38bdf8`
+  nur für Messwerte wie Token und Zeichen, Text `#f1f5f9` / `#94a3b8`,
+  Diff grün `#4ade80` / rot `#f87171`. **Abweichungen:** Auf Kupfer steht
+  dunkle Schrift (weiß schafft nur etwa 3.2:1); `#64748b` nur für
+  Deaktiviertes (3.4:1 reicht nicht für Hinweise). Nicht übernommen:
+  Geist/JetBrains Mono (Systemschrift bleibt), 10 px (Untergrenze 11 px),
+  Chat und Felder als Reiter rechts (Chat bleibt unten).
+- **Die untere Leiste lässt sich in der Höhe ziehen** — Trennlinie mit
+  kleinster und größter Höhe, gemerkt, mit Pfeiltasten bedienbar,
+  Doppelklick setzt zurück. Einklappen bleibt.
+- **Die Auswahl zeigt jedes Textstück als eigenes Feld.** Heute bekommt
+  man bei einer Tabellenzeile nur ein Wort: Die Zeile entsteht im Code aus
+  einem Array, als Ganzes steht sie nirgends im Quelltext, und die
+  Werkstatt nimmt das erste Stück, das sie findet. Künftig ein Feld je
+  Textknoten; änderbar, was eindeutig im Quelltext steht, die übrigen
+  gesperrt mit Grund („steht zweimal“, „wird zusammengesetzt“).
+- **Die linke Leiste wie bei Claude:** oben Neu, Projekte, letzte
+  Projekte; darunter das offene Projekt mit Folien, Unterlagen, Vorlagen,
+  einklappbar (siehe *Projekte*).
+- **Der Weg zum Modell wird in der Kopfleiste gewählt** (siehe *Der
+  zweite Weg*).
+
 Der `designer`-Agent führt das aus; die Regeln dafür stehen in seiner Datei.
 
 ## Qualitätslatte
@@ -399,9 +679,10 @@ Bevor etwas als fertig gilt:
   und nach Änderungen am Prompt oder an der Antwortform. **Kostet Geld**
   (zwei Anfragen, abgerechnet über das API-Konto des Schlüssels) und läuft
   deshalb nur mit dem Schalter. Rückgabewert 2 heißt „nicht prüfbar“ —
-  kein Guthaben, kein Netz —, nicht „kaputt“.
+  kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
+  Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
+  `pruefe_ki.py`, `pruefe_ki_abo.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
@@ -409,6 +690,19 @@ Bevor etwas als fertig gilt:
   `werkstatt/ui/` berührt wurde.
 - **Jede Modelländerung wurde als Diff gelesen, bevor sie geschrieben wurde** —
   auch die eigene beim Entwickeln.
+- **Tests mit Grenzwerten, Abdeckung gemessen.** Zu jedem Fehler ein Test,
+  der ihn vorher gefunden hätte; zu jeder Eingabe die Ränder (leer, eins,
+  genau an der Grenze und eins darüber, doppelt vorkommender Text,
+  Anführungszeichen und `\'`, mit `+` verbundene Zeichenketten,
+  Template-Literale, reguläre Ausdrücke, Umlaute und Emoji, sehr lange
+  Zeilen). Abdeckung für JavaScript über das DevTools-Protokoll
+  (`Profiler.takePreciseCoverage`, über `cdp.py`, keine neue Abhängigkeit),
+  für Python über `coverage.py` (Apache-2.0, nur zum Entwickeln, wird nie
+  ausgeliefert). Ziel etwa 85 % der Zeilen für `folien_quelle.js`, `ki.js`
+  und `host/lokal/*.py`; für `werkstatt.js` ehrlich niedriger, weil viel
+  davon Bedienung ist. Noch zu bauen.
+- Vor einem Release des Zips: Start in Windows Sandbox (ohne Python),
+  `pruefe_dienst.py` gegen den ausgepackten Ordner.
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
 
 ## Arbeitsweise
@@ -484,17 +778,45 @@ Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
 Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
 danach und ist dieselbe Schleife mehrfach. Rückfragen („kürzer") kennen
 die letzten drei Wechsel zur selben Folie; der Chatverlauf liegt in
-`werkstatt.json` und wird beim Öffnen geladen. Offen: der erste Lauf
-gegen die echte API (`pruefe_api_echt.py`) — das API-Konto braucht
-Guthaben, ein claude.ai-Abo deckt das nicht.
+`werkstatt.json` und wird beim Öffnen geladen. Am 23. November 2026 lief die Schleife zum
+ersten Mal gegen das echte Modell — über `--abo` (Claude Code), zwei
+Anfragen, Vorschlag geprüft, gelaufen, übernommen, Rückfrage über
+`<bisher>` verstanden. Offen: derselbe Lauf über den API-Schlüssel
+(`pruefe_api_echt.py --wirklich`) — das API-Konto braucht Guthaben.
 
 **4 · Die Oberfläche eines KI-Clients.** Reiter, Nachrichtenliste,
 Änderungskarten, Auswahl-Chip, Dunkelansicht. Erst wenn Schritt 3 steht:
 Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 
-**5 · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
-Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
-Bauteilbibliothek reicht.
+**4a · Was als Nächstes kommt** (entschieden am 23. November 2026, siehe
+*Wie die Oberfläche aussehen soll* und *Der zweite Weg*): Wahl des Wegs in
+der Kopfleiste samt Anmeldung bei Claude Code; Auswahl mit einem Feld je
+Textstück; Tests mit Grenzwerten und gemessener Abdeckung; untere Leiste
+in der Höhe ziehbar; Farben aus `DESIGN.md`.
+
+**4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
+
+**5 · Projekte und ganze Vorträge** — in Scheiben, siehe *Projekte*:
+
+- **5a · Projekt.** Ordner wählen und vertrauen, `projekte.json`, letzte
+  Projekte, „Neu aus Vorlage“ mit `kern/`-Kopie, Wechsel im Dienst, Start
+  ohne Argument. Noch keine Lesewerkzeuge. *Erster prüfbarer Schritt:*
+  `werkstatt.py` ohne Argument öffnet, „Neu aus Vorlage“ in einen Ordner
+  auf dem Desktop, Doppelklick auf dessen `index.html` läuft offline.
+- **Danach das Zip** (siehe *Ausgeliefert wird ein portabler Ordner*):
+  erst Programm und Projekte trennen, dann `werkzeug/zip_bauen.py`.
+- **5b · Lesen.** `lesen.py`, Live-Anzeige, Obergrenze, Stopp — zuerst
+  über das Abo, weil sich nur dort echt probieren lässt.
+- **5c · Neue Folien.** Schema mit `art` (`aendern` / `einfuegen` /
+  `nichts`) und `nach`; die Werkstatt fügt ein, geprüft wird: genau ein
+  Block mehr, alles andere byte-gleich. Foliennummern im Chatverlauf
+  werden dabei umnummeriert.
+- **5d · Freigaben.** Unterlagen und Vorlagen wandern aus `werkstatt.json`
+  in den Benutzerordner, global oder je Projekt; der Chat nach
+  `.slidewright/`, `werkstatt.json` fällt weg.
+- **5e · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
+  Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
+  Bauteilbibliothek reicht.
 
 **6 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
@@ -510,7 +832,33 @@ alles, siehe oben. **Hosting** — gibt es nicht. Was noch zu tun ist, ist
 kein Abwägen mehr, sondern Arbeit: `LICENSE` anlegen, Hinweiszeile in die
 `kern/`-Köpfe, und das Ganze in ein öffentliches Repository.
 
+**Das ist der eigentliche Engpass für das Erfolgsmaß** (`architekt`, 23.
+November 2026): Niemand außerhalb der HTL baut einen Vortrag, solange das
+Projekt nur lokal liegt. Vorher geklärt sein müssen: wer das Urheberrecht
+hält, wer signiert, und die Abo-Frage mit Anthropic.
+
 ## Was im Weg steht
+
+- **Zwei Schalter für eine Sache widersprechen sich.** Die Wahl des Wegs
+  stand unter dem Chat, die Pille oben fragte weiter nur den Schlüssel ab
+  und meldete „Schlüssel fehlt“, obwohl das Abo gewählt war. Eine
+  Einstellung hat genau einen Ort, alles andere zeigt sie nur an.
+- **Was im Code zusammengesetzt wird, steht nicht im Quelltext.** Eine
+  Tabellenzeile aus einem Array gibt es als Ganzes nirgends; die Auswahl
+  griff zum ersten Wort, das sie fand. Jedes Textstück einzeln suchen.
+- **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
+  Einfügen zeigen alte Runden und `<bisher>` auf die falsche Folie.
+- **Der Elternordner wird heute ausgeliefert.** Ein externer Vortrag gibt
+  seinen ganzen Elternordner unter `/extern/` frei — im Zweifel
+  „Dokumente“. Mit 5a fällt das weg (`kern/` liegt im Projekt).
+- **OneDrive-Platzhalter laden beim Lesen still herunter.** Wer Dateien
+  liest, prüft vorher, ob sie nur online liegen.
+- **Ein Kommentar kann Code verschlucken.** Eine Bearbeitung setzte einen
+  Kommentar hinter `weg.anfragen(` in dieselbe Zeile; die Argumente
+  standen danach im Kommentar, jede Anfrage endete in „Unerwarteter
+  Fehler (TypeError)“. `pruefe_dienst.py` ließ das durch, weil es nur auf
+  *irgendeinen* Fehlersatz prüfte — jetzt prüft es, dass der Satz vom
+  Modellweg kommt.
 
 - **Das Zurückschreiben** ist das eigentliche Problem jedes Editors, nicht die
   Oberfläche. Gelöst in `werkstatt/kern/folien_quelle.js`: Es parst kein

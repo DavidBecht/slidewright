@@ -5,6 +5,14 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu, nur für den eigenen Rechner: das Modell über das Abo
+
+Unter dem Chat wählbar: API-Schlüssel oder claude.ai-Abo über Claude Code
+(gemerkt im Benutzerordner; `werkstatt.py --abo` startet gleich damit). Claude Code läuft dabei ohne jedes Werkzeug in einem leeren
+Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
+Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
+Erster echter Lauf der Schleife darüber: bestanden.
+
 ### Neu: Eine Folie vom Modell ändern lassen
 
 Im Reiter *Chat* sagen, was an der aktuellen Folie anders werden soll —

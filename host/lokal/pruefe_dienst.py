@@ -281,10 +281,40 @@ def main():
         antwort = json.loads(roh) if code == 200 else {}
         pruefe("Anfrage ohne Schluessel: ruhiger Satz statt Absturz",
                (code, antwort.get("ok"), bool(antwort.get("fehler"))), (200, False, True))
+        # Der Satz muss vom Modellweg kommen, nicht aus einem eigenen Fehler
+        # des Dienstes ("Unerwarteter Fehler (TypeError)")
+        pruefe("... und der Satz nennt den fehlenden Schluessel oder das Paket",
+               bool(re.search(r"Schluessel|anthropic", antwort.get("fehler") or "")), True)
         code, roh = d.ruf("/api/ki", daten=json.dumps({"system": 1}))
         pruefe("unsinnige Anfrage wird abgelehnt",
                json.loads(roh).get("ok") if code == 200 else code, False)
         pruefe("Anfrage ohne Token", d.ruf("/api/ki", token=False, daten=anfrage)[0], 403)
+
+        # Der Weg zum Modell: umstellbar, gemerkt im Benutzerordner. Hier
+        # wird nur umgestellt, nie ueber das Abo gesendet.
+        pruefe("Vorgabe ist der API-Weg", ki.get("weg"), "api")
+        wege = [w["weg"] for w in ki.get("wege", [])]
+        pruefe("der API-Weg steht immer in der Liste", "api" in wege, True)
+        pruefe("Weg umstellen ohne Token",
+               d.ruf("/api/kiweg", token=False, daten=json.dumps({"weg": "api"}))[0], 403)
+        pruefe("unbekannter Weg wird abgelehnt",
+               d.ruf("/api/kiweg", daten=json.dumps({"weg": "irgendwas"}))[0], 400)
+        pruefe("Unsinn statt JSON wird abgelehnt", d.ruf("/api/kiweg", daten="{")[0], 400)
+        if "abo" in wege:
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "abo"}))
+            pruefe("auf das Abo umstellen", (code, json.loads(roh).get("weg") if code == 200 else None),
+                   (200, "abo"))
+            stand_abo = json.loads(d.ruf("/api/ki")[1])
+            pruefe("der Stand nennt danach den Abo-Weg",
+                   (stand_abo.get("weg"), "Abo" in (stand_abo.get("ziel") or "")), ("abo", True))
+            gemerkt = os.path.join(profil, "Slidewright" if os.name == "nt" else "slidewright", "einstellungen.json")
+            pruefe("die Wahl ist im Benutzerordner gemerkt",
+                   os.path.isfile(gemerkt) and json.load(open(gemerkt, encoding="utf-8")).get("modellweg"),
+                   "abo")
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "api"}))
+            pruefe("zurueck auf den API-Weg", json.loads(roh).get("weg") if code == 200 else code, "api")
+        else:
+            print("     (Claude Code nicht installiert - Abo-Weg nicht geprueft)")
 
         probe_text = "/* probe */ " + vorher
         code, roh = d.ruf("/api/probe", daten=probe_text)

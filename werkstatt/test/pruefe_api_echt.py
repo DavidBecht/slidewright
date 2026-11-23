@@ -1,6 +1,7 @@
 """pruefe_api_echt.py -- Die KI-Schleife gegen die echte API. KOSTET GELD.
 
     python werkstatt/test/pruefe_api_echt.py --wirklich
+    python werkstatt/test/pruefe_api_echt.py --wirklich --abo   # ueber Claude Code
 
 Ohne --wirklich passiert nichts. Mit: zwei Anfragen an claude-opus-5-5 ueber
 die echte Oberflaeche, auf einer Wegwerfkopie der Vorlage, mit dem Schluessel,
@@ -11,6 +12,10 @@ Geprueft wird, was die anderen Pruefungen mit einem nachgebauten SDK nicht
 koennen: dass das echte Modell in der verabredeten Form antwortet, dass sein
 Vorschlag die Pruefungen besteht und laeuft, und dass eine Rueckfrage
 ("noch kuerzer") ueber <bisher> ihren Bezug findet.
+
+Mit --abo laeuft dasselbe ueber Claude Code und das eigene claude.ai-Abo
+(werkstatt.py --abo, host/lokal/ki_abo.py) - zaehlt gegen die Limits des
+Abos statt gegen API-Guthaben.
 
 Rueckgabewert: 0 bestanden, 1 Befund, 2 nicht pruefbar (kein Schluessel,
 kein Guthaben, kein Netz) - das letzte ist kein Fehler der Werkstatt.
@@ -50,8 +55,13 @@ def main():
         print("Nichts gesendet. Mit --wirklich laeuft der Test und kostet Geld.")
         return 0
 
+    abo = "--abo" in sys.argv
     import ki
-    stand = ki.stand()
+    import ki_abo
+    stand = ki_abo.stand() if abo else ki.stand()
+    if abo and not stand["paket"]:
+        print("[api] " + stand["hinweis"])
+        return 2
     if not stand["paket"]:
         print("[api] Das Paket anthropic fehlt: pip install anthropic")
         return 2
@@ -68,7 +78,7 @@ def main():
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     dienst = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-         vortrag, "--kein-fenster"],
+         vortrag, "--kein-fenster"] + (["--abo"] if abo else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=umgebung)
     adresse = None
@@ -128,7 +138,7 @@ def main():
             k, f = frage("Kürze die Einleitung dieser Folie auf höchstens sechs Wörter.", 0)
             if f:
                 print("[api] " + f)
-                nicht_pruefbar = re.search(r"credit|Guthaben|Schluessel|Verbindung|online|gestoert", f, re.I)
+                nicht_pruefbar = re.search(r"credit|Guthaben|Schluessel|Verbindung|online|gestoert|angemeldet|Nutzungslimit", f, re.I)
                 return 2 if nicht_pruefbar else 1
             satz = b.js(k + ".querySelector('.text') ? " + k + ".querySelector('.text').textContent : ''")
             befund = b.js(k + ".querySelector('.befund') ? " + k + ".querySelector('.befund').textContent : ''")

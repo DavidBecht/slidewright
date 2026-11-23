@@ -908,7 +908,10 @@
     if (!kannKi()) return 'Dieses Gehäuse kann kein Modell rufen.';
     if (!kiStand) return 'Prüfe, ob ein Modell erreichbar ist …';
     if (!kiStand.paket) return kiStand.hinweis || 'Das Paket anthropic fehlt.';
-    if (!kiStand.schluessel) return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen.';
+    if (!kiStand.schluessel) {
+      return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen' +
+        ((kiStand.wege || []).length > 1 ? ' oder rechts auf das Abo umstellen.' : '.');
+    }
     if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
     return null;
   }
@@ -936,17 +939,38 @@
     clearTimeout(sendeUhr);
     var z = E('sendezeile');
     z.classList.remove('gesperrt');
-    z.textContent = (gesendet ? 'gesendet → ' : '→ ') + kiStand.modell + ' · ' +
+    // Ueber das Abo nennt die Zeile den Weg mit: Dort gelten andere
+    // Bedingungen als beim API-Schluessel (host/lokal/ki_abo.py)
+    z.textContent = (gesendet ? 'gesendet → ' : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
       a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') +
       ' Zeichen · Unterlagen gehen in diesem Schritt nicht mit';
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
-      (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.');
+      (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.') +
+      (kiStand.abo_hinweis ? ' ' + kiStand.abo_hinweis : '');
+  }
+
+  /** Die Wahl des Wegs unter dem Chat: API-Schluessel oder Abo. Steht nur
+      da, wenn das Gehaeuse umstellen kann und mehr als einen Weg kennt. */
+  function kiWegSetzen() {
+    var feld = E('kiwegfeld'), wahl = E('kiweg');
+    var wege = (kiStand && kiStand.wege) || [];
+    feld.hidden = !(HOST.kiWeg && wege.length > 1);
+    if (feld.hidden) return;
+    wahl.textContent = '';
+    wege.forEach(function (w) {
+      var o = document.createElement('option');
+      o.value = w.weg;
+      o.textContent = w.name;
+      wahl.appendChild(o);
+    });
+    wahl.value = kiStand.weg;
+    wahl.disabled = kiLaeuft;
   }
 
   function kiLaden() {
     if (!kannKi()) { sendezeileSetzen(); return; }
-    HOST.kiStand().then(function (s) { kiStand = s; sendezeileSetzen(); })
+    HOST.kiStand().then(function (s) { kiStand = s; kiWegSetzen(); sendezeileSetzen(); })
       .catch(function () { kiStand = null; sendezeileSetzen(); });
     // Die Anleitung liegt neben dem Projekt; fehlt sie, geht es ohne
     fetch('../../docs/vortrag-bauen.md').then(function (r) { return r.ok ? r.text() : null; })
@@ -978,6 +1002,7 @@
     warte.classList.add('wartet');
     kiLaeuft = true;
     E('b-chat').disabled = true;
+    E('kiweg').disabled = true;
 
     HOST.ki({ system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema })
       .then(function (r) {
@@ -997,7 +1022,12 @@
         warte.remove();
         chatSagen('es', 'Das Gehäuse antwortet nicht: ' + e).classList.add('fehler');
       })
-      .then(function () { kiLaeuft = false; E('b-chat').disabled = false; sendezeileSetzen(); });
+      .then(function () {
+        kiLaeuft = false;
+        E('b-chat').disabled = false;
+        E('kiweg').disabled = false;
+        sendezeileSetzen();
+      });
   }
 
   function nutzungText(r) {
@@ -1573,6 +1603,20 @@
 
   E('b-chat').addEventListener('click', chatSenden);
   E('chateingabe').addEventListener('input', sendezeileSetzen);
+  E('kiweg').addEventListener('change', function () {
+    var weg = E('kiweg').value;
+    if (!HOST.kiWeg || kiLaeuft) return;
+    HOST.kiWeg(weg).then(function (s) {
+      kiStand = s;
+      kiWegSetzen();
+      sendezeileSetzen();
+      melden(weg === 'abo' ? 'Das Modell geht jetzt über Claude Code und dein claude.ai-Abo.'
+                           : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
+    }).catch(function (e) {
+      kiWegSetzen();
+      melden('Weg nicht umgestellt: ' + e, 'schlecht');
+    });
+  });
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
   });
