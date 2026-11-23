@@ -853,6 +853,9 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 #sendezeile.gesperrt { color: var(--warn); white-space: normal; }
 
 #chatverlauf .nachricht.wartet .text { color: var(--leise); font-style: italic; }
+/* Geladene Runden: lesbar, aber sichtbar von gestern */
+#chatverlauf .nachricht.alt { opacity: 0.72; }
+#chatverlauf .leer.geladen { font-size: 11.5px; margin: 0 0 10px; }
 #chatverlauf .nachricht.fehler .text { color: var(--schlecht); }
 
 /* Die Antwort des Modells als Karte: Satz, Befund, Bild, Diff, Knoepfe */

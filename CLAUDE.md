@@ -395,6 +395,11 @@ Bevor etwas als fertig gilt:
   KI-Schleife, die Proben oder der Dienst berührt wurden. Er steuert die
   echte Oberfläche mit einem nachgebauten SDK — ohne Netz, ohne Kosten —
   und enthält die Angriffe, die schon einmal durchkamen.
+- `python werkstatt/test/pruefe_api_echt.py --wirklich` vor einem Release
+  und nach Änderungen am Prompt oder an der Antwortform. **Kostet Geld**
+  (zwei Anfragen, abgerechnet über das API-Konto des Schlüssels) und läuft
+  deshalb nur mit dem Schalter. Rückgabewert 2 heißt „nicht prüfbar“ —
+  kein Guthaben, kein Netz —, nicht „kaputt“.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
   `pruefe_ki.py` und `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
@@ -478,8 +483,10 @@ geprüft; der erste Lauf gegen die echte API steht aus* — eine Folie ändern,
 Antwort als vollständiges Folienobjekt, Prüfung im versteckten iframe,
 Diff, Schnappschuss, schreiben. Nicht „bau mir einen Vortrag" — das kommt
 danach und ist dieselbe Schleife mehrfach. Rückfragen („kürzer") kennen
-die letzten drei Wechsel zur selben Folie. Offen: den Chatverlauf in
-`werkstatt.json` ablegen — bisher lebt er nur, solange das Fenster offen ist.
+die letzten drei Wechsel zur selben Folie; der Chatverlauf liegt in
+`werkstatt.json` und wird beim Öffnen geladen. Offen: der erste Lauf
+gegen die echte API (`pruefe_api_echt.py`) — das API-Konto braucht
+Guthaben, ein claude.ai-Abo deckt das nicht.
 
 **4 · Die Oberfläche eines KI-Clients.** Reiter, Nachrichtenliste,
 Änderungskarten, Auswahl-Chip, Dunkelansicht. Erst wenn Schritt 3 steht:

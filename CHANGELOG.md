@@ -21,6 +21,11 @@ geschrieben ist), die Folie klein im Endzustand, der Unterschied — und
 
 Rückfragen wie „kürzer" oder „nein, wie vorher" verstehen sich: Die
 letzten Wechsel zur selben Folie gehen mit, sichtbar in der Sendezeile.
+Der Chatverlauf liegt in `werkstatt.json` und ist beim nächsten Öffnen
+wieder da — zum Nachlesen; übernehmen lässt sich davon nichts mehr.
+
+Fehlt dem API-Konto Guthaben, sagt die Werkstatt das auf Deutsch und
+dazu, dass ein claude.ai-Abo die API nicht abdeckt.
 
 Abgelehnt wird ein Vorschlag, der Helfer erfindet (`H.zeitstrahl()`),
 `style`-Attribute setzt, `document` statt `el` abfragt oder die Datei

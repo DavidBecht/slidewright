@@ -136,8 +136,14 @@ ganze Vortrag. Der Weg einer Frage:
 
 **Rückfragen**: Die letzten drei Wechsel zur selben Folie — Wunsch,
 Antwort, ob übernommen oder verworfen — gehen als `<bisher>` mit und stehen
-in der Sendezeile. So hat „kürzer" einen Bezug. Sie leben nur, solange das
-Fenster offen ist.
+in der Sendezeile. So hat „kürzer" einen Bezug.
+
+**Der Chatverlauf** liegt in `<vortrag>/werkstatt.json` (`chat`: je Runde
+Folie, Wunsch, Antwort, Ergebnis, Zeit; höchstens 200) und wird beim
+Öffnen geladen — als Text, nicht als Karte: Ein Vorschlag von gestern
+lässt sich nicht mehr übernehmen, er passt womöglich nicht mehr zur Datei.
+Diffs und Folienquelltext stehen dort nicht. Speichert die Oberfläche die
+Unterlagen, bleibt der Chat stehen (`HOST.chatLesen`, `HOST.chatSchreiben`).
 
 **Die Vorschau hat eine andere Herkunft** als die Werkstatt: Sie kommt
 vom zweiten Port des Dienstes, der nur Vortragsdateien ausliefert, und
@@ -192,6 +198,8 @@ HOST.verlaufZurueck(m)       -> Promise<Eintraege>             (freiwillig)
 HOST.kiStand()               -> Promise<{paket,schluessel,modell}> (freiwillig)
 HOST.ki({system,nachricht,schema}) -> Promise<{ok, antwort|fehler}> (freiwillig)
 HOST.probe(text, folie)      -> Promise<{befunde,fehler,bild}> Probelauf (freiwillig)
+HOST.chatLesen()             -> Promise<Runden>                (freiwillig)
+HOST.chatSchreiben(runden)   -> Promise<Runden>                (freiwillig)
 ```
 
 **Freiwillig heißt: die Oberfläche fragt vorher.** Fehlt eine dieser

@@ -146,6 +146,23 @@
       });
     },
 
+    /* ---------------------------------------------------------- Chat */
+
+    /** Der gespeicherte Chatverlauf aus werkstatt.json: [{folie, wunsch,
+        antwort, ergebnis, zeit}]. folie ist einsbasiert. */
+    chatLesen: function () {
+      return api('chat').then(alsJson).then(function (d) { return d.chat || []; });
+    },
+
+    /** Ersetzt den gespeicherten Verlauf; der Rest von werkstatt.json bleibt. */
+    chatSchreiben: function (chat) {
+      return api('chat', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ chat: chat })
+      }).then(alsJson).then(function (d) { return d.chat || []; });
+    },
+
     /* ---------------------------------------------------- Schluessel */
 
     /** Was es ueber den Schluessel zu wissen gibt - nie er selbst.

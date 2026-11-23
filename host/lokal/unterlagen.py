@@ -39,7 +39,13 @@ MAX_DATEIEN = 300        # je Unterlage
 MAX_ZEICHEN_DATEI = 200_000
 
 EINSTELLUNGSDATEI = "werkstatt.json"
-LEER = {"version": 1, "unterlagen": [], "vorlagen": []}
+LEER = {"version": 1, "unterlagen": [], "vorlagen": [], "chat": []}
+
+# Der Chatverlauf: je Runde Folie, Wunsch, Antwort, Ergebnis, Zeit. Keine
+# Diffs, keine Vorschlaege - ein alter Vorschlag soll nach dem Laden nicht
+# mehr uebernommen werden koennen. Gekappt, damit die Datei lesbar bleibt.
+CHAT_MAX = 200
+CHAT_TEXT = 4000
 
 
 # --------------------------------------------------------------- Pfade
@@ -100,11 +106,38 @@ def saeubern(daten):
     for eintrag in daten.get("vorlagen") or []:
         if isinstance(eintrag, dict) and isinstance(eintrag.get("pfad"), str):
             aus["vorlagen"].append({"pfad": eintrag["pfad"]})
+    aus["chat"] = chat_saeubern(daten.get("chat"))
     return aus
 
 
+def chat_saeubern(liste):
+    """Nur Runden in der erwarteten Form, nur die letzten CHAT_MAX."""
+    aus = []
+    for r in liste if isinstance(liste, list) else []:
+        if not isinstance(r, dict):
+            continue
+        folie = r.get("folie")
+        if not isinstance(folie, int) or isinstance(folie, bool) or not 1 <= folie <= 10000:
+            continue
+        aus.append({
+            "folie": folie,
+            "wunsch": str(r.get("wunsch") or "")[:CHAT_TEXT],
+            "antwort": str(r.get("antwort") or "")[:CHAT_TEXT],
+            "ergebnis": str(r.get("ergebnis") or "")[:200],
+            "zeit": str(r.get("zeit") or "")[:40],
+        })
+    return aus[-CHAT_MAX:]
+
+
 def einstellungen_schreiben(vortragsordner, daten):
-    """Erst daneben, dann umbenennen - wie bei folien.js."""
+    """Erst daneben, dann umbenennen - wie bei folien.js.
+
+    Fehlt "chat" in daten, bleibt der gespeicherte Verlauf stehen: Die
+    Oberflaeche schreibt beim Aendern der Unterlagen die ganze Datei, kennt
+    dabei aber den Chat nicht - er ginge sonst bei jedem Haken verloren.
+    """
+    if isinstance(daten, dict) and "chat" not in daten:
+        daten = dict(daten, chat=einstellungen_lesen(vortragsordner).get("chat", []))
     daten = saeubern(daten)
     ziel = os.path.join(vortragsordner, EINSTELLUNGSDATEI)
     vorlaeufig = ziel + ".neu"

@@ -410,6 +410,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(K.stand())
             if pfad == "/api/probelauf":
                 return self._probelauf()
+            if pfad == "/api/chat":
+                return self._chat_lesen()
             if pfad == "/api/folien":
                 return self._folien_lesen()
             if pfad == "/api/unterlagen":
@@ -493,6 +495,32 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, str(e))
             return
         self._unterlagen_lesen()
+
+    def _chat_lesen(self):
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._json({"chat": U.einstellungen_lesen(ordner).get("chat", [])})
+
+    def _chat_schreiben(self):
+        """Ersetzt den Chatverlauf in werkstatt.json, laesst den Rest stehen."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 4_000_000:
+                raise ValueError("Zu gross.")
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(daten, dict) or not isinstance(daten.get("chat"), list):
+                raise ValueError("Erwartet wird {chat: [...]}.")
+            alt = U.einstellungen_lesen(ordner)
+            alt["chat"] = daten["chat"]
+            neu = U.einstellungen_schreiben(ordner, alt)
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._json({"chat": neu["chat"]})
 
     def _verlauf_lesen(self):
         """Ohne marke: die Liste. Mit marke: der Unterschied zum Jetzt."""
@@ -746,6 +774,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._ki()
         if pfad == "/api/probe":
             return self._probe_ablegen()
+        if pfad == "/api/chat":
+            return self._chat_schreiben()
         if pfad != "/api/folien":
             self.send_error(404)
             return

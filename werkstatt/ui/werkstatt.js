@@ -783,7 +783,7 @@
   }
 
   function chatSagen(wer, text) {
-    var leer = E('chatverlauf').querySelector('.leer');
+    var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
     if (leer) leer.remove();
     var n = document.createElement('div');
     n.className = 'nachricht' + (wer === 'ich' ? ' ich' : '');
@@ -813,8 +813,67 @@
   var anleitungMd = null;       // docs/vortrag-bauen.md, fuer das Prompt
   var kiLaeuft = false;
   // Was zu welcher Folie schon gefragt wurde - geht als <bisher> mit, damit
-  // ein "kuerzer" einen Bezug hat. Nur im Speicher, nur dieser Sitzung.
+  // ein "kuerzer" einen Bezug hat. Liegt in werkstatt.json und wird beim
+  // Oeffnen geladen (HOST.chatLesen), wenn das Gehaeuse das kann.
   var kiBisher = [];
+  var CHAT_MAX = 200;
+
+  function kannChatSpeichern() { return !!(HOST.chatLesen && HOST.chatSchreiben); }
+
+  function jetztText() {
+    var d = new Date();
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' +
+           z(d.getHours()) + ':' + z(d.getMinutes());
+  }
+
+  var chatUhr = null;
+  /** Den Verlauf ablegen - gebuendelt, damit ein Klick nicht drei Schreibvorgaenge macht. */
+  function chatSpeichern() {
+    if (!kannChatSpeichern()) return;
+    clearTimeout(chatUhr);
+    chatUhr = setTimeout(function () {
+      HOST.chatSchreiben(kiBisher.slice(-CHAT_MAX).map(function (r) {
+        return { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
+                 ergebnis: r.ergebnis, zeit: r.zeit };
+      })).catch(function (e) { melden('Chatverlauf nicht gespeichert: ' + e, 'schlecht'); });
+    }, 400);
+  }
+
+  /** Den gespeicherten Verlauf laden und zeigen. Alte Runden sind Text,
+      keine Karten: Ein Vorschlag von gestern laesst sich nicht mehr
+      uebernehmen - er passt womoeglich nicht mehr zur Datei. */
+  function chatLaden() {
+    if (!kannChatSpeichern()) return;
+    HOST.chatLesen().then(function (liste) {
+      if (!liste || !liste.length) return;
+      kiBisher = liste.map(function (r) {
+        return { folieNr: (r.folie || 1) - 1, wunsch: r.wunsch || '', antwort: r.antwort || '',
+                 ergebnis: r.ergebnis || '', zeit: r.zeit || '' };
+      }).concat(kiBisher);
+      var trenner = document.createElement('p');
+      trenner.className = 'leer geladen';
+      trenner.textContent = 'Frühere Runden aus werkstatt.json — zum Nachlesen; ' +
+        'übernehmen lässt sich davon nichts mehr.';
+      var verlauf = E('chatverlauf');
+      var leer = verlauf.querySelector('.leer:not(.geladen)');
+      if (leer) leer.remove();
+      verlauf.insertBefore(trenner, verlauf.firstChild);
+      var vor = trenner.nextSibling;
+      liste.forEach(function (r) {
+        var ich = chatSagen('ich', 'Folie ' + r.folie + ' · ' + (r.wunsch || ''));
+        var es = chatSagen('es', r.antwort || '(keine Antwort)');
+        ich.classList.add('alt');
+        es.classList.add('alt');
+        es.querySelector('.wer').textContent = 'Slidewright · ' +
+          [r.ergebnis, r.zeit].filter(Boolean).join(' · ');
+        verlauf.insertBefore(ich, vor);
+        verlauf.insertBefore(es, vor);
+      });
+      verlauf.scrollTop = verlauf.scrollHeight;
+      sendezeileSetzen();
+    }).catch(function (e) { melden('Chatverlauf nicht lesbar: ' + e, 'schlecht'); });
+  }
 
   function kannKi() {
     return !!(HOST.ki && HOST.kiStand && HOST.probe && typeof KI !== 'undefined');
@@ -927,9 +986,11 @@
         var g = KI.antwortPruefen(r.antwort, lage);
         var runde = { folieNr: lage.folieNr, wunsch: text, antwort: g.antwort || '',
                       ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler
-                              : g.aendert ? 'vorgeschlagen' : 'nichts geändert' };
+                              : g.aendert ? 'vorgeschlagen' : 'nichts geändert',
+                      zeit: jetztText() };
         kiBisher.push(runde);
-        if (kiBisher.length > 20) kiBisher.shift();
+        if (kiBisher.length > CHAT_MAX) kiBisher.shift();
+        chatSpeichern();
         karteZeigen(g, r, lage, runde);
       })
       .catch(function (e) {
@@ -950,7 +1011,7 @@
       aendern will - der Unterschied, der Befund aus dem versteckten
       iframe und die zwei Knoepfe. Kein Fliesstext, der nur erzaehlt. */
   function karteZeigen(g, r, lage, runde) {
-    var leer = E('chatverlauf').querySelector('.leer');
+    var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
     if (leer) leer.remove();
     var k = document.createElement('div');
     k.className = 'nachricht karte-ki';
@@ -1021,7 +1082,7 @@
         knoepfe.appendChild(s);
       };
       nein.addEventListener('click', function () {
-        if (runde) runde.ergebnis = 'verworfen';
+        if (runde) { runde.ergebnis = 'verworfen'; chatSpeichern(); }
         erledigt('Verworfen.');
       });
       ja.addEventListener('click', function () {
@@ -1032,7 +1093,7 @@
         }
         anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen').then(function (ok) {
           if (ok) {
-            if (runde) runde.ergebnis = 'übernommen';
+            if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }
             erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
             verlaufLaden();
           }
@@ -1609,6 +1670,7 @@
   kiLaden();
   hervorhebenStand();
   chatLeer();
+  chatLaden();
   auswahlZeigen(null, false);
   einpassen();
   vorschauLaden();

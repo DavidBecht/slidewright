@@ -183,6 +183,7 @@ def main():
                    b.js("(function(){ try { return !document.getElementById('vorschau')"
                         ".contentDocument; } catch (e) { return true; } })()"))
             b.ruhe(0.8)
+            ausgang = welt.text()
             folie_waehlen(b, 2)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
             obj = b.js("HOST.lesen().then(function(t){var x=FQ.bloecke(t)[1];"
@@ -319,6 +320,42 @@ def main():
             b.ruhe(4)
             gleich("der Werkstatt-Titel bleibt", b.js("document.title"), titel_vorher)
             pruefe("und es wird nicht an ihr vorbei geschrieben", not welt.text().startswith("/* C */"))
+
+            print("== Der Chatverlauf bleibt")
+            b.ruhe(1)
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+                                            encoding="utf-8")).get("chat", [])
+            gleich("jede Runde steht in werkstatt.json", len(gespeichert), karten)
+            gleich("mit Ergebnis", gespeichert[0].get("ergebnis"), "übernommen")
+            pruefe("ohne Diff und ohne Vorschlag darin",
+                   all(set(r) == {"folie", "wunsch", "antwort", "ergebnis", "zeit"} for r in gespeichert),
+                   gespeichert[:1])
+            # Die Angriffsfolien von eben sind uebernommen - die Vorschau
+            # wuerde sich damit wegnavigieren. Die Wegwerfkopie zuruecksetzen.
+            with io.open(welt.quelle, "w", encoding="utf-8", newline="") as f:
+                f.write(ausgang)
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte("document.querySelector('#chatverlauf .geladen')", 10)
+            gleich("nach dem Neuladen steht der Verlauf da",
+                   b.js("document.querySelectorAll('#chatverlauf .nachricht.alt').length"), 2 * karten)
+            pruefe("alte Runden haben keine Knoepfe",
+                   b.js("document.querySelectorAll('#chatverlauf .speichern').length === 0"))
+            b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
+            b.ruhe(0.8)
+            folie_waehlen(b, 2)
+            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
+            welt.antworten("Gern, aber was genau?", "")
+            fragen(b, "und jetzt?", 0)
+            nachricht = json.load(io.open(welt.mitschrift, encoding="utf-8"))["messages"][0]["content"]
+            pruefe("die neue Frage kennt die geladenen Runden als <bisher>",
+                   bool(re.search(r"<bisher-\w+>", nachricht)) and "Ergebnis:" in nachricht, nachricht[-400:])
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+                                            encoding="utf-8")).get("chat", [])
+            b.ruhe(1)
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+                                            encoding="utf-8")).get("chat", [])
+            gleich("und wird selbst angehaengt", len(gespeichert), karten + 1)
 
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])

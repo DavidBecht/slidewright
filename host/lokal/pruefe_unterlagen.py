@@ -57,7 +57,28 @@ def main():
         print("== Einstellungen")
         e = U.einstellungen_lesen(vortrag)
         pruefe("ohne Datei kommt eine leere Fassung",
-               e == {"version": 1, "unterlagen": [], "vorlagen": []}, e)
+               e == {"version": 1, "unterlagen": [], "vorlagen": [], "chat": []}, e)
+
+        # Der Chatverlauf: nur saubere Runden, gekappt, und er bleibt stehen,
+        # wenn die Oberflaeche die Unterlagen schreibt (sie kennt ihn dabei nicht)
+        runde = {"folie": 2, "wunsch": "kuerzer", "antwort": "Gekuerzt.",
+                 "ergebnis": "uebernommen", "zeit": "2026-11-23 01:00"}
+        U.einstellungen_schreiben(vortrag, {"unterlagen": [], "vorlagen": [],
+                                        "chat": [runde, {"folie": "x"}, "unsinn",
+                                                 {"folie": 0, "wunsch": "a"},
+                                                 {"folie": True, "wunsch": "b"}]})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        pruefe("Chat: nur gueltige Runden bleiben", c == [runde], c)
+        U.einstellungen_schreiben(vortrag, {"unterlagen": [{"pfad": "a", "aktiv": True}], "vorlagen": []})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        pruefe("Chat bleibt, wenn die Unterlagen geschrieben werden", c == [runde], c)
+        viele = [dict(runde, wunsch="w%d" % i, antwort="x" * 9000) for i in range(U.CHAT_MAX + 30)]
+        U.einstellungen_schreiben(vortrag, {"chat": viele})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        pruefe("Chat: hoechstens CHAT_MAX Runden, die neuesten",
+               (len(c), c[-1]["wunsch"]) == (U.CHAT_MAX, "w%d" % (U.CHAT_MAX + 29)), len(c))
+        pruefe("Chat: Texte gekappt", len(c[0]["antwort"]) == U.CHAT_TEXT, len(c[0]["antwort"]))
+        U.einstellungen_schreiben(vortrag, {"chat": []})
 
         datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")
         pruefe("kaputte Datei wirft nicht",

@@ -246,6 +246,26 @@ def main():
         pruefe("danach ist keiner mehr da", json.loads(roh)["datei_da"], False)
 
         print("")
+        print("== Chatverlauf")
+        pruefe("Chat ohne Token", d.ruf("/api/chat", token=False)[0], 403)
+        runde = {"folie": 2, "wunsch": "kuerzer", "antwort": "Gekuerzt.",
+                 "ergebnis": "uebernommen", "zeit": "2026-11-23 01:00"}
+        code, roh = d.ruf("/api/chat", daten=json.dumps({"chat": [runde, {"folie": "x"}]}))
+        pruefe("Chat speichern, Unsinn faellt weg", (code, json.loads(roh)["chat"] if code == 200 else None),
+               (200, [runde]))
+        code, roh = d.ruf("/api/chat")
+        pruefe("Chat laden", json.loads(roh)["chat"] if code == 200 else code, [runde])
+        d.ruf("/api/unterlagen", daten=json.dumps({"unterlagen": [{"pfad": "kern", "aktiv": False}]}))
+        pruefe("Unterlagen speichern laesst den Chat stehen",
+               json.loads(d.ruf("/api/chat")[1])["chat"], [runde])
+        code, roh = d.ruf("/api/chat", daten=json.dumps({"chat": []}))
+        pruefe("die Unterlagen bleiben beim Chat-Speichern",
+               [u["pfad"] for u in json.loads(d.ruf("/api/unterlagen")[1])["unterlagen"]], ["kern"])
+        pruefe("Chat-Unsinn wird abgelehnt", d.ruf("/api/chat", daten="[]")[0], 400)
+        pruefe("Chat speichern ohne Token",
+               d.ruf("/api/chat", token=False, daten=json.dumps({"chat": []}))[0], 403)
+
+        print("")
         print("== Modell und Proben")
         # Ohne Schluessel - hier geht garantiert nichts ins Netz
         pruefe("Modellstand ohne Token", d.ruf("/api/ki", token=False)[0], 403)

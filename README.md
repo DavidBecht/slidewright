@@ -83,12 +83,18 @@ Dann oben in der Leiste auf **Schlüssel** klicken und einen eigenen
 API-Schlüssel von Anthropic eintragen. Er bleibt im Benutzerprofil, nie im
 Projekt, und die Werkstatt zeigt danach nur noch seine letzten vier Zeichen.
 
+**Ein claude.ai-Abo reicht dafür nicht.** API-Aufrufe laufen über das
+Guthaben des API-Kontos in der Anthropic-Console (*Plans & Billing*),
+getrennt vom Abo. Fehlt Guthaben, sagt die Werkstatt genau das.
+
 Im Reiter **Chat** sagen, was an der aktuellen Folie anders werden soll.
 Unter der Eingabe steht, **bevor** etwas gesendet wird, was hinausginge und
 wie viele Zeichen das sind. Die Antwort ist ein Vorschlag mit Unterschied
 und kleiner Vorschau; geschrieben wird erst, wenn du *Übernehmen* drückst,
 und zurück geht es über *Verlauf*. Unter jeder Antwort stehen die
 verbrauchten Token — was sie kosten, steht in der Preisliste von Anthropic.
+Der Chatverlauf liegt in `werkstatt.json` neben dem Vortrag und ist beim
+nächsten Öffnen wieder da.
 
 Ohne Paket oder Schlüssel funktioniert alles andere wie bisher.
 

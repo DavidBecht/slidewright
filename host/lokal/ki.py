@@ -147,6 +147,12 @@ def anfragen(system, nachricht, schema, client=None):
     except anthropic.RateLimitError:
         raise KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal.")
     except anthropic.BadRequestError as e:
+        # Der haeufigste Fall bei Leuten mit einem claude.ai-Abo: Das Abo
+        # deckt die API nicht ab, das API-Konto hat kein Guthaben.
+        if "credit balance" in str(getattr(e, "message", "")).lower():
+            raise KiFehler("Das API-Konto zu diesem Schluessel hat kein Guthaben. "
+                           "Aufladen in der Anthropic-Console unter Plans & Billing - "
+                           "ein claude.ai-Abo deckt API-Aufrufe nicht ab.")
         # Die Meldung der API nennt, was an der Anfrage nicht passt; den
         # Schluessel enthaelt sie nicht. Gekuerzt, falls sie lang wird.
         raise KiFehler("Die API lehnt die Anfrage ab: " +

@@ -169,6 +169,10 @@ def main():
         pruefe(name + ": eigener Satz", muss in satz, True)
         pruefe(name + ": Schluessel nicht im Satz", geheim[:12] in satz, False)
 
+    # Kein Guthaben: ein eigener Satz, der sagt, was zu tun ist
+    satz = fehlt(A.BadRequestError("Your credit balance is too low to access the Anthropic API.", 400)) or ""
+    pruefe("kein Guthaben: sagt, wo man auflaedt", "Plans & Billing" in satz and "Abo" in satz, True)
+
     # Die Meldung einer 400 geht mit - aber gekuerzt und ohne Schluessel
     satz = fehlt(A.BadRequestError("schema ungueltig bei " + geheim + " " + "x" * 500, 400)) or ""
     pruefe("400: Grund der API steht im Satz", "schema ungueltig" in satz, True)
