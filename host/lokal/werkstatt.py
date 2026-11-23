@@ -131,6 +131,8 @@ def modellstand():
     s["wege"] = [{"weg": "api", "name": "API-Schlüssel"}]
     if KA.programm():
         s["wege"].append({"weg": "abo", "name": "claude.ai-Abo (Claude Code)"})
+        # Die Kopfleiste zeigt beide Wege, auch den nicht gewaehlten
+        s["abo"] = s.get("anmeldung") or KA.anmeldestand()
     return s
 
 # Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
@@ -459,6 +461,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return
             if pfad == "/api/ki":
                 return self._json(modellstand())
+            if pfad == "/api/abo":
+                if not KA.programm():
+                    self.send_error(404, "Claude Code ist nicht installiert")
+                    return
+                return self._json(KA.anmeldestand())
             if pfad == "/api/probelauf":
                 return self._probelauf()
             if pfad == "/api/chat":
@@ -666,6 +673,26 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     # ------------------------------------------------------------- Modell
 
+    def _abo(self):
+        """Claude Code an- oder abmelden: {"tun": "anmelden"|"abmelden"}.
+        Nimmt nie Zugangsdaten entgegen - die Anmeldung laeuft im Browser."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
+            tun = daten.get("tun") if isinstance(daten, dict) else None
+        except ValueError:
+            tun = None
+        if tun not in ("anmelden", "abmelden"):
+            self.send_error(400, "Erwartet: tun = anmelden oder abmelden")
+            return
+        if not KA.programm():
+            self.send_error(404, "Claude Code ist nicht installiert")
+            return
+        try:
+            return self._json(KA.anmelden() if tun == "anmelden" else KA.abmelden())
+        except K.KiFehler as e:
+            self.send_error(500, str(e))
+
     def _kiweg(self):
         """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
         global MODELLWEG
@@ -846,6 +873,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._ki()
         if pfad == "/api/kiweg":
             return self._kiweg()
+        if pfad == "/api/abo":
+            return self._abo()
         if pfad == "/api/probe":
             return self._probe_ablegen()
         if pfad == "/api/chat":

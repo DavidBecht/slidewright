@@ -359,27 +359,52 @@ def main():
 
             print("== Der Weg zum Modell")
             # Nur umstellen und ansehen - ueber das Abo wird hier nie gesendet
+            pruefe("keine zweite Wahl unter dem Chat mehr",
+                   b.js("!document.getElementById('kiwegfeld') && !document.getElementById('kiweg')"))
             if shutil.which("claude"):
-                b.warte("!document.getElementById('kiwegfeld').hidden", 10)
-                pruefe("die Wahl steht unter dem Chat", True)
-                gleich("Vorgabe: API-Schluessel", b.js("document.getElementById('kiweg').value"), "api")
-                b.js("var w=document.getElementById('kiweg'); w.value='abo';"
-                     "w.dispatchEvent(new Event('change'))")
+                b.warte("!document.getElementById('b-abo').hidden", 10)
+                pruefe("die Wahl steht oben in der Kopfleiste", True)
+                gleich("Vorgabe: der Schluessel ist gewaehlt",
+                       b.js("document.getElementById('b-schluessel').getAttribute('aria-pressed')"), "true")
+                pruefe("gewaehlt ist nicht nur Farbe: ein Punkt davor",
+                       b.js("getComputedStyle(document.getElementById('b-schluessel'),'::before')"
+                            ".content").find("●") >= 0)
+                b.js("document.getElementById('b-abo').click()")
                 b.warte("/Abo/.test(document.getElementById('sendezeile').textContent)", 10)
-                pruefe("nach dem Umstellen nennt die Sendezeile das Abo", True)
-                pruefe("und ihr Tooltip die Kontobedingungen",
+                pruefe("ein Klick auf Claude Code stellt um; die Sendezeile nennt das Abo", True)
+                gleich("jetzt ist Claude Code gewaehlt",
+                       b.js("document.getElementById('b-abo').getAttribute('aria-pressed')"), "true")
+                pruefe("der fehlende Schluessel warnt nicht mehr, er wird nicht gebraucht",
+                       b.js("!document.getElementById('b-schluessel').classList.contains('fehlt')"))
+                pruefe("und der Tooltip die Kontobedingungen",
                        "Training" in b.js("document.getElementById('sendezeile').title"))
+                b.js("document.getElementById('abofeld').hidden=true;"
+                     "document.getElementById('b-abo').click()")
+                b.warte("!document.getElementById('abofeld').hidden && "
+                        "document.getElementById('abostand').textContent.length > 0", 10)
+                pruefe("ein zweiter Klick oeffnet das Blatt der Anmeldung", True)
+                print("     Stand: " + b.js("document.getElementById('abostand').textContent"))
+                pruefe("nirgends eine E-Mail-Adresse",
+                       not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", b.js("document.body.innerText")))
+                pruefe("kein Feld fuer Zugangsdaten",
+                       b.js("document.querySelectorAll('#abofeld input').length === 0"))
                 bild = os.path.join(tempfile.gettempdir(), "slidewright-kiweg.png")
                 b.bild(bild)
                 print("     Bild: " + bild)
-                b.js("var w=document.getElementById('kiweg'); w.value='api';"
-                     "w.dispatchEvent(new Event('change'))")
+                b.js("document.getElementById('b-abo-zu').click()")
+                b.js("document.getElementById('b-schluessel').click()")
                 b.warte("!/Abo/.test(document.getElementById('sendezeile').textContent)", 10)
                 pruefe("zurueck auf den Schluessel", True)
+                # Hier gibt es einen Schluessel (aus der Umgebung, fuer das
+                # nachgebaute SDK) - also geht sein Blatt NICHT auf
+                pruefe("mit Schluessel bleibt sein Blatt zu",
+                       b.js("document.getElementById('schluesselfeld').hidden"))
+                gleich("die Pille zeigt nur die letzten vier Zeichen",
+                       b.js("document.getElementById('b-schluessel').textContent"), "••••qqqq")
             else:
-                print("     (Claude Code nicht installiert - die Wahl bleibt verborgen)")
-                gleich("ohne Claude Code keine Wahl",
-                       b.js("document.getElementById('kiwegfeld').hidden"), True)
+                print("     (Claude Code nicht installiert - es bleibt die eine Pille)")
+                gleich("ohne Claude Code keine zweite Pille",
+                       b.js("document.getElementById('b-abo').hidden"), True)
 
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])

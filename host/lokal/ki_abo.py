@@ -71,18 +71,27 @@ def _aufruf():
 
 def stand():
     p = programm()
+    anmeldung = anmeldestand() if p else {"angemeldet": False}
+    if not p:
+        hinweis = ("Claude Code ist nicht installiert oder nicht im PATH - oben "
+                   "auf den API-Schluessel umstellen.")
+    elif not anmeldung["angemeldet"]:
+        hinweis = ("Claude Code ist nicht angemeldet - oben auf Claude Code "
+                   "klicken und anmelden.")
+    else:
+        hinweis = None
     return {
         "weg": "abo",
         # Dieselben Felder wie ki.stand(), damit die Oberflaeche nicht
-        # unterscheiden muss, ob sie senden darf
+        # unterscheiden muss, ob sie senden darf. "schluessel" heisst hier:
+        # angemeldet.
         "paket": bool(p),
-        "schluessel": bool(p),
+        "schluessel": bool(p) and anmeldung["angemeldet"],
+        "anmeldung": anmeldung,
         "modell": MODELL,
         "ziel": MODELL + " über Claude Code (claude.ai-Abo)",
         "max_zeichen": K.MAX_ZEICHEN,
-        "hinweis": None if p else
-            "Claude Code ist nicht installiert oder nicht im PATH - unter dem "
-            "Chat auf den API-Schluessel umstellen.",
+        "hinweis": hinweis,
         "abo_hinweis": "Über Claude Code gelten die Bedingungen deines claude.ai-Kontos; "
                        "ob Anfragen zum Training verwendet werden, hängt an der "
                        "Einstellung in deinem Konto.",
@@ -93,6 +102,86 @@ def _umgebung():
     u = {k: v for k, v in os.environ.items() if k not in WEG}
     u.update(STILL)
     return u
+
+
+# ------------------------------------------------------------ Anmeldung
+#
+# Claude Code meldet sich ueber den Browser an (OAuth). Die Werkstatt
+# nimmt NIE Zugangsdaten entgegen: Sie startet `claude auth login`, das
+# die Anmeldeseite von Anthropic oeffnet, und fragt danach den Stand ab.
+# Aus `claude auth status` geht nur weiter, ob angemeldet, wie und bis
+# wann - die E-Mail-Adresse und alles andere bleiben hier.
+
+ANMELDE_FRIST = 300               # Sekunden, dann wird `auth login` beendet
+_anmeldung = None                 # der laufende `claude auth login`
+
+
+def _kurz(befehl, frist=20):
+    """Ein kurzer Aufruf von Claude Code; (Rueckgabewert, Ausgabe)."""
+    try:
+        r = subprocess.run(_aufruf() + befehl, env=_umgebung(), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace",
+                           timeout=frist, stdin=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None, ""
+
+
+def anmeldestand():
+    """{angemeldet, art, ablauf, laeuft} - nie mehr als das."""
+    code, aus = _kurz(["auth", "status", "--json"])
+    try:
+        d = json.loads(aus) if aus.strip() else {}
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    art = d.get("authMethod")
+    ablauf = d.get("loginExpiresAt")
+    return {
+        "angemeldet": d.get("loggedIn") is True,
+        "art": art if isinstance(art, str) and len(art) < 40 else None,
+        "ablauf": ablauf if isinstance(ablauf, str) and len(ablauf) < 40 else None,
+        "laeuft": anmeldung_laeuft(),
+        "lesbar": code is not None and bool(d),
+    }
+
+
+def anmeldung_laeuft():
+    return _anmeldung is not None and _anmeldung.poll() is None
+
+
+def anmelden():
+    """Startet `claude auth login` - es oeffnet die Anmeldeseite im Browser.
+    Kehrt sofort zurueck; ob es geklappt hat, zeigt anmeldestand()."""
+    global _anmeldung
+    if not programm():
+        raise K.KiFehler("Claude Code ist nicht installiert.")
+    if anmeldung_laeuft():
+        return anmeldestand()
+    try:
+        _anmeldung = subprocess.Popen(
+            _aufruf() + ["auth", "login", "--claudeai"], env=_umgebung(),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError as e:
+        raise K.KiFehler("Claude Code liess sich nicht starten (%s)." % type(e).__name__)
+    uhr = threading.Timer(ANMELDE_FRIST, _abbrechen, [_anmeldung])
+    uhr.daemon = True
+    uhr.start()
+    return anmeldestand()
+
+
+def abmelden():
+    global _anmeldung
+    if anmeldung_laeuft():
+        _abbrechen(_anmeldung)
+    _anmeldung = None
+    if programm():
+        _kurz(["auth", "logout"])
+    return anmeldestand()
 
 
 def _befehl(systemdatei, schema):

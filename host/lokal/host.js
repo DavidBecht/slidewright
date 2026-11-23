@@ -129,6 +129,23 @@
       }).then(alsJson);
     },
 
+    /** Anmeldestand von Claude Code: {angemeldet, art, ablauf, laeuft}.
+        Nie die E-Mail-Adresse. */
+    aboStand: function () {
+      return api('abo').then(alsJson);
+    },
+
+    /** 'anmelden' startet `claude auth login` - die Anmeldeseite oeffnet
+        sich im Browser; die Werkstatt sieht keine Zugangsdaten.
+        'abmelden' meldet Claude Code ab. Liefert den neuen Stand. */
+    aboTun: function (tun) {
+      return api('abo', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ tun: tun })
+      }).then(alsJson);
+    },
+
     /** Schickt, was werkstatt/ki/ki.js gebaut und die Oberflaeche gezeigt
         hat: {system, nachricht, schema}. Liefert {ok, antwort, nutzung,
         modell} oder {ok: false, fehler}. Der Netzaufruf passiert im

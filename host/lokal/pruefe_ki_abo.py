@@ -36,6 +36,25 @@ NACHBAU = r'''
 import json, os, sys, time
 fall = os.environ.get("SW_ABO_FALL", "gut")
 args = sys.argv[1:]
+if args[:1] == ["auth"]:
+    # Anmeldung: Stand je nach Datei, login legt sie an, logout loescht sie
+    marke = os.environ["SW_ABO_MARKE"]
+    if args[1] == "status":
+        if os.environ.get("SW_ABO_STATUS") == "kaputt":
+            print("kein json"); sys.exit(1)
+        da = os.path.exists(marke)
+        print(json.dumps({"loggedIn": da, "authMethod": "claude.ai" if da else None,
+                          "loginExpiresAt": "2026-12-01T10:00:00.000Z" if da else None,
+                          "email": "geheim@beispiel.at", "orgName": "Schule"}))
+    elif args[1] == "login":
+        open(marke + ".login", "w").write(" ".join(args))
+        time.sleep(1.5)
+        open(marke, "w").write("ja")
+        time.sleep(float(os.environ.get("SW_ABO_LOGIN_HAENGT", "0")))
+    elif args[1] == "logout":
+        if os.path.exists(marke):
+            os.remove(marke)
+    sys.exit(0)
 eingabe = sys.stdin.read()
 def wert(n):
     return args[args.index(n) + 1] if n in args else None
@@ -100,6 +119,10 @@ def main():
             return KA.anfragen("SYSTEM-ANLEITUNG", "<wunsch>kuerzer</wunsch>", schema), None, time.time() - t0
         except K.KiFehler as e:
             return None, str(e), time.time() - t0
+
+    marke = os.path.join(ordner, "angemeldet")
+    os.environ["SW_ABO_MARKE"] = marke
+    open(marke, "w").write("ja")
 
     print("== Stand")
     s = KA.stand()
@@ -168,6 +191,69 @@ def main():
     r, f, dauer = fall("haengt")
     KA.FRIST = frist
     pruefe("haengt -> nach der Frist beendet", r is None and dauer < 12, "%.1f s, %s" % (dauer, f))
+
+    print("== Anmeldung")
+    a = KA.anmeldestand()
+    pruefe("angemeldet erkannt", a["angemeldet"] and a["art"] == "claude.ai", a)
+    pruefe("Ablauf kommt mit", a["ablauf"] == "2026-12-01T10:00:00.000Z", a)
+    pruefe("keine E-Mail-Adresse, kein Organisationsname",
+           "geheim" not in json.dumps(a) and "Schule" not in json.dumps(a), a)
+    pruefe("nur die verabredeten Felder",
+           set(a) == {"angemeldet", "art", "ablauf", "laeuft", "lesbar"}, a)
+    a = KA.abmelden()
+    pruefe("abmelden meldet ab", a["angemeldet"] is False, a)
+    s = KA.stand()
+    pruefe("abgemeldet: nicht sendebereit", s["schluessel"] is False, s)
+    pruefe("abgemeldet: der Hinweis sagt, was zu tun ist",
+           "anmelden" in (s["hinweis"] or ""), s["hinweis"])
+    os.environ["SW_ABO_FALL"] = "gut"
+    a = KA.anmelden()
+    pruefe("anmelden kehrt sofort zurueck und laeuft",
+           a["laeuft"] is True and a["angemeldet"] is False, a)
+    t0 = time.time()
+    while not os.path.exists(marke + ".login") and time.time() - t0 < 10:
+        time.sleep(0.1)
+    login = open(marke + ".login", encoding="utf-8").read()
+    pruefe("es wird claude auth login --claudeai gestartet",
+           login == "auth login --claudeai", login)
+    a2 = KA.anmelden()
+    pruefe("ein zweites Anmelden startet keinen zweiten Vorgang", a2["laeuft"] is True, a2)
+    t0 = time.time()
+    while KA.anmeldung_laeuft() and time.time() - t0 < 15:
+        time.sleep(0.1)
+    a = KA.anmeldestand()
+    pruefe("nach dem Browser: angemeldet, nichts laeuft mehr",
+           a["angemeldet"] and not a["laeuft"], a)
+    # Eine Anmeldung, die nie fertig wird, endet nach der Frist
+    os.remove(marke)
+    os.environ["SW_ABO_LOGIN_HAENGT"] = "60"
+    frist = KA.ANMELDE_FRIST
+    KA.ANMELDE_FRIST = 3
+    KA.anmelden()
+    t0 = time.time()
+    while KA.anmeldung_laeuft() and time.time() - t0 < 15:
+        time.sleep(0.1)
+    KA.ANMELDE_FRIST = frist
+    os.environ.pop("SW_ABO_LOGIN_HAENGT")
+    pruefe("eine haengende Anmeldung wird nach der Frist beendet",
+           not KA.anmeldung_laeuft() and time.time() - t0 < 12, "%.1f s" % (time.time() - t0))
+    # Abmelden waehrend einer laufenden Anmeldung beendet sie
+    os.environ["SW_ABO_LOGIN_HAENGT"] = "60"
+    KA.anmelden()
+    time.sleep(0.3)
+    a = KA.abmelden()
+    os.environ.pop("SW_ABO_LOGIN_HAENGT")
+    pruefe("abmelden beendet eine laufende Anmeldung", not a["laeuft"], a)
+    os.environ["SW_ABO_STATUS"] = "kaputt"
+    a = KA.anmeldestand()
+    os.environ.pop("SW_ABO_STATUS")
+    pruefe("unlesbarer Stand: nicht angemeldet, als unlesbar markiert",
+           a["angemeldet"] is False and a["lesbar"] is False, a)
+    gemerkt = KA._programm
+    KA._programm = [sys.executable, "-I", os.path.join(ordner, "gibt_es_nicht.py")]
+    a = KA.anmeldestand()
+    KA._programm = gemerkt
+    pruefe("Claude Code stuerzt ab: nicht angemeldet statt Ausnahme", a["angemeldet"] is False, a)
 
     print("== Eingabe")
     try:

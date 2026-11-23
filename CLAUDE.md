@@ -226,19 +226,24 @@ das eigene Abo. Der zweite steht nur da, wenn Claude Code installiert ist.
 Die Wahl wird im Benutzerordner gemerkt (`einstellungen.json` neben dem
 Schlüssel), nie im Vortrag; `werkstatt.py --abo` startet gleich mit dem Abo.
 
-**Gewählt wird in der Kopfleiste, an genau einer Stelle** (entschieden,
-noch umzubauen): Die Schlüssel-Pille wird ein Umschalter
-`Schlüssel ••••a9f2 | Claude Code ✓`. Heute steht die Wahl unter dem Chat,
-und die Pille oben weiß nichts davon — sie meldet „Schlüssel fehlt“,
-obwohl das Abo gewählt ist. Zwei Schalter für eine Sache widersprechen
-sich früher oder später; die Sendezeile *nennt* den Weg nur.
+**Gewählt wird in der Kopfleiste, an genau einer Stelle** (steht seit
+23. November 2026): ein Umschalter `••••a9f2 | ● Claude Code ✓`. Ein Klick
+auf den anderen Weg stellt um, einer auf den gewählten öffnet sein Blatt;
+ist der neue Weg nicht bereit, geht sein Blatt gleich auf. Der gewählte
+trägt einen Punkt und `aria-pressed`, nicht nur eine andere Farbe. Ein
+fehlender Schlüssel warnt nur, wenn der Schlüssel-Weg gewählt ist. Die
+Wahl unter dem Chat ist weg — die Sendezeile *nennt* den Weg nur. Ohne
+Claude Code oder in einem Gehäuse ohne `HOST.kiWeg` bleibt es die eine
+Pille von früher.
 
 **Anmeldung bei Claude Code: nie Zugangsdaten entgegennehmen.** Claude
 Code meldet sich über den Browser an (OAuth). Die Werkstatt fragt
-`claude auth status` (JSON; die E-Mail-Adresse darin geht nicht an die
-Oberfläche), bietet „Bei Claude anmelden“ an — das startet
-`claude auth login` und wartet, bis der Status angemeldet meldet — und
-„Abmelden“. Ein eigenes Feld für Benutzername und Passwort gibt es nicht.
+`claude auth status` und gibt daraus nur `angemeldet`, `art`, `ablauf`
+weiter — E-Mail-Adresse und Organisation bleiben im Gehäuse. *Im Browser
+anmelden* startet `claude auth login --claudeai` (beendet nach fünf
+Minuten, falls nichts passiert), die Oberfläche fragt alle zwei Sekunden
+nach, bis der Stand angemeldet meldet. *Abmelden* ruft `claude auth
+logout`. Ein Feld für Benutzername oder Passwort gibt es nicht.
 
 **Bleibt in der ausgelieferten Fassung drin.** Anthropic erlaubt
 Drittprogrammen nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu
@@ -653,7 +658,7 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
 - **Die linke Leiste wie bei Claude:** oben Neu, Projekte, letzte
   Projekte; darunter das offene Projekt mit Folien, Unterlagen, Vorlagen,
   einklappbar (siehe *Projekte*).
-- **Der Weg zum Modell wird in der Kopfleiste gewählt** (siehe *Der
+- **Der Weg zum Modell wird in der Kopfleiste gewählt** ✓ (siehe *Der
   zweite Weg*).
 
 Der `designer`-Agent führt das aus; die Regeln dafür stehen in seiner Datei.
@@ -789,8 +794,8 @@ Anfragen, Vorschlag geprüft, gelaufen, übernommen, Rückfrage über
 Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 
 **4a · Was als Nächstes kommt** (entschieden am 23. November 2026, siehe
-*Wie die Oberfläche aussehen soll* und *Der zweite Weg*): Wahl des Wegs in
-der Kopfleiste samt Anmeldung bei Claude Code; Auswahl mit einem Feld je
+*Wie die Oberfläche aussehen soll* und *Der zweite Weg*): ~~Wahl des Wegs
+in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; Auswahl mit einem Feld je
 Textstück; Tests mit Grenzwerten und gemessener Abdeckung; untere Leiste
 in der Höhe ziehbar; Farben aus `DESIGN.md`.
 

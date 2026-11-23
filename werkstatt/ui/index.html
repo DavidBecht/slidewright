@@ -23,7 +23,13 @@
   <!-- Was ein Modell bekaeme: der Schluessel (nur die letzten vier
        Zeichen) und die Unterlagen mit Haken. Regel 3 und 6, sichtbar. -->
   <span id="chips">
-    <button id="b-schluessel" class="chip" hidden>Schlüssel</button>
+    <!-- Der Weg zum Modell, an genau einer Stelle: Schluessel oder Claude
+         Code. Ein Klick auf den anderen Weg stellt um, ein Klick auf den
+         gewaehlten oeffnet sein Blatt. -->
+    <span id="kiwege" role="group" aria-label="Weg zum Modell">
+      <button id="b-schluessel" class="chip" hidden>Schlüssel</button>
+      <button id="b-abo" class="chip" hidden>Claude Code</button>
+    </span>
     <button id="k-unterlagen" class="chip" data-sym="unterlagen" hidden
             title="Unterlagen mit Haken — das ginge an ein Modell"><span id="k-unterlagen-text"></span></button>
   </span>
@@ -179,13 +185,7 @@
           <button id="b-chat" class="speichern">Senden</button>
         </div>
         <!-- Regel 6: bevor etwas hinausgeht, steht hier, was und wohin -->
-        <div id="sendefuss">
-          <div id="sendezeile"></div>
-          <!-- Nur zu sehen, wenn das Gehaeuse mehr als einen Weg kennt -->
-          <label id="kiwegfeld" hidden>über
-            <select id="kiweg" title="Wie das Modell gerufen wird"></select>
-          </label>
-        </div>
+        <div id="sendezeile"></div>
       </div>
     </div>
   </div>
@@ -226,6 +226,27 @@
       <button class="speichern" id="b-schluessel-setzen">Eintragen</button>
       <button id="b-schluessel-weg">Entfernen</button>
       <button id="b-schluessel-zu">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Claude Code meldet sich im Browser an, auf der Seite von Anthropic.
+     Hier wird nur angestossen und der Stand gezeigt - Zugangsdaten sieht
+     die Werkstatt nie. -->
+<div id="abofeld" hidden>
+  <div class="blatt">
+    <h2>Claude Code</h2>
+    <p id="abostand" class="hinweis"></p>
+    <p class="hinweis">
+      Angemeldet wird im Browser, auf der Seite von Anthropic — die Werkstatt
+      sieht weder E-Mail-Adresse noch Passwort. Über Claude Code gelten die
+      Bedingungen deines claude.ai-Kontos; ob Anfragen zum Training verwendet
+      werden, hängt an der Einstellung in deinem Konto.
+    </p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-abo-anmelden">Im Browser anmelden</button>
+      <button id="b-abo-abmelden">Abmelden</button>
+      <button id="b-abo-zu">Schließen</button>
     </div>
   </div>
 </div>

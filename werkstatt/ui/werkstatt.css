@@ -185,6 +185,18 @@ button.klein:hover { background: var(--feld); color: var(--tinte); }
 .chip.fehlt { color: var(--warn); border-color: var(--warn); }
 .chip.fehlt .sym { color: var(--warn); }
 
+/* Zwei Wege zum Modell als ein Umschalter. Der gewaehlte ist nicht nur
+   farbig anders: Er traegt einen Punkt und aria-pressed. */
+#kiwege { display: inline-flex; }
+#kiwege.zwei .chip { border-radius: 0; }
+#kiwege.zwei .chip:first-child { border-radius: 6px 0 0 6px; }
+#kiwege.zwei .chip:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+#kiwege.zwei .chip:not(.gewaehlt) { color: var(--leise); background: transparent; }
+#kiwege.zwei .chip:not(.gewaehlt) .sym { color: var(--leise); }
+#kiwege .chip.gewaehlt { background: var(--hebung); border-color: var(--primaer); position: relative; z-index: 1; }
+#kiwege .chip.gewaehlt::before { content: '●'; font-size: 9px; color: var(--primaer); }
+#kiwege .chip.gewaehlt.fehlt::before { color: var(--warn); }
+
 .zahl {
   font-family: var(--fest);
   font-size: 10.5px;
@@ -851,15 +863,6 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   white-space: nowrap;
 }
 #sendezeile.gesperrt { color: var(--warn); white-space: normal; }
-#sendefuss { display: flex; align-items: center; gap: 10px; min-width: 0; }
-#sendefuss #sendezeile { flex: 1; min-width: 0; }
-#kiwegfeld { flex: none; font-size: 11px; color: var(--leise); display: flex; align-items: center; gap: 6px; }
-#kiwegfeld[hidden] { display: none; }
-#kiweg {
-  font: inherit; color: var(--tinte); background: var(--feld);
-  border: 1px solid var(--linie); border-radius: 6px; padding: 2px 6px;
-}
-#kiweg:focus { outline: none; border-color: var(--primaer); }
 
 #chatverlauf .nachricht.wartet .text { color: var(--leise); font-style: italic; }
 /* Geladene Runden: lesbar, aber sichtbar von gestern */
@@ -935,7 +938,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 
 /* ---------------------------------------------------------------- Blätter */
 
-#verlauffeld, #schluesselfeld {
+#verlauffeld, #schluesselfeld, #abofeld {
   position: fixed;
   inset: 0;
   background: rgba(5, 7, 12, 0.66);
@@ -944,7 +947,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   z-index: 60;
 }
 
-#verlauffeld[hidden], #schluesselfeld[hidden] { display: none; }
+#verlauffeld[hidden], #schluesselfeld[hidden], #abofeld[hidden] { display: none; }
 
 .blatt {
   width: 470px;
@@ -968,7 +971,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 .blatt .hinweis { margin: 10px 0 0; }
 .blatt .hinweis code { font-size: 11px; word-break: break-all; }
 .blatt .knoepfe { display: flex; gap: 8px; margin-top: 14px; }
-#schluesselfeld .knoepfe button { flex: 1; }
+#schluesselfeld .knoepfe button, #abofeld .knoepfe button { flex: 1; }
 
 #schluesseleingabe {
   width: 100%;

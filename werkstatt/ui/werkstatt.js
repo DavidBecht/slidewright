@@ -909,8 +909,9 @@
     if (!kiStand) return 'Prüfe, ob ein Modell erreichbar ist …';
     if (!kiStand.paket) return kiStand.hinweis || 'Das Paket anthropic fehlt.';
     if (!kiStand.schluessel) {
+      if (kiStand.weg === 'abo') return kiStand.hinweis || 'Claude Code ist nicht angemeldet.';
       return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen' +
-        ((kiStand.wege || []).length > 1 ? ' oder rechts auf das Abo umstellen.' : '.');
+        ((kiStand.wege || []).length > 1 ? ' oder oben auf Claude Code umstellen.' : '.');
     }
     if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
     return null;
@@ -950,22 +951,125 @@
       (kiStand.abo_hinweis ? ' ' + kiStand.abo_hinweis : '');
   }
 
-  /** Die Wahl des Wegs unter dem Chat: API-Schluessel oder Abo. Steht nur
-      da, wenn das Gehaeuse umstellen kann und mehr als einen Weg kennt. */
+  /* Der Weg zum Modell steht in der Kopfleiste, an genau einer Stelle:
+     [Schluessel] [Claude Code]. Ein Klick auf den anderen Weg stellt um,
+     einer auf den gewaehlten oeffnet sein Blatt. Gibt es nur den
+     Schluessel (kein Claude Code, oder ein Gehaeuse ohne HOST.kiWeg),
+     bleibt es die eine Pille von frueher. */
+
+  var schluesselDa = false;      // nur ob - der Wert kommt nie hierher
+
+  function kannAbo() {
+    return !!(HOST.kiWeg && HOST.aboStand && kiStand && kiStand.abo &&
+              (kiStand.wege || []).some(function (w) { return w.weg === 'abo'; }));
+  }
+
+  function wegGewaehlt() { return (kiStand && kiStand.weg) || 'api'; }
+
   function kiWegSetzen() {
-    var feld = E('kiwegfeld'), wahl = E('kiweg');
-    var wege = (kiStand && kiStand.wege) || [];
-    feld.hidden = !(HOST.kiWeg && wege.length > 1);
-    if (feld.hidden) return;
-    wahl.textContent = '';
-    wege.forEach(function (w) {
-      var o = document.createElement('option');
-      o.value = w.weg;
-      o.textContent = w.name;
-      wahl.appendChild(o);
+    var zwei = kannAbo();
+    var abo = E('b-abo'), schl = E('b-schluessel');
+    E('kiwege').classList.toggle('zwei', zwei);
+    abo.hidden = !zwei;
+    var weg = wegGewaehlt();
+    [[schl, 'api'], [abo, 'abo']].forEach(function (p) {
+      var an = zwei && weg === p[1];
+      p[0].classList.toggle('gewaehlt', an);
+      p[0].setAttribute('aria-pressed', zwei ? String(an) : 'false');
+      p[0].disabled = kiLaeuft && zwei && !an;
     });
-    wahl.value = kiStand.weg;
-    wahl.disabled = kiLaeuft;
+    // Ein fehlender Schluessel ist nur eine Warnung, wenn er gebraucht wird
+    schl.classList.toggle('fehlt', !schluesselDa && weg === 'api');
+    if (zwei) {
+      var a = kiStand.abo || {};
+      abo.textContent = 'Claude Code' +
+        (a.laeuft ? ' · Anmeldung läuft' : a.angemeldet ? ' ✓' : ' · abgemeldet');
+      abo.classList.toggle('fehlt', !a.angemeldet && weg === 'abo');
+      abo.title = weg === 'abo'
+        ? 'Das Modell geht über Claude Code und dein claude.ai-Abo — Anmeldung verwalten'
+        : 'Auf Claude Code und dein claude.ai-Abo umstellen';
+      if (weg === 'api' && schluesselDa) schl.title = 'Das Modell geht über den API-Schlüssel — ändern';
+      else if (weg === 'abo') schl.title = 'Auf den API-Schlüssel umstellen';
+    }
+    aboStandZeigen(kiStand && kiStand.abo);
+  }
+
+  /** Umstellen. Ist der neue Weg noch nicht bereit, geht gleich sein Blatt auf. */
+  function wegWechseln(weg) {
+    if (!HOST.kiWeg || kiLaeuft) return;
+    HOST.kiWeg(weg).then(function (s) {
+      kiStand = s;
+      kiWegSetzen();
+      sendezeileSetzen();
+      melden(weg === 'abo' ? 'Das Modell geht jetzt über Claude Code und dein claude.ai-Abo.'
+                           : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
+      if (weg === 'abo' && !(s.abo && s.abo.angemeldet)) abofeld(true);
+      if (weg === 'api' && !schluesselDa) schluesselfeld(true);
+    }).catch(function (e) {
+      kiWegSetzen();
+      melden('Weg nicht umgestellt: ' + e, 'schlecht');
+    });
+  }
+
+  function aboStandZeigen(a) {
+    if (!a) return;
+    var text;
+    if (a.laeuft) {
+      text = 'Die Anmeldeseite ist im Browser offen. Dort anmelden — ' +
+             'die Werkstatt merkt es von selbst.';
+    } else if (a.angemeldet) {
+      text = 'Angemeldet' + (a.art ? ' über ' + a.art : '') +
+             (a.ablauf ? ', gültig bis ' + datumText(a.ablauf) : '') + '.';
+    } else if (a.lesbar === false) {
+      text = 'Der Anmeldestand von Claude Code ließ sich nicht lesen.';
+    } else {
+      text = 'Nicht angemeldet.';
+    }
+    E('abostand').textContent = text;
+    E('b-abo-anmelden').disabled = !!a.laeuft;
+    E('b-abo-anmelden').textContent = a.angemeldet ? 'Neu anmelden' : 'Im Browser anmelden';
+    E('b-abo-abmelden').disabled = !a.angemeldet && !a.laeuft;
+  }
+
+  function datumText(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return iso;
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return z(d.getDate()) + '.' + z(d.getMonth() + 1) + '.' + d.getFullYear() +
+           ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+  }
+
+  function abofeld(auf) {
+    E('abofeld').hidden = !auf;
+    if (auf) aboNachfragen();
+  }
+
+  /** Den Stand neu holen; waehrend eine Anmeldung laeuft, alle zwei Sekunden. */
+  var aboUhr = null;
+  function aboNachfragen() {
+    if (!HOST.aboStand) return;
+    clearTimeout(aboUhr);
+    HOST.aboStand().then(function (a) {
+      var vorher = kiStand && kiStand.abo;
+      if (kiStand) kiStand.abo = a;
+      kiWegSetzen();
+      if (a.laeuft) { aboUhr = setTimeout(aboNachfragen, 2000); return; }
+      // Hat sich geaendert, ob gesendet werden darf: alles neu holen
+      if (!vorher || vorher.angemeldet !== a.angemeldet) kiLaden();
+      if (a.angemeldet && vorher && !vorher.angemeldet) {
+        melden('Claude Code ist angemeldet.', 'gut');
+        abofeld(false);
+      }
+    }).catch(function (e) { melden('Anmeldestand nicht lesbar: ' + e, 'schlecht'); });
+  }
+
+  function aboTun(tun) {
+    HOST.aboTun(tun).then(function (a) {
+      if (kiStand) kiStand.abo = a;
+      kiWegSetzen();
+      if (tun === 'abmelden') { melden('Claude Code ist abgemeldet.', 'gut'); kiLaden(); }
+      else aboNachfragen();
+    }).catch(function (e) { melden('Hat nicht geklappt: ' + e, 'schlecht'); });
   }
 
   function kiLaden() {
@@ -1002,7 +1106,7 @@
     warte.classList.add('wartet');
     kiLaeuft = true;
     E('b-chat').disabled = true;
-    E('kiweg').disabled = true;
+    kiWegSetzen();
 
     HOST.ki({ system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema })
       .then(function (r) {
@@ -1025,7 +1129,7 @@
       .then(function () {
         kiLaeuft = false;
         E('b-chat').disabled = false;
-        E('kiweg').disabled = false;
+        kiWegSetzen();
         sendezeileSetzen();
       });
   }
@@ -1286,7 +1390,8 @@
 
   function schluesselStandZeigen(stand) {
     // Ein neuer oder entfernter Schluessel aendert, ob gesendet werden kann
-    if (kiStand && kiStand.schluessel !== !!stand.da) kiLaden();
+    schluesselDa = !!stand.da;
+    if (kiStand && wegGewaehlt() === 'api' && kiStand.schluessel !== schluesselDa) kiLaden();
     var knopf = E('b-schluessel');
     knopf.hidden = false;
     // Nur die letzten vier Zeichen - mehr bekommt die Oberflaeche nie
@@ -1296,7 +1401,7 @@
     knopf.title = stand.da
       ? 'API-Schlüssel' + (stand.quelle === 'umgebung' ? ' aus der Umgebungsvariablen' : '') + ' — ändern'
       : 'Ohne Schlüssel geht alles außer dem Chat — eintragen';
-    knopf.classList.toggle('fehlt', !stand.da);
+    kiWegSetzen();
     var text;
     if (stand.quelle === 'umgebung') {
       text = 'Aus der Umgebungsvariablen ' + stand.umgebungsname + ' (…' +
@@ -1603,20 +1708,6 @@
 
   E('b-chat').addEventListener('click', chatSenden);
   E('chateingabe').addEventListener('input', sendezeileSetzen);
-  E('kiweg').addEventListener('change', function () {
-    var weg = E('kiweg').value;
-    if (!HOST.kiWeg || kiLaeuft) return;
-    HOST.kiWeg(weg).then(function (s) {
-      kiStand = s;
-      kiWegSetzen();
-      sendezeileSetzen();
-      melden(weg === 'abo' ? 'Das Modell geht jetzt über Claude Code und dein claude.ai-Abo.'
-                           : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
-    }).catch(function (e) {
-      kiWegSetzen();
-      melden('Weg nicht umgestellt: ' + e, 'schlecht');
-    });
-  });
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
   });
@@ -1629,7 +1720,23 @@
     if (ev.target === E('verlauffeld')) verlauffeld(false);
   });
 
-  E('b-schluessel').addEventListener('click', function () { schluesselfeld(true); });
+  E('b-schluessel').addEventListener('click', function () {
+    if (kannAbo() && wegGewaehlt() !== 'api') wegWechseln('api');
+    else schluesselfeld(true);
+  });
+  E('b-abo').addEventListener('click', function () {
+    if (wegGewaehlt() !== 'abo') wegWechseln('abo');
+    else abofeld(true);
+  });
+  E('b-abo-anmelden').addEventListener('click', function () { aboTun('anmelden'); });
+  E('b-abo-abmelden').addEventListener('click', function () { aboTun('abmelden'); });
+  E('b-abo-zu').addEventListener('click', function () { abofeld(false); });
+  E('abofeld').addEventListener('click', function (ev) {
+    if (ev.target === E('abofeld')) abofeld(false);
+  });
+  E('abofeld').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') abofeld(false);
+  });
   E('b-schluessel-zu').addEventListener('click', function () { schluesselfeld(false); });
   E('b-schluessel-setzen').addEventListener('click', schluesselSetzen);
   E('b-schluessel-weg').addEventListener('click', function () {

@@ -106,6 +106,11 @@ class Dienst:
         self.prozess.terminate()
 
 
+def ki_neu(d):
+    code, roh = d.ruf("/api/ki")
+    return json.loads(roh) if code == 200 else {}
+
+
 def main():
     profil = tempfile.mkdtemp(prefix="slidewright-profil-")
     d = Dienst(profil)
@@ -313,6 +318,20 @@ def main():
                    "abo")
             code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "api"}))
             pruefe("zurueck auf den API-Weg", json.loads(roh).get("weg") if code == 200 else code, "api")
+            # Anmeldung bei Claude Code: nur lesen und Unsinn abweisen - hier
+            # wird nie wirklich an- oder abgemeldet
+            pruefe("Anmeldestand ohne Token", d.ruf("/api/abo", token=False)[0], 403)
+            code, roh = d.ruf("/api/abo")
+            abo = json.loads(roh) if code == 200 else {}
+            pruefe("Anmeldestand: nur die verabredeten Felder",
+                   (code, set(abo)), (200, {"angemeldet", "art", "ablauf", "laeuft", "lesbar"}))
+            pruefe("... und keine E-Mail-Adresse", "@" in roh, False)
+            pruefe("der Modellstand nennt die Anmeldung mit", "abo" in ki_neu(d), True)
+            pruefe("an-/abmelden ohne Token",
+                   d.ruf("/api/abo", token=False, daten=json.dumps({"tun": "abmelden"}))[0], 403)
+            pruefe("unbekannte Handlung wird abgelehnt",
+                   d.ruf("/api/abo", daten=json.dumps({"tun": "passwort", "wert": "x"}))[0], 400)
+            pruefe("Unsinn statt JSON wird abgelehnt (Anmeldung)", d.ruf("/api/abo", daten="[")[0], 400)
         else:
             print("     (Claude Code nicht installiert - Abo-Weg nicht geprueft)")
 
