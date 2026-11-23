@@ -7,44 +7,63 @@
    Die Buehne bleibt frei. Alles Bedienende sitzt an den Raendern, und was
    man selten braucht, steckt in einem Aufklapper statt auf dem Bildschirm.
 
-   Dunkel zuerst, nach design_template/design.html. Die Oberflaeche ist
-   orange, die Folien bleiben violett: Werkzeug und Werkstueck sollen sich
-   auf einen Blick unterscheiden. Fuenf Flaechenstufen von tief nach hoch,
-   eine Akzentfarbe, drei Signalfarben - mehr Rollen braucht es nicht. */
+   Dunkel zuerst. Die Farben kommen aus design_template/DESIGN.md, der
+   "Functional Palette" im Text (entschieden am 23. November 2026). Die
+   Oberflaeche ist kupfer, die Folien bleiben violett: Werkzeug und
+   Werkstueck sollen sich auf einen Blick unterscheiden. Vier Flaechen-
+   stufen, eine Akzentfarbe, drei Signalfarben und ein Blau nur fuer
+   Messwerte - mehr Rollen braucht es nicht.
+
+   Kontraste nachgerechnet (WCAG), Text mindestens 4.5:1 auf jeder Flaeche,
+   auf der er steht. Zwei Abweichungen von DESIGN.md, beide deshalb:
+   auf Kupfer steht dunkle Schrift (weiss schafft nur 3.3:1), und
+   --gedaempft (#64748b, 3.6:1) ist nur fuer Deaktiviertes. */
 
 :root {
   color-scheme: dark;
 
   /* Flaechen, von tief nach hoch */
-  --grund: #0b0e17;          /* um die Buehne herum */
-  --papier: #10131c;         /* Eingabefelder, eingelassene Flaechen */
-  --karte: #181b24;          /* Kopf, Seitenleisten, Band unten */
-  --feld: #1c1f29;           /* Knoepfe, ausgewaehlte Zeilen */
-  --hebung: #272a33;         /* Hover */
-  --linie: #2a2d37;
+  --grund: #0f1117;          /* um die Buehne herum (Layer 0) */
+  --papier: #0f1117;         /* Eingabefelder, eingelassen wie der Grund */
+  --karte: #181b24;          /* Kopf, Seitenleisten, Band unten (Layer 1) */
+  --feld: #1f2330;           /* Knoepfe, Karten, Felder (Layer 2) */
+  --hebung: #272c3d;         /* Hover, ausgewaehlte Zeilen (Layer 3) */
+  --linie: #2d3345;
+  --linie-hover: #3e475e;
 
-  /* Schrift */
-  --tinte: #e0e2ef;
-  --tinte-weich: #c9cbd8;    /* Fliesstext zweiter Ordnung */
-  --leise: #9a9fb2;          /* Etiketten, Zahlen - 6.6:1 auf --karte */
+  /* Schrift - Kontrast auf --karte / --hebung */
+  --tinte: #f1f5f9;          /* 15.7 / 12.7 */
+  --tinte-weich: #cbd5e1;    /* Fliesstext zweiter Ordnung, 11.6 / 9.3 */
+  --leise: #94a3b8;          /* Etiketten, Zahlen, 6.7 / 5.4 */
+  --gedaempft: #64748b;      /* nur Deaktiviertes - 3.6, zu wenig fuer Text */
 
-  /* Akzent */
-  --primaer: #ffb599;
-  --primaer-kraeftig: #e46f3d;
-  --auf-primaer: #3d1300;
-  --primaer-weich: rgba(255, 181, 153, 0.10);
-  --primaer-rand: rgba(255, 181, 153, 0.28);
+  /* Akzent: Kupfer */
+  --primaer: #ea7a49;        /* als Schrift und Rand, 6.0 / 4.9 */
+  --primaer-kraeftig: #e06c3a;   /* gefuellte Knoepfe, Fokusrand */
+  --auf-primaer: #1b0c04;    /* Schrift auf Kupfer, 5.8 */
+  --primaer-weich: rgba(224, 108, 58, 0.12);
+  --primaer-rand: rgba(224, 108, 58, 0.45);
 
   /* Signale */
-  --gut: #5fd4a6;
-  --schlecht: #ffb4ab;
-  --warn: #f5c56b;
-  --schlecht-flaeche: #93000a;
-  --gut-flaeche: #0e4a36;
+  --gut: #4ade80;
+  --schlecht: #f87171;
+  --warn: #f59e0b;           /* Bernstein: Achtung, Entwurf, ungespeichert */
+  --messwert: #38bdf8;       /* nur Zahlen wie Token und Zeichen */
+  --schlecht-flaeche: #4c1519;
+  --gut-flaeche: #0f3323;
 
-  --schatten: 0 1px 8px rgba(0, 0, 0, 0.45);
-  --rund: 6px;
-  --rund-gross: 10px;
+  /* Diff: Zeilen dazu / weg */
+  --dazu-flaeche: rgba(34, 197, 94, 0.12);
+  --dazu-rand: #22c55e;
+  --weg-flaeche: rgba(239, 68, 68, 0.12);
+  --weg-rand: #ef4444;
+
+  /* Keine weichen Schatten - Ebenen tragen Flaeche und Linie. Nur was
+     ueber allem schwebt (Blatt, Meldung, Leisten), bekommt eine Kontur. */
+  --schatten: 0 8px 16px rgba(0, 0, 0, 0.45);
+  --rund: 4px;               /* Knoepfe, Felder, Listenzeilen */
+  --rund-gross: 8px;         /* Karten, Rahmen, Leisten */
+  --rund-blatt: 12px;        /* Blaetter (Dialoge) */
 
   --serifenlos: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --fest: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
@@ -71,7 +90,7 @@ body {
   grid-template-rows: 44px 1fr auto;
 }
 
-::selection { background: rgba(255, 181, 153, 0.30); }
+::selection { background: rgba(224, 108, 58, 0.35); }
 
 /* Schmale, ruhige Rollbalken statt der hellen Standardbalken */
 * { scrollbar-width: thin; scrollbar-color: var(--hebung) transparent; }
@@ -85,7 +104,6 @@ body {
   padding: 0 14px;
   background: var(--karte);
   border-bottom: 1px solid var(--linie);
-  box-shadow: var(--schatten);
   position: relative;
   z-index: 10;
 }
@@ -135,23 +153,26 @@ button {
   font-size: 12px;
   padding: 5px 11px;
   border-radius: var(--rund);
-  border: 1px solid transparent;
+  border: 1px solid var(--linie);
   background: var(--feld);
   color: var(--tinte);
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
-button:hover { background: var(--hebung); }
-button:focus-visible { outline: 2px solid var(--primaer); outline-offset: 1px; }
-button.an { background: var(--primaer); color: var(--auf-primaer); font-weight: 600; }
-button:disabled { opacity: 0.4; cursor: default; }
-button:disabled:hover { background: var(--feld); }
+button:hover { background: var(--hebung); border-color: var(--linie-hover); }
+button:focus-visible { outline: 2px solid var(--primaer-kraeftig); outline-offset: 1px; }
+button.an { background: var(--primaer-kraeftig); color: var(--auf-primaer); font-weight: 600; }
+button.an:hover { background: var(--primaer); }
+button:disabled { color: var(--gedaempft); cursor: default; }
+button:disabled:hover { background: var(--feld); border-color: transparent; }
 button[hidden] { display: none; }
 
-.speichern { background: var(--primaer); color: var(--auf-primaer); font-weight: 600; }
-.speichern:hover { background: var(--primaer-kraeftig); color: var(--auf-primaer); }
-.speichern:disabled, .speichern:disabled:hover { background: var(--hebung); color: var(--leise); }
+.speichern { background: var(--primaer-kraeftig); border-color: var(--primaer-kraeftig);
+             color: var(--auf-primaer); font-weight: 600; }
+.speichern:hover { background: var(--primaer); border-color: var(--primaer); color: var(--auf-primaer); }
+.speichern:disabled, .speichern:disabled:hover { background: var(--hebung); border-color: var(--linie);
+                                                 color: var(--gedaempft); }
 
 /* Symbole: 15 px, Strich in der Schriftfarbe. Steht immer vor einem Wort,
    ausser bei .nur-symbol - dort traegt der title die Bedeutung. */
@@ -189,8 +210,8 @@ button.klein:hover { background: var(--feld); color: var(--tinte); }
    farbig anders: Er traegt einen Punkt und aria-pressed. */
 #kiwege { display: inline-flex; }
 #kiwege.zwei .chip { border-radius: 0; }
-#kiwege.zwei .chip:first-child { border-radius: 6px 0 0 6px; }
-#kiwege.zwei .chip:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+#kiwege.zwei .chip:first-child { border-radius: var(--rund) 0 0 var(--rund); }
+#kiwege.zwei .chip:last-child { border-radius: 0 var(--rund) var(--rund) 0; margin-left: -1px; }
 #kiwege.zwei .chip:not(.gewaehlt) { color: var(--leise); background: transparent; }
 #kiwege.zwei .chip:not(.gewaehlt) .sym { color: var(--leise); }
 #kiwege .chip.gewaehlt { background: var(--hebung); border-color: var(--primaer); position: relative; z-index: 1; }
@@ -199,7 +220,7 @@ button.klein:hover { background: var(--feld); color: var(--tinte); }
 
 .zahl {
   font-family: var(--fest);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--leise);
   letter-spacing: 0;
   text-transform: none;
@@ -284,7 +305,7 @@ aside h2 {
   align-items: center;
   gap: 6px;
   padding: 6px 7px;
-  border-radius: 7px;
+  border-radius: var(--rund);
   cursor: pointer;
   line-height: 1.3;
 }
@@ -306,7 +327,7 @@ aside h2 {
   padding: 0 5px;
   font-size: 11px;
   line-height: 18px;
-  border-radius: 5px;
+  border-radius: var(--rund);
 }
 
 /* --------------------------------------------------------- Unterlagen */
@@ -336,11 +357,11 @@ aside h2 {
   align-items: center;
   gap: 2px 6px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--rund);
   line-height: 1.3;
 }
 
-.stoffliste li .zahl { grid-column: 2 / 4; }
+.stoffliste li .zahl { grid-column: 2 / 4; color: var(--messwert); }
 
 .stoffliste li:hover { background: var(--feld); }
 .stoffliste li.aus .stoffname, .stoffliste li.aus .zahl { opacity: 0.45; }
@@ -360,7 +381,7 @@ aside h2 {
   padding: 0 5px;
   font-size: 11px;
   line-height: 17px;
-  border-radius: 5px;
+  border-radius: var(--rund);
   border-color: transparent;
   background: none;
 }
@@ -427,7 +448,7 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
      blitzt es bei jedem Neuladen im dunklen Fenster auf */
   background: var(--papier);
   transform-origin: center center;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--schatten);
 }
 
 /* ------------------------------------------------------ Wahl auf der Buehne */
@@ -471,10 +492,10 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--rund-gross);
   background: var(--karte);
   border: 1px solid var(--primaer-rand);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--schatten);
   white-space: nowrap;
 }
 #wahlleiste button { font-size: 11.5px; padding: 4px 9px; }
@@ -567,7 +588,7 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
   margin: 10px 12px 0;
   background: var(--feld);
   border: 1px solid var(--linie);
-  border-radius: 8px;
+  border-radius: var(--rund-gross);
 }
 
 #felder details[hidden] { display: none; }
@@ -608,7 +629,7 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 .feld label, #auswahlfeld label {
   display: block;
   font-family: var(--fest);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--leise);
@@ -844,7 +865,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 #chatverlauf .nachricht { margin-bottom: 10px; max-width: 760px; }
 #chatverlauf .nachricht.ich { margin-left: auto; text-align: right; }
 #chatverlauf .nachricht .wer {
-  font-family: var(--fest); font-size: 10.5px;
+  font-family: var(--fest); font-size: 11px;
   text-transform: uppercase; letter-spacing: 0.1em; color: var(--leise);
 }
 #chatverlauf .nachricht .text {
@@ -862,7 +883,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   align-self: start;
   padding: 3px 6px 3px 10px;
   border: 1px solid var(--primaer-rand);
-  border-radius: 999px;
+  border-radius: var(--rund);
   background: var(--primaer-weich);
   color: var(--primaer);
   font-size: 12px;
@@ -941,7 +962,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 .probebild {
   width: 320px;
   height: 180px;
-  border-radius: 6px;
+  border-radius: var(--rund);
   overflow: hidden;
   border: 1px solid var(--linie);
   background: var(--papier);
@@ -965,14 +986,15 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.kidiff .dazu { background: #12332a; color: #7fd9b8; }
-.kidiff .weg { background: #3a1d24; color: #f0909f; }
+.kidiff .dazu { background: var(--dazu-flaeche); color: var(--gut); box-shadow: inset 2px 0 0 var(--dazu-rand); }
+.kidiff .weg { background: var(--weg-flaeche); color: var(--schlecht); box-shadow: inset 2px 0 0 var(--weg-rand); }
 
 .karte-ki .knoepfe { display: flex; gap: 8px; align-items: center; }
 .karte-ki .erledigt { font-size: 12px; color: var(--leise); }
 .karte-ki .erledigt.gut { color: var(--gut); }
 .karte-ki .erledigt.warn { color: var(--warn); }
-.kifuss { font-size: 10.5px; }
+/* Token und Zeichen: Messwerte, in der Farbe fuer Messwerte */
+.kifuss { font-size: 11px; color: var(--messwert); }
 
 
 /* ---------------------------------------------------------------- Blätter */
@@ -994,8 +1016,8 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   padding: 20px 22px 18px;
   background: var(--karte);
   border: 1px solid var(--linie);
-  border-radius: var(--rund-gross);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  border-radius: var(--rund-blatt);
+  box-shadow: var(--schatten);
 }
 
 .blatt.gross {
@@ -1040,7 +1062,7 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   overflow-y: auto; border-right: 1px solid var(--linie);
 }
 
-#verlaufliste li { display: grid; gap: 1px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+#verlaufliste li { display: grid; gap: 1px; padding: 6px 8px; border-radius: var(--rund); cursor: pointer; }
 #verlaufliste li { border: 1px solid transparent; }
 #verlaufliste li:hover { background: var(--feld); }
 #verlaufliste li.hier { background: var(--hebung); border-color: var(--primaer-rand); }
@@ -1060,8 +1082,8 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 }
 
 /* Farbe allein genügt nicht — das Vorzeichen steht ohnehin in der Zeile */
-#verlaufdiff .dazu { background: #12332a; color: #7fd9b8; }
-#verlaufdiff .weg { background: #3a1d24; color: #f0909f; }
+#verlaufdiff .dazu { background: var(--dazu-flaeche); color: var(--gut); box-shadow: inset 2px 0 0 var(--dazu-rand); }
+#verlaufdiff .weg { background: var(--weg-flaeche); color: var(--schlecht); box-shadow: inset 2px 0 0 var(--weg-rand); }
 #verlaufdiff .stelle { color: var(--leise); margin-top: 6px; }
 
 /* ---------------------------------------------------------------- Meldung */
@@ -1076,9 +1098,9 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   background: var(--hebung);
   color: var(--tinte);
   border: 1px solid var(--linie);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--schatten);
   padding: 9px 18px;
-  border-radius: 999px;
+  border-radius: var(--rund-gross);
   font-size: 13px;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   max-width: 70%;
@@ -1090,8 +1112,8 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
    Bewegung zu Ende ist. */
 #meldung { visibility: hidden; transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.25s; }
 #meldung.da { transform: translateX(-50%); visibility: visible; transition-delay: 0s; }
-#meldung.schlecht { background: var(--schlecht-flaeche); border-color: var(--schlecht); color: #ffdad6; }
-#meldung.gut { background: var(--gut-flaeche); border-color: var(--gut); color: #c9f5e2; }
+#meldung.schlecht { background: var(--schlecht-flaeche); border-color: var(--schlecht); color: var(--tinte); }
+#meldung.gut { background: var(--gut-flaeche); border-color: var(--gut); color: var(--tinte); }
 
 /* --------------------------------------------------------- Gehaeuse-Thema */
 

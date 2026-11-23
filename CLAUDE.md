@@ -610,11 +610,12 @@ Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
 
 **Entschieden am 15. November 2026:**
 
-- **Die Oberfläche ist orange, die Folien bleiben violett.** Eine
-  Akzentfarbe *je Ebene*: `--primaer` `#ffb599` (kräftig `#e46f3d`) in
-  `werkstatt.css`, `#4b3fd4` in `kern/stil.css`. So sieht man auf einen
-  Blick, was Werkzeug und was Werkstück ist. Orange kommt nie auf eine
-  Folie, Violett nie in die Bedienung.
+- **Die Oberfläche ist orange (Kupfer), die Folien bleiben violett.** Eine
+  Akzentfarbe *je Ebene*: `--primaer` in `werkstatt.css` (seit 23.
+  November 2026 `#ea7a49`, gefüllt `#e06c3a`, siehe unten), `#4b3fd4` in
+  `kern/stil.css`. So sieht man auf einen Blick, was Werkzeug und was
+  Werkstück ist. Orange kommt nie auf eine Folie, Violett nie in die
+  Bedienung.
 - **Systemschrift.** Segoe UI unter Windows, `system-ui` sonst; fest
   Cascadia Mono bzw. `ui-monospace`. Geist aus dem Template wird nicht
   übernommen — nichts zu bündeln, nichts zu lizenzieren, nichts aus dem Netz.
@@ -640,16 +641,25 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
 
 **Entschieden am 23. November 2026** (noch umzubauen):
 
-- **Farben aus [`design_template/DESIGN.md`](design_template/DESIGN.md)**,
-  und zwar die *Functional Palette* im Text, nicht der YAML-Kopf: Grund
-  `#0f1117`, Flächen `#181b24` / `#1f2330` / `#272c3d`, Linie `#2d3345`,
-  Kupfer `#e06c3a` (Hover `#ea7a49`), Bernstein `#f59e0b`, Blau `#38bdf8`
-  nur für Messwerte wie Token und Zeichen, Text `#f1f5f9` / `#94a3b8`,
-  Diff grün `#4ade80` / rot `#f87171`. **Abweichungen:** Auf Kupfer steht
-  dunkle Schrift (weiß schafft nur etwa 3.2:1); `#64748b` nur für
-  Deaktiviertes (3.4:1 reicht nicht für Hinweise). Nicht übernommen:
-  Geist/JetBrains Mono (Systemschrift bleibt), 10 px (Untergrenze 11 px),
-  Chat und Felder als Reiter rechts (Chat bleibt unten).
+- **Farben aus [`design_template/DESIGN.md`](design_template/DESIGN.md)** ✓
+  (steht seit 23. November 2026), die *Functional Palette* im Text, nicht
+  der YAML-Kopf: Grund `#0f1117`, Flächen `#181b24` / `#1f2330` /
+  `#272c3d`, Linie `#2d3345` (Hover `#3e475e`), Kupfer `#e06c3a` für
+  Flächen und `#ea7a49` als Schrift und Rand, Bernstein `#f59e0b` für
+  Achtung und Ungespeichertes, Blau `#38bdf8` **nur** für Messwerte
+  (Token, Dateien, Wörter), Text `#f1f5f9` / `#cbd5e1` / `#94a3b8`, Diff
+  grün `#4ade80` / rot `#f87171` mit Rand links. Radien 4 / 8 / 12 px,
+  keine weichen Schatten, keine Pillen. Alle Werte als Variablen in
+  `werkstatt.css`, außerhalb von `:root` steht keine Farbe außer den
+  Folienrollen. **Kontraste nachgerechnet:** Schrift auf jeder Fläche, auf
+  der sie steht, mindestens 4.5:1 — deshalb zwei Abweichungen: Auf Kupfer
+  steht dunkle Schrift `#1b0c04` (5.8:1; weiß schafft nur 3.3:1), und
+  `#64748b` ist nur für Deaktiviertes (3.6:1). Als Schrift taugt das
+  hellere Kupfer `#ea7a49` (≥ 4.9:1), das dunklere `#e06c3a` fällt auf
+  `--hebung` auf 4.2:1. Nicht übernommen: Geist/JetBrains Mono
+  (Systemschrift bleibt), 10 px (Untergrenze 11 px — vier alte Stellen mit
+  10,5 px sind dabei mit behoben), Chat und Felder als Reiter rechts (Chat
+  bleibt unten).
 - **Die untere Leiste lässt sich in der Höhe ziehen** ✓ (steht seit
   23. November 2026) — Trennlinie `#untengriff` über der Kante, beim
   Zeigen und mit Fokus orange. Gemerkt je Reiter (der Chat braucht mehr
@@ -824,7 +834,7 @@ Sonst gestaltet man ein Fenster für einen Ablauf, den es noch nicht gibt.
 *Wie die Oberfläche aussehen soll* und *Der zweite Weg*): ~~Wahl des Wegs
 in der Kopfleiste samt Anmeldung bei Claude Code~~ ✓; ~~Auswahl mit einem
 Feld je Textstück~~ ✓; ~~Tests mit Grenzwerten und gemessener Abdeckung~~ ✓; ~~untere Leiste
-in der Höhe ziehbar~~ ✓; Farben aus `DESIGN.md`.
+in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
 
 **4b · Ein Vortrag als eine Datei** — *Veröffentlichen*, siehe dort.
 

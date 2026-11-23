@@ -16,6 +16,14 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Geändert: Farben nach `design_template/DESIGN.md`
+
+Die Werkstatt hat die Palette aus `DESIGN.md`: Graphit in vier Stufen,
+Kupfer als Akzent, Bernstein für Achtung, Blau nur für Messwerte, Diff mit
+Rand links. Knöpfe mit feiner Kontur, Radien 4/8/12 px, keine weichen
+Schatten. Jeder Kontrast ist nachgerechnet; auf Kupfer steht deshalb
+dunkle Schrift. Nebenbei behoben: vier Stellen mit 10,5 px Schrift.
+
 ### Neu: Das Band unten lässt sich in der Höhe ziehen
 
 Die Kante zwischen Bühne und Sprechzettel/Chat lässt sich mit der Maus

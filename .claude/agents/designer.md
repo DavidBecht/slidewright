@@ -60,7 +60,8 @@ darf nichts verschieben: `outline` statt `border`, Farbe statt Breite,
 unbenutzbar.
 
 **Die Werkstatt ist dunkel, die Folie hell — zwei Ebenen, zwei Akzente.**
-Die Oberfläche ist orange (`--primaer` in `werkstatt/ui/werkstatt.css`),
+Die Oberfläche ist kupfer-orange (`--primaer` in `werkstatt/ui/werkstatt.css`,
+Palette aus `design_template/DESIGN.md`, Kontraste in den Kommentaren dort),
 die Folien violett (`kern/stil.css`). Orange kommt nie auf eine Folie,
 Violett nie in die Bedienung. Setzt du in `werkstatt.css` eine feste Farbe,
 mach eine Variable daraus — die Flächenstufen `--grund`, `--papier`,
