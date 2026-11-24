@@ -48,6 +48,7 @@ def main():
         stoff = os.path.join(arbeit, "stoff")
 
         datei(os.path.join(vortrag, "folien.js"), "folien.push({});\n")
+        datei(os.path.join(vortrag, "index.html"), "<html></html>")
         datei(os.path.join(stoff, "skript.md"), "Hallo Welt mit Ümlaut.")   # 22
         datei(os.path.join(stoff, "code", "haupt.c"), "int main(){}")       # 11
         datei(os.path.join(stoff, "bild.png"), "nicht text")
@@ -109,41 +110,44 @@ def main():
         pruefe("kaputte Datei wirft nicht",
                U.einstellungen_lesen(vortrag)["unterlagen"] == [])
 
-        geschrieben = U.einstellungen_schreiben(vortrag, {
-            "unterlagen": [{"pfad": "../stoff", "aktiv": True},
-                           {"nonsens": 1}],
-            "vorlagen": [{"pfad": "x", "extra": "weg"}],
-            "boeses": "feld",
-        })
-        pruefe("unbekannte Felder fliegen raus",
-               "boeses" not in geschrieben and len(geschrieben["unterlagen"]) == 1,
-               geschrieben)
-        pruefe("Vorlage behaelt nur den Pfad",
-               geschrieben["vorlagen"] == [{"pfad": "x"}], geschrieben["vorlagen"])
-        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
-        ohne_chat = {k: v for k, v in geschrieben.items() if k != "chat"}
-        pruefe("auf der Platte ist gueltiges JSON - ohne Chat", json.loads(roh) == ohne_chat)
-        pruefe("keine Nebendatei liegen geblieben",
-               not os.path.exists(os.path.join(vortrag, "werkstatt.json.neu"))
-               and not os.path.exists(os.path.join(vortrag, ".slidewright", "chat.json.neu")))
-
-        # Der Chat steht in .slidewright/chat.json, nie in werkstatt.json
-        U.einstellungen_schreiben(vortrag, {"chat": [runde]})
-        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
-        pruefe("Chat nicht in werkstatt.json", "chat" not in json.loads(roh) and "kuerzer" not in roh)
+        # Seit 6a: werkstatt.json wird nie mehr geschrieben - Unterlagen sind
+        # das Projekt. Nur der Chat geht nach .slidewright/chat.json.
+        vorher = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
+        U.einstellungen_schreiben(vortrag, {"unterlagen": [{"pfad": "../stoff", "aktiv": True}],
+                                            "vorlagen": [{"pfad": "x"}], "boeses": "feld"})
+        pruefe("Unterlagen schreiben: werkstatt.json bleibt, wie sie ist",
+               io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read() == vorher)
+        U.einstellungen_schreiben(vortrag, {"chat": [runde], "unterlagen": [{"pfad": "y", "aktiv": True}]})
+        pruefe("... auch zusammen mit dem Chat",
+               io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read() == vorher)
         pruefe("Chat in .slidewright/chat.json",
                json.load(io.open(os.path.join(vortrag, ".slidewright", "chat.json"), encoding="utf-8"))["chat"] == [runde])
-        # Alte werkstatt.json mit Chat: wird uebernommen, beim Schreiben umgezogen
+        pruefe("keine Nebendatei liegen geblieben",
+               not os.path.exists(os.path.join(vortrag, ".slidewright", "chat.json.neu")))
+        # Alte werkstatt.json mit Chat: wird gelesen, solange es keine chat.json gibt
         os.remove(os.path.join(vortrag, ".slidewright", "chat.json"))
+        alte = dict(runde, wunsch="alt")
         datei(os.path.join(vortrag, "werkstatt.json"),
-              json.dumps({"unterlagen": [], "vorlagen": [], "chat": [runde]}))
-        pruefe("alte werkstatt.json: Chat wird gelesen", U.einstellungen_lesen(vortrag)["chat"] == [runde])
-        U.einstellungen_schreiben(vortrag, {"unterlagen": [], "vorlagen": []})
-        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
-        pruefe("... und beim naechsten Schreiben umgezogen",
-               "kuerzer" not in roh and U.einstellungen_lesen(vortrag)["chat"] == [runde])
+              json.dumps({"unterlagen": [], "vorlagen": [], "chat": [alte]}))
+        pruefe("alte werkstatt.json: Chat wird gelesen", U.einstellungen_lesen(vortrag)["chat"] == [alte])
+        U.einstellungen_schreiben(vortrag, {"chat": [alte, runde]})
+        pruefe("... der naechste Chat steht in chat.json und gilt",
+               U.einstellungen_lesen(vortrag)["chat"] == [alte, runde]
+               and os.path.isfile(os.path.join(vortrag, ".slidewright", "chat.json")))
         datei(os.path.join(vortrag, ".slidewright", "chat.json"), "{kaputt")
-        pruefe("kaputte chat.json: leerer Chat, kein Absturz", U.einstellungen_lesen(vortrag)["chat"] == [])
+        pruefe("kaputte chat.json: zurueck auf werkstatt.json, kein Absturz",
+               U.einstellungen_lesen(vortrag)["chat"] == [alte])
+        os.remove(os.path.join(vortrag, "werkstatt.json"))
+        pruefe("ohne werkstatt.json und mit kaputter chat.json: leer",
+               U.einstellungen_lesen(vortrag)["chat"] == [])
+        os.remove(os.path.join(vortrag, ".slidewright", "chat.json"))
+        # In einen Ordner, der kein Vortrag ist, wird nicht geschrieben
+        try:
+            U.einstellungen_schreiben(stoff, {"chat": [runde]})
+            pruefe("kein Chat in einem Ordner, der kein Vortrag ist", False)
+        except Exception as e:
+            pruefe("kein Chat in einem Ordner, der kein Vortrag ist",
+                   "kein Vortrag" in str(e) and not os.path.exists(os.path.join(stoff, ".slidewright")))
         U.einstellungen_schreiben(vortrag, {"chat": []})
 
         print("")

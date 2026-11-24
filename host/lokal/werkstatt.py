@@ -49,6 +49,7 @@ import probelauf as P                                         # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
+import ablage as A                                            # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 
@@ -145,7 +146,7 @@ def weg_merken(name):
         except (OSError, ValueError):
             daten = {}
         daten["modellweg"] = name
-        with open(pfad, "w", encoding="utf-8") as f:
+        with open(pfad, "w", encoding="utf-8") as f:    # ablage: kein Projekt
             json.dump(daten, f, indent=2)
     except OSError:
         pass          # Gemerkt ist eine Bequemlichkeit, kein Muss
@@ -177,7 +178,7 @@ VORSCHAU_SERVER = None
 # Was statisch nie hinausgeht, auch nicht unter /extern/: Punktordner
 # (.git, .slidewright mit dem Verlauf), Schluesseldateien, und
 # werkstatt.json - darin stehen Pfade des Nutzers, und die Oberflaeche
-# liest sie ohnehin ueber /api/unterlagen.
+# braucht sie nicht.
 NIE_STATISCH = ("werkstatt.json",)
 
 # Was ein Vorschlag in der Probe darf: seine eigenen Dateien laden, die
@@ -216,12 +217,18 @@ class Gewechselt(ValueError):
 
 
 def vortragsordner(kennung):
-    """Der Ordner des offenen Projekts - nur mit seiner Kennung."""
+    """Die Ablage des offenen Vortrags - nur mit seiner Kennung.
+
+    Seit 6a ist das Projekt der Ordner mit den Unterlagen (gelesen), die
+    Ablage der Ordner des Vortrags darin (beschrieben, ueber ablage.py).
+    Die Kennung steht fuer das Paar: Ein anderer Vortrag ist ein Wechsel."""
     if not PROJEKT:
         raise Gewechselt("Kein Projekt offen.")
     if not kennung or not secrets.compare_digest(str(kennung), PROJEKT["kennung"]):
         raise Gewechselt("Das Projekt wurde gewechselt - bitte die Werkstatt neu laden.")
-    return PROJEKT["ordner"]
+    if not PROJEKT.get("ablage"):
+        raise Gewechselt("In diesem Projekt ist kein Vortrag offen.")
+    return PROJEKT["ablage"]
 
 
 def nicht_im_programm(ordner):
@@ -231,27 +238,48 @@ def nicht_im_programm(ordner):
                                "Mit „Neues Projekt“ entsteht eine Kopie der Vorlage.")
 
 
-def projekt_setzen(ordner):
-    """Macht ordner zum offenen Projekt. Er muss ein Vortrag sein; ob ihm
-    vertraut wird, hat der Aufrufer vorher geklaert (projekte.py)."""
+def projekt_setzen(ordner, vortrag=None):
+    """Macht ordner zum offenen Projekt und einen Vortrag darin zum offenen.
+    Ob dem Ordner vertraut wird, hat der Aufrufer vorher geklaert.
+
+    vortrag: relativ zum Projekt ("" ist die Projektwurzel selbst). Ohne
+    Angabe der zuletzt offene, sonst der in der Wurzel, sonst der erste
+    gefundene - und gibt es keinen, ist das Projekt ohne Vortrag offen."""
     global PROJEKT
     ordner = os.path.realpath(os.path.abspath(ordner))
     nicht_im_programm(ordner)
-    if not PJ.ist_vortrag(ordner):
-        raise PJ.ProjektFehler("In diesem Ordner liegt kein Vortrag (keine index.html).")
+    if not os.path.isdir(ordner):
+        raise PJ.ProjektFehler("Diesen Ordner gibt es nicht.")
+    funde = A.vortraege_finden(ordner)
+    namen = {f["rel"]: f["name"] for f in funde}
+    if vortrag is not None:
+        if vortrag not in namen:
+            raise PJ.ProjektFehler("Diesen Vortrag gibt es im Projekt nicht.")
+        rel = vortrag
+    else:
+        zuletzt = PJ.aktiv(ordner)
+        rel = zuletzt if zuletzt in namen else ("" if "" in namen else (funde[0]["rel"] if funde else None))
+    ablage = (os.path.join(ordner, *rel.split("/")) if rel else ordner) if rel is not None else None
     PROJEKT = {"ordner": ordner, "kennung": secrets.token_urlsafe(9),
-               "name": os.path.basename(ordner)}
+               "name": os.path.basename(ordner), "ablage": ablage, "vortrag": rel,
+               "vortrag_name": namen.get(rel) if rel is not None else None,
+               "vortraege": funde}
+    A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
     PROBEN.clear()
+    if rel is not None:
+        PJ.aktiv_merken(ordner, rel)
     return PROJEKT
 
 
 def ordner_zum_start(angabe):
-    """Was beim Start angegeben wurde: ein Name neben kern/ oder ein Pfad."""
+    """Was beim Start angegeben wurde: ein Name neben kern/ oder ein Pfad
+    zu einem Projekt - einem Ordner mit Unterlagen; ein Vortrag muss nicht
+    darin liegen (6a)."""
     if angabe in vortraege():
         return os.path.join(WURZEL, angabe)
     pfad = os.path.abspath(angabe.rstrip("/\\"))
-    if not os.path.isfile(os.path.join(pfad, "index.html")):
-        raise ValueError("Kein Vortrag (keine index.html): " + pfad)
+    if not os.path.isdir(pfad):
+        raise ValueError("Diesen Ordner gibt es nicht: " + pfad)
     return pfad
 
 
@@ -328,6 +356,14 @@ def probe_gilt(nr):
     return eintrag[1]
 
 
+# Was die Vorschau aus einem Vortrag in der Projektwurzel ausliefert: nur
+# Dateien direkt darin mit diesen Endungen, dazu kern/. Daneben liegen dort
+# die Unterlagen - ein uebernommener Vortrag, der ins Netz darf, soll sie
+# nicht ueber seine eigene Adresse lesen koennen (architekt, 6a).
+WEB_ENDUNGEN = (".html", ".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+                ".woff", ".woff2", ".ttf", ".ico")
+
+
 def vorschau_adresse():
     return "http://127.0.0.1:%d%sindex.html" % (VORSCHAU_PORT or 0, PROJEKT_PRAEFIX)
 
@@ -335,7 +371,7 @@ def vorschau_adresse():
 def werkstatt_adresse():
     """Die Adresse des Fensters - mit Projekt oder fuer die Startseite."""
     a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s" % (PORT or 0, TOKEN)
-    if PROJEKT:
+    if PROJEKT and PROJEKT.get("ablage"):
         a += "&vortrag=%s&v=%s" % (urllib.parse.quote(PROJEKT["kennung"]),
                                    urllib.parse.quote(vorschau_adresse()))
     return a
@@ -353,12 +389,12 @@ def vorschau_starten():
         threading.Thread(target=lambda: (alt.shutdown(), alt.server_close()), daemon=True).start()
 
 
-def projekt_wechseln(ordner):
-    """Ein anderes Projekt oeffnen: neue Kennung, neuer Vorschau-Port, alte
-    Proben weg. Liefert die neue Adresse des Fensters."""
+def projekt_wechseln(ordner, vortrag=None):
+    """Ein anderes Projekt oder einen anderen Vortrag oeffnen: neue Kennung,
+    neuer Vorschau-Port, alte Proben weg. Liefert die neue Adresse."""
     with WECHSEL:
         runden_anhalten()
-        projekt_setzen(ordner)
+        projekt_setzen(ordner, vortrag)
         vorschau_starten()
         return werkstatt_adresse()
 
@@ -502,8 +538,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if "\x00" in rein or "\\" in rein or ":" in rein or \
                 any(t == ".." for t in rein.split("/")):
             return None
-        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT and not PJ.netzpfad(PROJEKT["ordner"]):
-            basis, rest = PROJEKT["ordner"], rein[len(PROJEKT_PRAEFIX):]
+        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT and PROJEKT.get("ablage") \
+                and not PJ.netzpfad(PROJEKT["ablage"]):
+            # /projekt/ ist die Ablage des offenen Vortrags - nie der Projektbaum
+            basis, rest = PROJEKT["ablage"], rein[len(PROJEKT_PRAEFIX):]
         elif rein.startswith(KERN_PRAEFIX):
             basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
         elif rein.startswith(("/werkstatt/", "/docs/")):
@@ -591,6 +629,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return True
         if unterhalb(voll, S.ordner()):
             return True
+        # Ein Vortrag in der Projektwurzel: daneben liegen die Unterlagen
+        if PROJEKT and PROJEKT.get("vortrag") == "" and \
+                os.path.normcase(basis) == os.path.normcase(os.path.realpath(PROJEKT["ordner"])):
+            if teile and teile[0].lower() == "kern":
+                return False
+            if len(teile) > 1 or (teile and not name.endswith(WEB_ENDUNGEN)):
+                return True
         return False
 
     def end_headers(self):
@@ -660,8 +705,6 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._chat_lesen()
             if pfad == "/api/folien":
                 return self._folien_lesen()
-            if pfad == "/api/unterlagen":
-                return self._unterlagen_lesen()
             if pfad == "/api/waehlen":
                 return self._waehlen()
             if pfad == "/api/vortraege":
@@ -705,7 +748,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         return (frage.get("vortrag") or [""])[0]
 
     # Was ein offenes Projekt braucht - mit der passenden Kennung
-    BRAUCHT_PROJEKT = ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf",
+    BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
                        "/api/ki/runde", "/api/ki/stopp")
 
@@ -724,10 +767,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # ---------------------------------------------------------- Projekte
 
     def _projekte(self):
-        return self._json({
-            "offen": {"name": PROJEKT["name"], "ordner": PROJEKT["ordner"]} if PROJEKT else None,
-            "liste": PJ.liste(),
-        })
+        offen = None
+        if PROJEKT:
+            offen = {"name": PROJEKT["name"], "ordner": PROJEKT["ordner"],
+                     "vortrag": PROJEKT.get("vortrag"), "vortrag_name": PROJEKT.get("vortrag_name"),
+                     "vortraege": PROJEKT.get("vortraege") or []}
+        return self._json({"offen": offen, "liste": PJ.liste()})
 
     def _projekt(self):
         """Projekt oeffnen, neu anlegen oder vergessen.
@@ -757,12 +802,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 pfad = daten.get("pfad") or waehler_oeffnen("ordner")
                 if not pfad:
                     return self._json({"abgebrochen": True})
-                # Erst, ob der Ordner ueberhaupt ein Projekt sein darf - dann,
-                # ob ein Vortrag darin liegt
+                # Ob der Ordner ueberhaupt ein Projekt sein darf. Ein Vortrag
+                # muss nicht darin liegen: Das Projekt sind die Unterlagen.
                 frage = PJ.pruefen(pfad)
-                if not PJ.ist_vortrag(pfad):
-                    raise PJ.ProjektFehler("In diesem Ordner liegt kein Vortrag (keine index.html). "
-                                           "Mit „Neu“ laesst sich einer anlegen.")
                 # Wem schon vertraut wurde, der fragt beim Wiederoeffnen nicht
                 if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
                     return self._json({"rueckfrage": frage, "pfad": pfad})
@@ -773,13 +815,22 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 if not eltern:
                     return self._json({"abgebrochen": True})
                 nicht_im_programm(os.path.join(eltern, "x"))
-                ziel = PJ.neu_aus_vorlage(eltern, daten.get("name"), WURZEL)
+                ziel = PJ.neu_ordner(eltern, daten.get("name"))
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ziel))})
+            if tun in ("vortrag_oeffnen", "vortrag_neu"):
+                if not PROJEKT:
+                    raise PJ.ProjektFehler("Kein Projekt offen.")
+                rel = str(daten.get("rel") or "").replace("\\", "/").strip("/")
+                if tun == "vortrag_neu":
+                    A.neuer_vortrag(rel, WURZEL)
+                return self._json({"adresse": projekt_wechseln(PROJEKT["ordner"], rel)})
+        except A.AblageFehler as e:
+            return self._json({"fehler": str(e)})
         except PJ.ProjektFehler as e:
             return self._json({"fehler": str(e)})
         except OSError as e:
             return self._json({"fehler": "Das ging nicht (%s)." % type(e).__name__})
-        self.send_error(400, "Erwartet: tun = oeffnen, neu oder vergessen")
+        self.send_error(400, "Erwartet: tun = oeffnen, neu, vergessen, vortrag_oeffnen oder vortrag_neu")
 
     def _json(self, daten, code=200):
         roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")
@@ -791,33 +842,6 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(roh)
 
     # -------------------------------------------------------- Unterlagen
-
-    def _unterlagen_lesen(self):
-        try:
-            ordner = vortragsordner(self._vortrag())
-        except Exception as e:
-            self.send_error(400, str(e))
-            return
-        einstellungen = U.einstellungen_lesen(ordner)
-        antwort = U.bestand(einstellungen, WURZEL)
-        antwort["grenzen"] = {
-            "zeichen_datei": U.MAX_ZEICHEN_DATEI,
-            "dateien": U.MAX_DATEIEN,
-        }
-        self._json(antwort)
-
-    def _unterlagen_schreiben(self):
-        try:
-            ordner = vortragsordner(self._vortrag())
-            laenge = int(self.headers.get("Content-Length") or 0)
-            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
-            if not isinstance(daten, dict):
-                raise ValueError("Erwartet wird ein Objekt.")
-            U.einstellungen_schreiben(ordner, daten)
-        except Exception as e:
-            self.send_error(400, str(e))
-            return
-        self._unterlagen_lesen()
 
     def _export(self):
         """Der Vortrag als eine Datei. Geschrieben wird hier nichts - die
@@ -895,11 +919,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("Der Schnappschuss ist selbst nicht gueltig.")
 
             V.schnappschuss(ordner, "zurueck")
-            ziel = os.path.join(ordner, "folien.js")
-            vorlaeufig = ziel + ".neu"
-            with open(vorlaeufig, "w", encoding="utf-8", newline="") as f:
-                f.write(text)
-            os.replace(vorlaeufig, ziel)
+            A.schreiben(ordner, "folien.js", text)
         except Exception as e:
             self.send_error(400, str(e))
             return
@@ -919,7 +939,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         self._json({
             "vortrag": vortrag,
-            "name": PROJEKT["name"],
+            "name": PROJEKT.get("vortrag_name") or PROJEKT["name"],
+            "projekt": PROJEKT["name"],
+            "projektordner": PROJEKT["ordner"],
             "ordner": ordner,
             # Die Vorschau liegt auf dem zweiten Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
@@ -1198,8 +1220,6 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/projekt":
             return self._projekt()
-        if pfad == "/api/unterlagen":
-            return self._unterlagen_schreiben()
         if pfad == "/api/schluessel":
             return self._schluessel_setzen()
         if pfad == "/api/verlauf":
@@ -1249,10 +1269,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
             # Erst daneben schreiben, dann umbenennen: Ein Abbruch mitten im
             # Schreiben darf keine halbe folien.js hinterlassen.
-            vorlaeufig = ziel + ".neu"
-            with open(vorlaeufig, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text)
-            os.replace(vorlaeufig, ziel)
+            A.schreiben(ordner, "folien.js", text)
         except Exception as e:
             self.send_error(400, str(e))
             return

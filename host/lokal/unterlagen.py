@@ -18,6 +18,8 @@ import io
 import json
 import os
 
+import ablage as A
+
 # Was als Text gilt. Alles andere wird aufgelistet, aber nicht gelesen -
 # ein PDF oder ein Bild in den Prompt zu kippen hilft niemandem.
 TEXTARTEN = {
@@ -106,14 +108,6 @@ def _json_lesen(pfad):
     return daten if isinstance(daten, dict) else None
 
 
-def _json_schreiben(ziel, daten):
-    """Erst daneben, dann umbenennen - wie bei folien.js."""
-    vorlaeufig = ziel + ".neu"
-    with io.open(vorlaeufig, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(daten, indent=2, ensure_ascii=False) + "\n")
-    os.replace(vorlaeufig, ziel)
-
-
 def saeubern(daten):
     """Nur, was wir kennen, und nur in der Form, die wir erwarten."""
     aus = {"version": 1, "unterlagen": [], "vorlagen": []}
@@ -177,21 +171,20 @@ def chat_saeubern(liste):
 
 
 def einstellungen_schreiben(vortragsordner, daten):
-    """Erst daneben, dann umbenennen - wie bei folien.js.
+    """Schreibt den Chat nach .slidewright/chat.json - ueber ablage.py.
 
-    Fehlt "chat" in daten, bleibt der gespeicherte Verlauf stehen: Die
-    Oberflaeche schreibt beim Aendern der Unterlagen die ganze Datei, kennt
-    dabei aber den Chat nicht - er ginge sonst bei jedem Haken verloren.
+    werkstatt.json wird nicht mehr geschrieben (6a): Unterlagen sind jetzt
+    das Projekt, Vorlagen die anderen Vortraege darin. Eine alte Datei wird
+    noch gelesen, damit ihr Chat uebernommen wird. Fehlt "chat" in daten,
+    bleibt der gespeicherte Verlauf stehen.
     """
-    if isinstance(daten, dict) and "chat" not in daten:
-        daten = dict(daten, chat=einstellungen_lesen(vortragsordner).get("chat", []))
-    daten = saeubern(daten)
-    ordner = os.path.join(vortragsordner, os.path.dirname(CHATDATEI))
-    os.makedirs(ordner, exist_ok=True)
-    _json_schreiben(os.path.join(vortragsordner, CHATDATEI), {"version": 1, "chat": daten["chat"]})
-    _json_schreiben(os.path.join(vortragsordner, EINSTELLUNGSDATEI),
-                    {k: v for k, v in daten.items() if k != "chat"})
-    return daten
+    alt = einstellungen_lesen(vortragsordner)
+    if not isinstance(daten, dict) or "chat" not in daten:
+        return alt
+    neu = saeubern(dict(alt, chat=daten["chat"]))
+    A.schreiben(vortragsordner, CHATDATEI.replace(os.sep, "/"),
+                json.dumps({"version": 1, "chat": neu["chat"]}, indent=2, ensure_ascii=False) + "\n")
+    return neu
 
 
 # ------------------------------------------------------------- Zaehlen

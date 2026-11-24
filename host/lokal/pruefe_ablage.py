@@ -1,0 +1,228 @@
+"""pruefe_ablage.py -- Der Schreibwaechter: geschrieben wird nur in Vortraegen.
+
+    python host/lokal/pruefe_ablage.py
+
+Ein Projekt mit skript/, uebungen/ und zwei Vortraegen in einem
+Wegwerfordner. Geprueft wird, dass nur folien.js, README.md und
+.slidewright/ einer Ablage beschrieben werden - auf keinem Weg etwas in
+skript/, nicht ueber eine Junction, nicht mit ../, nicht mit einem Namen,
+den Windows anders versteht. Dazu "Neuer Vortrag in ...", das Finden der
+Vortraege im Projekt und eine statische Suche: Kein Modul ausser ablage.py
+schreibt in ein Projekt.
+
+Reines Python, kein Browser, kein Netz.
+"""
+
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(os.path.dirname(HIER))
+sys.path.insert(0, HIER)
+
+FEHLER = []
+
+
+def pruefe(name, ok, zusatz=""):
+    print("%s %-62s %s" % ("OK  " if ok else "FEHL", name, "" if ok else "-> " + str(zusatz)[:160]))
+    if not ok:
+        FEHLER.append(name)
+
+
+def schreiben(pfad, inhalt):
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    with io.open(pfad, "w", encoding="utf-8") as f:
+        f.write(inhalt)
+
+
+def junction(link, ziel):
+    if os.name != "nt":
+        try:
+            os.symlink(ziel, link)
+            return True
+        except OSError:
+            return False
+    r = subprocess.run(["cmd", "/c", "mklink", "/J", link, ziel], capture_output=True)
+    return r.returncode == 0
+
+
+def main():
+    import ablage as A
+    tmp = tempfile.mkdtemp(prefix="slidewright-ablage-")
+    projekt = os.path.join(tmp, "Rechnerarchitektur")
+    try:
+        schreiben(os.path.join(projekt, "skript", "kapitel3.md"), "# Pipelining\n")
+        schreiben(os.path.join(projekt, "uebungen", "u4.md"), "Takte zaehlen\n")
+        for v in ("vortraege/pipelining", "alt/cache"):
+            schreiben(os.path.join(projekt, *v.split("/"), "index.html"), "<html></html>")
+            schreiben(os.path.join(projekt, *v.split("/"), "folien.js"), "folien.push({});\n")
+        pip = os.path.join(projekt, "vortraege", "pipelining")
+        A.projekt_setzen(projekt)
+
+        def abgelehnt(name, fn, enthaelt=""):
+            try:
+                fn()
+                pruefe(name, False, "geschrieben")
+            except A.AblageFehler as e:
+                pruefe(name, enthaelt in str(e), str(e))
+
+        print("== Was geschrieben werden darf")
+        A.schreiben(pip, "folien.js", "folien.push({ titel: 'neu' });\n")
+        pruefe("folien.js der Ablage", "neu" in io.open(os.path.join(pip, "folien.js"), encoding="utf-8").read())
+        A.schreiben(pip, "README.md", "# Quellen\n")
+        A.schreiben(pip, ".slidewright/chat.json", "{}")
+        A.schreiben(pip, ".slidewright/verlauf/20261124-120000-123-hand.js", "x")
+        A.schreiben(pip, ".slidewright/bau/b1.json", "{}")
+        pruefe("README, Chat, Schnappschuss, Bauentwurf",
+               all(os.path.isfile(os.path.join(pip, *r.split("/"))) for r in
+                   ("README.md", ".slidewright/chat.json", ".slidewright/verlauf/20261124-120000-123-hand.js",
+                    ".slidewright/bau/b1.json")))
+        pruefe("keine .neu liegen geblieben",
+               not any(n.endswith(".neu") for _, _, ns in os.walk(pip) for n in ns))
+        A.entfernen(pip, ".slidewright/verlauf/20261124-120000-123-hand.js")
+        pruefe("ein Schnappschuss laesst sich entfernen",
+               not os.path.exists(os.path.join(pip, ".slidewright", "verlauf", "20261124-120000-123-hand.js")))
+        abgelehnt("folien.js laesst sich nicht entfernen", lambda: A.entfernen(pip, "folien.js"), "entfernt")
+
+        print("== Was nie geschrieben wird")
+        for rel in ("index.html", "eigen.css", "kern/vortrag.js", "../skript/kapitel3.md", "werkstatt.json",
+                    "README.MD", "folien.js ", "folien.js.", "folien.js:zone", ".slidewright/verlauf/x.js",
+                    ".slidewright/../folien.js", "folien.js/../index.html", "", None, 3,
+                    ".slidewright/bau/../../index.html", "/folien.js", "sub/folien.js"):
+            abgelehnt("Ziel %r" % (rel,), lambda r=rel: A.schreiben(pip, r, "x"), "")
+        abgelehnt("skript/ ist keine Ablage", lambda: A.schreiben(os.path.join(projekt, "skript"), "folien.js", "x"),
+                  "kein Vortrag")
+        pruefe("... und dort ist nichts entstanden", sorted(os.listdir(os.path.join(projekt, "skript"))) == ["kapitel3.md"])
+        abgelehnt("eine Ablage ausserhalb des Projekts",
+                  lambda: A.schreiben(os.path.join(tmp, "anderswo"), "folien.js", "x"), "nicht im Projekt")
+        abgelehnt("eine Ablage mit ../ aus dem Projekt hinaus",
+                  lambda: A.schreiben(os.path.join(pip, "..", "..", ".."), "folien.js", "x"), "nicht im Projekt")
+        abgelehnt("NUL im Pfad", lambda: A.schreiben(pip + "\x00", "folien.js", "x"), "")
+        abgelehnt("die Projektwurzel ist hier kein Vortrag", lambda: A.schreiben(projekt, "folien.js", "x"), "kein Vortrag")
+
+        print("== Verweise")
+        draussen = os.path.join(tmp, "draussen")
+        schreiben(os.path.join(draussen, "index.html"), "<html></html>")
+        schreiben(os.path.join(draussen, "folien.js"), "ORIGINAL")
+        if junction(os.path.join(projekt, "vortraege", "fremd"), draussen):
+            abgelehnt("eine Junction als Ablage, nach draussen",
+                      lambda: A.schreiben(os.path.join(projekt, "vortraege", "fremd"), "folien.js", "x"), "")
+            pruefe("... draussen unveraendert", io.open(os.path.join(draussen, "folien.js")).read() == "ORIGINAL")
+            pruefe("eine Junction ist ein Verweis", A.ist_verweis(os.path.join(projekt, "vortraege", "fremd")))
+        if junction(os.path.join(projekt, "spiegel"), os.path.join(projekt, "vortraege")):
+            abgelehnt("eine Junction im Pfad, nach drinnen",
+                      lambda: A.schreiben(os.path.join(projekt, "spiegel", "pipelining"), "folien.js", "x"), "Verweis")
+        if junction(os.path.join(pip, ".slidewright", "bau2"), os.path.join(projekt, "skript")):
+            os.rmdir(os.path.join(pip, ".slidewright", "bau2"))
+        # .slidewright selbst als Junction auf skript/
+        cache = os.path.join(projekt, "alt", "cache")
+        if junction(os.path.join(cache, ".slidewright"), os.path.join(projekt, "skript")):
+            abgelehnt(".slidewright als Junction auf skript/",
+                      lambda: A.schreiben(cache, ".slidewright/chat.json", "x"), "Verweis")
+            pruefe("... in skript/ nichts entstanden", sorted(os.listdir(os.path.join(projekt, "skript"))) == ["kapitel3.md"])
+            os.rmdir(os.path.join(cache, ".slidewright"))
+        pruefe("ein gewoehnlicher Ordner ist kein Verweis", not A.ist_verweis(os.path.join(projekt, "skript")))
+        # Hardlink auf eine Unterlage als folien.js: ersetzt, nicht durchgeschrieben
+        hart = os.path.join(projekt, "alt", "cache", "folien.js")
+        os.remove(hart)
+        try:
+            os.link(os.path.join(projekt, "uebungen", "u4.md"), hart)
+            A.schreiben(cache, "folien.js", "folien.push({});\n")
+            pruefe("folien.js als Hardlink auf eine Unterlage: die Unterlage bleibt",
+                   io.open(os.path.join(projekt, "uebungen", "u4.md")).read() == "Takte zaehlen\n")
+        except OSError:
+            schreiben(hart, "folien.push({});\n")
+            print("     (Hardlink nicht anlegbar - uebersprungen)")
+
+        print("== Ohne Projekt (Altbestand: Vortragsordner direkt geoeffnet)")
+        A.projekt_setzen(None)
+        A.schreiben(pip, "folien.js", "folien.push({ titel: 'allein' });\n")
+        pruefe("die Ablage ist ihr eigenes Projekt",
+               "allein" in io.open(os.path.join(pip, "folien.js"), encoding="utf-8").read())
+        abgelehnt("... und nichts daneben", lambda: A.schreiben(os.path.join(projekt, "skript"), "folien.js", "x"), "")
+        A.projekt_setzen(projekt)
+
+        print("== Neuer Vortrag in ...")
+        neu = A.neuer_vortrag("vortraege/cache", WURZEL)
+        pruefe("angelegt, mit kern/ und index.html, die kern/ laedt",
+               A.ist_vortrag(neu) and os.path.isfile(os.path.join(neu, "kern", "vortrag.js"))
+               and "../kern/" not in io.open(os.path.join(neu, "index.html"), encoding="utf-8").read())
+        pruefe("ohne werkstatt.json und .slidewright der Vorlage",
+               not os.path.exists(os.path.join(neu, "werkstatt.json"))
+               and not os.path.exists(os.path.join(neu, ".slidewright")))
+        A.schreiben(neu, "folien.js", "x")
+        pruefe("... und beschreibbar", True)
+        abgelehnt("gibt es schon", lambda: A.neuer_vortrag("vortraege/cache", WURZEL), "schon")
+        zwischen = A.neuer_vortrag("neu/ganz/x", WURZEL)
+        pruefe("fehlende Zwischenordner entstehen mit", A.ist_vortrag(zwischen))
+        pruefe("die Kopie von kern/ ist nicht schreibgeschuetzt (OneDrive)",
+               os.access(os.path.join(zwischen, "kern"), os.W_OK)
+               and not getattr(os.stat(os.path.join(zwischen, "kern")), "st_file_attributes", 0) & 1)
+        shutil.rmtree(os.path.join(projekt, "neu"))
+        schreiben(os.path.join(projekt, "eine_datei"), "x")
+        abgelehnt("eine Datei als Zwischenordner", lambda: A.neuer_vortrag("eine_datei/x", WURZEL), "Datei")
+        abgelehnt("in einem Vortrag", lambda: A.neuer_vortrag("vortraege/pipelining/innen", WURZEL), "selbst ein Vortrag")
+        for name in ("..", "../x", ".versteckt", "NUL", "con.txt", "kern", "a‮b", "x.", "x ", " x",
+                     "a:b", "a*b", "", "a" * 81):
+            abgelehnt("Name %r" % name, lambda n=name: A.neuer_vortrag("vortraege/" + n, WURZEL), "")
+        abgelehnt("zu tief", lambda: A.neuer_vortrag("a/b/c/d/e", WURZEL), "tief")
+        if junction(os.path.join(projekt, "hinaus"), draussen):
+            abgelehnt("ueber eine Junction nach draussen", lambda: A.neuer_vortrag("hinaus/neu", WURZEL), "Verweis")
+            pruefe("... draussen nichts entstanden", not os.path.exists(os.path.join(draussen, "neu")))
+        A.projekt_setzen(None)
+        abgelehnt("ohne Projekt", lambda: A.neuer_vortrag("x", WURZEL), "Kein Projekt")
+        A.projekt_setzen(projekt)
+        pruefe("ein Name mit Umlaut und Leerzeichen geht", A.name_taugt("Übung 4 – Pipeline"))
+
+        print("== Vortraege im Projekt finden")
+        funde = [f["rel"] for f in A.vortraege_finden(projekt)]
+        pruefe("gefunden: alle drei, nicht skript/ und nicht der Verweis",
+               funde == ["alt/cache", "vortraege/cache", "vortraege/pipelining"], funde)
+        schreiben(os.path.join(projekt, "index.html"), "<html></html>")
+        schreiben(os.path.join(projekt, "folien.js"), "folien.push({});\n")
+        funde = A.vortraege_finden(projekt)
+        pruefe("die Wurzel als Vortrag: rel leer, dazu die anderen",
+               funde[0]["rel"] == "" and len(funde) == 4, funde)
+        A.schreiben(projekt, "folien.js", "x")
+        pruefe("die Wurzel-Ablage ist beschreibbar", io.open(os.path.join(projekt, "folien.js")).read() == "x")
+        neu2 = A.neuer_vortrag("uebungen/vortrag", WURZEL)
+        pruefe("in einer Wurzel-Ablage darf ein weiterer Vortrag entstehen", A.ist_vortrag(neu2))
+        schreiben(os.path.join(projekt, "tief", "a", "b", "c", "d", "index.html"), "x")
+        schreiben(os.path.join(projekt, "tief", "a", "b", "c", "d", "folien.js"), "x")
+        pruefe("tiefer als vier Ebenen wird nicht gesucht",
+               "tief/a/b/c/d" not in [f["rel"] for f in A.vortraege_finden(projekt)])
+        schreiben(os.path.join(projekt, "vortraege", "pipelining", "innen", "index.html"), "x")
+        schreiben(os.path.join(projekt, "vortraege", "pipelining", "innen", "folien.js"), "x")
+        pruefe("ein Vortrag in einem Vortrag wird nicht gefunden",
+               "vortraege/pipelining/innen" not in [f["rel"] for f in A.vortraege_finden(projekt)])
+
+        print("== Kein anderes Modul schreibt in ein Projekt")
+        schreibt = re.compile(r"open\([^)]*[\"'](w|a|x)b?[\"']|os\.replace\(|os\.rename\(|shutil\.copy|"
+                              r"copytree\(|os\.remove\(|os\.unlink\(|rmtree\(")
+        erlaubt = {"ablage.py",
+                   # schreiben nur in eigene Wegwerf- oder Benutzerordner
+                   "schluessel.py", "ki_abo.py", "probelauf.py", "lesen_mcp.py", "dialog.py", "einzeldatei.py",
+                   "projekte.py"}
+        funde = []
+        for n in sorted(os.listdir(HIER)):
+            if not n.endswith(".py") or n.startswith("pruefe_") or n in erlaubt:
+                continue
+            for nr, zeile in enumerate(io.open(os.path.join(HIER, n), encoding="utf-8"), 1):
+                if schreibt.search(zeile) and "# ablage: kein Projekt" not in zeile:
+                    funde.append("%s:%d" % (n, nr))
+        pruefe("Schreibaufrufe nur in ablage.py (und Benutzerordner)", not funde, funde)
+    finally:
+        A.projekt_setzen(None)
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not FEHLER else "%d fehlgeschlagen" % len(FEHLER)))
+    return 1 if FEHLER else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

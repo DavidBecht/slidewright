@@ -119,7 +119,12 @@ widerlegen muss.
 7. **Jede Änderung des Modells ist umkehrbar und geht denselben Weg wie eine
    Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
    Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
-   bekommt keinen eigenen.
+   bekommt keinen eigenen. Geschrieben wird nur in `host/lokal/ablage.py`,
+   und nur in Vortragsordnern (siehe *Projekte*). **Bei einem neuen
+   Vortrag** ist der Diff das Durchblättern der byte-genau zu schreibenden
+   Fassung: jede Folie im Probelauf geprüft, mit Befund, ihr Quelltext
+   einsehbar, ein Klick *Alle übernehmen* (entschieden am 24. November
+   2026). 1500 Plus-Zeilen wären keine Prüfung, sondern Anschein.
 
 **Regel 6 neu gefasst am 23. November 2026.** Vorher hieß sie „vor jedem
 Aufruf sichtbar: welche Dateien“ — das geht nicht mehr, sobald das Modell
@@ -449,8 +454,54 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 
 ## Projekte
 
-**Entschieden am 23. November 2026**, bewertet vom `architekt`; gebaut
-wird in den Scheiben 5a–5d des Fahrplans.
+**Neu gefasst am 24. November 2026** (Nutzer, bewertet vom `architekt`):
+**Projekt ≠ Speicherort.**
+
+| | Projekt | Ablage (ein Vortrag) |
+| --- | --- | --- |
+| was | Ordner mit Unterlagen: Skripten, Übungen, andere Vorträge | Ordner **im Teilbaum des Projekts** mit `index.html`, `folien.js`, `kern/`, `README.md`, `.slidewright/` |
+| Modell | darf lesen (Vertrauen, Regel 6) — auch andere Vorträge, als Vorbild | schreibt nie selbst — nur Vorschlag → Prüfung → Klick (Regel 7) |
+| Werkstatt | schreibt dort **nie** | schreibt nur dort, nur über `ablage.py` |
+
+- **Ein Projekt hat mehrere Vorträge.** Ein Vortrag ist ein Ordner mit
+  `index.html` und `folien.js` (keine Markerdatei). Gefunden wird er beim
+  Öffnen: Tiefe ≤ 4, Punktordner, `kern/` und Verweise übergangen. Ein
+  Vortrag in einem Vortrag nicht — außer in einem, der die Projektwurzel
+  ist (Altbestand).
+- **Altbestand:** Ein Vortragsordner (wie `vorlage/`, oder ein Projekt aus
+  5a) öffnet sich weiter: Projekt und Ablage sind derselbe Ordner
+  („Wurzel-Ablage“). Daneben können Unterlagen liegen — die Vorschau
+  liefert deshalb dort nur Webdateien **direkt** im Ordner und `kern/`
+  aus, nichts aus Unterordnern.
+- **Der Schreibwächter** (`host/lokal/ablage.py`): erlaubt sind nur
+  `folien.js`, `README.md`, `.slidewright/chat.json`,
+  `.slidewright/verlauf/<marke>.js`, `.slidewright/bau/<nr>.json` — und
+  `neuer_vortrag()`. Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
+  Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
+  daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
+  anderes Modul in ein Projekt schreibt.
+- **`/projekt/` ist die Ablage des offenen Vortrags**, nie der
+  Projektbaum. Die Kennung steht für das Paar Projekt und Vortrag; ein
+  anderer Vortrag ist ein Wechsel (neue Kennung, neuer Vorschau-Port).
+- **`projekte.json` Version 2** merkt je Projekt den zuletzt offenen
+  Vortrag (`aktiv`).
+- **„Neues Projekt“** legt einen leeren Ordner an; **„Neuer Vortrag“**
+  legt im Projekt `vortraege/<Name>` an (fehlende Zwischenordner mit),
+  aus der Vorlage, mit eigener Kopie von `kern/` — ohne das
+  Schreibschutz-Attribut, das OneDrive an Ordner hängt.
+- **Unterlagen und Vorlagen links gibt es nicht mehr** —
+  `/api/unterlagen` ist weg, `werkstatt.json` wird nur noch gelesen (ihr
+  Chat übernommen). 5d schrumpft auf „globale Freigabe eines Ordners
+  außerhalb“ und ist zurückgestellt, bis jemand danach fragt.
+
+Was folgt (Fahrplan 6b–6d): ein ganzer Vortrag über den Chat, einzelne
+Folien einfügen und löschen, Reiter oben wie in einer IDE.
+
+---
+
+**Ursprünglich entschieden am 23. November 2026** (Projekt = Vortrag),
+gebaut in 5a–5b. Was davon nicht durch das Obige ersetzt ist, gilt weiter:
 
 **5a steht seit 23. November 2026** (`host/lokal/projekte.py`, `/api/projekte`,
 `/api/projekt`, linke Leiste und Startseite). Was davon noch fehlt, steht
@@ -637,6 +688,7 @@ host/lokal/
   werkstatt.py       Dienst und Fenster
   unterlagen.py      Material finden, zählen, Einstellungen lesen/schreiben
   schluessel.py      Schlüssel verwahren — nur hinein, nie heraus
+  ablage.py          der Schreibwächter: geschrieben wird nur hier, nur in Vortragsordnern
   verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
@@ -653,6 +705,7 @@ host/lokal/
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
   pruefe_lesen.py       lesen.py und lesen_mcp.py: Junctions, 8.3, .env, Grenzen
+  pruefe_ablage.py      der Schreibwächter: Junctions, Namen, Wurzel-Ablage, statische Suche
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -865,7 +918,7 @@ Bevor etwas als fertig gilt:
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
   `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
-  `pruefe_lesen.py` und
+  `pruefe_lesen.py`, `pruefe_ablage.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -1006,20 +1059,33 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   ein Lauf mit Guthaben. Offen: PDF (`pypdf`), die Obergrenze in der
   Oberfläche einstellbar, „vor jedem Lesen fragen“, Herkunftsabgleich
   (wörtliche Übernahmen aus Gelesenem auf der Karte nennen).
-- **5c · Neue Folien.** Schema mit `art` (`aendern` / `einfuegen` /
-  `nichts`) und `nach`; die Werkstatt fügt ein, geprüft wird: genau ein
-  Block mehr, alles andere byte-gleich. Foliennummern im Chatverlauf
-  werden dabei umnummeriert.
-- **5d · Freigaben.** Unterlagen und Vorlagen wandern aus `werkstatt.json`
-  in den Benutzerordner, global oder je Projekt; `werkstatt.json` fällt
-  weg. Der Chat ist schon in `.slidewright/chat.json` (vorgezogen in 5b:
-  die Leseliste nennt Dateinamen und gehört nicht in eine eingecheckte
-  Datei).
-- **5e · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
-  Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
-  Bauteilbibliothek reicht.
+- 5c, 5d, 5e sind in **6** aufgegangen (entschieden am 24. November 2026).
 
-**6 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
+**6 · Projekt ≠ Ablage, ganze Vorträge** (Nutzer, bewertet vom
+`architekt`, 24. November 2026). In dieser Reihenfolge, jede Scheibe für
+sich lauffähig:
+
+- **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
+  Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
+  zur Zeit, Wechsel lädt neu.
+- **6b · Ein ganzer Vortrag über den Chat.** Gliederung (Titel,
+  Kernaussage, Quellen je Folie; bearbeitbar; Kästchen „ohne
+  Gliederung“) → eine Anfrage je Folie, nacheinander, jede im Probelauf →
+  als Bild auf der Bühne (drehen erst nach dem Übernehmen) → Durchblättern
+  mit Befund, „neu machen“, „weglassen“ → *Alle übernehmen* →
+  Schnappschuss, `folien.js` und `README.md` mit Quellen. Zwischenstand
+  je Folie in `.slidewright/bau/`, nach einem Absturz „fortsetzen /
+  verwerfen“. Lesegrenze je Folie und je Bau — die Zahl für den Bau
+  kommt aus einem Messlauf über das Abo (genehmigt). **Das ist die
+  Scheibe für das Erfolgsmaß.**
+- **6c · Einzelne Folien** einfügen, löschen, neu machen — per Chat und im
+  Folienbaum; Foliennummern im Chat werden umnummeriert.
+- **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
+  Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
+  vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
+  Verbindungen je Herkunft).
+
+**7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
 Jedes mit Demofolie, Prüfung — und einer Beschreibung, die das Modell liest.
 Hier war früher „das, was verkauft wird"; am Rang ändert das nichts, nur an
@@ -1112,6 +1178,16 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **OneDrive markiert Ordner als schreibgeschützt.** Für Explorer heißt das
+  nichts, aber `copytree` überträgt es — das kopierte `kern/` ließ sich
+  danach nicht löschen. Projekte aus 5a haben so ein `kern/`; „kern/
+  aktualisieren“ muss das Attribut vorher wegnehmen.
+- **`ignore_errors=True` verschweigt Reste.** Sechs Testordner lagen still
+  in `%TEMP%`, weil `rmtree` am Schreibschutz scheiterte.
+- **Ein Test gegen den echten Vortrag muss alles zurückstellen, was er
+  anlegt.** `pruefe_dienst.py` legte eine leere `.slidewright/chat.json`
+  in `vorlage/` an — sie verdeckte den Chat aus `werkstatt.json`. Jetzt
+  wird sie gesichert und zurückgestellt wie `werkstatt.json`.
 - **Ein Stopp, der auf das Ende des Aufrufs wartet, ist keiner.** Der erste
   Stopp im API-Weg wirkte erst zwischen zwei Aufrufen — mit einem denkenden
   Modell eine Minute später. Jetzt schließt ein Wächter den laufenden

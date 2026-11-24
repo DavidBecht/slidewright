@@ -24,6 +24,8 @@ import os
 import re
 import time
 
+import ablage as A
+
 ORDNER = os.path.join(".slidewright", "verlauf")
 MAX = 40
 MARKE = re.compile(r"^\d{8}-\d{6}-\d{3}(-[a-z]+)?$")
@@ -106,15 +108,11 @@ def schnappschuss(vortragsordner, grund="hand"):
         except (OSError, ValueError):
             pass
 
-    grund = re.sub(r"[^a-z]", "", (grund or "hand").lower()) or "hand"
+    grund = (re.sub(r"[^a-z]", "", (grund or "hand").lower()) or "hand")[:20]
     jetzt = time.localtime()
     marke = "%s-%03d-%s" % (time.strftime("%Y%m%d-%H%M%S", jetzt),
                             int((time.time() % 1) * 1000), grund)
-    ordner = verzeichnis(vortragsordner)
-    os.makedirs(ordner, exist_ok=True)
-    ziel = os.path.join(ordner, marke + ".js")
-    with io.open(ziel, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
+    A.schreiben(vortragsordner, ORDNER.replace(os.sep, "/") + "/" + marke + ".js", text)
     aufraeumen(vortragsordner)
     return marke
 
@@ -142,7 +140,7 @@ def aufraeumen(vortragsordner, behalten=MAX):
     alle = liste(vortragsordner)
     for e in alle[behalten:]:
         try:
-            os.remove(_pfad(vortragsordner, e["marke"]))
-        except OSError:
+            A.entfernen(vortragsordner, ORDNER.replace(os.sep, "/") + "/" + e["marke"] + ".js")
+        except (OSError, A.AblageFehler):
             pass
     return len(alle) - len(alle[behalten:])

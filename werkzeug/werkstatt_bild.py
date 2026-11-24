@@ -115,7 +115,9 @@ def main():
     try:
         for g in groessen:
             b, h = g.split("x")
-            datei = os.path.join(args.ziel, "werkstatt_%s_%s.png" % (args.vortrag or "start", g))
+            # Ein Pfad als Argument (ein Projekt irgendwo): nur sein Name
+            name = os.path.basename(os.path.normpath(args.vortrag)) if args.vortrag else "start"
+            datei = os.path.join(args.ziel, "werkstatt_%s_%s.png" % (name, g))
             r = chrome(browser, ["--hide-scrollbars", "--window-size=%s,%s" % (b, h),
                                  "--enable-logging=stderr", "--v=0",
                                  "--screenshot=" + datei, adresse])

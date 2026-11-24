@@ -47,6 +47,7 @@ def main():
     try:
         v = os.path.join(arbeit, "vortrag")
         os.makedirs(v)
+        io.open(os.path.join(v, "index.html"), "w").write("<html></html>")
 
         print("== Nichts da")
         pruefe("ohne folien.js kein Schnappschuss",
