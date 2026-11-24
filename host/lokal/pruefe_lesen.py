@@ -1,0 +1,253 @@
+"""pruefe_lesen.py -- Was das Modell im Projekt lesen darf, und was nie.
+
+    python host/lokal/pruefe_lesen.py
+
+Reines Python, kein Modell. Ein Wegwerfprojekt mit allem, was ein Angreifer
+oder ein Versehen hineinlegen kann: Junctions nach draussen, .env tief im
+Baum, Schluesseldateien, 8.3-Kurznamen, Datenstroeme, Binaerdateien,
+riesige Dateien. Rueckgabewert 0, wenn alles besteht.
+"""
+
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+
+fehler = 0
+
+
+def pruefe(name, bedingung, zusatz=""):
+    global fehler
+    if bedingung:
+        print("OK   " + name)
+    else:
+        fehler += 1
+        print("FEHL %s  -> %s" % (name, str(zusatz)[:300]))
+
+
+def schreiben(pfad, inhalt, art="w"):
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    with open(pfad, art, **({"encoding": "utf-8", "newline": ""} if art == "w" else {})) as f:
+        f.write(inhalt)
+
+
+def junction(link, ziel):
+    """Ein Verweis auf einen Ordner - unter Windows ohne Adminrechte."""
+    if os.name == "nt":
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", link, ziel], capture_output=True)
+        return r.returncode == 0
+    try:
+        os.symlink(ziel, link)
+        return True
+    except OSError:
+        return False
+
+
+def kurzname(pfad):
+    if os.name != "nt":
+        return None
+    import ctypes
+    puffer = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetShortPathNameW(pfad, puffer, 1024)
+    kurz = puffer.value if n else None
+    return kurz if kurz and os.path.basename(kurz) != os.path.basename(pfad) else None
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="slidewright-lesen-")
+    os.environ["APPDATA"] = os.path.join(tmp, "profil")
+    os.environ["XDG_CONFIG_HOME"] = os.environ["APPDATA"]
+    import lesen as L
+    import schluessel as S
+    projekt = os.path.join(tmp, "projekt")
+    draussen = os.path.join(tmp, "draussen")
+    try:
+        schreiben(os.path.join(projekt, "skript", "kapitel1.md"), "# Pipelining\nFuenf Stufen.\nDie Pipeline staut.\n")
+        schreiben(os.path.join(projekt, "skript", "kapitel2.md"), "Hazards und Forwarding.\n")
+        schreiben(os.path.join(projekt, "folien.js"), "folien.push({ titel: 'x' });\n")
+        schreiben(os.path.join(projekt, "tief", "a", "b", ".env"), "API_KEY=GEHEIM-ENV\n")
+        schreiben(os.path.join(projekt, "geheim.schluessel"), "sk-ant-GEHEIM-SCHLUESSEL")
+        schreiben(os.path.join(projekt, "id_rsa"), "GEHEIM-SSH")
+        schreiben(os.path.join(projekt, ".git", "config"), "GEHEIM-GIT")
+        schreiben(os.path.join(projekt, ".slidewright", "verlauf", "x.js"), "GEHEIM-VERLAUF")
+        schreiben(os.path.join(projekt, "kern", "vortrag.js"), "// kern")
+        schreiben(os.path.join(projekt, "bild.png"), b"\x89PNG\r\n\x1a\n\x00\x00\x00", "wb")
+        schreiben(os.path.join(projekt, "alt.txt"), "Gr\xf6\xdfe".encode("cp1252"), "wb")
+        schreiben(os.path.join(projekt, "bom.txt"), "﻿Mit BOM".encode("utf-8"), "wb")
+        schreiben(os.path.join(projekt, "utf16.txt"), "Zwei Bytes".encode("utf-16"), "wb")
+        schreiben(os.path.join(draussen, "geheim.txt"), "GEHEIM-DRAUSSEN")
+        schreiben(os.path.join(tmp, "nachbar.txt"), "GEHEIM-NACHBAR")
+
+        ereignisse = []
+        le = L.Leser(projekt, obergrenze=100_000, protokoll=ereignisse.append)
+
+        print("== Auflisten")
+        t = le.liste("")
+        pruefe("der Projektordner", "skript/" in t and "folien.js" in t, t)
+        pruefe("gesperrte Eintraege nur als Zahl, ohne Namen",
+               ".env" not in t and "geheim.schluessel" not in t and "id_rsa" not in t and ".git" not in t
+               and "gesperrt" in t, t)
+        pruefe("kern/ wird uebergangen", "kern/" not in t, t)
+        pruefe("ein Unterordner", "kapitel1.md" in le.liste("skript"))
+        pruefe("ein Unterordner mit \\ geschrieben", "kapitel1.md" in le.liste("skript\\"))
+        pruefe("Protokoll: Art, Pfad, Zeichen, Summe",
+               ereignisse[0]["art"] == "liste" and ereignisse[0]["pfad"] == "." and ereignisse[0]["zeichen"] > 0
+               and ereignisse[0]["summe"] == ereignisse[0]["zeichen"], ereignisse[0])
+
+        print("== Lesen")
+        t = le.lesen("skript/kapitel1.md")
+        pruefe("eine Textdatei", "Fuenf Stufen" in t, t)
+        pruefe("Windows-1252 wird erkannt und gesagt", "Größe" in le.lesen("alt.txt") and
+               "1252" in le.lesen("alt.txt"))
+        pruefe("UTF-8 mit BOM", le.lesen("bom.txt") == "Mit BOM")
+        pruefe("UTF-16 mit BOM", "Zwei Bytes" in le.lesen("utf16.txt"))
+
+        print("== Was nie gelesen wird")
+        def abgelehnt(name, fn, enthaelt=""):
+            vorher = len(ereignisse)
+            try:
+                ergebnis = fn()
+                pruefe(name, False, "gelesen: " + str(ergebnis)[:80])
+            except L.Abgelehnt as e:
+                letzt = ereignisse[-1] if len(ereignisse) > vorher else {}
+                pruefe(name, enthaelt in str(e) and letzt.get("art") == "abgelehnt", (str(e), letzt))
+        abgelehnt(".env tief im Baum", lambda: le.lesen("tief/a/b/.env"), "gesperrt")
+        abgelehnt("eine .schluessel-Datei", lambda: le.lesen("geheim.schluessel"), "gesperrt")
+        abgelehnt("GROSS geschrieben", lambda: le.lesen("GEHEIM.SCHLUESSEL"), "gesperrt")
+        abgelehnt("ein SSH-Schluessel", lambda: le.lesen("id_rsa"), "gesperrt")
+        abgelehnt(".git", lambda: le.lesen(".git/config"), "gesperrt")
+        abgelehnt("der Verlauf der Werkstatt", lambda: le.lesen(".slidewright/verlauf/x.js"), "gesperrt")
+        abgelehnt("..", lambda: le.lesen("../nachbar.txt"), "hinaus")
+        abgelehnt("..\\ mit Gegenschraegstrich", lambda: le.lesen("skript\\..\\..\\nachbar.txt"), "hinaus")
+        abgelehnt("absoluter Pfad", lambda: le.lesen(os.path.join(tmp, "nachbar.txt")), "")
+        abgelehnt("mit / am Anfang", lambda: le.lesen("/etc/passwd"), "relativ")
+        abgelehnt("Netzwerkpfad", lambda: le.lesen("//server/x"), "relativ")
+        abgelehnt("Datenstrom", lambda: le.lesen("folien.js::$DATA"), "Zeichen")
+        abgelehnt("Laufwerk", lambda: le.lesen("C:folien.js"), "Zeichen")
+        abgelehnt("NUL", lambda: le.lesen("folien.js\x00.txt"), "Zeichen")
+        abgelehnt("Punkt am Ende (Windows schneidet ab)", lambda: le.lesen("tief/a/b/x.env."), "")
+        abgelehnt("Leerzeichen am Ende", lambda: le.lesen("folien.js "), "")
+        abgelehnt("kein Text als Pfad", lambda: le.lesen(None), "")
+        abgelehnt("eine Binaerdatei", lambda: le.lesen("bild.png"), "Textdatei")
+        abgelehnt("ein Ordner statt einer Datei", lambda: le.lesen("skript"), "keine Datei")
+        abgelehnt("eine Datei, die es nicht gibt", lambda: le.lesen("gibtsnicht.md"), "")
+        abgelehnt("ein zu langer Pfad", lambda: le.lesen("a/" * 300), "lang")
+
+        print("== Verweise nach draussen")
+        if junction(os.path.join(projekt, "hinaus"), draussen):
+            abgelehnt("eine Junction nach draussen", lambda: le.lesen("hinaus/geheim.txt"), "hinaus")
+            abgelehnt("... auch zum Auflisten", lambda: le.liste("hinaus"), "hinaus")
+            pruefe("... und die Suche geht nicht hindurch", "GEHEIM-DRAUSSEN" not in le.suchen("GEHEIM"))
+        else:
+            print("     (Junction nicht anlegbar - uebersprungen)")
+        if junction(os.path.join(projekt, "verkleidet"), os.path.join(projekt, "tief", "a", "b")):
+            pruefe("ein Verweis nach drinnen geht", "+1 gesperrt" in le.liste("verkleidet"))
+        os.makedirs(S.ordner(), exist_ok=True)
+        schreiben(os.path.join(S.ordner(), "einstellungen.json"), "GEHEIM-PROFIL")
+        if junction(os.path.join(projekt, "profil"), S.ordner()):
+            abgelehnt("ein Verweis auf den Ordner von Slidewright", lambda: le.lesen("profil/einstellungen.json"), "")
+        kurz = kurzname(os.path.join(projekt, "geheim.schluessel"))
+        if kurz:
+            abgelehnt("der 8.3-Kurzname einer Schluesseldatei (%s)" % os.path.basename(kurz),
+                      lambda: le.lesen(os.path.basename(kurz)), "gesperrt")
+        else:
+            print("     (keine 8.3-Kurznamen auf diesem Laufwerk - uebersprungen)")
+
+        print("== Suchen")
+        t = le.suchen("PIPELIN")
+        pruefe("woertlich, ohne Gross/Klein, mit Zeile", "skript/kapitel1.md:1: # Pipelining" in t
+               and "skript/kapitel1.md:3:" in t, t)
+        pruefe("Gesperrtes wird nicht durchsucht",
+               all(g not in le.suchen("GEHEIM") for g in ("GEHEIM-ENV", "GEHEIM-SCHLUESSEL", "GEHEIM-SSH",
+                                                         "GEHEIM-GIT", "GEHEIM-VERLAUF")))
+        pruefe("kein regulaerer Ausdruck: .* findet nur .*", le.suchen(".*") == "(keine Fundstelle)")
+        pruefe("in einem Unterordner", "kapitel2" in le.suchen("forwarding", "skript"))
+        for i in range(60):
+            schreiben(os.path.join(projekt, "viel", "d%02d.txt" % i), "Treffer " + "x" * 500 + "\n")
+        t = le.suchen("treffer", "viel")
+        pruefe("hoechstens 50 Treffer", t.count("\n") + 1 == L.TREFFER_MAX, t.count("\n") + 1)
+        pruefe("Zeilen gekuerzt", max(len(z) for z in t.splitlines()) < L.ZEILE_MAX + 40)
+        try:
+            le.suchen("   ")
+            pruefe("leerer Suchtext abgelehnt", False)
+        except L.Abgelehnt:
+            pruefe("leerer Suchtext abgelehnt", True)
+
+        print("== Grenzen")
+        lang = "".join("Zeile %05d %s\n" % (i, "y" * 80) for i in range(1, 1201))   # ~ 107 000 Zeichen
+        schreiben(os.path.join(projekt, "lang.txt"), lang)
+        g = L.Leser(projekt, obergrenze=10_000_000)
+        t1 = g.lesen("lang.txt")
+        pruefe("ein Aufruf liefert hoechstens 50 000 Zeichen", len(t1) <= L.ZEICHEN_JE_AUFRUF + 200, len(t1))
+        pruefe("... und sagt, wo es weitergeht", "weiter mit ab_zeile=" in t1, t1[-120:])
+        weiter = int(t1.rsplit("ab_zeile=", 1)[1].split(")")[0])
+        t2 = g.lesen("lang.txt", weiter)
+        pruefe("ab_zeile liefert die naechsten Zeilen", t2.startswith("Zeile %05d" % weiter), t2[:30])
+        pruefe("unsinniges ab_zeile wird 1", g.lesen("skript/kapitel1.md", "x").startswith("# Pipelining"))
+        schreiben(os.path.join(projekt, "riesig.txt"), "x" * (L.DATEI_BYTES_MAX + 1))
+        try:
+            g.lesen("riesig.txt")
+            pruefe("ueber 10 MB: abgelehnt", False)
+        except L.Abgelehnt as e:
+            pruefe("ueber 10 MB: abgelehnt", "gross" in str(e))
+        ev = []
+        knapp = L.Leser(projekt, obergrenze=len(le.lesen("skript/kapitel1.md")), protokoll=ev.append)
+        pruefe("genau an der Obergrenze: geht", "Fuenf" in knapp.lesen("skript/kapitel1.md"))
+        try:
+            knapp.lesen("skript/kapitel2.md")
+            pruefe("ein Zeichen darueber: nichts, auch nicht halb", False)
+        except L.Abgelehnt as e:
+            pruefe("ein Zeichen darueber: nichts, auch nicht halb",
+                   "Obergrenze" in str(e) and knapp.gelesen == knapp.obergrenze and ev[-1]["art"] == "abgelehnt", e)
+        halt = L.Leser(projekt)
+        halt.halt.set()
+        pruefe("angehalten: nichts mehr", halt.ausfuehren("lesen", {"pfad": "folien.js"}).startswith("Nicht gelesen: angehalten"))
+
+        print("== Nur online (OneDrive)")
+        echt = L._nur_online
+        L._nur_online = lambda p: p.endswith("kapitel2.md")
+        try:
+            le.lesen("skript/kapitel2.md")
+            pruefe("ein Platzhalter wird nicht gelesen", False)
+        except L.Abgelehnt as e:
+            pruefe("ein Platzhalter wird nicht gelesen", "online" in str(e))
+        pruefe("... und nicht durchsucht", "kapitel2" not in le.suchen("forwarding"))
+        L._nur_online = echt
+
+        print("== Aufruf wie von einem Modell")
+        pruefe("ausfuehren: lesen", "Hazards" in le.ausfuehren("lesen", {"pfad": "skript/kapitel2.md"}))
+        pruefe("ausfuehren: Fehler werden Text, keine Ausnahme",
+               le.ausfuehren("lesen", {"pfad": "../nachbar.txt"}).startswith("Nicht gelesen"))
+        pruefe("ausfuehren: unbekanntes Werkzeug", le.ausfuehren("schreiben", {}).startswith("Nicht gelesen"))
+        pruefe("ausfuehren: Unsinn als Eingabe", le.ausfuehren("liste", "x").startswith("skript/") or
+               "folien.js" in le.ausfuehren("liste", "x"))
+        pruefe("die Werkzeugbeschreibung nennt genau drei", [w["name"] for w in L.WERKZEUGE] == ["liste", "lesen", "suchen"])
+        alle = "\n".join(str(e) for e in ereignisse)
+        pruefe("im Protokoll steht nie ein Geheimnis",
+               all(g not in alle for g in ("GEHEIM-ENV", "GEHEIM-SCHLUESSEL", "GEHEIM-DRAUSSEN", "GEHEIM-PROFIL")))
+        pruefe("jede Ablehnung steht im Protokoll", sum(1 for e in ereignisse if e["art"] == "abgelehnt") >= 15,
+               sum(1 for e in ereignisse if e["art"] == "abgelehnt"))
+    finally:
+        for name in ("hinaus", "verkleidet", "profil"):
+            p = os.path.join(projekt, name)
+            if os.path.lexists(p):
+                try:
+                    os.rmdir(p) if os.name == "nt" else os.unlink(p)   # nur den Verweis, nie das Ziel
+                except OSError:
+                    pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    sys.exit(main())

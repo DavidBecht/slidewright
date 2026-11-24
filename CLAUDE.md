@@ -271,6 +271,33 @@ an der Kontoeinstellung. Telemetrie und Fehlerberichte von Claude Code sind
 über Umgebungsvariablen abgeschaltet. Was die Antwortform betrifft: kein
 `fallbacks`, keine Ablehnungskategorie — der Weg ist schwächer als die API.
 
+### Weitere Wege: andere Abos und APIs
+
+**Anforderung vom 24. November 2026:** Neben dem API-Schlüssel von
+Anthropic und Claude Code sollen sich weitere Wege zum Modell anbinden
+lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. Gebaut ist
+davon noch keiner; alles, was ab jetzt entsteht, muss ihnen aber Platz
+lassen:
+
+- **Ein Weg ist eine Datei im Gehäuse** mit derselben Schnittstelle wie
+  `ki.py` und `ki_abo.py`: `stand()` (was die Kopfleiste zeigt: bereit?,
+  angemeldet?, Ziel für die Sendezeile) und `anfragen(system, nachricht,
+  schema, …)` mit derselben Rückgabe und denselben Fehlerklassen.
+  `werkstatt.py` führt sie in `WEGE`; die Kopfleiste zeigt jeden, der auf
+  diesem Rechner verfügbar ist, statt fest „Schlüssel | Claude Code“.
+- **Jede fremde Bibliothek bleibt in ihrem Weg** — wie `anthropic` in
+  `ki.py`. `openai` und `google-genai` stehen unter Apache-2.0, passen also.
+- **Werkzeuge gibt es einmal**, nicht je Anbieter: `lesen.py`. CLI-Wege
+  (Claude Code, Codex CLI, Gemini CLI) bekommen sie über **MCP**, den
+  offenen Standard, den alle drei sprechen (`lesen_mcp.py`); API-Wege über
+  ihren Werkzeugaufruf. Die Antwortform (JSON nach Schema) ebenso: jeder
+  Weg sorgt dafür, dass `antwortPruefen` dasselbe bekommt.
+- **Für jeden Abo-Weg gilt, was für Claude Code gilt:** alle eingebauten
+  Werkzeuge aus, leerer Wegwerfordner, jeder Werkzeugaufruf außer der
+  Antwortform und den eigenen Lesewerkzeugen bricht ab — und die Frage, ob
+  das Abo so genutzt werden darf, klärt der Projektverantwortliche mit
+  dem jeweiligen Anbieter, bevor es öffentlich wird.
+
 ### Das kostet die erste Abhängigkeit
 
 Bis hierher hat das Projekt **keine einzige** fremde Bibliothek: kein Node,
@@ -470,8 +497,19 @@ Abo-Weg über einen eigenen kleinen MCP-Server (`lesen_mcp.py`) — Claude
 Codes eigene Werkzeuge bleiben aus. Grund: Dort sähen wir den Inhalt erst,
 wenn er schon beim Modell ist, die Obergrenze ließe sich nicht vorher
 durchsetzen, und die Sicherheit hinge an einem Programm, das sich fast
-täglich ändert. **Erste Messung vor jedem Code:** lädt
-`claude -p --safe-mode --strict-mcp-config --mcp-config …` den Server?
+täglich ändert. Und nur so passen später Codex und Gemini dazu (siehe
+*Weitere Wege*).
+
+**Gemessen am 24. November 2026** (Claude Code 2.1.330): `--safe-mode`
+schaltet MCP ganz ab — auch einen ausdrücklich übergebenen Server. Ohne
+`--safe-mode`, mit `--restricted`, `--tools ""`, `--setting-sources ""`,
+`--strict-mcp-config --mcp-config <unser Server>` und eigenem System-Prompt:
+gemeldet werden nur `StructuredOutput` und unser Werkzeug, geladen nur die
+eingebauten Plugins (`cc-plugin-*`), keine Hook-Ereignisse; eine
+`CLAUDE.md` mit Anweisung im Elternordner wirkt nicht; der Arbeitsordner
+bleibt leer. Der Abo-Weg nimmt deshalb `--restricted` statt
+`--safe-mode`, und die Wache beim Start lehnt zusätzlich jedes Plugin ab,
+das nicht eingebaut ist.
 
 **Pfadprüfung** (abgelehnt, nicht normalisiert): `..`, `:` (Datenströme,
 Laufwerke), UNC und absolute Pfade, Namen mit Punkt oder Leerzeichen am
