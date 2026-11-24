@@ -330,6 +330,9 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         shutil.rmtree(arbeit, ignore_errors=True)
 
 
+LESEN_EREIGNISSE_MAX = 500
+
+
 def _mitlesen(protokoll, ereignis, gelesen, fertig):
     """Liest die Protokolldatei des MCP-Servers mit: jedes neue Lesen geht
     sofort an ereignis() und in gelesen. Endet nach einem letzten Durchgang,
@@ -348,7 +351,8 @@ def _mitlesen(protokoll, ereignis, gelesen, fertig):
                         e = json.loads(zeile.decode("utf-8"))
                     except ValueError:
                         continue
-                    gelesen.append(e)
+                    if len(gelesen) < LESEN_EREIGNISSE_MAX:
+                        gelesen.append(e)
                     if ereignis:
                         try:
                             ereignis(e)
@@ -412,7 +416,8 @@ def _lesen(p, lesen=False):
                               "des Abos.")
         elif art == "assistant":
             for b in (d.get("message") or {}).get("content") or []:
-                if b.get("type") == "tool_use" and b.get("name") not in erlaubt:
+                # Auch server_tool_use, mcp_tool_use und was noch kommt
+                if str(b.get("type", "")).endswith("tool_use") and b.get("name") not in erlaubt:
                     _abbrechen(p)
                     return None, ("das Modell wollte das Werkzeug %s benutzen."
                                   % str(b.get("name"))[:60])

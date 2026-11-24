@@ -98,6 +98,11 @@ def main():
                len(U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"]) == U.GELESEN_MAX)
         U.einstellungen_schreiben(vortrag, {"chat": [runde]})
         pruefe("ohne Leseliste: kein leeres Feld", "gelesen" not in U.einstellungen_lesen(vortrag)["chat"][0])
+        U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, gelesen=[
+            {"art": "suchen", "pfad": ".", "zeichen": 9, "dateien": ["a.md", "b/c.md"], "text": "GEHEIM"}])]})
+        g = U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"][0]
+        pruefe("Suche: die Dateien mit Treffern bleiben, der Suchtext nicht",
+               g.get("dateien") == ["a.md", "b/c.md"] and "text" not in g, g)
         U.einstellungen_schreiben(vortrag, {"chat": []})
 
         datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")
@@ -116,9 +121,30 @@ def main():
         pruefe("Vorlage behaelt nur den Pfad",
                geschrieben["vorlagen"] == [{"pfad": "x"}], geschrieben["vorlagen"])
         roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
-        pruefe("auf der Platte ist gueltiges JSON", json.loads(roh) == geschrieben)
+        ohne_chat = {k: v for k, v in geschrieben.items() if k != "chat"}
+        pruefe("auf der Platte ist gueltiges JSON - ohne Chat", json.loads(roh) == ohne_chat)
         pruefe("keine Nebendatei liegen geblieben",
-               not os.path.exists(os.path.join(vortrag, "werkstatt.json.neu")))
+               not os.path.exists(os.path.join(vortrag, "werkstatt.json.neu"))
+               and not os.path.exists(os.path.join(vortrag, ".slidewright", "chat.json.neu")))
+
+        # Der Chat steht in .slidewright/chat.json, nie in werkstatt.json
+        U.einstellungen_schreiben(vortrag, {"chat": [runde]})
+        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
+        pruefe("Chat nicht in werkstatt.json", "chat" not in json.loads(roh) and "kuerzer" not in roh)
+        pruefe("Chat in .slidewright/chat.json",
+               json.load(io.open(os.path.join(vortrag, ".slidewright", "chat.json"), encoding="utf-8"))["chat"] == [runde])
+        # Alte werkstatt.json mit Chat: wird uebernommen, beim Schreiben umgezogen
+        os.remove(os.path.join(vortrag, ".slidewright", "chat.json"))
+        datei(os.path.join(vortrag, "werkstatt.json"),
+              json.dumps({"unterlagen": [], "vorlagen": [], "chat": [runde]}))
+        pruefe("alte werkstatt.json: Chat wird gelesen", U.einstellungen_lesen(vortrag)["chat"] == [runde])
+        U.einstellungen_schreiben(vortrag, {"unterlagen": [], "vorlagen": []})
+        roh = io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8").read()
+        pruefe("... und beim naechsten Schreiben umgezogen",
+               "kuerzer" not in roh and U.einstellungen_lesen(vortrag)["chat"] == [runde])
+        datei(os.path.join(vortrag, ".slidewright", "chat.json"), "{kaputt")
+        pruefe("kaputte chat.json: leerer Chat, kein Absturz", U.einstellungen_lesen(vortrag)["chat"] == [])
+        U.einstellungen_schreiben(vortrag, {"chat": []})
 
         print("")
         print("== Pfade")

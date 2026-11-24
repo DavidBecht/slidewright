@@ -1079,8 +1079,16 @@
     art.textContent = (e.art === 'abgelehnt' ? '⊘ ' : '▸ ') + (ART_TEXT[e.art] || e.art);
     var pfad = document.createElement('span');
     pfad.className = 'lesepfad';
-    pfad.textContent = (e.art === 'suchen' && e.text ? '„' + e.text + '“ in ' : '') + (e.pfad || '.') +
-      (e.grund ? ' — ' + e.grund : '') + (e.art === 'liste' && e.anzahl ? ' · ' + e.anzahl + ' Einträge' : '');
+    // Steuer- und Bidi-Zeichen sichtbar machen: Ein Pfad soll so aussehen, wie er ist
+    var sichtbar = function (t) {
+      return String(t).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
+        function (c) { return '\u2039U+' + c.charCodeAt(0).toString(16).toUpperCase() + '\u203a'; });
+    };
+    pfad.textContent = (e.art === 'suchen' && e.text ? '„' + sichtbar(e.text) + '“ in ' : '') + sichtbar(e.pfad || '.') +
+      (e.grund ? ' — ' + sichtbar(e.grund) : '') + (e.art === 'liste' && e.anzahl ? ' · ' + e.anzahl + ' Einträge' : '') +
+      (e.art === 'suchen' && e.dateien && e.dateien.length
+        ? ' · Treffer aus ' + e.dateien.map(sichtbar).join(', ') : '');
+    pfad.title = pfad.textContent;
     var z = document.createElement('span');
     z.className = 'lesezahl';
     z.textContent = e.zeichen ? zahl(e.zeichen) : '';

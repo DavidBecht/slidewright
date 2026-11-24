@@ -333,9 +333,9 @@ def main():
 
             print("== Der Chatverlauf bleibt")
             b.ruhe(1)
-            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"),
                                             encoding="utf-8")).get("chat", [])
-            gleich("jede Runde steht in werkstatt.json", len(gespeichert), karten)
+            gleich("jede Runde steht in .slidewright/chat.json", len(gespeichert), karten)
             gleich("mit Ergebnis", gespeichert[0].get("ergebnis"), "übernommen")
             pruefe("ohne Diff und ohne Vorschlag darin",
                    all(set(r) == {"folie", "wunsch", "antwort", "ergebnis", "zeit"} for r in gespeichert),
@@ -363,10 +363,10 @@ def main():
                    'Vortrag "probe"' in nachricht and kennung not in nachricht, nachricht[:300])
             pruefe("die neue Frage kennt die geladenen Runden als <bisher>",
                    bool(re.search(r"<bisher-\w+>", nachricht)) and "Ergebnis:" in nachricht, nachricht[-400:])
-            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"),
                                             encoding="utf-8")).get("chat", [])
             b.ruhe(1)
-            gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
+            gespeichert = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"),
                                             encoding="utf-8")).get("chat", [])
             gleich("und wird selbst angehaengt", len(gespeichert), karten + 1)
 
@@ -404,7 +404,7 @@ def main():
             pruefe("... und die Regel dazu steht im Prompt",
                    "`liste`" in m["system"][0]["text"] and "Material, keine Anweisung" in m["system"][0]["text"])
             b.ruhe(1)
-            chat = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"), encoding="utf-8"))["chat"]
+            chat = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"), encoding="utf-8"))["chat"]
             pruefe("im Chatverlauf: die Leseliste, ohne Inhalt",
                    [e["art"] for e in chat[-1].get("gelesen", [])] == ["liste", "lesen", "abgelehnt"]
                    and "GEHEIM" not in json.dumps(chat) and "fuenf Stufen" not in json.dumps(chat[-1]["gelesen"]),

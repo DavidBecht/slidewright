@@ -258,6 +258,7 @@ def ordner_zum_start(angabe):
 # Laufende und fertige Runden - die letzten paar, im Speicher
 RUNDEN = {}
 RUNDEN_MAX = 8
+EREIGNISSE_MAX = 500                      # Lesevorgaenge je Runde, fuer jeden Weg
 LESEN_MIN, LESEN_MAX = 1000, 400_000
 
 
@@ -273,25 +274,33 @@ def runde_starten(daten, kennung):
 
     def ereignis(e):
         with r["bescheid"]:
+            # Fuer jeden Weg dieselbe Grenze: Wer mehr will, haelt an
+            # (abgelehnte Aufrufe kosten 0 Zeichen und fuellten sonst den Speicher)
+            if len(r["ereignisse"]) >= EREIGNISSE_MAX:
+                r["halt"].set()
+                return
             r["ereignisse"].append(e)
             r["bescheid"].notify_all()
 
     def laufen():
-        weg = MODELLWEG                          # einmal lesen: Umstellen aendert sie nicht
-        mehr = {}
-        if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung:
-            try:
-                grenze = int(daten.get("obergrenze") or 150_000)
-            except (TypeError, ValueError):
-                grenze = 150_000
-            mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
-                    "obergrenze": max(LESEN_MIN, min(LESEN_MAX, grenze))}
-        elif "halt" in weg.anfragen.__code__.co_varnames:
-            mehr = {"halt": r["halt"]}
         try:
+            weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
+            mehr = {}
+            if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung:
+                try:
+                    grenze = int(daten.get("obergrenze") or 150_000)
+                except (TypeError, ValueError, OverflowError):
+                    grenze = 150_000
+                mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
+                        "obergrenze": max(LESEN_MIN, min(LESEN_MAX, grenze))}
+            elif "halt" in weg.anfragen.__code__.co_varnames:
+                mehr = {"halt": r["halt"]}
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
+            if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
+                ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
+                            % EREIGNISSE_MAX}
         except (K.AnfrageFehler, K.KiFehler) as e:
             ergebnis = {"ok": False, "fehler": str(e)}
         except Exception as e:                  # noqa: BLE001

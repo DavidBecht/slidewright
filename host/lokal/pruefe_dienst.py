@@ -345,6 +345,19 @@ def main():
         pruefe("Stopp mit Unsinn", d.ruf("/api/ki/stopp", daten="{")[0], 404)
         code, roh = d.ruf("/api/ki/runde", daten="kein json")
         pruefe("Runde mit Unsinn: ein Satz", (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        # Infinity nimmt json.loads an, int() wirft OverflowError - die Runde
+        # muss trotzdem enden (sicherheits-pruefer 5b, N4)
+        code, roh = d.ruf("/api/ki/runde", daten='{"system": "s", "nachricht": "n", "schema": {"type": "object"}, '
+                                                 '"lesen": true, "obergrenze": Infinity}')
+        unend = json.loads(roh).get("runde") if code == 200 else None
+        stand = {}
+        for _ in range(10):
+            code, roh = d.ruf("/api/ki/runde", extra={"runde": unend or "", "ab": "0"}, frist=15)
+            stand = json.loads(roh) if code == 200 else {}
+            if stand.get("fertig"):
+                break
+        pruefe("obergrenze Infinity: eine Runde entsteht", bool(unend), True)
+        pruefe("obergrenze Infinity: die Runde endet trotzdem", stand.get("fertig"), True)
         code, roh = d.ruf("/api/ki/runde", daten=json.dumps({"system": 1}))
         pruefe("Runde mit falscher Form: ein Satz", (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
 

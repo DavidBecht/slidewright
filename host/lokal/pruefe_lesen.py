@@ -147,6 +147,63 @@ def main():
             print("     (Junction nicht anlegbar - uebersprungen)")
         if junction(os.path.join(projekt, "verkleidet"), os.path.join(projekt, "tief", "a", "b")):
             pruefe("ein Verweis nach drinnen geht", "+1 gesperrt" in le.liste("verkleidet"))
+        # M1 (sicherheits-pruefer 5b): die Suche ging durch eine Junction in .git
+        if junction(os.path.join(projekt, "docs"), os.path.join(projekt, ".git")):
+            abgelehnt("eine Junction auf .git: lesen gesperrt", lambda: le.lesen("docs/config"), "gesperrt")
+            vorher = len(ereignisse)
+            treffer = le.suchen("GEHEIM-GIT")
+            pruefe("... und die Suche geht nicht hindurch", "GEHEIM-GIT" not in treffer, treffer[:120])
+            abgelehnt("... auch nicht, wenn sie dort anfaengt", lambda: le.suchen("GEHEIM", "docs"), "gesperrt")
+        if junction(os.path.join(projekt, "schnapp"), os.path.join(projekt, ".slidewright")):
+            pruefe("eine Junction auf .slidewright: die Suche findet nichts",
+                   "GEHEIM-VERLAUF" not in le.suchen("GEHEIM-VERLAUF"))
+        # N1: ein Hardlink auf .env
+        try:
+            os.link(os.path.join(projekt, "tief", "a", "b", ".env"), os.path.join(projekt, "hart.txt"))
+            abgelehnt("ein Hardlink auf .env", lambda: le.lesen("hart.txt"), "Hardlink")
+            pruefe("... auch nicht ueber die Suche", "GEHEIM-ENV" not in le.suchen("M-EN"))
+            os.remove(os.path.join(projekt, "hart.txt"))
+        except OSError:
+            print("     (Hardlink nicht anlegbar - uebersprungen)")
+        # M2: Geraetenamen - kein Absturz, ein Eintrag in der Liste
+        for geraet in ("NUL", "nul.txt", "CON", "skript/COM1", "aux.md", "LPT9"):
+            vorher = len(ereignisse)
+            text = le.ausfuehren("lesen", {"pfad": geraet})
+            pruefe("Geraetename %s: abgelehnt und sichtbar" % geraet,
+                   text.startswith("Nicht gelesen") and len(ereignisse) > vorher
+                   and ereignisse[-1]["art"] == "abgelehnt", text)
+        pruefe("ein Name, der nur so anfaengt, geht", not L.GERAETE.match("console.md") and not L.GERAETE.match("nulltarif"))
+        # N5: Steuer- und Bidi-Zeichen im Pfad
+        for name, zeichen in (("RLO", "\u202e"), ("Nullbreite", "\u200b"), ("Zeilenumbruch", "\n"), ("LRI", "\u2066")):
+            abgelehnt("%s im Pfad" % name, lambda z=zeichen: le.lesen("skript/kap" + z + "itel1.md"), "Zeichen")
+        try:
+            schreiben(os.path.join(projekt, "b\u202etxt.dm"), "BIDI")
+            pruefe("eine Datei mit Bidi-Zeichen im Namen wird nicht gelistet", "txt.dm" not in le.liste(""))
+            pruefe("... und nicht durchsucht", "BIDI" not in le.suchen("BIDI"))
+            os.remove(os.path.join(projekt, "b\u202etxt.dm"))
+        except OSError:
+            pass
+        # N2: eine einzige riesige Zeile
+        schreiben(os.path.join(projekt, "eine_zeile.txt"), "x" * (L.ZEICHEN_JE_AUFRUF * 2 + 7))
+        gross = L.Leser(projekt, obergrenze=400_000)
+        text = gross.lesen("eine_zeile.txt")
+        pruefe("eine riesige Zeile: auch sie nur bis zur Grenze je Aufruf",
+               len(text) < L.ZEICHEN_JE_AUFRUF + 200 and "gekuerzt" in text, len(text))
+        os.remove(os.path.join(projekt, "eine_zeile.txt"))
+        # M3: die Suche nennt die Dateien mit Treffern
+        vorher = len(ereignisse)
+        le.suchen("Pipeline")
+        pruefe("die Suche nennt im Ereignis, aus welchen Dateien Treffer kamen",
+               ereignisse[-1].get("dateien") == ["skript/kapitel1.md"], ereignisse[-1])
+        # Ein Fehler, den niemand erwartet: kein Absturz, sichtbar
+        alt = le.liste
+        le.liste = lambda rel: 1 / 0
+        vorher = len(ereignisse)
+        text = le.ausfuehren("liste", {"pfad": ""})
+        le.liste = alt
+        pruefe("ein unerwarteter Fehler wird Text und Eintrag",
+               text == "Nicht gelesen: Fehler (ZeroDivisionError)." and ereignisse[-1]["art"] == "abgelehnt", text)
+
         os.makedirs(S.ordner(), exist_ok=True)
         schreiben(os.path.join(S.ordner(), "einstellungen.json"), "GEHEIM-PROFIL")
         if junction(os.path.join(projekt, "profil"), S.ordner()):
@@ -260,6 +317,15 @@ def main():
         unbekannt = io.StringIO()
         M.Server(projekt, proto, 100_000, None, aus=unbekannt).laufen(io.StringIO(json.dumps(
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}}) + chr(10)))
+        nul = io.StringIO()
+        M.Server(projekt, proto, 100_000, None, aus=nul).laufen(io.StringIO(chr(10).join(json.dumps(x) for x in (
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "lesen", "arguments": {"pfad": "NUL"}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "lesen", "arguments": "kein dict"}},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": "kein dict"},
+            {"jsonrpc": "2.0", "id": 4, "method": "ping"})) + chr(10)))
+        nach = {x.get("id"): x for x in (json.loads(z) for z in nul.getvalue().splitlines())}
+        pruefe("MCP: NUL und Unsinn bringen den Server nicht zum Absturz",
+               nach[1]["result"]["isError"] is True and 2 in nach and 3 in nach and nach[4]["result"] == {}, nach)
         pruefe("eine unbekannte Protokollversion: wir nennen unsere",
                json.loads(unbekannt.getvalue())["result"]["protocolVersion"] == M.PROTOKOLL_VERSIONEN[0])
 

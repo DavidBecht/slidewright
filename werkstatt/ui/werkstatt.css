@@ -1270,7 +1270,7 @@ body.ohneprojekt #b-neu, body.ohneprojekt #k-unterlagen, body.ohneprojekt #speic
   color: var(--tinte-weich);
 }
 .leseart { color: var(--leise); white-space: nowrap; }
-.lesepfad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesepfad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
 .lesezahl { color: var(--messwert); text-align: right; }
 .lese-abgelehnt .leseart, .lese-abgelehnt .lesepfad { color: var(--warn); }
 .lesesumme { margin-top: 4px; font-family: var(--fest); font-size: 11px; color: var(--messwert); text-align: right; }

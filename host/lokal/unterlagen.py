@@ -39,6 +39,10 @@ MAX_DATEIEN = 300        # je Unterlage
 MAX_ZEICHEN_DATEI = 200_000
 
 EINSTELLUNGSDATEI = "werkstatt.json"
+# Der Chat gehoert nicht in eine Datei, die mit dem Vortrag weitergeht:
+# Er steht in .slidewright/ (fuer git ignoriert), neben den Schnappschuessen.
+# Eine alte werkstatt.json mit "chat" wird beim Lesen uebernommen.
+CHATDATEI = os.path.join(".slidewright", "chat.json")
 LEER = {"version": 1, "unterlagen": [], "vorlagen": [], "chat": []}
 
 # Der Chatverlauf: je Runde Folie, Wunsch, Antwort, Ergebnis, Zeit. Keine
@@ -81,17 +85,33 @@ def einstellungen_lesen(vortragsordner):
     Eine kaputte Datei wirft nicht - sie ist kein Grund, die Werkstatt
     nicht zu oeffnen. Was nicht lesbar ist, gilt als nicht vorhanden.
     """
-    pfad = os.path.join(vortragsordner, EINSTELLUNGSDATEI)
-    if not os.path.isfile(pfad):
+    daten = _json_lesen(os.path.join(vortragsordner, EINSTELLUNGSDATEI))
+    chat = _json_lesen(os.path.join(vortragsordner, CHATDATEI))
+    if chat is not None:
+        daten = dict(daten or {}, chat=chat.get("chat"))
+    if daten is None:
         return json.loads(json.dumps(LEER))
+    return saeubern(daten)
+
+
+def _json_lesen(pfad):
+    """Ein JSON-Objekt aus einer Datei - oder None, wenn es keins gibt."""
+    if not os.path.isfile(pfad):
+        return None
     try:
         with io.open(pfad, encoding="utf-8") as f:
             daten = json.load(f)
     except (ValueError, OSError):
-        return json.loads(json.dumps(LEER))
-    if not isinstance(daten, dict):
-        return json.loads(json.dumps(LEER))
-    return saeubern(daten)
+        return None
+    return daten if isinstance(daten, dict) else None
+
+
+def _json_schreiben(ziel, daten):
+    """Erst daneben, dann umbenennen - wie bei folien.js."""
+    vorlaeufig = ziel + ".neu"
+    with io.open(vorlaeufig, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(daten, indent=2, ensure_ascii=False) + "\n")
+    os.replace(vorlaeufig, ziel)
 
 
 def saeubern(daten):
@@ -120,9 +140,13 @@ def gelesen_saeubern(liste):
         if not isinstance(e, dict) or e.get("art") not in ("liste", "lesen", "suchen", "abgelehnt"):
             continue
         z = e.get("zeichen")
-        aus.append({"art": e["art"], "pfad": str(e.get("pfad") or "")[:300],
-                    "zeichen": z if isinstance(z, int) and not isinstance(z, bool) and z >= 0 else 0,
-                    **({"grund": str(e.get("grund"))[:120]} if e.get("grund") else {})})
+        eintrag = {"art": e["art"], "pfad": str(e.get("pfad") or "")[:300],
+                   "zeichen": z if isinstance(z, int) and not isinstance(z, bool) and z >= 0 else 0}
+        if e.get("grund"):
+            eintrag["grund"] = str(e.get("grund"))[:120]
+        if e["art"] == "suchen" and isinstance(e.get("dateien"), list):
+            eintrag["dateien"] = [str(d)[:300] for d in e["dateien"][:50]]
+        aus.append(eintrag)
         if len(aus) >= GELESEN_MAX:
             break
     return aus
@@ -162,12 +186,11 @@ def einstellungen_schreiben(vortragsordner, daten):
     if isinstance(daten, dict) and "chat" not in daten:
         daten = dict(daten, chat=einstellungen_lesen(vortragsordner).get("chat", []))
     daten = saeubern(daten)
-    ziel = os.path.join(vortragsordner, EINSTELLUNGSDATEI)
-    vorlaeufig = ziel + ".neu"
-    text = json.dumps(daten, indent=2, ensure_ascii=False) + "\n"
-    with io.open(vorlaeufig, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.replace(vorlaeufig, ziel)
+    ordner = os.path.join(vortragsordner, os.path.dirname(CHATDATEI))
+    os.makedirs(ordner, exist_ok=True)
+    _json_schreiben(os.path.join(vortragsordner, CHATDATEI), {"version": 1, "chat": daten["chat"]})
+    _json_schreiben(os.path.join(vortragsordner, EINSTELLUNGSDATEI),
+                    {k: v for k, v in daten.items() if k != "chat"})
     return daten
 
 

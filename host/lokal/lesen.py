@@ -35,8 +35,9 @@ Reines Python, kein Netz.
 
 import fnmatch
 import os
-import stat
+import re
 import threading
+import unicodedata
 
 import schluessel as S
 
@@ -52,6 +53,11 @@ UEBERGEHEN = {"node_modules", "__pycache__", "kern"}
 
 GESPERRT = ("*.schluessel", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx",
             "id_rsa*", "id_ed25519*", "id_ecdsa*", "credentials*", "*.keystore", "*.jks")
+
+# Namen, die Windows fuer Geraete haelt - auch mit Endung ("nul.txt").
+# "NUL" liess relpath() werfen und den MCP-Server abstuerzen (sicherheits-pruefer 5b)
+GERAETE = re.compile(r"^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]|conin\$|conout\$)(\.|$)",
+                     re.I)
 
 # Dateiattribute, unter denen Windows den Inhalt erst aus dem Netz holt
 _NUR_ONLINE = 0x1000 | 0x40000 | 0x400000   # OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS
@@ -100,6 +106,12 @@ def gesperrt(name):
     return n.startswith(".") or any(fnmatch.fnmatch(n, m) for m in GESPERRT)
 
 
+def steuerzeichen(text):
+    """Steuer- und Formatzeichen (Bidi, Nullbreite) - sie ordnen eine
+    Anzeige um, und ein Pfad mit ihnen sieht anders aus, als er ist."""
+    return any(unicodedata.category(c) in ("Cc", "Cf", "Co", "Cs", "Zl", "Zp") for c in text)
+
+
 def _nur_online(pfad):
     try:
         attr = getattr(os.stat(pfad), "st_file_attributes", 0)
@@ -138,7 +150,7 @@ class Leser:
         """Der aufgeloeste Pfad zu einer Angabe - oder Abgelehnt."""
         if not isinstance(rel, str):
             raise Abgelehnt("kein Pfad")
-        if "\x00" in rel or ":" in rel:
+        if "\x00" in rel or ":" in rel or steuerzeichen(rel):
             raise Abgelehnt("unzulaessiges Zeichen im Pfad")
         # Abgelehnt, nicht normalisiert: Ein Leerzeichen am Ende schneidet
         # Windows ab - "folien.js " waere sonst eine andere Datei als gemeint
@@ -151,21 +163,41 @@ class Leser:
         for t in teile:
             if t == "..":
                 raise Abgelehnt("nicht aus dem Projekt hinaus")
-            if t.endswith((".", " ")):
+            if t.endswith((".", " ")) or GERAETE.match(t):
                 raise Abgelehnt("unzulaessiger Name")
             if gesperrt(t):
                 raise Abgelehnt("gesperrt")
         voll = os.path.join(self.projekt, *teile) if teile else self.projekt
-        echt = os.path.realpath(voll)
-        if not _unterhalb(echt, self.projekt):
-            raise Abgelehnt("zeigt aus dem Projekt hinaus")
-        # Auch der aufgeloeste Pfad darf keinen gesperrten Teil haben (Link)
-        rel_echt = os.path.relpath(echt, self.projekt)
-        if rel_echt != "." and any(gesperrt(t) for t in rel_echt.split(os.sep)):
-            raise Abgelehnt("gesperrt")
+        grund = self._aufgeloest_gesperrt(voll)
+        if grund:
+            raise Abgelehnt(grund)
+        return os.path.realpath(voll), "/".join(teile)
+
+    def _aufgeloest_gesperrt(self, voll):
+        """Warum der aufgeloeste Pfad nicht gelesen wird - oder None.
+        Fuer lesen, liste UND suchen dieselbe Pruefung: Ein Link (Junction)
+        darf weder hinaus noch in einen gesperrten Ordner zeigen."""
+        try:
+            echt = os.path.realpath(voll)
+            if not _unterhalb(echt, self.projekt):
+                return "zeigt aus dem Projekt hinaus"
+            rel_echt = os.path.relpath(echt, self.projekt)
+        except (OSError, ValueError):
+            return "unzulaessiger Pfad"
+        if rel_echt != "." and any(gesperrt(t) or GERAETE.match(t) for t in rel_echt.split(os.sep)):
+            return "gesperrt"
         if _unterhalb(echt, S.ordner()):
-            raise Abgelehnt("gesperrt")
-        return echt, "/".join(teile)
+            return "gesperrt"
+        return None
+
+    @staticmethod
+    def _hartverknuepft(pfad):
+        """Eine Datei mit mehr als einem Namen: Der andere kann .env sein,
+        und realpath() erkennt das nicht."""
+        try:
+            return os.stat(pfad).st_nlink > 1
+        except OSError:
+            return True
 
     # -------------------------------------------------------------- Zaehlen
 
@@ -207,6 +239,13 @@ class Leser:
             raise Abgelehnt("unbekanntes Werkzeug")
         except Abgelehnt as e:
             return "Nicht gelesen: %s." % e
+        except Exception as e:                  # noqa: BLE001
+            # Was auch immer schiefgeht: kein Absturz (der MCP-Server liefe
+            # sonst neu und mit frischer Obergrenze an), und es steht in der
+            # Liste - Regel 6 verlangt auch jeden abgelehnten Versuch
+            self._ereignis(art="abgelehnt", wollte=str(name)[:20], pfad=str(eingabe.get("pfad", ""))[:200],
+                           zeichen=0, grund="Fehler (%s)" % type(e).__name__)
+            return "Nicht gelesen: Fehler (%s)." % type(e).__name__
 
     def _abgelehnt(self, wollte, rel, grund):
         self._ereignis(art="abgelehnt", wollte=wollte, pfad=str(rel)[:200], zeichen=0, grund=grund)
@@ -227,7 +266,8 @@ class Leser:
         except OSError:
             self._abgelehnt("liste", rel, "nicht lesbar")
         for n in namen:
-            if gesperrt(n) or n in UEBERGEHEN or n.endswith((".", " ")):
+            if gesperrt(n) or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
+                    or steuerzeichen(n):
                 verborgen += 1
                 continue
             p = os.path.join(echt, n)
@@ -255,13 +295,15 @@ class Leser:
             self._abgelehnt("lesen", rel, "keine Datei")
         if _nur_online(echt):
             self._abgelehnt("lesen", rel, "liegt nur online (OneDrive) - zuerst herunterladen")
-        if os.path.getsize(echt) > DATEI_BYTES_MAX:
-            self._abgelehnt("lesen", rel, "zu gross")
+        if self._hartverknuepft(echt):
+            self._abgelehnt("lesen", rel, "hat mehrere Namen (Hardlink)")
         try:
             with open(echt, "rb") as f:
-                roh = f.read()
+                roh = f.read(DATEI_BYTES_MAX + 1)   # waechst sie gerade, nicht mehr als das
         except OSError:
             self._abgelehnt("lesen", rel, "nicht lesbar")
+        if len(roh) > DATEI_BYTES_MAX:
+            self._abgelehnt("lesen", rel, "zu gross")
         text, hinweis = _dekodieren(roh)
         if text is None:
             self._abgelehnt("lesen", rel, "keine Textdatei")
@@ -275,8 +317,12 @@ class Leser:
         for i in range(ab - 1, len(zeilen)):
             if n + len(zeilen[i]) > ZEICHEN_JE_AUFRUF and stueck:
                 break
-            stueck.append(zeilen[i])
-            n += len(zeilen[i])
+            zeile = zeilen[i]
+            if len(zeile) > ZEICHEN_JE_AUFRUF:
+                # Eine einzige riesige Zeile: auch sie nur bis zur Grenze
+                zeile = zeile[:ZEICHEN_JE_AUFRUF] + "\n… (Zeile %d gekuerzt, %d Zeichen lang)\n" % (i + 1, len(zeile))
+            stueck.append(zeile)
+            n += len(zeile)
             bis = i + 1
         aus = "".join(stueck)
         if bis < len(zeilen):
@@ -294,15 +340,23 @@ class Leser:
             self._abgelehnt("suchen", rel, str(e))
         nadel = text.lower()
         treffer, dateien, bytes_ = [], 0, 0
+        fundorte = []
+        ist_verweis = getattr(os.path, "isjunction", lambda x: False)
         for wurzel, ordner, namen in os.walk(echt):
-            ordner[:] = sorted(o for o in ordner if not gesperrt(o) and o not in UEBERGEHEN)
-            if not _unterhalb(wurzel, self.projekt):
+            # Keine Links und keine Junctions betreten - und was doch
+            # erreicht wird, geht durch dieselbe Pruefung wie lesen()
+            ordner[:] = sorted(o for o in ordner
+                               if not gesperrt(o) and o not in UEBERGEHEN and not steuerzeichen(o)
+                               and not os.path.islink(os.path.join(wurzel, o))
+                               and not ist_verweis(os.path.join(wurzel, o)))
+            if self._aufgeloest_gesperrt(wurzel):
                 continue
             for n in sorted(namen):
-                if gesperrt(n) or len(treffer) >= TREFFER_MAX:
+                if gesperrt(n) or GERAETE.match(n) or steuerzeichen(n) or len(treffer) >= TREFFER_MAX:
                     continue
                 p = os.path.join(wurzel, n)
-                if os.path.islink(p) or not _unterhalb(p, self.projekt) or _nur_online(p):
+                if os.path.islink(p) or self._aufgeloest_gesperrt(p) or _nur_online(p) \
+                        or self._hartverknuepft(p):
                     continue
                 try:
                     groesse = os.path.getsize(p)
@@ -313,12 +367,13 @@ class Leser:
                     if dateien > SUCHE_DATEIEN_MAX or bytes_ > SUCHE_BYTES_MAX:
                         break
                     with open(p, "rb") as f:
-                        inhalt, _ = _dekodieren(f.read())
+                        inhalt, _ = _dekodieren(f.read(DATEI_BYTES_MAX + 1))
                 except OSError:
                     continue
                 if inhalt is None or nadel not in inhalt.lower():
                     continue
                 rel_datei = os.path.relpath(p, self.projekt).replace(os.sep, "/")
+                fundorte.append(rel_datei)
                 for nr, zeile in enumerate(inhalt.splitlines(), 1):
                     if nadel in zeile.lower():
                         treffer.append("%s:%d: %s" % (rel_datei, nr, zeile.strip()[:ZEILE_MAX]))
@@ -328,4 +383,7 @@ class Leser:
                 treffer.append("… (Suche abgebrochen: zu viele Dateien)")
                 break
         aus = "\n".join(treffer) or "(keine Fundstelle)"
-        return self._ausgeben("suchen", rel or ".", aus, text=text[:80], anzahl=len(treffer))
+        # Die Treffer sind woertliche Zeilen aus diesen Dateien - sie stehen
+        # deshalb mit im Ereignis, nicht nur der Suchtext (Regel 6)
+        return self._ausgeben("suchen", rel or ".", aus, text=text[:80], anzahl=len(treffer),
+                              dateien=fundorte[:TREFFER_MAX])

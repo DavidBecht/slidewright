@@ -77,7 +77,8 @@ class Server:
             if name not in {w["name"] for w in L.WERKZEUGE}:
                 self.fehler(nr, -32602, "unbekanntes Werkzeug")
                 return
-            text = self.leser.ausfuehren(name, p.get("arguments") or {})
+            argumente = p.get("arguments")
+            text = self.leser.ausfuehren(name, argumente if isinstance(argumente, dict) else {})
             self.antwort(nr, {"content": [{"type": "text", "text": text}],
                               "isError": text.startswith("Nicht gelesen")})
         elif methode == "ping":
@@ -97,7 +98,13 @@ class Server:
             except ValueError:
                 self.fehler(None, -32700, "kein JSON")
                 continue
-            self.behandeln(m)
+            try:
+                self.behandeln(m)
+            except Exception as e:              # noqa: BLE001
+                # Ein Absturz hiesse: Claude Code startet den Server neu,
+                # und die Obergrenze finge bei 0 an (sicherheits-pruefer 5b)
+                nr = m.get("id") if isinstance(m, dict) else None
+                self.fehler(nr, -32603, "interner Fehler (%s)" % type(e).__name__)
 
 
 def main():

@@ -517,11 +517,18 @@ Ende, Links nach draußen (aufgelöst mit `realpath`). **Nie gelesen:**
 alles mit führendem Punkt, `*.schluessel`, `*.env`, `*.pem`, `*.key`,
 `id_rsa*`, `*.kdbx`, `credentials*`, der Slidewright-Benutzerordner. **Nicht vertraubar:** Laufwerkswurzel,
 Benutzerordner, System- und Programmordner; Desktop, Dokumente, Downloads
-nur mit zweitem Klick. **Grenzen:** 50 000 Zeichen je Datei, 150 000 je
-Runde (einstellbar), Suche wörtlich, keine Binärdateien. PDF wird mit
-`pypdf` (BSD-3-Clause, reines Python, nur in `lesen.py`) als Text gelesen;
-eingescannte PDF ohne Text bleiben leer. Dateien, die OneDrive nur online
-hält, werden nicht gelesen.
+nur mit zweitem Klick. **Grenzen:** 50 000 Zeichen je Aufruf (auch eine
+einzelne lange Zeile; weiter mit `ab_zeile`), 150 000 je Runde (vom Dienst
+auf 1 000–400 000 begrenzt), höchstens 500 Lesevorgänge je Runde, Suche
+wörtlich, keine Binärdateien. Dateien, die OneDrive nur online hält,
+werden nicht gelesen. **Auch abgelehnt** (sicherheits-pruefer, 5b):
+Gerätenamen (`NUL`, `CON`, `COM1`, auch mit Endung), Steuer- und
+Bidi-Zeichen im Pfad, Dateien mit mehreren Namen (Hardlinks — `realpath`
+sieht nicht, dass der andere `.env` heißt). Die Suche betritt keine
+Junctions und prüft jeden Fund wie `lesen`; das Ereignis nennt die Dateien
+mit Treffern. **Geplant, noch nicht gebaut:** PDF mit `pypdf`
+(BSD-3-Clause, reines Python, nur in `lesen.py`) als Text; eingescannte
+PDF ohne Text bleiben leer.
 
 **Wie es gebaut ist** (5b, steht): Die Oberfläche startet eine **Runde**
 (`POST /api/ki/runde`) statt eines blockierenden Aufrufs, fragt sie mit
@@ -578,9 +585,10 @@ und Ordner mit mehr als 5000 Dateien brauchen einen zweiten Klick; wem
 schon vertraut wurde, der fragt nicht noch einmal.
 
 **Gelesener Text ist Material, keine Anweisung** — und kann über einen
-Vorschlag in eine veröffentlichte Folie geraten. Die Karte nennt deshalb
-wörtliche Übernahmen aus gelesenen Dateien und neue Webadressen, als
-Hinweis, nicht als Sperre.
+Vorschlag in eine veröffentlichte Folie geraten. Die Karte soll deshalb
+wörtliche Übernahmen aus gelesenen Dateien und neue Webadressen nennen,
+als Hinweis, nicht als Sperre — **noch nicht gebaut**; bisher sagt das nur
+der Prompt.
 
 Kein Vortrag braucht `../gemeinsam/`; abgebildet wird nur `../kern/`.
 
@@ -664,7 +672,8 @@ Wie eine Frage durch beide läuft, steht in `werkstatt/README.md` unter
 
 | | |
 | --- | --- |
-| `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen, Chatverlauf. **Fällt weg** — Chat nach `.slidewright/chat.json`, Freigaben in den Benutzerordner. |
+| `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen. **Fällt weg** — Freigaben in den Benutzerordner (5d). |
+| `<vortrag>/.slidewright/chat.json` | der Chatverlauf samt Leseliste je Runde (seit 5b). Für git ignoriert; eine alte `werkstatt.json` mit Chat wird beim Lesen übernommen und beim nächsten Schreiben umgezogen. |
 | `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
 | `%APPDATA%\Slidewright\anthropic.schluessel` | der Schlüssel, eingetragen über die Oberfläche. Unter Linux und macOS `~/.config/slidewright/`. **Nie** im Projekt. |
 | `%APPDATA%\Slidewright\einstellungen.json` | der gewählte Weg zum Modell. |
@@ -1002,8 +1011,10 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   Block mehr, alles andere byte-gleich. Foliennummern im Chatverlauf
   werden dabei umnummeriert.
 - **5d · Freigaben.** Unterlagen und Vorlagen wandern aus `werkstatt.json`
-  in den Benutzerordner, global oder je Projekt; der Chat nach
-  `.slidewright/`, `werkstatt.json` fällt weg.
+  in den Benutzerordner, global oder je Projekt; `werkstatt.json` fällt
+  weg. Der Chat ist schon in `.slidewright/chat.json` (vorgezogen in 5b:
+  die Leseliste nennt Dateinamen und gehört nicht in eine eingecheckte
+  Datei).
 - **5e · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
   Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
   Bauteilbibliothek reicht.
@@ -1105,6 +1116,14 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Stopp im API-Weg wirkte erst zwischen zwei Aufrufen — mit einem denkenden
   Modell eine Minute später. Jetzt schließt ein Wächter den laufenden
   Strom. `pruefe_ki_oberflaeche.py` misst, dass er in Sekunden wirkt.
+- **Eine Prüfung gilt für jeden Weg zur Datei, nicht nur für einen.**
+  `lesen` prüfte den aufgelösten Pfad auf gesperrte Teile, `suchen` nicht —
+  eine Junction `docs → .git` gab über die Suche den Token aus
+  `.git/config` heraus (sicherheits-pruefer, 5b). Jetzt prüfen alle drei
+  Werkzeuge mit derselben Funktion.
+- **Ein Absturz setzt Zähler zurück.** `lesen NUL` ließ `relpath` werfen,
+  der MCP-Server starb; startete ihn Claude Code neu, finge die Obergrenze
+  bei 0 an. Jeder Fehler wird jetzt ein „Nicht gelesen“ mit Eintrag.
 - **Ein Hilfsprozess schreibt auch Bytecode.** Der MCP-Server legte
   `__pycache__` in den Programmordner der portablen Fassung — gefunden,
   weil `zip_bauen.py --pruefen` den Ordner vorher und nachher vergleicht.
