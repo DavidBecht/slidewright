@@ -110,6 +110,24 @@ def saeubern(daten):
     return aus
 
 
+GELESEN_MAX = 100
+
+
+def gelesen_saeubern(liste):
+    """Die Leseliste einer Runde: nur Art, Pfad, Zeichen, Grund."""
+    aus = []
+    for e in liste if isinstance(liste, list) else []:
+        if not isinstance(e, dict) or e.get("art") not in ("liste", "lesen", "suchen", "abgelehnt"):
+            continue
+        z = e.get("zeichen")
+        aus.append({"art": e["art"], "pfad": str(e.get("pfad") or "")[:300],
+                    "zeichen": z if isinstance(z, int) and not isinstance(z, bool) and z >= 0 else 0,
+                    **({"grund": str(e.get("grund"))[:120]} if e.get("grund") else {})})
+        if len(aus) >= GELESEN_MAX:
+            break
+    return aus
+
+
 def chat_saeubern(liste):
     """Nur Runden in der erwarteten Form, nur die letzten CHAT_MAX."""
     aus = []
@@ -119,13 +137,18 @@ def chat_saeubern(liste):
         folie = r.get("folie")
         if not isinstance(folie, int) or isinstance(folie, bool) or not 1 <= folie <= 10000:
             continue
-        aus.append({
+        runde = {
             "folie": folie,
             "wunsch": str(r.get("wunsch") or "")[:CHAT_TEXT],
             "antwort": str(r.get("antwort") or "")[:CHAT_TEXT],
             "ergebnis": str(r.get("ergebnis") or "")[:200],
             "zeit": str(r.get("zeit") or "")[:40],
-        })
+        }
+        # Was das Modell dabei gelesen hat - Art, Pfad, Zeichen, nie Inhalt
+        gelesen = gelesen_saeubern(r.get("gelesen"))
+        if gelesen:
+            runde["gelesen"] = gelesen
+        aus.append(runde)
     return aus[-CHAT_MAX:]
 
 

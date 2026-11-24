@@ -21,6 +21,7 @@ nur dazu da waere, JSON zu bekommen, ist das Schema der direkte Weg.
 
 import json
 import re
+import threading
 
 import schluessel as S
 
@@ -158,7 +159,7 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
         if halt is not None and halt.is_set():
             raise KiFehler("Angehalten.")
         fertig = _ein_aufruf(anthropic, client, system, verlauf, schema,
-                             _werkzeuge_api() if leser else None)
+                             _werkzeuge_api() if leser else None, halt)
         n = fertig.usage
         summe["ein"] += getattr(n, "input_tokens", 0) or 0
         summe["aus"] += getattr(n, "output_tokens", 0) or 0
@@ -210,8 +211,12 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
     }
 
 
-def _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge):
-    """Ein Aufruf der API, mit den Fehlern in Saetzen fuer die Oberflaeche."""
+def _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge, halt=None):
+    """Ein Aufruf der API, mit den Fehlern in Saetzen fuer die Oberflaeche.
+
+    halt bricht auch einen laufenden Aufruf ab: Ein Waechter schliesst den
+    Strom, sobald angehalten wird - ein denkendes Modell braucht sonst eine
+    Minute, bis der Stopp wirkt."""
     k = dict(
         model=MODELL,
         max_tokens=MAX_TOKENS,
@@ -232,7 +237,31 @@ def _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge):
         k["tools"] = werkzeuge
     try:
         with client.beta.messages.stream(**k) as strom:
-            return strom.get_final_message()
+            fertig_ = threading.Event()
+            if halt is not None:
+                def waechter():
+                    while not fertig_.is_set():
+                        if halt.wait(0.2):
+                            try:
+                                strom.close()
+                            except Exception:          # noqa: BLE001
+                                pass
+                            return
+                threading.Thread(target=waechter, daemon=True).start()
+            try:
+                return strom.get_final_message()
+            finally:
+                fertig_.set()
+    except Exception as e:
+        if halt is not None and halt.is_set():
+            raise KiFehler("Angehalten.")
+        _uebersetzen(anthropic, e)
+
+
+def _uebersetzen(anthropic, e):
+    """Ein Fehler der API als Satz fuer die Oberflaeche - nie mit Schluessel."""
+    try:
+        raise e
     except anthropic.AuthenticationError:
         raise KiFehler("Der Schluessel wurde abgelehnt. Ist er noch gueltig?")
     except anthropic.PermissionDeniedError:

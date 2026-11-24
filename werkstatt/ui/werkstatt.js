@@ -985,7 +985,7 @@
     chatUhr = setTimeout(function () {
       HOST.chatSchreiben(kiBisher.slice(-CHAT_MAX).map(function (r) {
         return { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
-                 ergebnis: r.ergebnis, zeit: r.zeit };
+                 ergebnis: r.ergebnis, zeit: r.zeit, gelesen: r.gelesen || [] };
       })).catch(function (e) { melden('Chatverlauf nicht gespeichert: ' + e, 'schlecht'); });
     }, 400);
   }
@@ -999,7 +999,7 @@
       if (!liste || !liste.length) return;
       kiBisher = liste.map(function (r) {
         return { folieNr: (r.folie || 1) - 1, wunsch: r.wunsch || '', antwort: r.antwort || '',
-                 ergebnis: r.ergebnis || '', zeit: r.zeit || '' };
+                 ergebnis: r.ergebnis || '', zeit: r.zeit || '', gelesen: r.gelesen || [] };
       }).concat(kiBisher);
       var trenner = document.createElement('p');
       trenner.className = 'leer geladen';
@@ -1013,6 +1013,7 @@
       liste.forEach(function (r) {
         var ich = chatSagen('ich', 'Folie ' + r.folie + ' · ' + (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
+        if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
         ich.classList.add('alt');
         es.classList.add('alt');
         es.querySelector('.wer').textContent = 'Slidewright · ' +
@@ -1051,7 +1052,111 @@
       bisher: kiBisher,
       // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
       // und sagt dem Modell nichts
-      vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : ''))
+      vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
+      lesen: lesenAn()
+    });
+  }
+
+  /* Fahrplan 5b: Das Modell darf im offenen Projekt nachschlagen. Das
+     Vertrauen in den Ordner ist die Zustimmung (Regel 6); die Sendezeile
+     nennt vorher den Rahmen, die Karte zeigt jedes Lesen, sobald es
+     passiert. Nur, wo das Gehaeuse Runden kann (HOST.kiRunde) und ein
+     Projekt offen ist. */
+  var LESEN_GRENZE = 150000;
+
+  function lesenAn() {
+    return !!(HOST.kiRunde && HOST.kiRundeStand && kannProjekte() && projektName);
+  }
+
+  var ART_TEXT = { liste: 'Ordner angesehen', lesen: 'gelesen', suchen: 'gesucht', abgelehnt: 'nicht gelesen' };
+
+  /** Eine Zeile der Leseliste: Art, Pfad (und Grund), Zeichen. */
+  function leseZeile(e) {
+    var li = document.createElement('li');
+    li.className = 'lese-' + e.art;
+    var art = document.createElement('span');
+    art.className = 'leseart';
+    art.textContent = (e.art === 'abgelehnt' ? '⊘ ' : '▸ ') + (ART_TEXT[e.art] || e.art);
+    var pfad = document.createElement('span');
+    pfad.className = 'lesepfad';
+    pfad.textContent = (e.art === 'suchen' && e.text ? '„' + e.text + '“ in ' : '') + (e.pfad || '.') +
+      (e.grund ? ' — ' + e.grund : '') + (e.art === 'liste' && e.anzahl ? ' · ' + e.anzahl + ' Einträge' : '');
+    var z = document.createElement('span');
+    z.className = 'lesezahl';
+    z.textContent = e.zeichen ? zahl(e.zeichen) : '';
+    li.appendChild(art);
+    li.appendChild(pfad);
+    li.appendChild(z);
+    return li;
+  }
+
+  function leseSumme(liste) {
+    var n = { lesen: 0, suchen: 0, liste: 0, abgelehnt: 0 }, zeichen = 0;
+    liste.forEach(function (e) { n[e.art] = (n[e.art] || 0) + 1; zeichen += e.zeichen || 0; });
+    var teile = [];
+    if (n.lesen) teile.push(n.lesen + (n.lesen === 1 ? ' Datei' : ' Dateien') + ' gelesen');
+    if (n.suchen) teile.push(n.suchen + (n.suchen === 1 ? ' Suche' : ' Suchen'));
+    if (n.liste) teile.push(n.liste + (n.liste === 1 ? ' Ordner' : ' Ordner') + ' angesehen');
+    var text = (teile.join(', ') || 'nichts gelesen') + ' · ' + zahl(zeichen) + ' Zeichen';
+    if (n.abgelehnt) text += ' · ' + n.abgelehnt + ' nicht gelesen';
+    return text;
+  }
+
+  /** Die zugeklappte Leseliste auf einer Karte - auch fuer gespeicherte Runden. */
+  function leselisteKarte(liste) {
+    var d = document.createElement('details');
+    d.className = 'leseliste';
+    var s = document.createElement('summary');
+    s.textContent = leseSumme(liste);
+    d.appendChild(s);
+    var ul = document.createElement('ul');
+    liste.forEach(function (e) { ul.appendChild(leseZeile(e)); });
+    d.appendChild(ul);
+    return d;
+  }
+
+  /** Fragt das Modell. Mit Runden: im Hintergrund, jedes Lesen sofort in
+      die wartende Nachricht, mit Stopp. Sonst der alte, blockierende Weg. */
+  function modellFragen(anfrage, warte) {
+    var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
+    if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
+    daten.lesen = anfrage.lesen;
+    daten.obergrenze = LESEN_GRENZE;
+    var ul = document.createElement('ul');
+    ul.className = 'leseliste-live';
+    var summe = document.createElement('div');
+    summe.className = 'lesesumme';
+    var stopp = document.createElement('button');
+    stopp.className = 'stopp klein';
+    stopp.textContent = 'Stopp';
+    stopp.title = 'Die Runde anhalten - danach wird nichts mehr gelesen';
+    var gesehen = [];
+    warte.appendChild(ul);
+    if (anfrage.lesen) warte.appendChild(summe);
+    warte.appendChild(stopp);
+    return HOST.kiRunde(daten).then(function (s) {
+      if (!s.runde) return s;                         // gleich abgelehnt: {ok:false, fehler}
+      stopp.addEventListener('click', function () {
+        stopp.disabled = true;
+        stopp.textContent = 'Wird angehalten …';
+        HOST.kiStopp(s.runde).catch(function () { /* dann eben nicht */ });
+      });
+      return (function nachfragen() {
+        return HOST.kiRundeStand(s.runde, gesehen.length).then(function (st) {
+          (st.ereignisse || []).forEach(function (e) {
+            gesehen.push(e);
+            ul.appendChild(leseZeile(e));
+          });
+          summe.textContent = 'bisher ' + zahl(gesehen.reduce(function (a, e) { return a + (e.zeichen || 0); }, 0)) +
+            ' / ' + zahl(LESEN_GRENZE) + ' Zeichen';
+          if (st.fertig) {
+            var r = st.ergebnis || { ok: false, fehler: 'Keine Antwort.' };
+            if (!r.gelesen) r.gelesen = gesehen;
+            return r;
+          }
+          return nachfragen();
+        });
+      })();
     });
   }
 
@@ -1095,11 +1200,14 @@
     // Ueber das Abo nennt die Zeile den Weg mit: Dort gelten andere
     // Bedingungen als beim API-Schluessel (host/lokal/ki_abo.py)
     z.textContent = (gesendet ? 'gesendet → ' : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
-      a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') +
-      ' Zeichen · Unterlagen gehen in diesem Schritt nicht mit';
+      a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
+      (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, höchstens ' + zahl(LESEN_GRENZE) + ' Zeichen dazu'
+               : ' · Unterlagen gehen in diesem Schritt nicht mit');
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
       (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.') +
+      (a.lesen ? ' Dazu darf das Modell im Projektordner nachschlagen — jedes Lesen erscheint sofort ' +
+                 'in der Antwort, Schlüssel und Punktdateien sind gesperrt.' : '') +
       (kiStand.abo_hinweis ? ' ' + kiStand.abo_hinweis : '');
   }
 
@@ -1260,15 +1368,21 @@
     E('b-chat').disabled = true;
     kiWegSetzen();
 
-    HOST.ki({ system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema })
+    modellFragen(anfrage, warte)
       .then(function (r) {
         warte.remove();
-        if (!r.ok) { chatSagen('es', r.fehler || 'Unbekannter Fehler.').classList.add('fehler'); return; }
+        if (!r.ok) {
+          var f = chatSagen('es', r.fehler || 'Unbekannter Fehler.');
+          f.classList.add('fehler');
+          // Auch bei Abbruch: was bis dahin gelesen wurde, bleibt sichtbar
+          if (r.gelesen && r.gelesen.length) f.appendChild(leselisteKarte(r.gelesen));
+          return;
+        }
         var g = KI.antwortPruefen(r.antwort, lage);
         var runde = { folieNr: lage.folieNr, wunsch: text, antwort: g.antwort || '',
                       ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler
                               : g.aendert ? 'vorgeschlagen' : 'nichts geändert',
-                      zeit: jetztText() };
+                      zeit: jetztText(), gelesen: r.gelesen || [] };
         kiBisher.push(runde);
         if (kiBisher.length > CHAT_MAX) kiBisher.shift();
         chatSpeichern();
@@ -1305,6 +1419,8 @@
     kopf.className = 'wer';
     kopf.textContent = g.aendert ? 'Vorschlag für Folie ' + (lage.folieNr + 1) : 'Slidewright';
     k.appendChild(kopf);
+
+    if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
 
     var satz = document.createElement('div');
     satz.className = 'text';

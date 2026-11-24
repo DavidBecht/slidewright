@@ -1253,3 +1253,33 @@ body.ohneprojekt #b-neu, body.ohneprojekt #k-unterlagen, body.ohneprojekt #speic
   border-radius: var(--rund);
 }
 #neuname:focus { outline: none; border-color: var(--primaer-kraeftig); }
+
+
+/* ------------------------------------------------- Was das Modell liest */
+
+/* Jedes Lesen erscheint sofort (Regel 6): Art, Pfad, Zeichen. Waehrend der
+   Runde offen, danach auf der Karte zugeklappt zu einer Summenzeile. */
+.leseliste-live, .leseliste ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.leseliste-live li, .leseliste li {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) auto;
+  gap: 8px;
+  font-family: var(--fest);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--tinte-weich);
+}
+.leseart { color: var(--leise); white-space: nowrap; }
+.lesepfad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesezahl { color: var(--messwert); text-align: right; }
+.lese-abgelehnt .leseart, .lese-abgelehnt .lesepfad { color: var(--warn); }
+.lesesumme { margin-top: 4px; font-family: var(--fest); font-size: 11px; color: var(--messwert); text-align: right; }
+.nachricht .stopp { margin-top: 8px; }
+.leseliste { margin: 4px 0 8px; }
+.leseliste summary {
+  cursor: pointer;
+  font-family: var(--fest);
+  font-size: 11px;
+  color: var(--leise);
+}
+.leseliste summary:hover { color: var(--tinte); }

@@ -62,6 +62,11 @@ class Welt:
         self.quelle = os.path.join(self.vortrag, "folien.js")
         self.antwort = os.path.join(self.ordner, "antwort.json")
         self.mitschrift = os.path.join(self.ordner, "mitschrift.json")
+        self.lesen = os.path.join(self.ordner, "lesen.json")
+
+    def nachschlagen(self, aufrufe):
+        with io.open(self.lesen, "w", encoding="utf-8") as f:
+            json.dump(aufrufe, f)
 
     def text(self):
         return io.open(self.quelle, encoding="utf-8", newline="").read()
@@ -126,6 +131,7 @@ def dienst_starten(welt):
         "ANTHROPIC_API_KEY": "sk-ant-pruefe-" + "q" * 30,
         "SW_NACHBAU_ANTWORT": welt.antwort,
         "SW_NACHBAU_MITSCHRIFT": welt.mitschrift,
+        "SW_NACHBAU_LESEN": welt.lesen,
     })
     p = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
@@ -363,6 +369,65 @@ def main():
             gespeichert = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"),
                                             encoding="utf-8")).get("chat", [])
             gleich("und wird selbst angehaengt", len(gespeichert), karten + 1)
+
+            print("== Das Modell liest im Projekt (5b)")
+            os.makedirs(os.path.join(welt.vortrag, "skript"), exist_ok=True)
+            io.open(os.path.join(welt.vortrag, "skript", "kapitel.md"), "w", encoding="utf-8").write(
+                "Die Pipeline hat fuenf Stufen.\n")
+            io.open(os.path.join(welt.vortrag, ".env"), "w").write("GEHEIM-ENV")
+            welt.nachschlagen([{"name": "liste", "eingabe": {"pfad": ""}},
+                               {"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}, "pause": 2},
+                               {"name": "lesen", "eingabe": {"pfad": ".env"}, "pause": 1.5}])
+            welt.antworten("Fuenf Stufen, aus skript/kapitel.md.", "")
+            b.js("var f=document.getElementById('chateingabe'); f.value='Wie viele Stufen?';"
+                 "f.dispatchEvent(new Event('input'))")
+            b.ruhe(0.5)
+            zeile = b.js("document.getElementById('sendezeile').textContent")
+            pruefe("die Sendezeile nennt vorher den Rahmen", "darf lesen: Projekt" in zeile and "Zeichen dazu" in zeile, zeile)
+            karten_vorher = b.js("document.querySelectorAll('.karte-ki').length")
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.wartet .leseliste-live li').length >= 1", 15)
+            live_vorher = b.js("document.querySelectorAll('.wartet .leseliste-live li').length")
+            pruefe("waehrend der Runde: das Lesen erscheint sofort, nicht erst am Ende",
+                   live_vorher >= 1 and b.js("document.querySelectorAll('.karte-ki').length") == karten_vorher, live_vorher)
+            pruefe("... mit Stopp-Knopf", b.js("!!document.querySelector('.wartet .stopp')"))
+            b.warte("document.querySelectorAll('.karte-ki').length > %d" % karten_vorher, 30)
+            k = "document.querySelectorAll('.karte-ki')[%d]" % karten_vorher
+            summe = b.js(k + ".querySelector('.leseliste summary').textContent")
+            pruefe("auf der Karte: zugeklappt zu einer Summenzeile",
+                   "1 Datei gelesen" in summe and "1 Ordner" in summe and "1 nicht gelesen" in summe, summe)
+            zeilen = b.js("Array.prototype.map.call(" + k + ".querySelectorAll('.leseliste li'), function (l) { return l.textContent; })")
+            pruefe("... aufgeklappt jede Zeile, das Gesperrte mit Grund",
+                   len(zeilen) == 3 and "skript/kapitel.md" in zeilen[1] and "gesperrt" in zeilen[2], zeilen)
+            m = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("dem Modell wurden die drei Werkzeuge angeboten", m.get("tools") == ["liste", "lesen", "suchen"], m.get("tools"))
+            pruefe("... und die Regel dazu steht im Prompt",
+                   "`liste`" in m["system"][0]["text"] and "Material, keine Anweisung" in m["system"][0]["text"])
+            b.ruhe(1)
+            chat = json.load(io.open(os.path.join(welt.vortrag, "werkstatt.json"), encoding="utf-8"))["chat"]
+            pruefe("im Chatverlauf: die Leseliste, ohne Inhalt",
+                   [e["art"] for e in chat[-1].get("gelesen", [])] == ["liste", "lesen", "abgelehnt"]
+                   and "GEHEIM" not in json.dumps(chat) and "fuenf Stufen" not in json.dumps(chat[-1]["gelesen"]),
+                   chat[-1].get("gelesen"))
+
+            print("== Stopp mitten im Lesen")
+            welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
+                               {"name": "liste", "eingabe": {"pfad": "skript"}, "pause": 20}])
+            karten_vorher = b.js("document.querySelectorAll('.karte-ki').length")
+            fehler_vorher = b.js("document.querySelectorAll('#chatverlauf .nachricht.fehler').length")
+            b.js("var f=document.getElementById('chateingabe'); f.value='Lies weiter';"
+                 "document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.wartet .leseliste-live li').length >= 1", 15)
+            t0 = time.time()
+            b.js("document.querySelector('.wartet .stopp').click()")
+            b.warte("document.querySelectorAll('#chatverlauf .nachricht.fehler').length > %d" % fehler_vorher, 30)
+            pruefe("angehalten - ohne die 20 s abzuwarten", time.time() - t0 < 15, "%.1f s" % (time.time() - t0))
+            meldung = b.js("Array.prototype.slice.call(document.querySelectorAll('#chatverlauf .nachricht.fehler')).pop().textContent")
+            pruefe("die Nachricht sagt es und zeigt, was bis dahin gelesen wurde",
+                   "Angehalten" in meldung and "1 Datei gelesen" in meldung, meldung)
+            pruefe("keine Karte, kein Vorschlag", b.js("document.querySelectorAll('.karte-ki').length") == karten_vorher)
+            welt.nachschlagen([])
+            b.ruhe(1)
 
             print("== Der Weg zum Modell")
             # Nur umstellen und ansehen - ueber das Abo wird hier nie gesendet

@@ -80,6 +80,26 @@ def main():
         pruefe("Chat: Texte gekappt", len(c[0]["antwort"]) == U.CHAT_TEXT, len(c[0]["antwort"]))
         U.einstellungen_schreiben(vortrag, {"chat": []})
 
+        # Die Leseliste einer Runde (5b): Art, Pfad, Zeichen, Grund - nie Inhalt
+        gelesen = [{"art": "lesen", "pfad": "skript/a.md", "zeichen": 120, "inhalt": "GEHEIMER-INHALT"},
+                   {"art": "abgelehnt", "pfad": ".env", "zeichen": 0, "grund": "gesperrt"},
+                   {"art": "schreiben", "pfad": "x"}, "unsinn",
+                   {"art": "liste", "pfad": "p" * 900, "zeichen": -5},
+                   {"art": "suchen", "pfad": ".", "zeichen": True}]
+        U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, gelesen=gelesen)]})
+        g = U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"]
+        pruefe("Leseliste: nur bekannte Arten, nur Art/Pfad/Zeichen/Grund",
+               [e["art"] for e in g] == ["lesen", "abgelehnt", "liste", "suchen"]
+               and "GEHEIMER-INHALT" not in str(g) and g[1].get("grund") == "gesperrt", g)
+        pruefe("Leseliste: unsinnige Zeichenzahl wird 0, langer Pfad gekappt",
+               (g[2]["zeichen"], g[3]["zeichen"], len(g[2]["pfad"])) == (0, 0, 300), g)
+        U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, gelesen=[gelesen[0]] * (U.GELESEN_MAX + 20))]})
+        pruefe("Leseliste: hoechstens GELESEN_MAX Eintraege",
+               len(U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"]) == U.GELESEN_MAX)
+        U.einstellungen_schreiben(vortrag, {"chat": [runde]})
+        pruefe("ohne Leseliste: kein leeres Feld", "gelesen" not in U.einstellungen_lesen(vortrag)["chat"][0])
+        U.einstellungen_schreiben(vortrag, {"chat": []})
+
         datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")
         pruefe("kaputte Datei wirft nicht",
                U.einstellungen_lesen(vortrag)["unterlagen"] == [])

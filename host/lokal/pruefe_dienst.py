@@ -318,6 +318,36 @@ def main():
                json.loads(roh).get("ok") if code == 200 else code, False)
         pruefe("Anfrage ohne Token", d.ruf("/api/ki", token=False, daten=anfrage)[0], 403)
 
+        # Runden im Hintergrund (5b) - ohne Schluessel endet jede mit einem Satz
+        pruefe("Runde ohne Token", d.ruf("/api/ki/runde", token=False, daten=anfrage)[0], 403)
+        pruefe("Runde mit fremder Kennung", d.ruf("/api/ki/runde", vortrag="x", daten=anfrage)[0], 409)
+        code, roh = d.ruf("/api/ki/runde", daten=json.dumps(
+            {"system": "s", "nachricht": "n", "schema": {"type": "object"}, "lesen": True, "obergrenze": 5}))
+        runde = json.loads(roh).get("runde") if code == 200 else None
+        pruefe("Runde starten: eine Nummer", bool(runde), True)
+        stand = {}
+        for _ in range(20):
+            code, roh = d.ruf("/api/ki/runde", extra={"runde": runde or "", "ab": "0"}, frist=15)
+            stand = json.loads(roh) if code == 200 else {}
+            if stand.get("fertig"):
+                break
+        pruefe("die Runde endet, ohne Schluessel mit einem Satz",
+               (stand.get("fertig"), (stand.get("ergebnis") or {}).get("ok"),
+                bool((stand.get("ergebnis") or {}).get("fehler"))), (True, False, True))
+        pruefe("Stand einer Runde ohne Token", d.ruf("/api/ki/runde", token=False, extra={"runde": runde or ""})[0], 403)
+        pruefe("eine unbekannte Runde: 404", d.ruf("/api/ki/runde", extra={"runde": "gibtsnicht"})[0], 404)
+        pruefe("Stand mit fremder Kennung: 409",
+               d.ruf("/api/ki/runde", vortrag="x", extra={"runde": runde or ""})[0], 409)
+        pruefe("Stopp einer unbekannten Runde: 404",
+               d.ruf("/api/ki/stopp", daten=json.dumps({"runde": "gibtsnicht"}))[0], 404)
+        pruefe("Stopp ohne Token", d.ruf("/api/ki/stopp", token=False, daten=json.dumps({"runde": runde}))[0], 403)
+        pruefe("Stopp einer bekannten Runde", d.ruf("/api/ki/stopp", daten=json.dumps({"runde": runde}))[0], 200)
+        pruefe("Stopp mit Unsinn", d.ruf("/api/ki/stopp", daten="{")[0], 404)
+        code, roh = d.ruf("/api/ki/runde", daten="kein json")
+        pruefe("Runde mit Unsinn: ein Satz", (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+        code, roh = d.ruf("/api/ki/runde", daten=json.dumps({"system": 1}))
+        pruefe("Runde mit falscher Form: ein Satz", (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
+
         # Der Weg zum Modell: umstellbar, gemerkt im Benutzerordner. Hier
         # wird nur umgestellt, nie ueber das Abo gesendet.
         pruefe("Vorgabe ist der API-Weg", ki.get("weg"), "api")

@@ -283,6 +283,40 @@ def main():
             pruefe("Stopp: kein weiterer Aufruf", False, True)
         except K.KiFehler as f:
             pruefe("Stopp: kein weiterer Aufruf", ("Angehalten" in str(f), len(c.aufrufe)), (True, 1))
+        # Ein laufender Aufruf wird abgebrochen, nicht abgewartet
+        class Langsam:
+            def __init__(self):
+                self.zu = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def close(self):
+                self.zu = True
+
+            def get_final_message(self):
+                import time as t
+                ende = t.time() + 20
+                while t.time() < ende:
+                    if self.zu:
+                        raise A.APIConnectionError("geschlossen")
+                    t.sleep(0.05)
+                return Nachricht('{"antwort": "zu spaet"}')
+        langsam = types.SimpleNamespace(beta=types.SimpleNamespace(
+            messages=types.SimpleNamespace(stream=lambda **k: Langsam())))
+        halt = threading.Event()
+        threading.Timer(0.5, halt.set).start()
+        import time as zeit
+        t0 = zeit.time()
+        try:
+            K.anfragen("S", "n", SCHEMA, client=langsam, projekt=projekt, halt=halt)
+            pruefe("Stopp mitten im Aufruf: abgebrochen", False, True)
+        except K.KiFehler as f:
+            pruefe("Stopp mitten im Aufruf: abgebrochen, nicht abgewartet",
+                   ("Angehalten" in str(f), zeit.time() - t0 < 5), (True, True))
         knapp = Folge(Nachschlagen(("lesen", {"pfad": "skript/a.md"})), Nachricht('{"antwort": "x"}'))
         e = K.anfragen("S", "n", SCHEMA, client=knapp, projekt=projekt, obergrenze=3)
         pruefe("die Obergrenze gilt auch hier",

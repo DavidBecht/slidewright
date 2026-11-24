@@ -169,6 +169,30 @@
       return api('export').then(alsJson);
     },
 
+    /** Eine Anfrage im Hintergrund, bei der das Modell im Projekt lesen
+        darf: {system, nachricht, schema, lesen, obergrenze} -> {runde}.
+        Dann kiRundeStand(runde, ab) bis fertig; kiStopp(runde) haelt an. */
+    kiRunde: function (anfrage) {
+      return api('ki/runde', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(anfrage)
+      }).then(alsJson);
+    },
+
+    /** {ereignisse (ab Nummer ab), fertig, ergebnis?} - wartet bis zu 8 s. */
+    kiRundeStand: function (runde, ab) {
+      return api('ki/runde', '&runde=' + encodeURIComponent(runde) + '&ab=' + (ab || 0)).then(alsJson);
+    },
+
+    kiStopp: function (runde) {
+      return api('ki/stopp', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ runde: runde })
+      }).then(alsJson);
+    },
+
     /** Schickt, was werkstatt/ki/ki.js gebaut und die Oberflaeche gezeigt
         hat: {system, nachricht, schema}. Liefert {ok, antwort, nutzung,
         modell} oder {ok: false, fehler}. Der Netzaufruf passiert im
