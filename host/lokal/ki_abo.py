@@ -209,7 +209,7 @@ def _mcp_einrichten(ablage, projekt, obergrenze):
     with open(cfg, "w", encoding="utf-8") as f:
         json.dump({"mcpServers": {MCP_NAME: {
             "command": _python_fuer_mcp(),
-            "args": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
+            "args": ["-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
                      "--projekt", projekt, "--protokoll", protokoll,
                      "--obergrenze", str(int(obergrenze)), "--halt", halt]}}}, f)
     return cfg, protokoll, halt

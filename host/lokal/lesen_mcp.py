@@ -22,6 +22,9 @@ import json
 import os
 import sys
 
+# Ein kurzlebiger Prozess - und in der portablen Fassung darf in den
+# Programmordner nichts geschrieben werden, auch kein __pycache__
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lesen as L                                             # noqa: E402
 
