@@ -37,6 +37,10 @@ VERSION = "0.4.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+# In der portablen Fassung wird in den Programmordner nichts geschrieben -
+# auch kein __pycache__ beim Importieren. Muss vor den Importen stehen.
+if os.path.isfile(os.path.join(os.path.dirname(os.path.dirname(HIER)), "gebuendelt.json")):
+    sys.dont_write_bytecode = True
 import schluessel as S                                        # noqa: E402
 import unterlagen as U                                        # noqa: E402
 import verlauf as V                                           # noqa: E402
