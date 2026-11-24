@@ -219,6 +219,50 @@ def main():
         pruefe("... und nicht durchsucht", "kapitel2" not in le.suchen("forwarding"))
         L._nur_online = echt
 
+        print("== Als MCP-Server (lesen_mcp.py)")
+        import json
+        import lesen_mcp as M
+        proto = os.path.join(tmp, "mcp.jsonl")
+        haltd = os.path.join(tmp, "halt")
+        aus = io.StringIO()
+        srv = M.Server(projekt, proto, 100_000, haltd, aus=aus)
+        zeilen = [json.dumps(x) for x in (
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "lesen", "arguments": {"pfad": "skript/kapitel1.md"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "lesen", "arguments": {"pfad": ".env"}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "schreiben", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 7, "method": "ping"})] + ["kein json", ""]
+        srv.laufen(io.StringIO(chr(10).join(zeilen) + chr(10)))
+        antw = [json.loads(z) for z in aus.getvalue().splitlines()]
+        nach_id = {x.get("id"): x for x in antw}
+        pruefe("initialize: Protokoll und Faehigkeit Werkzeuge",
+               nach_id[1]["result"]["protocolVersion"] == "2025-06-18" and "tools" in nach_id[1]["result"]["capabilities"])
+        pruefe("eine Benachrichtigung bekommt keine Antwort", len([x for x in antw if x.get("id") is None]) == 1)
+        pruefe("tools/list: genau die drei", [t["name"] for t in nach_id[2]["result"]["tools"]] == ["liste", "lesen", "suchen"])
+        pruefe("tools/call: der Inhalt", "Fuenf Stufen" in nach_id[3]["result"]["content"][0]["text"]
+               and nach_id[3]["result"]["isError"] is False)
+        pruefe("tools/call gesperrt: ein Satz, als Fehler markiert",
+               nach_id[4]["result"]["isError"] is True and "GEHEIM" not in json.dumps(nach_id[4]))
+        pruefe("ein unbekanntes Werkzeug: JSON-RPC-Fehler", nach_id[5]["error"]["code"] == -32602)
+        pruefe("eine unbekannte Methode: JSON-RPC-Fehler", nach_id[6]["error"]["code"] == -32601)
+        pruefe("ping", nach_id[7]["result"] == {})
+        pruefe("kaputtes JSON: Parse-Fehler statt Absturz", any(x.get("error", {}).get("code") == -32700 for x in antw))
+        protokoll = [json.loads(z) for z in open(proto, encoding="utf-8")]
+        pruefe("jedes Lesen steht im Protokoll", [e["art"] for e in protokoll] == ["lesen", "abgelehnt"], protokoll)
+        open(haltd, "w").close()
+        aus2 = io.StringIO()
+        M.Server(projekt, proto, 100_000, haltd, aus=aus2).laufen(io.StringIO(json.dumps(
+            {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "lesen", "arguments": {"pfad": "folien.js"}}}) + chr(10)))
+        pruefe("mit Haltdatei: nichts mehr gelesen", "angehalten" in aus2.getvalue())
+        unbekannt = io.StringIO()
+        M.Server(projekt, proto, 100_000, None, aus=unbekannt).laufen(io.StringIO(json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}}) + chr(10)))
+        pruefe("eine unbekannte Protokollversion: wir nennen unsere",
+               json.loads(unbekannt.getvalue())["result"]["protocolVersion"] == M.PROTOKOLL_VERSIONEN[0])
+
         print("== Aufruf wie von einem Modell")
         pruefe("ausfuehren: lesen", "Hazards" in le.ausfuehren("lesen", {"pfad": "skript/kapitel2.md"}))
         pruefe("ausfuehren: Fehler werden Text, keine Ausnahme",
