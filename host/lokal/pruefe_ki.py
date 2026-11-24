@@ -87,6 +87,43 @@ class Strom:
         return self.antwort
 
 
+class Werkzeugruf:
+    def __init__(self, nr, name, eingabe):
+        self.type, self.id, self.name, self.input = "tool_use", "toolu_%d" % nr, name, eingabe
+
+
+class Nachschlagen:
+    """Eine Antwort, in der das Modell nachschlagen will."""
+    def __init__(self, *rufe):
+        self.content = [Block("thinking")] + [Werkzeugruf(i, n, e) for i, (n, e) in enumerate(rufe)]
+        self.stop_reason = "tool_use"
+        self.stop_details = None
+        self.model = "claude-opus-5-5"
+        self.usage = types.SimpleNamespace(input_tokens=100, output_tokens=20,
+                                           cache_read_input_tokens=50, cache_creation_input_tokens=0)
+        self._request_id = "req_n"
+
+
+class Folge:
+    """Mehrere Aufrufe nacheinander: jeder bekommt die naechste Antwort,
+    und jeder Aufruf wird mitgeschrieben (als Kopie - der Verlauf waechst)."""
+    def __init__(self, *antworten, halt_nach=None):
+        self.antworten = list(antworten)
+        self.aufrufe = []
+        self.halt_nach = halt_nach
+        aussen = self
+
+        class Messages:
+            def stream(self, **k):
+                import copy
+                aussen.aufrufe.append(copy.copy(k) | {"messages": list(k["messages"])})
+                if aussen.halt_nach and len(aussen.aufrufe) == aussen.halt_nach[0]:
+                    aussen.halt_nach[1].set()
+                return Strom(aussen.antworten.pop(0) if len(aussen.antworten) > 1 else aussen.antworten[0])
+
+        self.beta = types.SimpleNamespace(messages=Messages())
+
+
 class Client:
     def __init__(self, antwort):
         self.gerufen = None
@@ -188,6 +225,70 @@ def main():
         pruefe("unbekannte Ausnahme laeuft weiter", True, True)
     except K.KiFehler:
         pruefe("unbekannte Ausnahme laeuft weiter", False, True)
+
+    print("")
+    print("== Nachschlagen im Projekt (Werkzeugschleife)")
+    import tempfile
+    import shutil
+    import threading
+    projekt = tempfile.mkdtemp(prefix="slidewright-ki-lesen-")
+    os.makedirs(os.path.join(projekt, "skript"))
+    open(os.path.join(projekt, "skript", "a.md"), "w", encoding="utf-8").write("Sieben Stufen.\n")
+    open(os.path.join(projekt, ".env"), "w").write("GEHEIM-ENV")
+    try:
+        live = []
+        c = Folge(Nachschlagen(("liste", {"pfad": ""})),
+                  Nachschlagen(("lesen", {"pfad": "skript/a.md"}), ("lesen", {"pfad": ".env"})),
+                  Nachricht('{"antwort": "sieben"}'))
+        e = K.anfragen("S", "Wie viele Stufen?", SCHEMA, client=c, projekt=projekt, ereignis=live.append)
+        pruefe("drei Aufrufe: zweimal nachschlagen, dann die Antwort", len(c.aufrufe), 3)
+        pruefe("die Antwort", e["antwort"], {"antwort": "sieben"})
+        pruefe("jeder Aufruf bietet die drei Lesewerkzeuge an",
+               [[t["name"] for t in a["tools"]] for a in c.aufrufe], [["liste", "lesen", "suchen"]] * 3)
+        pruefe("... und verlangt weiter die Antwort nach Schema",
+               all(a["output_config"]["format"]["type"] == "json_schema" for a in c.aufrufe), True)
+        zweiter = c.aufrufe[1]["messages"]
+        pruefe("der zweite Aufruf: Frage, Antwort des Modells, Ergebnis",
+               [m["role"] for m in zweiter], ["user", "assistant", "user"])
+        pruefe("die Bloecke des Modells gehen unveraendert zurueck (auch das Denken)",
+               zweiter[1]["content"][0].type, "thinking")
+        erg = c.aufrufe[2]["messages"][-1]["content"]
+        pruefe("zwei Ergebnisse, zu den richtigen Aufrufen",
+               [x["tool_use_id"] for x in erg], ["toolu_0", "toolu_1"])
+        pruefe("das Gelesene", "Sieben Stufen" in erg[0]["content"] and erg[0]["is_error"] is False, True)
+        pruefe("das Gesperrte als Fehler, ohne Inhalt",
+               erg[1]["is_error"] is True and "GEHEIM" not in erg[1]["content"], True)
+        pruefe("jedes Lesen live und in der Rueckgabe",
+               ([x["art"] for x in live], [x["art"] for x in e["gelesen"]]),
+               (["liste", "lesen", "abgelehnt"], ["liste", "lesen", "abgelehnt"]))
+        pruefe("die Nutzung ist die Summe aller Aufrufe",
+               (e["nutzung"]["ein"], e["nutzung"]["aus"]), (100 + 100 + 1200, 20 + 20 + 300))
+        pruefe("ohne Projekt: keine Werkzeuge angeboten",
+               "tools" in (lambda c2: (K.anfragen("S", "n", SCHEMA, client=c2), c2.aufrufe[0])[1])(
+                   Folge(Nachricht('{"antwort": "x"}'))), False)
+        try:
+            K.anfragen("S", "n", SCHEMA, client=Folge(Nachschlagen(("liste", {"pfad": ""}))))
+            pruefe("ohne Projekt nachschlagen wollen: Fehler", False, True)
+        except K.KiFehler as f:
+            pruefe("ohne Projekt nachschlagen wollen: Fehler", "durfte aber nicht" in str(f), True)
+        try:
+            K.anfragen("S", "n", SCHEMA, client=Folge(Nachschlagen(("liste", {"pfad": ""}))), projekt=projekt)
+            pruefe("endlos nachschlagen: nach %d abgebrochen" % K.WERKZEUG_RUNDEN_MAX, False, True)
+        except K.KiFehler as f:
+            pruefe("endlos nachschlagen: nach %d abgebrochen" % K.WERKZEUG_RUNDEN_MAX, "mehr als" in str(f), True)
+        halt = threading.Event()
+        c = Folge(Nachschlagen(("liste", {"pfad": ""})), Nachricht('{"antwort": "x"}'), halt_nach=(1, halt))
+        try:
+            K.anfragen("S", "n", SCHEMA, client=c, projekt=projekt, halt=halt)
+            pruefe("Stopp: kein weiterer Aufruf", False, True)
+        except K.KiFehler as f:
+            pruefe("Stopp: kein weiterer Aufruf", ("Angehalten" in str(f), len(c.aufrufe)), (True, 1))
+        knapp = Folge(Nachschlagen(("lesen", {"pfad": "skript/a.md"})), Nachricht('{"antwort": "x"}'))
+        e = K.anfragen("S", "n", SCHEMA, client=knapp, projekt=projekt, obergrenze=3)
+        pruefe("die Obergrenze gilt auch hier",
+               [x["art"] for x in e["gelesen"]], ["abgelehnt"])
+    finally:
+        shutil.rmtree(projekt, ignore_errors=True)
 
     print("")
     print("== Ohne Paket")
