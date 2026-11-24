@@ -189,7 +189,7 @@ def bauen():
     dateien["Slidewright/Slidewright.cmd"] = (
         "@echo off\r\n"
         "rem Slidewright starten - ohne installiertes Python, aus diesem Ordner.\r\n"
-        "start \"\" \"%~dp0python\\pythonw.exe\" \"%~dp0host\\lokal\\werkstatt.py\" %*\r\n").encode("ascii")
+        "start \"\" \"%~dp0python\\pythonw.exe\" -B \"%~dp0host\\lokal\\werkstatt.py\" %*\r\n").encode("ascii")
     dateien["Slidewright/DRITTE-LIZENZEN.txt"] = lizenzen(python_zip, raeder).encode("utf-8")
     dateien["Slidewright/gebuendelt.json"] = json.dumps(
         {"slidewright": version, "python": py["version"],
@@ -286,12 +286,10 @@ def pruefen(zipdatei):
         finally:
             p.kill()
             p.wait()
-        nachher = {p_: sha256(os.path.join(d, p_)) for d, _, fs in os.walk(programm) for p_ in fs
-                   if "__pycache__" not in d}
-        vorher = {k: v for k, v in vorher.items()}
+        nachher = {p_: sha256(os.path.join(d, p_)) for d, _, fs in os.walk(programm) for p_ in fs}
         neu = sorted(set(nachher) - set(vorher))
         geaendert = sorted(k for k in vorher if k in nachher and nachher[k] != vorher[k])
-        melden("Programmordner danach: %d neu, %d geaendert (ohne __pycache__)" % (len(neu), len(geaendert)))
+        melden("Programmordner danach: %d neu, %d geaendert" % (len(neu), len(geaendert)))
         if neu or geaendert:
             fehler.append("in den Programmordner wurde geschrieben: %s" % (neu + geaendert)[:10])
     finally:
