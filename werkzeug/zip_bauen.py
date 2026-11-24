@@ -274,11 +274,20 @@ def pruefen(zipdatei):
                                json.dumps({"tun": "neu", "name": "Probe", "eltern": arbeit}).encode())
             antwort = json.loads(roh) if code == 200 else {}
             melden("Neues Projekt: %s" % ("ok" if antwort.get("adresse") else antwort))
-            if not antwort.get("adresse") or not os.path.isfile(os.path.join(arbeit, "Probe", "kern", "vortrag.js")):
+            if not antwort.get("adresse") or not os.path.isdir(os.path.join(arbeit, "Probe")):
                 fehler.append("ein neues Projekt laesst sich nicht anlegen: %s" % antwort)
+            # 6a: Das Projekt ist ein leerer Ordner, der Vortrag entsteht darin
+            code, roh = holen_("/api/projekt?t=" + token,
+                               json.dumps({"tun": "vortrag_neu", "rel": "vortraege/Erster"}).encode())
+            antwort = json.loads(roh) if code == 200 else {}
+            neu = os.path.join(arbeit, "Probe", "vortraege", "Erster")
+            melden("Neuer Vortrag im Projekt: %s" % ("ok" if antwort.get("adresse") else antwort))
+            if "vortrag=" not in (antwort.get("adresse") or "") or \
+                    not os.path.isfile(os.path.join(neu, "kern", "vortrag.js")):
+                fehler.append("ein neuer Vortrag laesst sich nicht anlegen: %s" % antwort)
             # Die Lesewerkzeuge (5b): startet der MCP-Server mit dem
             # gebuendelten Python, und antwortet er?
-            mcp_projekt = os.path.join(arbeit, "Probe")
+            mcp_projekt = neu
             mcp = subprocess.run(
                 [py, os.path.join(programm, "host", "lokal", "lesen_mcp.py"), "--projekt", mcp_projekt,
                  "--protokoll", os.path.join(tmp, "mcp.jsonl")],

@@ -18,7 +18,6 @@ import datetime
 import json
 import os
 import re
-import shutil
 import tempfile
 
 import schluessel as S
@@ -28,9 +27,9 @@ LISTE_MAX = 30
 VIELE_DATEIEN = 5000
 UEBERGEHEN = {"node_modules", "__pycache__", ".git", ".slidewright"}
 
-# Was aus der Vorlage in ein neues Projekt kommt. Nicht: werkstatt.json
+# (Was aus der Vorlage in einen neuen Vortrag kommt, steht in ablage.py.)
+# Frueher kam hier ein ganzes Projekt aus der Vorlage. Nicht: werkstatt.json
 # (Chat und Unterlagen der Vorlage) und .slidewright/ (ihr Verlauf).
-VORLAGE_DATEIEN = ("index.html", "folien.js", "bilder.js", "eigen.css", "README.md")
 
 
 class ProjektFehler(Exception):
@@ -147,7 +146,8 @@ def pruefen(pfad):
 
 
 def ist_vortrag(pfad):
-    return os.path.isfile(os.path.join(pfad, "index.html"))
+    return os.path.isfile(os.path.join(pfad, "index.html")) and \
+        os.path.isfile(os.path.join(pfad, "folien.js"))
 
 
 # --------------------------------------------------------------- die Liste
@@ -172,7 +172,7 @@ def _schreiben(liste):
     os.makedirs(S.ordner(), exist_ok=True)
     ziel = _datei()
     with open(ziel + ".neu", "w", encoding="utf-8") as f:
-        json.dump({"projekte": liste[:LISTE_MAX]}, f, ensure_ascii=False, indent=2)
+        json.dump({"version": 2, "projekte": liste[:LISTE_MAX]}, f, ensure_ascii=False, indent=2)
     os.replace(ziel + ".neu", ziel)
 
 
@@ -183,7 +183,7 @@ def liste():
     for p in _lesen():
         aus.append({"pfad": p["pfad"], "name": p.get("name") or os.path.basename(p["pfad"]),
                      "zuletzt": p.get("zuletzt", ""),
-                     "fehlt": not ist_vortrag(p["pfad"])})
+                     "fehlt": not os.path.isdir(p["pfad"])})
     return aus
 
 
@@ -197,10 +197,37 @@ def vertrauen(pfad):
     Prueft vorher - wer hier ankommt, hat eine Rueckfrage schon bestaetigt."""
     pruefen(pfad)
     voll = os.path.realpath(os.path.abspath(pfad))
-    rest = [p for p in _lesen() if _norm(p["pfad"]) != _norm(voll)]
+    alle = _lesen()
+    alt = next((p for p in alle if _norm(p["pfad"]) == _norm(voll)), {})
+    rest = [p for p in alle if _norm(p["pfad"]) != _norm(voll)]
     jetzt = datetime.datetime.now().isoformat(timespec="seconds")
-    _schreiben([{"pfad": voll, "name": os.path.basename(voll), "zuletzt": jetzt}] + rest)
+    eintrag = {"pfad": voll, "name": os.path.basename(voll), "zuletzt": jetzt}
+    if isinstance(alt.get("aktiv"), str):
+        eintrag["aktiv"] = alt["aktiv"]          # welcher Vortrag zuletzt offen war
+    _schreiben([eintrag] + rest)
     return voll
+
+
+def aktiv(pfad):
+    """Der Vortrag (relativ zum Projekt), der zuletzt offen war - oder None."""
+    voll = _norm(pfad)
+    for p in _lesen():
+        if _norm(p["pfad"]) == voll and isinstance(p.get("aktiv"), str):
+            return p["aktiv"]
+    return None
+
+
+def aktiv_merken(pfad, rel):
+    """Merkt sich den offenen Vortrag - nur fuer ein Projekt, dem vertraut wird."""
+    voll = _norm(pfad)
+    alle = _lesen()
+    for p in alle:
+        if _norm(p["pfad"]) == voll:
+            if p.get("aktiv") == rel:
+                return
+            p["aktiv"] = rel
+            _schreiben(alle)
+            return
 
 
 def vergessen(pfad):
@@ -226,45 +253,22 @@ def _name_taugt(name):
     return not any(unicodedata.category(c) in ("Cf", "Cc", "Co", "Cs") for c in name)
 
 
-def neu_aus_vorlage(eltern, name, wurzel):
-    """Legt eltern/name als neues Projekt an: die Dateien der Vorlage und
-    eine Kopie von kern/. Die index.html laedt danach kern/ statt ../kern/ -
-    so laeuft der Ordner per Doppelklick fuer sich allein (Regel 2), und
-    der Lizenzhinweis reist mit.
+def neu_ordner(eltern, name):
+    """Legt eltern/name als neues, leeres Projekt an - einen Ordner fuer
+    Unterlagen. Vortraege entstehen darin mit „Neuer Vortrag“ (ablage.py).
 
     Liefert den neuen Ordner. Wirft ProjektFehler, wenn es ihn schon gibt
-    oder der Name nicht taugt."""
+    oder der Name nicht taugt. Erst wird geprueft, dann angelegt."""
     name = (name or "").strip() if isinstance(name, str) else ""
     if not _name_taugt(name):
         raise ProjektFehler("Dieser Name taugt nicht fuer einen Ordner.")
     _grundpruefung(eltern)
-    # Fuer die Pruefung normalisiert, zum Anlegen in der Schreibweise des Nutzers
     eltern_voll = os.path.realpath(os.path.abspath(eltern))
     if not os.path.isdir(eltern_voll):
         raise ProjektFehler("Den Ordner, in dem das Projekt entstehen soll, gibt es nicht.")
     ziel = os.path.join(eltern_voll, name)
-    # Erst pruefen, dann schreiben: Was nie ein Projekt werden darf, wird
-    # auch nicht erst angelegt und dann abgelehnt
     _sperren(_norm(ziel))
     if os.path.exists(ziel):
         raise ProjektFehler("Einen Ordner „%s“ gibt es dort schon." % name)
-    vorlage = os.path.join(wurzel, "vorlage")
-    kern = os.path.join(wurzel, "kern")
-    os.makedirs(ziel)
-    try:
-        for datei in VORLAGE_DATEIEN:
-            quelle = os.path.join(vorlage, datei)
-            if os.path.isfile(quelle):
-                shutil.copyfile(quelle, os.path.join(ziel, datei))
-        shutil.copytree(kern, os.path.join(ziel, "kern"),
-                        ignore=shutil.ignore_patterns(".*", "__pycache__"))
-        index = os.path.join(ziel, "index.html")
-        with open(index, encoding="utf-8", newline="") as f:
-            text = f.read()
-        text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
-        with open(index, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-    except Exception:
-        shutil.rmtree(ziel, ignore_errors=True)
-        raise
+    os.mkdir(ziel)
     return ziel

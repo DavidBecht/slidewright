@@ -97,22 +97,6 @@
       return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     },
 
-    /* --------------------------------------------------- Unterlagen */
-
-    /** Bestand mit Zahlen: was da ist, wie viele Zeichen, was fehlt. */
-    unterlagenLesen: function () {
-      return api('unterlagen').then(alsJson);
-    },
-
-    /** Speichert die Auswahl und liefert den neuen Bestand zurueck. */
-    unterlagenSchreiben: function (daten) {
-      return api('unterlagen', '', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify(daten)
-      }).then(alsJson);
-    },
-
     /** Auswahldialog des Betriebssystems: 'ordner' oder 'datei'.
         Liefert einen Pfad oder null, wenn abgebrochen wurde. Der Browser
         darf den Pfad einer Datei nicht erfahren - deshalb waehlt das

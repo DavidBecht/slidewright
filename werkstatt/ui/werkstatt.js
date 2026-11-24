@@ -2241,6 +2241,63 @@
     listeZeichnen(E('projektliste'), s.liste, hier);
     listeZeichnen(E('startliste'), s.liste, hier);
     E('startleer').hidden = s.liste.length > 0;
+    vortraegeZeichnen();
+  }
+
+  /** Die Vortraege im offenen Projekt (6a). Der offene ist markiert; ein
+      Klick auf einen anderen ist ein Wechsel, wie bei einem Projekt. */
+  function vortraegeZeichnen() {
+    var o = (projektStand || {}).offen;
+    var liste = o ? (o.vortraege || []) : [];
+    E('vortraege').hidden = !o;
+    E('vortragzahl').textContent = liste.length ? String(liste.length) : '';
+    E('startprojekt').hidden = !o;
+    if (o) {
+      E('startprojektname').textContent = o.name;
+      E('startprojekthinweis').textContent = liste.length
+        ? 'Kein Vortrag offen — wähle einen links oder leg einen neuen an.'
+        : 'In diesem Projekt gibt es noch keinen Vortrag.';
+    }
+    var ul = E('vortragliste');
+    ul.innerHTML = '';
+    liste.forEach(function (v) {
+      var li = document.createElement('li');
+      var hier = o.vortrag === v.rel;
+      li.className = hier ? 'hier' : '';
+      var wahl = document.createElement('button');
+      wahl.className = 'projektwahl';
+      wahl.disabled = hier;
+      wahl.title = v.rel ? v.rel : 'in der Projektwurzel';
+      var n = document.createElement('span');
+      n.className = 'pname';
+      n.textContent = v.name;
+      var ort = document.createElement('span');
+      ort.className = 'portort';
+      ort.textContent = '\u200E' + (v.rel || '(Projektwurzel)');
+      wahl.appendChild(n);
+      wahl.appendChild(ort);
+      wahl.addEventListener('click', function () { projektTun({ tun: 'vortrag_oeffnen', rel: v.rel }); });
+      li.appendChild(wahl);
+      ul.appendChild(li);
+    });
+  }
+
+  var ortVonHand = false;
+
+  function vortragfeld(auf) {
+    E('vortragfeld').hidden = !auf;
+    if (!auf) return;
+    ortVonHand = false;
+    E('vortragneuname').value = '';
+    E('vortragneuort').value = '';
+    E('vortragneuname').focus();
+  }
+
+  function vortragAnlegen() {
+    var ort = E('vortragneuort').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!ort) { melden('Erst einen Namen oder Ordner eingeben.', 'schlecht'); E('vortragneuname').focus(); return; }
+    vortragfeld(false);
+    projektTun({ tun: 'vortrag_neu', rel: ort });
   }
 
   function listeZeichnen(ul, liste, hier) {
@@ -2320,6 +2377,20 @@
     projektTun({ tun: 'neu', name: name });
   }
 
+  E('b-vortrag-neu').addEventListener('click', function () { vortragfeld(true); });
+  E('b-start-vortrag').addEventListener('click', function () { vortragfeld(true); });
+  E('b-vortrag-anlegen').addEventListener('click', vortragAnlegen);
+  E('b-vortrag-zu').addEventListener('click', function () { vortragfeld(false); });
+  E('vortragneuname').addEventListener('input', function () {
+    if (!ortVonHand) E('vortragneuort').value = E('vortragneuname').value.trim() ? 'vortraege/' + E('vortragneuname').value.trim() : '';
+  });
+  E('vortragneuort').addEventListener('input', function () { ortVonHand = true; });
+  ['vortragneuname', 'vortragneuort'].forEach(function (id) {
+    E(id).addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); vortragAnlegen(); }
+      if (ev.key === 'Escape') vortragfeld(false);
+    });
+  });
   E('b-projekt').addEventListener('click', function () { projektwahl(E('projektwahl').hidden); });
   E('b-projekt-neu').addEventListener('click', function () { neufeld(true); });
   E('b-projekt-oeffnen').addEventListener('click', function () {
@@ -2342,6 +2413,7 @@
     if (ev.key !== 'Escape') return;
     projektwahl(false);
     E('rueckfeld').hidden = true;
+    E('vortragfeld').hidden = true;
   });
 
   /* ---------------------------------------------------------------- Loslegen */
@@ -2351,7 +2423,7 @@
   E('vortragname').textContent = kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '');
   if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
     HOST.lage().then(function (l) {
-      projektName = l.name || '';
+      projektName = l.projekt || l.name || '';
       sendezeileSetzen();
       E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;

@@ -185,15 +185,19 @@ HOST.dunkel()       -> bool              dunkles Thema?        (freiwillig)
 HOST.beiAenderung(f) f rufen, wenn die Datei von außen geändert wurde
 HOST.imCodeOeffnen(stelle)  im Editor aufschlagen              (freiwillig)
 
-HOST.unterlagenLesen()       -> Promise<Bestand>               (freiwillig)
+HOST.unterlagenLesen()       -> Promise<Bestand>   (freiwillig; das lokale Gehaeuse hat es seit 6a nicht mehr:
+                                                    Unterlagen sind das Projekt)
 HOST.unterlagenSchreiben(d)  -> Promise<Bestand>               (freiwillig)
 HOST.waehlen('ordner'|'datei') -> Promise<string|null>         (freiwillig)
 HOST.schluesselStand()       -> Promise<Stand>                 (freiwillig)
 HOST.schluesselSetzen(wert)  -> Promise<Stand>                 (freiwillig)
 HOST.schluesselLoeschen()    -> Promise<Stand>                 (freiwillig)
-HOST.lage()                  -> Promise<{vortrag,name,ordner,vorschau}> (freiwillig)
-HOST.projekte()              -> Promise<{offen,liste}>  Projekte (freiwillig)
+HOST.lage()                  -> Promise<{vortrag,name,projekt,projektordner,ordner,vorschau}> (freiwillig)
+                                name = Vortrag, projekt = Projekt, ordner = Ablage
+HOST.projekte()              -> Promise<{offen:{name,ordner,vortrag,vortrag_name,vortraege},liste}> (freiwillig)
 HOST.projektTun({tun,…})     -> Promise<{adresse}|{rueckfrage,pfad}|{fehler}|…> (freiwillig)
+                                tun: oeffnen, neu (leerer Ordner), vergessen,
+                                     vortrag_oeffnen {rel}, vortrag_neu {rel}
 HOST.verlauf()               -> Promise<Eintraege>             (freiwillig)
 HOST.verlaufUnterschied(m)   -> Promise<diff-Zeilen>           (freiwillig)
 HOST.verlaufZurueck(m)       -> Promise<Eintraege>             (freiwillig)

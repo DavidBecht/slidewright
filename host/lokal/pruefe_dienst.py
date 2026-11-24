@@ -137,6 +137,11 @@ def main():
     einstellungen = os.path.join(WURZEL, VORTRAG, "werkstatt.json")
     einst_vorher = (io.open(einstellungen, encoding="utf-8").read()
                     if os.path.isfile(einstellungen) else None)
+    # Der Chat liegt seit 5b in .slidewright/chat.json - auch der wird
+    # gesichert: Eine leere Datei verdeckte sonst den Chat des Nutzers
+    chatdatei = os.path.join(spur, "chat.json")
+    chat_vorher = (io.open(chatdatei, encoding="utf-8", newline="").read()
+                   if os.path.isfile(chatdatei) else None)
     try:
         print("== Zugang")
         pruefe("ohne Token", d.ruf("/api/folien", token=False)[0], 403)
@@ -192,37 +197,9 @@ def main():
                d.roh("/%2egit/HEAD")[0], 404)
 
         print("")
-        print("== Unterlagen")
-        code, roh = d.ruf("/api/unterlagen")
-        pruefe("Bestand abrufbar", code, 200)
-        b = json.loads(roh)
-        pruefe("Bestand hat die erwarteten Felder",
-               sorted(b.keys()),
-               ["grenzen", "summe", "summe_aktiv", "unterlagen", "vorlagen"])
-
-        neu = json.dumps({
-            "unterlagen": [{"pfad": "kern", "aktiv": True},
-                           {"pfad": "gibtsnicht", "aktiv": True}],
-            "vorlagen": [{"pfad": VORTRAG}],
-        })
-        code, roh = d.ruf("/api/unterlagen", daten=neu)
-        pruefe("Unterlagen speicherbar", code, 200)
-        b = json.loads(roh)
-        pruefe("zwei Unterlagen zurueck", len(b["unterlagen"]), 2)
-        pruefe("kern/ hat Zeichen", b["unterlagen"][0]["zeichen"] > 1000, True)
-        pruefe("fehlender Pfad als fehlend gemeldet", b["unterlagen"][1]["da"], False)
-        pruefe("Vorlage erkannt", b["vorlagen"][0]["da"], True)
-        pruefe("Summe ist die der vorhandenen",
-               b["summe"] == b["unterlagen"][0]["zeichen"], True)
-
-        code, roh = d.ruf("/api/unterlagen",
-                          daten=json.dumps({"unterlagen": [{"pfad": "kern",
-                                                            "aktiv": False}]}))
-        pruefe("inaktiv zaehlt nicht zur aktiven Summe",
-               json.loads(roh)["summe_aktiv"], 0)
-
-        pruefe("Unsinn wird abgelehnt", d.ruf("/api/unterlagen", daten="[]")[0], 400)
-        pruefe("kein JSON wird abgelehnt", d.ruf("/api/unterlagen", daten="xx")[0], 400)
+        print("== Unterlagen (seit 6a: das Projekt selbst)")
+        pruefe("/api/unterlagen gibt es nicht mehr: GET", d.ruf("/api/unterlagen")[0], 404)
+        pruefe("... und POST", d.ruf("/api/unterlagen", daten=json.dumps({"unterlagen": []}))[0], 404)
 
         print("")
         print("== Schluessel")
@@ -283,12 +260,9 @@ def main():
                (200, [runde]))
         code, roh = d.ruf("/api/chat")
         pruefe("Chat laden", json.loads(roh)["chat"] if code == 200 else code, [runde])
-        d.ruf("/api/unterlagen", daten=json.dumps({"unterlagen": [{"pfad": "kern", "aktiv": False}]}))
-        pruefe("Unterlagen speichern laesst den Chat stehen",
-               json.loads(d.ruf("/api/chat")[1])["chat"], [runde])
         code, roh = d.ruf("/api/chat", daten=json.dumps({"chat": []}))
-        pruefe("die Unterlagen bleiben beim Chat-Speichern",
-               [u["pfad"] for u in json.loads(d.ruf("/api/unterlagen")[1])["unterlagen"]], ["kern"])
+        pruefe("der Chat steht in .slidewright/, nicht in werkstatt.json",
+               os.path.isfile(os.path.join(WURZEL, VORTRAG, ".slidewright", "chat.json")), True)
         pruefe("Chat-Unsinn wird abgelehnt", d.ruf("/api/chat", daten="[]")[0], 400)
         pruefe("Chat speichern ohne Token",
                d.ruf("/api/chat", token=False, daten=json.dumps({"chat": []}))[0], 403)
@@ -464,6 +438,35 @@ def main():
         pruefe("NUL im Pfad: 404 statt abgebrochener Verbindung", vor("/projekt/index.html%00.txt"), 404)
         pruefe("Doppelpunkt (Datenstrom): 404", vor("/projekt/index.html::$DATA"), 404)
         pruefe("Punktordner auch hier zu", vor("/.git/HEAD"), 404)
+        # 6a: Ein Vortrag in der Projektwurzel - daneben liegen Unterlagen.
+        # Hinaus gehen nur Webdateien direkt darin, und kern/
+        pruefe("Wurzel-Ablage: eine .js direkt darin geht", vor("/projekt/bilder.js"), 200)
+        pruefe("Wurzel-Ablage: eigen.css geht", vor("/projekt/eigen.css"), 200)
+        pruefe("Wurzel-Ablage: eine .json nicht", vor("/projekt/werkstatt.json"), 404)
+        unterlage = os.path.join(WURZEL, VORTRAG, "skript-pruefe-dienst")
+        os.makedirs(unterlage, exist_ok=True)
+        try:
+            io.open(os.path.join(unterlage, "kapitel.md"), "w").write("GEHEIM")
+            io.open(os.path.join(unterlage, "code.js"), "w").write("GEHEIM")
+            io.open(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"), "w").write("GEHEIM")
+            pruefe("Wurzel-Ablage: eine Unterlage .md daneben nicht", vor("/projekt/notiz-pruefe-dienst.md"), 404)
+            # Befund 6a: Web-Endung heisst nicht Vortrag
+            io.open(os.path.join(WURZEL, VORTRAG, "loesung-pruefe-dienst.html"), "w").write("GEHEIM")
+            os.makedirs(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), exist_ok=True)
+            io.open(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html", "index.html"), "w").write("GEHEIM")
+            pruefe("Wurzel-Ablage: eine Unterlage .html daneben nicht", vor("/projekt/loesung-pruefe-dienst.html"), 404)
+            pruefe("... auch nicht in anderer Schreibweise", vor("/projekt/LOESUNG-PRUEFE-DIENST.HTML"), 404)
+            pruefe("... und kein Ordner mit Web-Endung", vor("/projekt/abgabe-pruefe-dienst.html/"), 404)
+            pruefe("Wurzel-Ablage: nichts aus einem Unterordner", vor("/projekt/skript-pruefe-dienst/kapitel.md"), 404)
+            pruefe("... auch keine .js darin", vor("/projekt/skript-pruefe-dienst/code.js"), 404)
+            pruefe("... und keine Ordnerliste", vor("/projekt/skript-pruefe-dienst/"), 404)
+        finally:
+            shutil.rmtree(unterlage, ignore_errors=True)
+            os.remove(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"))
+            for rest in ("loesung-pruefe-dienst.html",):
+                if os.path.exists(os.path.join(WURZEL, VORTRAG, rest)):
+                    os.remove(os.path.join(WURZEL, VORTRAG, rest))
+            shutil.rmtree(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), ignore_errors=True)
         pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
@@ -568,13 +571,12 @@ def main():
         # Jeder Endpunkt mit einem Vortragsnamen, den es nicht gibt oder der
         # aus dem Ordner hinaus will
         for name in ("gibtsnicht", "../kern", ".slidewright", "a/b", "", VORTRAG):
-            for pfad in ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf", "/api/lage",
+            for pfad in ("/api/folien", "/api/chat", "/api/verlauf", "/api/lage",
                          "/api/export", "/api/probelauf"):
                 pruefe("GET %s mit fremder Kennung %r: 409" % (pfad, name),
                        d.ruf(pfad, vortrag=name)[0], 409)
         for pfad, daten in (("/api/folien", vorher), ("/api/chat", json.dumps({"chat": []})),
                             ("/api/verlauf", json.dumps({"marke": "x"})),
-                            ("/api/unterlagen", json.dumps({"unterlagen": []})),
                             ("/api/probe", "x")):
             pruefe("POST %s mit fremder Kennung: 409" % pfad,
                    d.ruf(pfad, vortrag="../kern", daten=daten)[0], 409)
@@ -586,7 +588,6 @@ def main():
         pruefe("Chat: chat ist keine Liste", d.ruf("/api/chat", daten=json.dumps({"chat": "x"}))[0], 400)
         pruefe("Schluessel: Liste statt Objekt", d.ruf("/api/schluessel", daten="[]")[0], 400)
         pruefe("Schluessel: kein JSON", d.ruf("/api/schluessel", daten="{")[0], 400)
-        pruefe("Unterlagen: kein JSON", d.ruf("/api/unterlagen", daten="{")[0], 400)
         code, roh = d.ruf("/api/ki", daten="kein json")
         pruefe("Modell: kein JSON gibt einen Satz",
                (code, json.loads(roh).get("ok") if code == 200 else None), (200, False))
@@ -614,6 +615,11 @@ def main():
         else:
             io.open(einstellungen, "w", encoding="utf-8",
                     newline="").write(einst_vorher)
+        if chat_vorher is None:
+            if os.path.isfile(chatdatei):
+                os.remove(chatdatei)
+        else:
+            io.open(chatdatei, "w", encoding="utf-8", newline="").write(chat_vorher)
         if not spur_vorher:
             shutil.rmtree(spur, ignore_errors=True)
         d.aus()
@@ -623,6 +629,9 @@ def main():
     pruefe("folien.js steht wieder wie vorher", jetzt == vorher, True)
     pruefe("werkstatt.json steht wieder wie vorher",
            os.path.isfile(einstellungen) == (einst_vorher is not None), True)
+    pruefe("chat.json steht wieder wie vorher",
+           (io.open(chatdatei, encoding="utf-8", newline="").read() if os.path.isfile(chatdatei) else None)
+           == chat_vorher, True)
 
     extern_pruefen()
 

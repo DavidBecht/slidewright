@@ -97,12 +97,31 @@ def main():
                "vortrag=" not in W.werkstatt_adresse() and "t=" in W.werkstatt_adresse(), True)
         leer = os.path.join(profil, "ohneindex")
         os.makedirs(leer)
-        wirft("ein Ordner ohne index.html wird kein Projekt", W.PJ.ProjektFehler,
-              lambda: W.projekt_setzen(leer))
+        ohne = W.projekt_setzen(leer)
+        pruefe("ein Ordner ohne Vortrag ist ein Projekt - ohne offenen Vortrag (6a)",
+               (ohne["ablage"], ohne["vortrag"], ohne["vortraege"]), (None, None, []))
+        wirft("... dann gibt es keine Ablage", W.Gewechselt, lambda: W.vortragsordner(ohne["kennung"]))
+        pruefe("... und die Adresse ist die der Startseite", "vortrag=" in W.werkstatt_adresse(), False)
+        wirft("einen Vortrag, den es dort nicht gibt", W.PJ.ProjektFehler, lambda: W.projekt_setzen(leer, "x"))
+        wirft("einen Ordner, den es nicht gibt", W.PJ.ProjektFehler,
+              lambda: W.projekt_setzen(os.path.join(profil, "gibtsnicht")))
         vorlage = os.path.join(W.WURZEL, "vorlage")
         pr = W.projekt_setzen(vorlage)
         pruefe("Projekt gesetzt: Ordner und Name", (pr["ordner"], pr["name"]),
                (os.path.realpath(vorlage), "vorlage"))
+        pruefe("ein Vortragsordner ist sein eigener Vortrag (Wurzel-Ablage)",
+               (pr["vortrag"], pr["ablage"]), ("", os.path.realpath(vorlage)))
+        pruefe("gesperrt: die Werkstatt selbst, nicht vorlage/",
+               (W.A.gesperrt(os.path.join(W.WURZEL, "kern", "x")), W.A.gesperrt(os.path.join(W.WURZEL, "werkstatt")),
+                W.A.gesperrt(vorlage)), (True, True, False))
+        W.GEBUENDELT = True
+        try:
+            W.projekt_setzen(leer)
+            pruefe("portabel: der ganze Programmordner gesperrt, auch wenn ein Projekt ihn enthaelt",
+                   W.A.gesperrt(vorlage) and W.A.gesperrt(W.WURZEL) and not W.A.gesperrt(leer), True)
+        finally:
+            W.GEBUENDELT = False
+        pr = W.projekt_setzen(vorlage)
         pruefe("die Kennung ist zufaellig und lang genug", len(pr["kennung"]) >= 10, True)
         pruefe("mit der Kennung: der Ordner", W.vortragsordner(pr["kennung"]), pr["ordner"])
         for falsch in ("", "vorlage", pr["kennung"] + "x", pr["kennung"][:-1], None):
@@ -154,7 +173,7 @@ def main():
 
         print("== Start: Name oder Pfad")
         pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), vorlage)
-        wirft("ein Ordner ohne index.html", ValueError, lambda: W.ordner_zum_start(leer))
+        pruefe("ein Ordner ohne index.html ist ein Projekt", W.ordner_zum_start(leer), leer)
         wirft("einen, den es nicht gibt", ValueError, lambda: W.ordner_zum_start("gibtsnicht"))
         fremd = os.path.join(profil, "aussen", "fremd")
         os.makedirs(fremd)
@@ -257,7 +276,8 @@ def main():
         print("== Start mit falschen Argumenten")
         echt_argv = sys.argv
         for argv, was in ((["werkstatt.py", "gibtsnicht", "--kein-fenster"], "unbekannter Vortrag"),
-                          (["werkstatt.py", leer, "--kein-fenster"], "Pfad ohne index.html")):
+                          (["werkstatt.py", os.path.join(leer, "gibtsnicht"), "--kein-fenster"],
+                           "Pfad, den es nicht gibt")):
             sys.argv = argv
             wirft("Start: " + was, SystemExit, W.main)
         sys.argv = echt_argv

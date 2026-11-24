@@ -269,13 +269,17 @@ aside {
    man nicht. */
 #liste {
   border-right: 1px solid var(--linie);
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   padding-bottom: 12px;
 }
-
-#folienliste { overflow-y: auto; }
+#liste > * { flex: none; }
+/* Nur die Folienliste waechst und scrollt - was darueber steht (Projekt,
+   Vortraege), bleibt so hoch wie sein Inhalt */
+#liste > #folienliste { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#vortraege { margin-bottom: 10px; }
+#vortragliste { max-height: 28vh; overflow-y: auto; margin: 0; }
 #liste > .hinweis { display: none; }
 #felder { border-left: 1px solid var(--linie); padding: 10px 0 20px; }
 

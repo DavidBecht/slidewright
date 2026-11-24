@@ -137,7 +137,19 @@ def main():
         pruefe("vertraut: ein anderer nicht", PJ.vertraut(heim), False)
         wirft("vertrauen prueft vorher", lambda: PJ.vertrauen(heim), "Benutzerordner")
         os.remove(os.path.join(b, "index.html"))
-        pruefe("ohne index.html: steht da, als fehlend", [p["fehlt"] for p in PJ.liste()], [False, True])
+        pruefe("ohne index.html ist es weiter ein Projekt (6a: Unterlagen)", [p["fehlt"] for p in PJ.liste()],
+               [False, False])
+        PJ.aktiv_merken(a, "vortraege/x")
+        pruefe("der offene Vortrag wird gemerkt", PJ.aktiv(a), "vortraege/x")
+        PJ.vertrauen(a)
+        pruefe("... und bleibt beim Wiederoeffnen", PJ.aktiv(a), "vortraege/x")
+        PJ.aktiv_merken(os.path.join(tmp, "fremd"), "y")
+        pruefe("nur fuer ein Projekt, dem vertraut wird", PJ.aktiv(os.path.join(tmp, "fremd")), None)
+        import json as _j
+        pruefe("projekte.json hat Version 2",
+               _j.load(io.open(os.path.join(S.ordner(), "projekte.json"), encoding="utf-8")).get("version"), 2)
+        shutil.rmtree(b)
+        pruefe("ein geloeschter Ordner steht als fehlend da", [p["fehlt"] for p in PJ.liste()], [False, True])
         PJ.vergessen(b)
         pruefe("vergessen", [p["name"] for p in PJ.liste()], ["a"])
         PJ.vergessen(os.path.join(tmp, "gab-es-nie"))
@@ -154,69 +166,43 @@ def main():
         io.open(datei, "w").write(json.dumps({"projekte": [{"pfad": a}, {"kaputt": 1}, "x"]}))
         pruefe("Unsinn darin wird uebergangen", [p["name"] for p in PJ.liste()], ["a"])
 
-        print("== Neu aus der Vorlage")
+        print("== Neues Projekt: ein leerer Ordner")
         eltern = os.path.join(tmp, "neu")
         os.makedirs(eltern)
-        ziel = PJ.neu_aus_vorlage(eltern, "Pipelining 4AHIF", WURZEL)
+        ziel = PJ.neu_ordner(eltern, "Pipelining 4AHIF")
         pruefe("der Ordner entsteht", ziel, os.path.join(eltern, "Pipelining 4AHIF"))
-        for d in ("index.html", "folien.js", "eigen.css", "bilder.js",
-                  os.path.join("kern", "vortrag.js"), os.path.join("kern", "stil.css"),
-                  os.path.join("kern", "helfer.js")):
-            pruefe("mit " + d, os.path.isfile(os.path.join(ziel, d)), True)
-        pruefe("ohne werkstatt.json der Vorlage", os.path.exists(os.path.join(ziel, "werkstatt.json")), False)
-        pruefe("ohne ihren Verlauf", os.path.exists(os.path.join(ziel, ".slidewright")), False)
-        index = io.open(os.path.join(ziel, "index.html"), encoding="utf-8").read()
-        pruefe("die index.html laedt kern/ statt ../kern/",
-               ("'../kern/" not in index and '"../kern/' not in index and "'kern/helfer.js'" in index
-                and 'href="kern/stil.css"' in index), True)
-        pruefe("kern/ ist eine echte Kopie",
-               io.open(os.path.join(ziel, "kern", "vortrag.js"), "rb").read() ==
-               io.open(os.path.join(WURZEL, "kern", "vortrag.js"), "rb").read(), True)
-        pruefe("der Lizenzhinweis reist mit", "MIT" in io.open(os.path.join(ziel, "kern", "vortrag.js"),
-                                                                encoding="utf-8").read(2000), True)
-        pruefe("die Vorlage selbst ist unveraendert",
-               "'../kern/helfer.js'" in io.open(os.path.join(WURZEL, "vorlage", "index.html"),
-                                                encoding="utf-8").read(), True)
-        pruefe("es ist ein Vortrag", PJ.ist_vortrag(ziel), True)
-        wirft("denselben Namen noch einmal", lambda: PJ.neu_aus_vorlage(eltern, "Pipelining 4AHIF", WURZEL),
+        pruefe("... leer", os.listdir(ziel), [])
+        wirft("denselben Namen noch einmal", lambda: PJ.neu_ordner(eltern, "Pipelining 4AHIF"),
               "gibt es dort schon")
         for falsch in ("", "   ", "a/b", "a\\b", "C:", "x?", ".versteckt", "punkt.",
                        "CON", "con", "NUL", "Aux.txt", "COM1", "lpt9", "conin$", "CONOUT$",
                        "a\u202egpj.exe", "null\u200bbreite", "tab\tzeichen",
                        "x" * 81, "neu\nzeile"):
-            wirft("unbrauchbarer Name %r" % falsch, lambda f=falsch: PJ.neu_aus_vorlage(eltern, f, WURZEL),
+            wirft("unbrauchbarer Name %r" % falsch, lambda f=falsch: PJ.neu_ordner(eltern, f),
                   "Name")
         pruefe("... und davon ist nichts liegen geblieben", sorted(os.listdir(eltern)), ["Pipelining 4AHIF"])
         pruefe("Namen, die nur so aehnlich klingen, gehen",
-               [os.path.basename(PJ.neu_aus_vorlage(eltern, n, WURZEL)) for n in ("Console", "Auxiliar", "com10")],
+               [os.path.basename(PJ.neu_ordner(eltern, n)) for n in ("Console", "Auxiliar", "com10")],
                ["Console", "Auxiliar", "com10"])
         # Befund 3: erst pruefen, dann schreiben
         appdata = os.environ["APPDATA"]
         os.makedirs(appdata, exist_ok=True)
         wirft("in den Einstellungen von Slidewright: abgelehnt",
-              lambda: PJ.neu_aus_vorlage(S.ordner(), "boese", WURZEL), "")
+              lambda: PJ.neu_ordner(S.ordner(), "boese"), "")
         pruefe("... und nichts angelegt", os.path.exists(os.path.join(S.ordner(), "boese")), False)
         if os.environ.get("WINDIR"):
             wirft("in einem Systemordner: abgelehnt, bevor etwas entsteht",
-                  lambda: PJ.neu_aus_vorlage(os.environ["WINDIR"], "boese", WURZEL), "System")
-        wirft("eltern relativ", lambda: PJ.neu_aus_vorlage("neu", "x", WURZEL), "vollstaendig")
-        wirft("eltern als Netzwerkpfad", lambda: PJ.neu_aus_vorlage("\\/127.0.0.1/C$/x", "x", WURZEL), "Netzwerk")
-        gross = PJ.neu_aus_vorlage(eltern.upper() if os.name == "nt" else eltern, "Schreibweise", WURZEL)
+                  lambda: PJ.neu_ordner(os.environ["WINDIR"], "boese"), "System")
+        wirft("eltern relativ", lambda: PJ.neu_ordner("neu", "x"), "vollstaendig")
+        wirft("eltern als Netzwerkpfad", lambda: PJ.neu_ordner("\\/127.0.0.1/C$/x", "x"), "Netzwerk")
+        gross = PJ.neu_ordner(eltern.upper() if os.name == "nt" else eltern, "Schreibweise")
         pruefe("der neue Pfad behaelt die Schreibweise des Namens", os.path.basename(gross), "Schreibweise")
         wirft("in einem Ordner, den es nicht gibt",
-              lambda: PJ.neu_aus_vorlage(os.path.join(tmp, "nix"), "x", WURZEL), "gibt es nicht")
+              lambda: PJ.neu_ordner(os.path.join(tmp, "nix"), "x"), "gibt es nicht")
         pruefe("Leerraum am Rand wird abgeschnitten",
-               os.path.basename(PJ.neu_aus_vorlage(eltern, "  Rand  ", WURZEL)), "Rand")
+               os.path.basename(PJ.neu_ordner(eltern, "  Rand  ")), "Rand")
         pruefe("Umlaute und Leerzeichen im Namen gehen",
-               os.path.isdir(PJ.neu_aus_vorlage(eltern, "Größe & Maß 2026", WURZEL)), True)
-        kaputt = os.path.join(tmp, "kaputte-wurzel")
-        os.makedirs(os.path.join(kaputt, "vorlage"))
-        try:
-            PJ.neu_aus_vorlage(eltern, "halb", kaputt)
-            pruefe("ohne kern/ in der Wurzel: Fehler", False, True)
-        except Exception:                                     # noqa: BLE001
-            pruefe("ohne kern/ in der Wurzel: Fehler, und nichts bleibt halb liegen",
-                   os.path.exists(os.path.join(eltern, "halb")), False)
+               os.path.isdir(PJ.neu_ordner(eltern, "Größe & Maß 2026")), True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

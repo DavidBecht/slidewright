@@ -5,6 +5,18 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Ein Projekt ist ein Ordner mit Unterlagen, Vorträge liegen darin
+
+Ein Projekt ist jetzt der Ordner mit deinen Unterlagen — Skripten,
+Übungen, anderen Vorträgen. Das Modell darf darin lesen; geschrieben wird
+nur in die Vorträge darin. Links stehen die Vorträge des Projekts, ein
+Klick öffnet einen anderen, „+“ legt einen neuen an (vorgeschlagen:
+`vortraege/<Name>`, mit eigener Kopie von `kern/`). „Neues Projekt“ legt
+einen leeren Ordner an. Ein Vortragsordner wie früher öffnet sich weiter
+als sein eigenes Projekt. Die Felder *Unterlagen* und *Vorlagen* sind
+weg — sie sind jetzt das Projekt selbst. Die Vorschau liefert nur den
+Vortrag aus, nie die Unterlagen daneben.
+
 ### Neu, nur für den eigenen Rechner: das Modell über das Abo
 
 Oben in der Kopfleiste wählbar: API-Schlüssel oder claude.ai-Abo über
