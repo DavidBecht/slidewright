@@ -235,7 +235,7 @@ def nicht_im_programm(ordner):
     """In der portablen Fassung ist der Programmordner nur zum Lesen da."""
     if GEBUENDELT and unterhalb(ordner, WURZEL):
         raise PJ.ProjektFehler("Dieser Ordner gehoert zum Programm und wird nicht beschrieben. "
-                               "Mit „Neues Projekt“ entsteht eine Kopie der Vorlage.")
+                               "Ein eigener Vortrag entsteht in einem Projekt mit „Neuer Vortrag“.")
 
 
 def projekt_setzen(ordner, vortrag=None):
