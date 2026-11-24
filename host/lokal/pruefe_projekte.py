@@ -73,6 +73,16 @@ def main():
         wirft("kein Text", lambda: PJ.pruefen(None), "Kein Ordner")
         wirft("gibt es nicht", lambda: PJ.pruefen(os.path.join(tmp, "nix")), "gibt es nicht")
         wirft("ein Netzwerkpfad", lambda: PJ.pruefen("\\\\server\\freigabe"), "Netzwerk")
+        # Befund 2 des sicherheits-pruefer: gemischte Schraegstriche
+        for unc in ("\\/127.0.0.1/C$/Windows", "/\\127.0.0.1\\C$\\Users", "//server/x",
+                    "\\\\?\\UNC\\server\\x"):
+            wirft("Netzwerkpfad %r" % unc, lambda u=unc: PJ.pruefen(u), "Netzwerk")
+        pruefe("netzpfad() erkennt jede Schreibweise",
+               [PJ.netzpfad(x) for x in ("\\\\a\\b", "//a/b", "\\/a/b", "/\\a\\b", "C:\\a", "/a")],
+               [True, True, True, True, False, False])
+        # Befund 6: nur vollstaendige Pfade
+        for halb in ("C:", "relativ\\ordner", "\\ohne\\laufwerk", ".", "a\x00b"):
+            wirft("kein vollstaendiger Pfad: %r" % halb, lambda h=halb: PJ.pruefen(h), "")
         wirft("ein ganzes Laufwerk", lambda: PJ.pruefen(os.path.splitdrive(tmp)[0] + os.sep), "Laufwerk")
         wirft("der ganze Benutzerordner", lambda: PJ.pruefen(heim), "Benutzerordner")
         wirft("der Temp-Ordner selbst", lambda: PJ.pruefen(tempfile.gettempdir()), "Temp")
@@ -171,10 +181,28 @@ def main():
         wirft("denselben Namen noch einmal", lambda: PJ.neu_aus_vorlage(eltern, "Pipelining 4AHIF", WURZEL),
               "gibt es dort schon")
         for falsch in ("", "   ", "a/b", "a\\b", "C:", "x?", ".versteckt", "punkt.",
+                       "CON", "con", "NUL", "Aux.txt", "COM1", "lpt9", "conin$", "CONOUT$",
+                       "a\u202egpj.exe", "null\u200bbreite", "tab\tzeichen",
                        "x" * 81, "neu\nzeile"):
             wirft("unbrauchbarer Name %r" % falsch, lambda f=falsch: PJ.neu_aus_vorlage(eltern, f, WURZEL),
                   "Name")
         pruefe("... und davon ist nichts liegen geblieben", sorted(os.listdir(eltern)), ["Pipelining 4AHIF"])
+        pruefe("Namen, die nur so aehnlich klingen, gehen",
+               [os.path.basename(PJ.neu_aus_vorlage(eltern, n, WURZEL)) for n in ("Console", "Auxiliar", "com10")],
+               ["Console", "Auxiliar", "com10"])
+        # Befund 3: erst pruefen, dann schreiben
+        appdata = os.environ["APPDATA"]
+        os.makedirs(appdata, exist_ok=True)
+        wirft("in den Einstellungen von Slidewright: abgelehnt",
+              lambda: PJ.neu_aus_vorlage(S.ordner(), "boese", WURZEL), "")
+        pruefe("... und nichts angelegt", os.path.exists(os.path.join(S.ordner(), "boese")), False)
+        if os.environ.get("WINDIR"):
+            wirft("in einem Systemordner: abgelehnt, bevor etwas entsteht",
+                  lambda: PJ.neu_aus_vorlage(os.environ["WINDIR"], "boese", WURZEL), "System")
+        wirft("eltern relativ", lambda: PJ.neu_aus_vorlage("neu", "x", WURZEL), "vollstaendig")
+        wirft("eltern als Netzwerkpfad", lambda: PJ.neu_aus_vorlage("\\/127.0.0.1/C$/x", "x", WURZEL), "Netzwerk")
+        gross = PJ.neu_aus_vorlage(eltern.upper() if os.name == "nt" else eltern, "Schreibweise", WURZEL)
+        pruefe("der neue Pfad behaelt die Schreibweise des Namens", os.path.basename(gross), "Schreibweise")
         wirft("in einem Ordner, den es nicht gibt",
               lambda: PJ.neu_aus_vorlage(os.path.join(tmp, "nix"), "x", WURZEL), "gibt es nicht")
         pruefe("Leerraum am Rand wird abgeschnitten",

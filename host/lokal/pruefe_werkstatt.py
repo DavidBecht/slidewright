@@ -128,6 +128,18 @@ def main():
         pruefe("werkstatt/ ist kein Vortrag", "werkstatt" in W.vortraege(), False)
         pruefe("die Vorlage ist einer", "vorlage" in W.vortraege(), True)
 
+        print("== Proben gehoeren zu einem Projekt (Befund 5)")
+        W.projekt_setzen(vorlage)
+        jetzt = W.PROJEKT["kennung"]
+        W.PROBEN["passt"] = (jetzt, "text-a")
+        W.PROBEN["alt"] = ("andere-kennung", "text-b")
+        pruefe("eine Probe dieses Projekts gilt", W.probe_gilt("passt"), "text-a")
+        pruefe("eine Probe, die erst nach dem Wechsel ankam, gilt nicht", W.probe_gilt("alt"), None)
+        pruefe("eine unbekannte gilt nicht", W.probe_gilt("gibtsnicht"), None)
+        W.PROJEKT = None
+        pruefe("ohne Projekt gilt keine", W.probe_gilt("passt"), None)
+        W.PROBEN.clear()
+
         print("== Die portable Fassung: das Programm wird nicht beschrieben")
         W.GEBUENDELT = True
         wirft("die Vorlage im Programm wird kein Projekt", W.PJ.ProjektFehler,
@@ -205,6 +217,17 @@ def main():
 
         W.subprocess.run = lambda *a, **k: Fertig(0, "  C:/da/datei.txt \n")
         pruefe("gewaehlt: der Pfad", W.waehler_oeffnen("datei"), "C:/da/datei.txt")
+        # Befund 7: der Pruefschalter wirkt nur mit --pruefmodus
+        attrappe = os.path.join(profil, "auswahl.txt")
+        io.open(attrappe, "w").write("C:/aus/der/attrappe")
+        os.environ["SW_PRUEF_WAEHLER"] = attrappe
+        W.PRUEFMODUS = False
+        pruefe("SW_PRUEF_WAEHLER ohne --pruefmodus: wird nicht beachtet",
+               W.waehler_oeffnen("datei"), "C:/da/datei.txt")
+        W.PRUEFMODUS = True
+        pruefe("mit --pruefmodus: die Attrappe", W.waehler_oeffnen("datei"), "C:/aus/der/attrappe")
+        W.PRUEFMODUS = False
+        del os.environ["SW_PRUEF_WAEHLER"]
         W.subprocess.run = lambda *a, **k: Fertig(0, "")
         pruefe("abgebrochen: None", W.waehler_oeffnen("ordner"), None)
         W.subprocess.run = lambda *a, **k: Fertig(1, "x")

@@ -31,7 +31,20 @@ Benutzerordner, nie im Projekt.
 
 **Sicherheit:** Bei einem Vortrag außerhalb von Slidewright ging bisher sein
 ganzer Elternordner an die Vorschau (`/extern/`). Jetzt nur noch sein
-eigener Ordner und `kern/`.
+eigener Ordner und `kern/`. Die Prüfung des `sicherheits-pruefer` fand
+dazu fünf Lücken im neuen Code — ein Umweg über `..%2f` am Hauptport,
+Netzwerkpfade in gemischter Schreibweise, „Neues Projekt“ in gesperrten
+Ordnern, Proben über einen Wechsel hinweg, ein NUL im Pfad — alle behoben
+und mit Prüffällen belegt.
+
+### Neu: Slidewright als portabler Ordner
+
+`python werkzeug/zip_bauen.py` baut `dist/Slidewright-<version>-win64.zip`
+(etwa 20 MB): auspacken, `Slidewright.cmd` doppelklicken — kein Python
+nötig, keine Installation, kein Adminrecht. Darin Python 3.15.2
+(embeddable) mit allen Paketen. In den Programmordner wird nie
+geschrieben; die Vorlage darin wird nur kopiert. Der Dateidialog ist jetzt
+der des Explorers (ohne tkinter).
 
 ### Neu: Veröffentlichen — ein Vortrag als eine Datei
 

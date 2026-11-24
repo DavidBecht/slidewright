@@ -56,6 +56,10 @@ WURZEL = os.path.dirname(os.path.dirname(HIER))
 # Wurzel. Dann ist sie das Programm und nur zum Lesen da: Projekte liegen
 # woanders, und die Vorlage darin wird nur kopiert, nie selbst beschrieben.
 GEBUENDELT = os.path.isfile(os.path.join(WURZEL, "gebuendelt.json"))
+
+# Nur fuer die Pruefungen (--pruefmodus): Dann ersetzt SW_PRUEF_WAEHLER den
+# Dateidialog. Ohne den Schalter wird die Variable nicht beachtet.
+PRUEFMODUS = False
 HOST_JS = os.path.join(HIER, "host.js")
 
 # Pro Start neu. Jeder /api/-Aufruf muss ihn mitbringen.
@@ -251,6 +255,14 @@ def ordner_zum_start(angabe):
     return pfad
 
 
+def probe_gilt(nr):
+    """Der Text einer Probe - nur, wenn sie zum offenen Projekt gehoert."""
+    eintrag = PROBEN.get(nr)
+    if not eintrag or not PROJEKT or eintrag[0] != PROJEKT["kennung"]:
+        return None
+    return eintrag[1]
+
+
 def vorschau_adresse():
     return "http://127.0.0.1:%d%sindex.html" % (VORSCHAU_PORT or 0, PROJEKT_PRAEFIX)
 
@@ -299,11 +311,13 @@ def waehler_oeffnen(art):
     umgeht das, stirbt mit dem Dialog und kann den Dienst nicht mitreissen.
     Ohne tkinter, weil das Python der portablen Fassung keines mitbringt.
 
-    Nur fuer die Pruefungen: Zeigt SW_PRUEF_WAEHLER auf eine Datei, ist ihr
-    Inhalt die Auswahl (leer: abgebrochen). Ein Dialog des Betriebssystems
-    liesse sich ohne Fenster nicht bedienen.
+    Nur fuer die Pruefungen: Mit --pruefmodus und SW_PRUEF_WAEHLER auf eine
+    Datei ist ihr Inhalt die Auswahl (leer: abgebrochen). Ein Dialog des
+    Betriebssystems liesse sich ohne Fenster nicht bedienen. Ohne den
+    Startschalter wird die Variable nicht beachtet - eine uebrig gebliebene
+    darf nie still einen Pfad waehlen.
     """
-    attrappe = os.environ.get("SW_PRUEF_WAEHLER")
+    attrappe = os.environ.get("SW_PRUEF_WAEHLER") if PRUEFMODUS else None
     if attrappe:
         try:
             with open(attrappe, encoding="utf-8") as f:
@@ -417,7 +431,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         Werkstatt (fuer Vortraege, die ../kern/ laden), /werkstatt/ und
         /docs/ die Werkstatt selbst. Sonst gibt es nichts."""
         rein = urllib.parse.unquote(urllib.parse.urlparse(pfad).path)
-        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT:
+        # Erst nach dem Dekodieren pruefen: "..%2f" ist "../", und ein NUL
+        # liesse open() werfen und die Verbindung ohne Antwort enden
+        if "\x00" in rein or "\\" in rein or ":" in rein or \
+                any(t == ".." for t in rein.split("/")):
+            return None
+        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT and not PJ.netzpfad(PROJEKT["ordner"]):
             basis, rest = PROJEKT["ordner"], rein[len(PROJEKT_PRAEFIX):]
         elif rein.startswith(KERN_PRAEFIX):
             basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
@@ -471,11 +490,19 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         dieselbe Herkunft wie die Werkstatt - mit Token, Schreibweg und
         Schluessel (nachgestellt vom sicherheits-pruefer).
         """
-        if pfad.startswith("/werkstatt/") or pfad == "/docs/vortrag-bauen.md":
+        # Auf dem aufgeloesten Pfad pruefen, nicht auf dem rohen: Mit
+        # "/werkstatt/..%2fvorlage/folien.js" kam sonst jeder Vortrag
+        # neben kern/ ueber den Hauptport (sicherheits-pruefer, 5a)
+        ab = self._abbildung(self.path)
+        if not ab:
+            return False
+        voll = os.path.normcase(os.path.realpath(ab[1]))
+        if unterhalb(voll, os.path.join(WURZEL, "werkstatt")) or \
+                voll == os.path.normcase(os.path.realpath(os.path.join(WURZEL, "docs", "vortrag-bauen.md"))):
             return True
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) and
-                (frage.get("probe") or [""])[0] in PROBEN)
+                probe_gilt((frage.get("probe") or [""])[0]) is not None)
 
     def _statisch_verboten(self):
         """Darf diese Adresse als Datei ausgeliefert werden?"""
@@ -943,7 +970,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, str(e))
             return
         nr = secrets.token_urlsafe(9)
-        PROBEN[nr] = text
+        # Die Probe gehoert zum Projekt dieser Anfrage. Kommt sie erst nach
+        # einem Wechsel an, gilt sie im neuen Projekt nicht (probe_gilt)
+        PROBEN[nr] = (vortrag, text)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
         self._json({"probe": nr, "url": self._probe_adresse(vortrag, nr)})
@@ -960,7 +989,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             vortrag = self._vortrag()
             vortragsordner(vortrag)
             folie = int((frage.get("folie") or ["1"])[0])
-            if nr not in PROBEN:
+            if probe_gilt(nr) is None:
                 raise ValueError("Diese Probe gibt es nicht (mehr).")
         except Exception as e:
             return self._json({"ok": False, "fehler": [str(e)]})
@@ -976,7 +1005,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         """Die index.html eines Vortrags, aber mit enger CSP: Hier laeuft ein
         Vorschlag, den noch niemand uebernommen hat."""
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        if self._statisch_verboten() or (frage.get("probe") or [""])[0] not in PROBEN:
+        if self._statisch_verboten() or probe_gilt((frage.get("probe") or [""])[0]) is None:
             self.send_error(404)
             return
         try:
@@ -993,7 +1022,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(daten)
 
     def _probe_liefern(self, frage):
-        text = PROBEN.get((frage.get("probe") or [""])[0])
+        text = probe_gilt((frage.get("probe") or [""])[0])
         if text is None:
             self.send_error(404, "Diese Probe gibt es nicht (mehr).")
             return
@@ -1163,11 +1192,19 @@ def main():
                              "claude.ai-Abo starten statt ueber den API-Schluessel "
                              "- nur fuer den eigenen Rechner; umstellbar in der "
                              "Oberflaeche")
+    parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
 
-    global PORT, MODELLWEG
+    global PORT, MODELLWEG, PRUEFMODUS
+    PRUEFMODUS = a.pruefmodus
+    if PRUEFMODUS:
+        print("[werkstatt] PRUEFMODUS - der Dateidialog kommt aus SW_PRUEF_WAEHLER. "
+              "Nur fuer automatische Pruefungen.")
+    elif os.environ.get("SW_PRUEF_WAEHLER"):
+        print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
+              "nicht beachtet.")
     # Ein Projekt beim Start: ein Name neben kern/ oder ein Pfad. Wer es
     # so angibt, hat gewaehlt - eine Rueckfrage (Sammelordner) entfaellt.
     if a.vortrag:

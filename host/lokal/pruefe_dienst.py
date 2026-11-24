@@ -163,6 +163,13 @@ def main():
         pruefe("Hauptport: keine folien.js", d.roh("/projekt/folien.js")[0], 404)
         pruefe("Hauptport: auch nicht unter dem alten Namen", d.roh("/" + VORTRAG + "/index.html")[0], 404)
         pruefe("Hauptport: kein kern/ ohne Probe", d.roh("/kern/vortrag.js")[0], 404)
+        # Befund 1 des sicherheits-pruefer (5a): der rohe Pfad beginnt mit
+        # /werkstatt/, der aufgeloeste liegt daneben
+        for umweg in ("/werkstatt/..%2fvorlage/index.html", "/werkstatt/..%2f" + VORTRAG + "/folien.js",
+                      "/werkstatt/%2e%2e/" + VORTRAG + "/folien.js", "/werkstatt/..%2fhost/lokal/werkstatt.py",
+                      "/werkstatt/..%2fCLAUDE.md", "/werkstatt/..%5cCLAUDE.md", "/werkstatt/%252e%252e/CLAUDE.md",
+                      "/docs/..%2fCLAUDE.md", "/werkstatt/ui/..%2f..%2fkern/vortrag.js"):
+            pruefe("Hauptport: kein Umweg " + umweg, d.roh(umweg)[0], 404)
         pruefe("Hauptport: kein kern/", d.roh("/kern/vortrag.js")[0], 404)
         pruefe("Hauptport: auch nicht mit erfundener Probe",
                d.roh("/projekt/index.html?probe=geraten")[0], 404)
@@ -398,6 +405,8 @@ def main():
                     return a.status
             except urllib.error.HTTPError as e:
                 return e.code
+            except (urllib.error.URLError, OSError) as e:
+                return "abgebrochen (%s)" % type(e).__name__
         pruefe("liefert den Vortrag aus", vor(d.vorschau[len(vb):]), 200)
         pruefe("und kern/", vor("/kern/vortrag.js"), 200)
         pruefe("aber keine API", vor("/api/folien?t=" + d.token + "&vortrag=" + d.kennung), 404)
@@ -408,6 +417,9 @@ def main():
         pruefe("nichts unter dem alten Namen", vor("/" + VORTRAG + "/index.html"), 404)
         pruefe("kern/ fuer Vortraege, die ../kern/ laden", vor("/kern/vortrag.js"), 200)
         pruefe("aber nichts neben kern/", vor("/kern/../werkstatt/ui/index.html"), 404)
+        # Befund 4: ein NUL beendete die Verbindung ohne Antwort
+        pruefe("NUL im Pfad: 404 statt abgebrochener Verbindung", vor("/projekt/index.html%00.txt"), 404)
+        pruefe("Doppelpunkt (Datenstrom): 404", vor("/projekt/index.html::$DATA"), 404)
         pruefe("Punktordner auch hier zu", vor("/.git/HEAD"), 404)
         pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 

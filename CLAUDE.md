@@ -345,11 +345,32 @@ kopiert, nie an Ort und Stelle geöffnet. Der Dateidialog geht unter
 Windows über `ctypes` statt `tkinter` (fehlt im Embeddable-Paket) und ruft
 nicht mehr `python -c`.
 
-**Das Bauskript** `werkzeug/zip_bauen.py` (nur Standardbibliothek): Python
-embeddable und Wheels mit URL und SHA256 aus einer gepinnten Liste,
-einmal heruntergeladen nach `.bau/` (ignoriert), danach ohne Netz; Wheels
-direkt nach `python/Lib/site-packages` entpackt, kein pip; Zip
-deterministisch (sortiert, feste Zeitstempel).
+**Das Bauskript steht** (24. November 2026): `werkzeug/zip_bauen.py`, nur
+Standardbibliothek.
+
+- `--holen` sucht die neueste Python-Fassung mit Embeddable-Paket (heute
+  **3.15.2**; 3.16 gibt es nur als Vorabversion), lädt sie und die Pakete
+  (`pip download`, nur fertige Wheels für `win_amd64`) nach `.bau/` und
+  schreibt die Prüfsummen nach `werkzeug/zip_bauen.sperre` (eingecheckt).
+- Ohne Schalter wird gebaut, ohne Netz: Python und Pakete müssen zur
+  Sperre passen; die Dateien des Programms kommen aus dem **eingecheckten**
+  Stand (`git show HEAD:…`), nie aus der Arbeitskopie. Wheels werden direkt
+  nach `python/Lib/site-packages` entpackt, die `._pth` bekommt diese
+  Zeile dazu. `DRITTE-LIZENZEN.txt` sammelt die Lizenz von Python und die
+  jedes Pakets. Das Zip ist reproduzierbar (sortiert, feste Zeitstempel).
+  Ergebnis: `dist/Slidewright-<version>-win64.zip`, etwa 20 MB.
+- `--pruefen` packt es aus und startet es mit leerem `PATH`, ohne
+  `PYTHON*`-Variablen: Oberfläche da, `anthropic` ladbar, neues Projekt
+  anlegbar, die Vorlage im Programm als Projekt abgelehnt — und der
+  Programmordner danach Byte für Byte unverändert (auch kein
+  `__pycache__`: `pythonw -B` im Starter, `sys.dont_write_bytecode` in
+  `werkstatt.py`).
+- Der Dateidialog kommt aus `host/lokal/dialog.py`: der Dialog des
+  Explorers über COM (`ctypes`), tkinter nur als Rückfall.
+  `pruefe_dialog.py` zeigt ihn einmal kurz und bedient ihn selbst.
+- **Offen:** Start in Windows Sandbox (ein Rechner ohne je installiertes
+  Python), Defender-Prüfung, und das Fenster selbst (Edge im App-Modus)
+  aus dem Zip — beides von Hand.
 
 ## Ein Vortrag als eine Datei
 
@@ -541,6 +562,7 @@ werkzeug/
   werkstatt_bild.py  die Werkstatt selbst als PNG, samt Konsole
   cdp.py           Chrome ohne Fenster fernsteuern, ohne fremde Bibliothek
   abdeckung.py     alle Prüfungen laufen lassen und messen, was sie abdecken
+  zip_bauen.py     der portable Ordner als Zip (--holen, --pruefen)
   js_pruefen.py    Syntax aller .js, mit dem Node aus VS Code
 docs/
   vortrag-bauen.md die Anleitung zum Bauen eines Vortrags
@@ -561,6 +583,7 @@ host/lokal/
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
+  dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
@@ -806,8 +829,10 @@ Bevor etwas als fertig gilt:
   `fern.html` und einem Durchlauf der Vorlage. Der Dienst wird hart beendet
   — was in den letzten 0,2 s lief, kann fehlen, die Zahlen schwanken um
   etwa einen Prozentpunkt.
-- Vor einem Release des Zips: Start in Windows Sandbox (ohne Python),
-  `pruefe_dienst.py` gegen den ausgepackten Ordner.
+- Vor einem Release des Zips: `python werkzeug/zip_bauen.py --pruefen`
+  läuft durch; dazu einmal von Hand in Windows Sandbox starten.
+- `python host/lokal/pruefe_dialog.py` nach Änderungen am Dateidialog —
+  zeigt ihn kurz auf dem Bildschirm (`--still`: nur anlegen).
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
 
 ## Arbeitsweise
@@ -907,8 +932,8 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   `projekte.json`, letzte Projekte, „Neu aus Vorlage“ mit `kern/`-Kopie,
   Wechsel im Dienst, Start ohne Argument mit Startseite. Noch keine
   Lesewerkzeuge. Offen daraus: „kern/ aktualisieren“ (siehe *Projekte*).
-- **Danach das Zip** (siehe *Ausgeliefert wird ein portabler Ordner*):
-  erst Programm und Projekte trennen, dann `werkzeug/zip_bauen.py`.
+- **Das Zip** ✓ *steht* (siehe *Ausgeliefert wird ein portabler Ordner*);
+  offen ist der Start in Windows Sandbox.
 - **5b · Lesen.** `lesen.py`, Live-Anzeige, Obergrenze, Stopp — zuerst
   über das Abo, weil sich nur dort echt probieren lässt.
 - **5c · Neue Folien.** Schema mit `art` (`aendern` / `einfuegen` /
@@ -994,6 +1019,34 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   „Dokumente“. Jetzt gibt es nur `/projekt/` und `/kern/`;
   `pruefe_dienst.py` prüft, dass Nachbarordner und ein Schlüssel im
   Elternordner auf keinem Weg erreichbar sind.
+- **Erst dekodieren, dann prüfen** (sicherheits-pruefer, 5a). Der Hauptport
+  prüfte den rohen Pfad auf `/werkstatt/`, die Abbildung dekodierte danach
+  — `/werkstatt/..%2fvorlage/folien.js` lieferte jeden Vortrag neben
+  `kern/` in der Herkunft der Werkstatt aus. Jetzt wird jeder Rest nach dem
+  Dekodieren abgelehnt, wenn er `..`, `\`, `:` oder NUL enthält, und der
+  Hauptport entscheidet auf dem aufgelösten Pfad. Neun Schreibweisen
+  dieses Umwegs stehen in `pruefe_dienst.py`.
+- **Ein Netzwerkpfad hat viele Schreibweisen.** `pruefen()` kannte nur
+  `\\` und `//` am Anfang; `\/127.0.0.1/C$/…` ging durch, und unter dieser
+  Form griff keine Sperre — der Benutzerordner wurde Projekt, samt
+  `projekte.json` und `einstellungen.json` in der Vorschau. Jetzt:
+  Schrägstriche vereinheitlichen, **vor** jedem Plattenzugriff ablehnen
+  (`isdir()` hätte schon eine SMB-Verbindung aufgebaut), nach `realpath`
+  noch einmal, und nur vollständige Pfade mit Laufwerk.
+- **Erst prüfen, dann schreiben.** „Neues Projekt“ legte den Ordner an und
+  prüfte erst beim Vertrauen — in `%APPDATA%\Slidewright\boese` blieb die
+  Vorlage liegen. Dazu gingen Gerätenamen (`CON`, `COM1`, `aux.txt`) und
+  Bidi-Zeichen als Ordnername durch. Jetzt wird das Ziel vorher geprüft,
+  und solche Namen sind abgelehnt.
+- **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
+  Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Prüfschalter braucht einen zweiten Schalter.** `SW_PRUEF_WAEHLER`
+  ersetzt den Dateidialog nur mit `--pruefmodus` beim Start; eine übrig
+  gebliebene Variable wird nicht beachtet, und der Start sagt das.
+- **Offen** (niedrig, bestand vor 5a): Jede Webseite kann eine Datei vom
+  Vorschau-Port per `<script src>` einbinden, wenn sie den Port errät —
+  aktuelles Chrome/Edge dämpft das (Private Network Access). Die Kennung
+  in die Adresse der Vorschau zu nehmen, würde es schließen.
 - **Der normalisierte Pfad ist für Vergleiche, nicht für Sätze.**
   `normcase` macht unter Windows alles klein — die Rückfrage hieß dann
   „„desktop“ ist ein Sammelordner“. Für das, was der Nutzer liest, den

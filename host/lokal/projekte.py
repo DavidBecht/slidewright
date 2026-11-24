@@ -79,18 +79,33 @@ def _zaehlen(pfad, grenze):
     return n
 
 
-def pruefen(pfad):
-    """Darf dieser Ordner ein Projekt sein?
+def netzpfad(pfad):
+    """Ein Netzwerkpfad, in welcher Schreibweise auch immer (\\\\, //, \\/)."""
+    return str(pfad).replace("/", "\\").startswith("\\\\")
 
-    Liefert None (in Ordnung) oder einen Satz fuer die Rueckfrage (zweiter
-    Klick noetig). Wirft ProjektFehler, wenn er es nie sein darf."""
+
+def _grundpruefung(pfad):
+    """Was vor jedem Zugriff auf die Platte feststehen muss. Liefert den
+    aufgeloesten Pfad. Ein Netzwerkpfad wird abgelehnt, BEVOR isdir() eine
+    Verbindung zu einem fremden Rechner aufbaut."""
     if not pfad or not isinstance(pfad, str):
         raise ProjektFehler("Kein Ordner angegeben.")
-    if pfad.startswith(("\\\\", "//")):
+    if "\x00" in pfad:
+        raise ProjektFehler("Unzulaessiger Pfad.")
+    if netzpfad(pfad):
         raise ProjektFehler("Ein Netzwerkpfad kann kein Projekt sein.")
-    if not os.path.isdir(pfad):
-        raise ProjektFehler("Diesen Ordner gibt es nicht.")
+    laufwerk, rest = os.path.splitdrive(pfad)
+    if not os.path.isabs(pfad) or rest[:1] not in ("\\", "/") or (os.name == "nt" and not laufwerk):
+        raise ProjektFehler("Bitte einen vollstaendigen Pfad angeben.")
     voll = _norm(pfad)
+    # realpath loest ein verbundenes Netzlaufwerk zu UNC auf - noch einmal
+    if netzpfad(voll):
+        raise ProjektFehler("Ein Netzwerkpfad kann kein Projekt sein.")
+    return voll
+
+
+def _sperren(voll):
+    """Was nie ein Projekt wird - auf dem aufgeloesten Pfad."""
     if os.path.dirname(voll) == voll:
         raise ProjektFehler("Ein ganzes Laufwerk kann kein Projekt sein.")
     if voll == _norm(_heim()):
@@ -108,6 +123,19 @@ def pruefen(pfad):
     if _unterhalb(S.ordner(), voll):
         raise ProjektFehler("Dieser Ordner enthaelt die Einstellungen von Slidewright "
                             "und kann kein Projekt sein.")
+    if _unterhalb(voll, S.ordner()):
+        raise ProjektFehler("Ein Ordner in den Einstellungen von Slidewright kann kein Projekt sein.")
+
+
+def pruefen(pfad):
+    """Darf dieser Ordner ein Projekt sein?
+
+    Liefert None (in Ordnung) oder einen Satz fuer die Rueckfrage (zweiter
+    Klick noetig). Wirft ProjektFehler, wenn er es nie sein darf."""
+    voll = _grundpruefung(pfad)
+    if not os.path.isdir(voll):
+        raise ProjektFehler("Diesen Ordner gibt es nicht.")
+    _sperren(voll)
     for heikel in _heikle_ordner():
         if os.path.isdir(heikel) and voll == _norm(heikel):
             return ("„%s“ ist ein Sammelordner. Darin liegt meist mehr als ein Vortrag - "
@@ -183,6 +211,19 @@ def vergessen(pfad):
 # ---------------------------------------------------------- Neu aus Vorlage
 
 NAME = re.compile(r"^[^\\/:*?\"<>|\x00-\x1f]{1,80}$")
+# Namen, die Windows fuer Geraete haelt - ein Ordner "CON" laesst sich im
+# Explorer kaum wieder loeschen. Gilt auch mit Endung ("aux.txt").
+GERAETE = re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)", re.I)
+
+
+def _name_taugt(name):
+    import unicodedata
+    if not NAME.match(name) or name.startswith(".") or name.endswith((".", " ")):
+        return False
+    if GERAETE.match(name.strip()):
+        return False
+    # Steuer- und Formatzeichen (Bidi, Nullbreite) ordnen die Anzeige um
+    return not any(unicodedata.category(c) in ("Cf", "Cc", "Co", "Cs") for c in name)
 
 
 def neu_aus_vorlage(eltern, name, wurzel):
@@ -193,12 +234,18 @@ def neu_aus_vorlage(eltern, name, wurzel):
 
     Liefert den neuen Ordner. Wirft ProjektFehler, wenn es ihn schon gibt
     oder der Name nicht taugt."""
-    name = (name or "").strip()
-    if not NAME.match(name) or name.startswith(".") or name.endswith((".", " ")):
+    name = (name or "").strip() if isinstance(name, str) else ""
+    if not _name_taugt(name):
         raise ProjektFehler("Dieser Name taugt nicht fuer einen Ordner.")
-    if not os.path.isdir(eltern):
+    _grundpruefung(eltern)
+    # Fuer die Pruefung normalisiert, zum Anlegen in der Schreibweise des Nutzers
+    eltern_voll = os.path.realpath(os.path.abspath(eltern))
+    if not os.path.isdir(eltern_voll):
         raise ProjektFehler("Den Ordner, in dem das Projekt entstehen soll, gibt es nicht.")
-    ziel = os.path.join(eltern, name)
+    ziel = os.path.join(eltern_voll, name)
+    # Erst pruefen, dann schreiben: Was nie ein Projekt werden darf, wird
+    # auch nicht erst angelegt und dann abgelehnt
+    _sperren(_norm(ziel))
     if os.path.exists(ziel):
         raise ProjektFehler("Einen Ordner „%s“ gibt es dort schon." % name)
     vorlage = os.path.join(wurzel, "vorlage")

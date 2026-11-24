@@ -51,7 +51,7 @@ def starten(tmp, waehler):
     for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer"):
         umgebung.pop(n, None)
     p = subprocess.Popen([sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-                          "--kein-fenster"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          "--kein-fenster", "--pruefmodus"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, encoding="utf-8", errors="replace", env=umgebung)
     for _ in range(40):
         m = re.search(r"(http://127\.0\.0\.1:\d+/werkstatt/ui/index\.html\S*)", p.stdout.readline() or "")
