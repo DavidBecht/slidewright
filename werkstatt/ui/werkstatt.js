@@ -2499,14 +2499,24 @@
   }
 
   /** Was gesichert wird: alles ausser den Bildern - die entstehen neu. */
+  /** Nutzung zusammenzaehlen - fuer den Zwischenstand und den Messlauf. */
+  function nutzungDazu(alt, neu) {
+    if (!neu) return alt || null;
+    var a = alt || { ein: 0, aus: 0, cache_gelesen: 0, anfragen: 0 };
+    return { ein: a.ein + (neu.ein || 0), aus: a.aus + (neu.aus || 0),
+             cache_gelesen: a.cache_gelesen + (neu.cache_gelesen || 0), anfragen: a.anfragen + 1 };
+  }
+
   function bauSichern() {
     if (!bau) return;
     var stand = {
       nr: bau.nr, wunsch: bau.wunsch, titel: bau.titel, dauer: bau.dauer, zeit: bau.zeit,
+      gliederung: bau.gliederungStand || null,
       folien: bau.folien.map(function (f) {
         return { titel: f.titel, kernaussage: f.kernaussage, quellen: f.quellen, status: f.status === 'laeuft' ? 'offen' : f.status,
                  objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [],
-                 befund: f.befund || '', befundArt: f.befundArt || '', gelesen: f.gelesen || [] };
+                 befund: f.befund || '', befundArt: f.befundArt || '', gelesen: f.gelesen || [],
+                 nutzung: f.nutzung || null, ms: f.ms || 0 };
       })
     };
     HOST.bauSichern(bau.nr, stand).catch(function (e) { melden('Zwischenstand nicht gesichert: ' + e, 'schlecht'); });
@@ -2515,7 +2525,8 @@
   function bauFolieNeu(f) {
     return { titel: f.titel, kernaussage: f.kernaussage || '', quellen: f.quellen || [], status: f.status || 'offen',
              objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [], befund: f.befund || '',
-             befundArt: f.befundArt || '', gelesen: f.gelesen || [], bild: '' };
+             befundArt: f.befundArt || '', gelesen: f.gelesen || [], bild: '',
+             nutzung: f.nutzung || null, ms: f.ms || 0 };
   }
 
   function el(tag, klasse, text) {
@@ -2574,9 +2585,11 @@
     sendezeileAus(anfrage, true);
     bauLaeuft(true);
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
+    var t0 = Date.now();
     modellFragen(anfrage, warte, { bau: bau.nr }).then(function (r) {
       warte.remove();
       bauLaeuft(false);
+      bau.gliederungStand = { gelesen: r.gelesen || [], nutzung: nutzungDazu(null, r.nutzung), ms: Date.now() - t0 };
       if (!r.ok) { bau.kopf.textContent = 'Keine Gliederung: ' + (r.fehler || 'unbekannter Fehler'); bau.laeuft = false; return; }
       var g = BAU.gliederungPruefen(r.antwort, r.gelesen || []);
       if (r.gelesen && r.gelesen.length) bau.lauf.appendChild(leselisteKarte(r.gelesen));
@@ -2713,9 +2726,12 @@
     bau.lauf.innerHTML = '';
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
     bau.warte = warte;
+    var t0 = Date.now();
     return modellFragen(anfrage, warte, { bau: bau.nr }).then(function (r) {
       warte.remove();
       f.gelesen = (f.gelesen || []).concat(r.gelesen || []);
+      f.nutzung = nutzungDazu(f.nutzung, r.nutzung);
+      f.ms = (f.ms || 0) + (Date.now() - t0);
       if (!r.ok) return fehlschlag(r.fehler || 'Keine Antwort.');
       var p = BAU.foliePruefen(r.antwort, { helfer: ort.helfer, bilder: ort.bilder, gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });

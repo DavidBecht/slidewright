@@ -1079,8 +1079,9 @@ sich lauffähig:
 - **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
   Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
   zur Zeit, Wechsel lädt neu.
-- **6b · Ein ganzer Vortrag über den Chat.** *(gebaut, gegen das
-  nachgebaute SDK geprüft; Messlauf über das Abo steht aus)* Knopf *Ganzer
+- **6b · Ein ganzer Vortrag über den Chat.** *(steht; gegen das
+  nachgebaute SDK geprüft und am 24. November 2026 einmal echt über das
+  Abo gebaut — `werkstatt/test/messlauf_bau.py --wirklich --abo`)* Knopf *Ganzer
   Vortrag* neben *Senden*, `werkstatt/ki/bau.js`, `/api/bau`,
   `/api/readme`, Grenze je Bau im Dienst (`bau_grenze`). Gliederung (Titel,
   Kernaussage, Quellen je Folie; bearbeitbar; Kästchen „ohne
@@ -1098,6 +1099,25 @@ sich lauffähig:
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
   Verbindungen je Herkunft).
+
+**Messlauf 6b** (24. November 2026, Abo, `claude-opus-5-5`): Skript 2 161
+Zeichen, Übung 176. Gliederung mit 8 Folien in 36 s, auf 5 gekürzt, gebaut
+in 208 s, alle fünf beim ersten Versuch durch, übernommen.
+
+| | gelesen | Lesevorgänge | Token hin (davon Cache) | Token zurück |
+| --- | --- | --- | --- | --- |
+| Gliederung | 19 610 | 8 | 27 694 (14 505) | 2 397 |
+| 5 Folien zusammen | 33 595 | 22 | 250 079 (212 433) | 14 728 |
+| **Bau gesamt** | **53 205** | 30 | **277 773** | **17 125** |
+
+Gelesen wurde 23-mal so viel wie das Material: Jede Folie schlägt neu
+nach, und das Modell liest die `folien.js` des eigenen, noch leeren
+Vortrags (Kopie der Vorlage, 17 000 Zeichen) als Vorbild. Richtwert: etwa
+10 000 Zeichen und 50 000 Token je Folie; ein Vortrag mit 12 Folien aus
+einem echten Skript eher 150 000–300 000 Zeichen. Steht so im Blatt
+*Einstellungen*. Naheliegend als Nächstes: den eigenen Vortrag beim Bauen
+vom Lesen ausnehmen (er wird ohnehin ersetzt), und die Dauer aus dem
+Wunsch übernehmen statt fest 20 Minuten.
 
 **7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
