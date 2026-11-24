@@ -1178,6 +1178,23 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Projekt kann das Programm enthalten** (sicherheits-pruefer, 6a).
+  Geprüft wurde nur, ob das Projekt *im* Programmordner liegt — nicht der
+  umgekehrte Fall: `E:\Schule\` mit `Slidewright\` darin machte dessen
+  `vorlage/` zum Vortrag, beschreibbar. Jetzt sperrt `ablage.py` den
+  ganzen Programmordner (portabel) bzw. die Ordner der Werkstatt selbst,
+  die Suche übergeht sie, und kein neuer Vortrag entsteht darin.
+- **Eine Nebendatei ist auch ein Ziel.** `folien.js.neu` wurde mit
+  `open(…, "w")` geöffnet — lag dort schon ein Hardlink auf eine fremde
+  Datei, wurde die durchgeschrieben. Jetzt `mkstemp` (exklusiv).
+- **Ein Muster sieht nur, was es erwartet.** Die statische Suche nach
+  Schreibaufrufen endete an der ersten Klammer und übersah
+  `open(os.path.join(…), "w")` — den häufigsten Fall. Sie geht jetzt über
+  den Syntaxbaum (`ast`) und prüft an Beispielen, dass sie es erkennt.
+- **Web-Endung heißt nicht Vortrag.** Die Wurzel-Ablage lieferte jede
+  `.html` und `.js` daneben aus — auch `loesung.html`. Jetzt nur die
+  Dateien, die ein Vortrag lädt (`index.html`, `folien.js`, `bilder.js`,
+  `eigen.css`), und `kern/`.
 - **OneDrive markiert Ordner als schreibgeschützt.** Für Explorer heißt das
   nichts, aber `copytree` überträgt es — das kopierte `kern/` ließ sich
   danach nicht löschen. Projekte aus 5a haben so ein `kern/`; „kern/

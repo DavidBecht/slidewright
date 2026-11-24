@@ -441,6 +441,7 @@ def main():
         # 6a: Ein Vortrag in der Projektwurzel - daneben liegen Unterlagen.
         # Hinaus gehen nur Webdateien direkt darin, und kern/
         pruefe("Wurzel-Ablage: eine .js direkt darin geht", vor("/projekt/bilder.js"), 200)
+        pruefe("Wurzel-Ablage: eigen.css geht", vor("/projekt/eigen.css"), 200)
         pruefe("Wurzel-Ablage: eine .json nicht", vor("/projekt/werkstatt.json"), 404)
         unterlage = os.path.join(WURZEL, VORTRAG, "skript-pruefe-dienst")
         os.makedirs(unterlage, exist_ok=True)
@@ -449,12 +450,23 @@ def main():
             io.open(os.path.join(unterlage, "code.js"), "w").write("GEHEIM")
             io.open(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"), "w").write("GEHEIM")
             pruefe("Wurzel-Ablage: eine Unterlage .md daneben nicht", vor("/projekt/notiz-pruefe-dienst.md"), 404)
+            # Befund 6a: Web-Endung heisst nicht Vortrag
+            io.open(os.path.join(WURZEL, VORTRAG, "loesung-pruefe-dienst.html"), "w").write("GEHEIM")
+            os.makedirs(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), exist_ok=True)
+            io.open(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html", "index.html"), "w").write("GEHEIM")
+            pruefe("Wurzel-Ablage: eine Unterlage .html daneben nicht", vor("/projekt/loesung-pruefe-dienst.html"), 404)
+            pruefe("... auch nicht in anderer Schreibweise", vor("/projekt/LOESUNG-PRUEFE-DIENST.HTML"), 404)
+            pruefe("... und kein Ordner mit Web-Endung", vor("/projekt/abgabe-pruefe-dienst.html/"), 404)
             pruefe("Wurzel-Ablage: nichts aus einem Unterordner", vor("/projekt/skript-pruefe-dienst/kapitel.md"), 404)
             pruefe("... auch keine .js darin", vor("/projekt/skript-pruefe-dienst/code.js"), 404)
             pruefe("... und keine Ordnerliste", vor("/projekt/skript-pruefe-dienst/"), 404)
         finally:
             shutil.rmtree(unterlage, ignore_errors=True)
             os.remove(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"))
+            for rest in ("loesung-pruefe-dienst.html",):
+                if os.path.exists(os.path.join(WURZEL, VORTRAG, rest)):
+                    os.remove(os.path.join(WURZEL, VORTRAG, rest))
+            shutil.rmtree(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), ignore_errors=True)
         pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck

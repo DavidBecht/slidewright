@@ -137,7 +137,7 @@ def weg_gemerkt():
 def weg_merken(name):
     pfad = os.path.join(S.ordner(), WEG_DATEI)
     try:
-        os.makedirs(S.ordner(), exist_ok=True)
+        os.makedirs(S.ordner(), exist_ok=True)          # ablage: kein Projekt
         try:
             with open(pfad, encoding="utf-8") as f:
                 daten = json.load(f)
@@ -265,6 +265,11 @@ def projekt_setzen(ordner, vortrag=None):
                "vortrag_name": namen.get(rel) if rel is not None else None,
                "vortraege": funde}
     A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
+    # Nie beschrieben, auch nicht, wenn das Projekt sie enthaelt: der ganze
+    # Programmordner in der portablen Fassung, sonst die Werkstatt selbst
+    A.sperren_setzen([WURZEL] if GEBUENDELT else
+                     [os.path.join(WURZEL, d) for d in ("kern", "werkstatt", "host", "docs",
+                                                         "werkzeug", "design_template", ".git")])
     PROBEN.clear()
     if rel is not None:
         PJ.aktiv_merken(ordner, rel)
@@ -632,9 +637,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         # Ein Vortrag in der Projektwurzel: daneben liegen die Unterlagen
         if PROJEKT and PROJEKT.get("vortrag") == "" and \
                 os.path.normcase(basis) == os.path.normcase(os.path.realpath(PROJEKT["ordner"])):
-            if teile and teile[0].lower() == "kern":
+            # Nur, was ein Vortrag laedt - nicht jede Datei mit Web-Endung:
+            # loesung.html oder daten.js daneben sind Unterlagen
+            # (sicherheits-pruefer, 6a)
+            if teile and teile[0].lower() == "kern" and not os.path.isdir(voll):
                 return False
-            if len(teile) > 1 or (teile and not name.endswith(WEB_ENDUNGEN)):
+            if teile and (len(teile) > 1 or name not in A.VORLAGE_DATEIEN or os.path.isdir(voll)):
                 return True
         return False
 
@@ -822,7 +830,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     raise PJ.ProjektFehler("Kein Projekt offen.")
                 rel = str(daten.get("rel") or "").replace("\\", "/").strip("/")
                 if tun == "vortrag_neu":
-                    A.neuer_vortrag(rel, WURZEL)
+                    ziel = A.neuer_vortrag(rel, WURZEL)
+                    # So, wie er auf der Platte heisst - die Suche findet ihn so
+                    rel = os.path.relpath(os.path.realpath(ziel),
+                                          os.path.realpath(PROJEKT["ordner"])).replace(os.sep, "/")
                 return self._json({"adresse": projekt_wechseln(PROJEKT["ordner"], rel)})
         except A.AblageFehler as e:
             return self._json({"fehler": str(e)})

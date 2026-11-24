@@ -51,7 +51,9 @@ SUCHE_BYTES_MAX = 20 * 1024 * 1024
 DATEI_BYTES_MAX = 10 * 1024 * 1024
 UEBERGEHEN = {"node_modules", "__pycache__", "kern"}
 
-GESPERRT = ("*.schluessel", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx",
+# werkstatt.json: in Altbestaenden absolute Pfade und der alte Chat jedes
+# Vortrags im Projekt (sicherheits-pruefer, 6a)
+GESPERRT = ("werkstatt.json", "*.schluessel", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx",
             "id_rsa*", "id_ed25519*", "id_ecdsa*", "credentials*", "*.keystore", "*.jks")
 
 # Namen, die Windows fuer Geraete haelt - auch mit Endung ("nul.txt").

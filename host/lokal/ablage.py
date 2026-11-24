@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import stat
+import tempfile
 import unicodedata
 
 ERLAUBT = (
@@ -64,6 +65,8 @@ SUCHE_EINTRAEGE = 5000
 UEBERGEHEN = {"kern", "node_modules", "__pycache__"}
 
 _projekt = None
+_sperren = []          # Ordner, in die nie geschrieben wird (das Programm)
+PFAD_MAX = 230         # Windows ohne Langpfade: 260, mit Luft fuer kern/...
 
 
 class AblageFehler(Exception):
@@ -78,6 +81,19 @@ def projekt_setzen(pfad):
 
 def projekt():
     return _projekt
+
+
+def sperren_setzen(ordner):
+    """Ordner, die nie Ablage werden und in denen nie etwas entsteht - der
+    Programmordner und die Werkstatt selbst. Auch dann nicht, wenn ein
+    Projekt sie enthaelt (E:\\Schule\\ mit Slidewright\\ darin; gefunden
+    vom sicherheits-pruefer, 6a)."""
+    global _sperren
+    _sperren = [os.path.realpath(o) for o in ordner if o]
+
+
+def gesperrt(pfad):
+    return any(_unterhalb(pfad, s) for s in _sperren)
 
 
 def _norm(p):
@@ -111,6 +127,9 @@ def name_taugt(name):
     if name in (".", "..") or name.startswith(".") or name.endswith((".", " ")) or name != name.strip():
         return False
     if any(c in name for c in '<>:"/\\|?*') or GERAETE.match(name):
+        return False
+    # Ein 8.3-Kurzname (VORTRA~1) zeigt auf einen anderen Ordner, als er heisst
+    if re.search(r"~[0-9]", name):
         return False
     if name.lower() in ("kern", "node_modules", "__pycache__"):
         return False
@@ -160,6 +179,8 @@ def _ablage_pruefen(ablage):
     if not _lexikalisch_unterhalb(voll, grenze) or not _unterhalb(voll, grenze):
         raise AblageFehler("Die Ablage liegt nicht im Projekt.")
     _kein_verweis_bis(grenze, voll)
+    if gesperrt(voll):
+        raise AblageFehler("Dieser Ordner gehoert zum Programm und wird nicht beschrieben.")
     if not ist_vortrag(voll):
         raise AblageFehler("Dieser Ordner ist kein Vortrag (index.html und folien.js fehlen).")
     return voll
@@ -182,10 +203,20 @@ def schreiben(ablage, rel, text):
         # Nur .slidewright/ und darin verlauf/, bau/ werden angelegt
         os.makedirs(ordner, exist_ok=True)
         _kein_verweis_bis(ablage, ziel)
-    vorlaeufig = ziel + ".neu"
-    with io.open(vorlaeufig, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    os.replace(vorlaeufig, ziel)
+    # Die Nebendatei entsteht neu und exklusiv (mkstemp: O_EXCL) - eine
+    # vorhandene "folien.js.neu" als Hardlink oder Symlink auf eine fremde
+    # Datei wuerde sonst durchgeschrieben (sicherheits-pruefer, 6a)
+    fd, vorlaeufig = tempfile.mkstemp(dir=ordner, prefix=os.path.basename(ziel) + ".", suffix=".neu")
+    try:
+        with io.open(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.replace(vorlaeufig, ziel)
+    except BaseException:
+        try:
+            os.remove(vorlaeufig)
+        except OSError:
+            pass
+        raise
     return ziel
 
 
@@ -220,6 +251,10 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
             raise AblageFehler("„%s“ taugt nicht als Ordnername." % t[:40])
     ziel = os.path.join(basis, *teile)
     eltern = os.path.dirname(ziel)
+    if gesperrt(ziel) or gesperrt(eltern):
+        raise AblageFehler("Dieser Ordner gehoert zum Programm - dort entsteht kein Vortrag.")
+    if len(ziel) + 40 > PFAD_MAX:
+        raise AblageFehler("Der Pfad wird zu lang fuer Windows - einen kuerzeren Namen waehlen.")
     # Fehlende Zwischenordner (etwa vortraege/) entstehen mit - ihre Namen
     # sind oben geprueft; was es schon gibt, darf kein Verweis sein
     _kein_verweis_bis(basis, ziel)
@@ -246,10 +281,10 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
     while not os.path.isdir(p):
         neu_angelegt.insert(0, p)
         p = os.path.dirname(p)
-    for p in neu_angelegt:
-        os.mkdir(p)
-    os.mkdir(ziel)
     try:
+        for p in neu_angelegt:
+            os.mkdir(p)
+        os.mkdir(ziel)
         for datei in VORLAGE_DATEIEN:
             quelle = os.path.join(vorlage, datei)
             if os.path.isfile(quelle):
@@ -267,10 +302,22 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
         with open(index, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-    except Exception:
-        shutil.rmtree(neu_angelegt[0] if neu_angelegt else ziel, ignore_errors=True)
+    except BaseException:
+        _wegraeumen(neu_angelegt[0] if neu_angelegt else ziel)
         raise
     return ziel
+
+
+def _wegraeumen(ordner):
+    """Was neuer_vortrag halb angelegt hat - auch mit Schreibschutz."""
+    def schreibbar(fn, pfad, _):
+        try:
+            os.chmod(pfad, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
+            fn(pfad)
+        except OSError:
+            pass
+    if os.path.isdir(ordner) and not ist_verweis(ordner):
+        shutil.rmtree(ordner, onexc=schreibbar)
 
 
 def vortraege_finden(projekt_ordner):
@@ -292,7 +339,8 @@ def vortraege_finden(projekt_ordner):
             continue
         for n in namen:
             p = os.path.join(ordner, n)
-            if n.startswith(".") or n in UEBERGEHEN or not os.path.isdir(p) or ist_verweis(p):
+            if n.startswith(".") or n in UEBERGEHEN or not os.path.isdir(p) or ist_verweis(p) \
+                    or gesperrt(p):
                 continue
             gesehen += 1
             if gesehen > SUCHE_EINTRAEGE:

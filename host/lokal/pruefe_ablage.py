@@ -201,9 +201,76 @@ def main():
         pruefe("ein Vortrag in einem Vortrag wird nicht gefunden",
                "vortraege/pipelining/innen" not in [f["rel"] for f in A.vortraege_finden(projekt)])
 
+        print("== Befunde des sicherheits-pruefer (6a)")
+        # HOCH: ein Projekt, das den Programmordner enthaelt
+        programm = os.path.join(projekt, "Slidewright")
+        for d in ("vorlage", "werkstatt"):
+            os.makedirs(os.path.join(programm, d))
+        schreiben(os.path.join(programm, "vorlage", "index.html"), "<html></html>")
+        schreiben(os.path.join(programm, "vorlage", "folien.js"), "ORIGINAL")
+        A.sperren_setzen([programm])
+        pruefe("der Programmordner im Projekt: sein Vortrag wird nicht gefunden",
+               not any(f["rel"].startswith("Slidewright") for f in A.vortraege_finden(projekt)))
+        abgelehnt("... und nicht beschrieben",
+                  lambda: A.schreiben(os.path.join(programm, "vorlage"), "folien.js", "x"), "Programm")
+        abgelehnt("... und darin entsteht kein Vortrag",
+                  lambda: A.neuer_vortrag("Slidewright/werkstatt/neu", WURZEL), "Programm")
+        pruefe("... die Datei ist unveraendert",
+               io.open(os.path.join(programm, "vorlage", "folien.js")).read() == "ORIGINAL")
+        A.sperren_setzen([])
+        shutil.rmtree(programm)
+        # MITTEL: eine vorhandene .neu als Hardlink auf eine fremde Datei
+        fremd = os.path.join(tmp, "fremd.txt")
+        schreiben(fremd, "FREMD")
+        try:
+            os.link(fremd, os.path.join(pip, "folien.js.neu"))
+            A.schreiben(pip, "folien.js", "folien.push({});\n")
+            pruefe("eine vorhandene folien.js.neu (Hardlink): die fremde Datei bleibt",
+                   io.open(fremd).read() == "FREMD")
+            os.remove(os.path.join(pip, "folien.js.neu"))
+        except OSError:
+            print("     (Hardlink nicht anlegbar - uebersprungen)")
+        pruefe("keine Nebendatei bleibt liegen",
+               not [n for n in os.listdir(pip) if n.endswith(".neu")], os.listdir(pip))
+        # NIEDRIG: zu lang, 8.3-Name - und nichts bleibt halb liegen
+        vorher = sorted(os.listdir(projekt))
+        abgelehnt("ein Pfad, der fuer Windows zu lang wird",
+                  lambda: A.neuer_vortrag("/".join(["L" * 70] * 4), WURZEL), "zu lang")
+        abgelehnt("ein 8.3-Kurzname (VORTRA~1)", lambda: A.neuer_vortrag("VORTRA~1/neu", WURZEL), "")
+        pruefe("... und davon ist nichts liegen geblieben", sorted(os.listdir(projekt)) == vorher,
+               sorted(os.listdir(projekt)))
+
         print("== Kein anderes Modul schreibt in ein Projekt")
-        schreibt = re.compile(r"open\([^)]*[\"'](w|a|x)b?[\"']|os\.replace\(|os\.rename\(|shutil\.copy|"
-                              r"copytree\(|os\.remove\(|os\.unlink\(|rmtree\(")
+        # Ueber den Syntaxbaum, nicht ueber ein Muster: "open(os.path.join(a, b), "w")"
+        # endete fuer den regulaeren Ausdruck an der ersten Klammer
+        import ast
+
+        def schreibt_hier(baum):
+            stellen = []
+            for k in ast.walk(baum):
+                if not isinstance(k, ast.Call):
+                    continue
+                f = k.func
+                name = f.attr if isinstance(f, ast.Attribute) else (f.id if isinstance(f, ast.Name) else "")
+                if name in ("open", "fdopen"):
+                    modus = k.args[1] if len(k.args) > 1 else next(
+                        (kw.value for kw in k.keywords if kw.arg == "mode"), None)
+                    if modus is None:
+                        continue                       # Vorgabe "r"
+                    if isinstance(modus, ast.Constant) and isinstance(modus.value, str) and \
+                            not set(modus.value) & set("wax+"):
+                        continue
+                    stellen.append(k.lineno)
+                elif name in ("replace", "rename", "remove", "unlink", "rmdir", "rmtree", "makedirs", "mkdir",
+                              "copyfile", "copy", "copy2", "copytree", "move", "link", "symlink",
+                              "write_text", "write_bytes", "mkstemp", "chmod"):
+                    # str.replace ist kein Dateizugriff - replace zaehlt nur als os.replace
+                    if name == "replace" and not (isinstance(f, ast.Attribute) and
+                                                  isinstance(f.value, ast.Name) and f.value.id == "os"):
+                        continue
+                    stellen.append(k.lineno)
+            return sorted(stellen)
+
         erlaubt = {"ablage.py",
                    # schreiben nur in eigene Wegwerf- oder Benutzerordner
                    "schluessel.py", "ki_abo.py", "probelauf.py", "lesen_mcp.py", "dialog.py", "einzeldatei.py",
@@ -212,10 +279,17 @@ def main():
         for n in sorted(os.listdir(HIER)):
             if not n.endswith(".py") or n.startswith("pruefe_") or n in erlaubt:
                 continue
-            for nr, zeile in enumerate(io.open(os.path.join(HIER, n), encoding="utf-8"), 1):
-                if schreibt.search(zeile) and "# ablage: kein Projekt" not in zeile:
+            quelle = io.open(os.path.join(HIER, n), encoding="utf-8").read()
+            zeilen = quelle.splitlines()
+            for nr in schreibt_hier(ast.parse(quelle)):
+                if "# ablage: kein Projekt" not in zeilen[nr - 1]:
                     funde.append("%s:%d" % (n, nr))
         pruefe("Schreibaufrufe nur in ablage.py (und Benutzerordner)", not funde, funde)
+        probe = ast.parse('with open(os.path.join(o, "folien.js"), "w") as f: pass\n'
+                          'open(p, "r+")\nopen(p, m)\nopen(p, mode="wb")\nopen(p)\nopen(p, "rb")\n'
+                          'pathlib.Path(p).write_text("x")\nshutil.move(a, b)\nos.makedirs(d)\n"a".replace("a", "b")\n')
+        pruefe("die Pruefung erkennt, was der Ausdruck uebersah, und laesst Lesen durch",
+               schreibt_hier(probe) == [1, 2, 3, 4, 7, 8, 9], schreibt_hier(probe))
     finally:
         A.projekt_setzen(None)
         shutil.rmtree(tmp, ignore_errors=True)

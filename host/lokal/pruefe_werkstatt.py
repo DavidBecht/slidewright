@@ -111,6 +111,17 @@ def main():
                (os.path.realpath(vorlage), "vorlage"))
         pruefe("ein Vortragsordner ist sein eigener Vortrag (Wurzel-Ablage)",
                (pr["vortrag"], pr["ablage"]), ("", os.path.realpath(vorlage)))
+        pruefe("gesperrt: die Werkstatt selbst, nicht vorlage/",
+               (W.A.gesperrt(os.path.join(W.WURZEL, "kern", "x")), W.A.gesperrt(os.path.join(W.WURZEL, "werkstatt")),
+                W.A.gesperrt(vorlage)), (True, True, False))
+        W.GEBUENDELT = True
+        try:
+            W.projekt_setzen(leer)
+            pruefe("portabel: der ganze Programmordner gesperrt, auch wenn ein Projekt ihn enthaelt",
+                   W.A.gesperrt(vorlage) and W.A.gesperrt(W.WURZEL) and not W.A.gesperrt(leer), True)
+        finally:
+            W.GEBUENDELT = False
+        pr = W.projekt_setzen(vorlage)
         pruefe("die Kennung ist zufaellig und lang genug", len(pr["kennung"]) >= 10, True)
         pruefe("mit der Kennung: der Ordner", W.vortragsordner(pr["kennung"]), pr["ordner"])
         for falsch in ("", "vorlage", pr["kennung"] + "x", pr["kennung"][:-1], None):
