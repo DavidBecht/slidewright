@@ -12,6 +12,7 @@
 
 <script src="../kern/folien_quelle.js"></script>
 <script src="../ki/ki.js"></script>
+<script src="../ki/bau.js"></script>
 <script src="../../kern/helfer.js"></script>
 <script>
 (function () {
@@ -523,6 +524,126 @@
 
   /* ----------------------------------------------------- KI: bauen, pruefen */
 
+  /* ----------------------------------------------- Ganzer Vortrag (6b) */
+  function bauFaelle() {
+    zeilen.push('');
+    zeilen.push('== Ganzer Vortrag (bau.js)');
+    var o = { wunsch: 'Vortrag zu skript/k3.md', vortrag: 'Pipelining', projekt: 'RA', dauer: 30 };
+    var a = BAU.gliederungAnfrage(o);
+    pruefe('Gliederung: Schema mit titel und folien', a.schema === BAU.SCHEMA_GLIEDERUNG);
+    pruefe('Gliederung: der Wunsch steht im Wunsch-Abschnitt',
+           a.nachricht.indexOf('<wunsch-' + a.kennung + '>\nVortrag zu skript/k3.md\n</wunsch-' + a.kennung + '>') >= 0);
+    pruefe('Gliederung: darf lesen, und die Regel steht da', a.lesen && a.system.indexOf('`liste`') > 0);
+    pruefe('Gliederung: Dauer im Rahmen', a.nachricht.indexOf('Dauer: 30 Minuten') > 0);
+    pruefe('Gliederung: die Teile zaehlen alles', a.teile.reduce(function (s, t) { return s + t.zeichen; }, 0) <=
+           a.zeichen && a.teile.length === 3);
+
+    var gut = { antwort: 'So.', titel: 'Pipelining', folien: [
+      { titel: 'Titel', kernaussage: 'Worum es geht.', quellen: [] },
+      { titel: 'Stufen', kernaussage: 'Fünf Stufen.', quellen: ['skript/k3.md', 'nie/gelesen.md'] },
+      { titel: 'Hazards', kernaussage: 'Konflikte.', quellen: ['uebung/u4.md'] },
+      { titel: 'Schluss', kernaussage: 'Merken.', quellen: [] }] };
+    var gelesen = [{ art: 'lesen', pfad: 'skript/k3.md' }, { art: 'suchen', pfad: '.', dateien: ['uebung/u4.md'] },
+                   { art: 'abgelehnt', pfad: 'nie/gelesen.md' }];
+    var g = BAU.gliederungPruefen(gut, gelesen);
+    pruefe('Gliederung pruefen: vier Folien', !g.fehler && g.folien.length === 4, JSON.stringify(g).slice(0, 120));
+    pruefe('... Quellen: gelesen, ueber die Suche gefunden, nicht gelesen',
+           g.folien[1].quellen[0].gelesen && !g.folien[1].quellen[1].gelesen && g.folien[2].quellen[0].gelesen);
+    pruefe('falsche Form', !!BAU.gliederungPruefen({ antwort: 'x' }).fehler);
+    pruefe('keine Folien: leer, mit Satz', BAU.gliederungPruefen({ antwort: 'Was fehlt.', titel: '', folien: [] }).leer);
+    var mit = function (n) {
+      var f = []; for (var i = 0; i < n; i++) f.push({ titel: 'T' + i, kernaussage: 'K', quellen: [] });
+      return BAU.gliederungPruefen({ antwort: '', titel: 'x', folien: f }, []);
+    };
+    pruefe('Grenze: 2 Folien abgelehnt', !!mit(BAU.FOLIEN_MIN - 1).fehler);
+    pruefe('Grenze: 3 Folien gehen', !mit(BAU.FOLIEN_MIN).fehler);
+    pruefe('Grenze: 30 Folien gehen', !mit(BAU.FOLIEN_MAX).fehler);
+    pruefe('Grenze: 31 Folien abgelehnt', !!mit(BAU.FOLIEN_MAX + 1).fehler);
+    var ohne = BAU.gliederungPruefen({ antwort: '', titel: '', folien: [
+      { titel: 'A', kernaussage: '', quellen: [] }, { titel: '  ', kernaussage: '', quellen: [] },
+      { titel: 'C', kernaussage: '', quellen: [] }] }, []);
+    pruefe('eine Folie ohne Titel', /Folie 2/.test(ohne.fehler || ''), ohne.fehler);
+    var steuer = BAU.gliederungPruefen({ antwort: '', titel: '', folien: [
+      { titel: 'A‮B\n\tC', kernaussage: 'x', quellen: [7, 'a​b'] },
+      { titel: 'B', kernaussage: '', quellen: 'kein array' }, { titel: 'C', kernaussage: '', quellen: [] }] }, []);
+    pruefe('Steuerzeichen und Umbrueche fallen weg, Unsinn in quellen auch',
+           steuer.folien[0].titel === 'A B C' && steuer.folien[0].quellen.length === 2 &&
+           steuer.folien[1].quellen.length === 0, JSON.stringify(steuer.folien[0]));
+    pruefe('ohne titel: der der ersten Folie', steuer.titel === 'A B C');
+
+    var fa = BAU.folieAnfrage({ gliederung: g, nr: 1, vorige: "{ titel: 'Titel' }", bisher: 'zu lang',
+                                wunsch: 'kurz', helfer: ['F'], bilder: [], anleitung: '' });
+    pruefe('Folie: Schema mit quellen', fa.schema === BAU.SCHEMA_FOLIE);
+    pruefe('Folie: Gliederung mit Markierung, vorige, bisher, Auftrag',
+           fa.nachricht.indexOf('Stufen — Fünf Stufen.   <- diese') > 0 &&
+           fa.nachricht.indexOf('<vorige-' + fa.kennung + '>') >= 0 &&
+           fa.nachricht.indexOf('<bisher-' + fa.kennung + '>\nzu lang') >= 0 &&
+           fa.nachricht.indexOf('Quellen laut Gliederung: skript/k3.md, nie/gelesen.md') > 0);
+    pruefe('Folie: dieselben Formatregeln wie beim Aendern',
+           fa.system.indexOf(KI.regelnFormat(['F'], [])) > 0);
+    wirft('Folie ausserhalb der Gliederung', function () { BAU.folieAnfrage({ gliederung: g, nr: 9 }); });
+
+    var po = { helfer: ['F', 'zeit'], bilder: [], gliederung: g, nr: 1, wunsch: '', gelesen: gelesen };
+    var obj = "{\n    titel: 'Fünf Stufen',\n    inhalt: '<p>IF, ID, EX, MEM, WB</p>',\n    notizen: 'x'\n  }";
+    var fp = BAU.foliePruefen({ antwort: 'Gebaut.', folie: obj, quellen: ['skript/k3.md'] }, po);
+    pruefe('Folie pruefen: geht durch', !fp.fehler && fp.objekt === obj, fp.fehler);
+    pruefe('... mit Quelle, ohne Hinweis ohne Zahlen', fp.quellen[0] === 'skript/k3.md' && !fp.hinweise.length, fp.hinweise);
+    pruefe('eingepackt in folien.push(...); geht auch',
+           BAU.foliePruefen({ antwort: '', folie: 'folien.push(' + obj + ');', quellen: [] }, po).objekt === obj);
+    pruefe('leere Folie: Fehler mit Satz', /keine Folie/.test(BAU.foliePruefen({ antwort: 'Nein.', folie: '', quellen: [] }, po).fehler));
+    pruefe('kein Objekt', !!BAU.foliePruefen({ antwort: '', folie: '[1]', quellen: [] }, po).fehler);
+    pruefe('falsche Form', !!BAU.foliePruefen({ antwort: '' }, po).fehler);
+    var schmuggel = "{ titel: 'a' }); fetch('http://x'); folien.push({ titel: 'b' }";
+    pruefe('Einschmuggeln hinter dem Objekt: abgelehnt',
+           !!BAU.foliePruefen({ antwort: '', folie: schmuggel, quellen: [] }, po).fehler);
+    pruefe('Klammer offen: abgelehnt', !!BAU.foliePruefen({ antwort: '', folie: "{ titel: 'a' ", quellen: [] }, po).fehler);
+    pruefe('style: abgelehnt', /style/.test(BAU.foliePruefen({ antwort: '',
+           folie: "{ inhalt: '<p style=\"x\">a</p>' }", quellen: [] }, po).fehler || ''));
+    pruefe('erfundener Helfer: abgelehnt', /H\.zeitstrahl/.test(BAU.foliePruefen({ antwort: '',
+           folie: '{ inhalt: H.zeitstrahl() }', quellen: [] }, po).fehler || ''));
+    pruefe('Steuerzeichen: abgelehnt', !!BAU.foliePruefen({ antwort: '',
+           folie: "{ titel: 'a‮b' }", quellen: [] }, po).fehler);
+    var z = BAU.foliePruefen({ antwort: '', folie: "{ titel: 'CPI 1,2 bei 5 Stufen' }", quellen: [] }, po);
+    pruefe('neue Zahl ohne Quelle: Hinweis', z.hinweise.length === 1 && /1,2/.test(z.hinweise[0]) &&
+           /ohne Quelle/.test(z.hinweise[0]) && /\b5\b/.test(z.hinweise[0]), z.hinweise);
+    var bekannt = BAU.foliePruefen({ antwort: '', folie: "{ titel: 'Stufe 3' }", quellen: [] },
+      { helfer: ['F'], gliederung: { folien: [{ titel: 'Stufe 3', kernaussage: '' }] }, nr: 0, wunsch: '' });
+    pruefe('eine Zahl aus der Gliederung: kein Hinweis', !bekannt.hinweise.length, bekannt.hinweise);
+    var q = BAU.foliePruefen({ antwort: '', folie: "{ titel: 'x' }", quellen: ['nie/gelesen.md'] }, po);
+    pruefe('Quelle, die nicht gelesen wurde: Hinweis', /nicht gelesen: nie\/gelesen\.md/.test(q.hinweise.join()), q.hinweise);
+
+    var objs = ["{ titel: 'Eins' }", "{\n    titel: 'Zwei',\n    notizen: 'a'\n  }", "{ titel: 'Drei' }"];
+    var satz = BAU.satzBauen('Pipe */ line', 25, objs);
+    pruefe('Satz: drei Folien, der Parser findet genau sie',
+           FQ.lesen(satz).length === 3 && BAU.satzPruefen(satz, 'Pipe */ line', 25, objs).gut);
+    pruefe('Satz: ein */ im Titel beendet den Kommentar nicht', satz.indexOf('Pipe * / line') > 0 &&
+           FQ.pruefen(satz, 3).gut);
+    pruefe('Satz: Dauer im Rahmen', satz.indexOf('window.VORTRAG_DAUER = 25;') > 0);
+    pruefe('Satz: ein Byte anders ist nicht derselbe Satz',
+           !BAU.satzPruefen(satz.replace("'Zwei'", "'Zwel'"), 'Pipe */ line', 25, objs).gut);
+    pruefe('Satz: andere Objekte, anderer Satz', !BAU.satzPruefen(satz, 'Pipe */ line', 25, objs.slice(0, 2)).gut);
+    wirft('Satz ohne Folien', function () { BAU.satzBauen('x', 20, []); });
+    pruefe('Satz: Unsinn bei der Dauer wird 20, Grenzen 1 und 600',
+           BAU.satzBauen('x', 'abc', objs).indexOf('= 20;') > 0 && BAU.satzBauen('x', 0, objs).indexOf('= 20;') > 0 &&
+           BAU.satzBauen('x', 9999, objs).indexOf('= 600;') > 0 && BAU.satzBauen('x', -3, objs).indexOf('= 1;') > 0);
+
+    var abschnitt = BAU.readmeAbschnitt('2026-11-24', [
+      { titel: 'A|B', quellen: [{ pfad: 'skript/k3.md', gelesen: true }, { pfad: 'x`y.md', gelesen: false }] },
+      { titel: 'Schluss', quellen: [] }]);
+    pruefe('README: Tabelle, | maskiert, ? fuer nicht Gelesenes, — fuer keine Quelle',
+           abschnitt.indexOf('| 1 | A\\|B | `skript/k3.md`, `xy.md` ? |') > 0 && abschnitt.indexOf('| 2 | Schluss | — |') > 0,
+           abschnitt);
+    pruefe('README neu: mit Ueberschrift', BAU.readmeEinsetzen('', 'Pipelining', abschnitt).indexOf('# Pipelining\n\n<!--') === 0);
+    var eigene = '# Mein Vortrag\n\nEigener Text.\n';
+    var mit1 = BAU.readmeEinsetzen(eigene, 'x', abschnitt);
+    pruefe('README vorhanden: eigener Text bleibt, Abschnitt dahinter',
+           mit1.indexOf(eigene.trim()) === 0 && mit1.indexOf('## Quellen') > 0);
+    var mit2 = BAU.readmeEinsetzen(mit1 + '\nNachwort.\n', 'x', BAU.readmeAbschnitt('2026-12-01', [{ titel: 'Neu', quellen: [] }]));
+    pruefe('README: der alte Abschnitt wird ersetzt, nicht verdoppelt, Nachwort bleibt',
+           (mit2.match(/## Quellen/g) || []).length === 1 && mit2.indexOf('2026-12-01') > 0 &&
+           mit2.indexOf('2026-11-24') < 0 && mit2.indexOf('Nachwort.') > 0 && mit2.indexOf('Eigener Text.') > 0);
+  }
+
   function kiFaelle() {
     zeilen.push('');
     zeilen.push('== KI: Anfrage bauen und Antwort pruefen');
@@ -644,6 +765,7 @@
     umbruchFaelle();
     markdownFaelle();
     kiFaelle();
+    bauFaelle();
     fertig();
   });
 })();

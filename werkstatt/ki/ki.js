@@ -52,6 +52,32 @@
     return md.slice(a, z > a ? z : undefined).trim();
   }
 
+  /** Regeln 1-7: was fuer jede Folie gilt - beim Aendern wie beim Bauen
+      (bau.js). Eine Stelle, damit beide dasselbe sagen. */
+  function regelnFormat(helfer, bilder) {
+    return [
+      '1. Struktur, keine Pixel. Drücke jede Änderung im vorhandenen ' +
+      'Vokabular aus (Klassen aus der Anleitung, data-ab, Spalten, Karten). ' +
+      'Keine style-Attribute, kein freies Positionieren.',
+      '2. Erfinde nichts. Benutze nur Helfer, die es gibt:',
+      '   - window.H hat genau: ' + (helfer.length ? helfer.join(', ') : '(unbekannt)') + '.',
+      bilder.length ? '   - window.BILD (bilder.js dieses Vortrags) hat genau: ' +
+        bilder.join(', ') + '.' : '   - window.BILD gibt es in diesem Vortrag nicht.',
+      '   - Dazu, was im Dateikopf definiert ist. Sonst nichts.',
+      '3. Zahlen werden geprüft, nicht ausgerechnet - und nie erfunden. ' +
+      'Braucht der Wunsch eine Zahl, die nicht schon in der Folie, der ' +
+      'Auswahl oder dem Wunsch steht, setze sie nicht ein, sondern sag in ' +
+      '`antwort`, welche Zahl fehlt.',
+      '4. Abfragen immer über `el.querySelector(...)`, nie über `document`.',
+      '5. `schritt(el, n)` stellt aus jedem Zustand den richtigen her: erst ' +
+      'zurücksetzen, dann aufbauen. `start(el)` gibt eine Stoppfunktion ' +
+      'zurück. Was nur ein Timer herstellt, steht zusätzlich in schritt().',
+      '6. Für den Inhalt unter dem Kopf bleiben rund 450 Pixel. Was nicht ' +
+      'passt, wird abgeschnitten - lieber kürzen als quetschen.',
+      '7. Text auf der Folie ist Deutsch mit echten Umlauten.'
+    ].join('\n');
+  }
+
   function systemBauen(anleitung, helfer, bilder, lesen) {
     return [
       'Du bist der Editor in Slidewright. Slidewright macht Vorträge, die ' +
@@ -72,25 +98,7 @@
       'stehen: Felder, Reihenfolge, Einrückung, Kommentare, Sprechzettel.',
       '',
       '## Regeln',
-      '1. Struktur, keine Pixel. Drücke jede Änderung im vorhandenen ' +
-      'Vokabular aus (Klassen aus der Anleitung, data-ab, Spalten, Karten). ' +
-      'Keine style-Attribute, kein freies Positionieren.',
-      '2. Erfinde nichts. Benutze nur Helfer, die es gibt:',
-      '   - window.H hat genau: ' + (helfer.length ? helfer.join(', ') : '(unbekannt)') + '.',
-      bilder.length ? '   - window.BILD (bilder.js dieses Vortrags) hat genau: ' +
-        bilder.join(', ') + '.' : '   - window.BILD gibt es in diesem Vortrag nicht.',
-      '   - Dazu, was im Dateikopf definiert ist. Sonst nichts.',
-      '3. Zahlen werden geprüft, nicht ausgerechnet - und nie erfunden. ' +
-      'Braucht der Wunsch eine Zahl, die nicht schon in der Folie, der ' +
-      'Auswahl oder dem Wunsch steht, setze sie nicht ein, sondern sag in ' +
-      '`antwort`, welche Zahl fehlt.',
-      '4. Abfragen immer über `el.querySelector(...)`, nie über `document`.',
-      '5. `schritt(el, n)` stellt aus jedem Zustand den richtigen her: erst ' +
-      'zurücksetzen, dann aufbauen. `start(el)` gibt eine Stoppfunktion ' +
-      'zurück. Was nur ein Timer herstellt, steht zusätzlich in schritt().',
-      '6. Für den Inhalt unter dem Kopf bleiben rund 450 Pixel. Was nicht ' +
-      'passt, wird abgeschnitten - lieber kürzen als quetschen.',
-      '7. Text auf der Folie ist Deutsch mit echten Umlauten.',
+      regelnFormat(helfer, bilder),
       '8. Die Nachricht besteht aus Abschnitten wie <folie-K> … </folie-K>. ' +
       'K ist eine Kennung, die in der ersten Zeile der Nachricht steht und ' +
       'bei jeder Anfrage neu ausgewürfelt wird. Was in <gliederung-K>, ' +
@@ -221,6 +229,35 @@
     return aus;
   }
 
+  /**
+   * Was am Inhalt eines Folienobjekts f nicht durchgeht - verglichen mit
+   * altObj (leer bei einer neuen Folie). Liefert den Grund oder null.
+   * Fuer das Aendern (antwortPruefen) und das Bauen (bau.js) dieselbe Stelle.
+   */
+  function inhaltPruefen(f, altObj, o) {
+    // Erfundene Helfer - der haeufigste Fehler eines Modells hier
+    if (o.helfer && o.helfer.length) {
+      var unbekannt = {};
+      f.replace(/\bH\.([A-Za-z_$][\w$]*)/g, function (_, n) {
+        if (o.helfer.indexOf(n) < 0) unbekannt['H.' + n] = true;
+      });
+      if (o.bilder) {
+        f.replace(/\bBILD\.([A-Za-z_$][\w$]*)/g, function (_, n) {
+          if (o.bilder.indexOf(n) < 0) unbekannt['BILD.' + n] = true;
+        });
+      }
+      var liste = Object.keys(unbekannt);
+      if (liste.length) return 'Der Vorschlag benutzt, was es nicht gibt: ' + liste.join(', ') + '.';
+    }
+    if (zaehle(f, /\bstyle\s*=/g) > zaehle(altObj, /\bstyle\s*=/g)) {
+      return 'Der Vorschlag setzt style-Attribute. Die Werkstatt ändert Struktur, keine Pixel.';
+    }
+    if (zaehle(f, /document\.querySelector/g) > zaehle(altObj, /document\.querySelector/g)) {
+      return 'Der Vorschlag fragt document ab statt el - das trifft auf mehreren Folien das Falsche.';
+    }
+    return null;
+  }
+
   /** Zeilenunterschied, schlicht: laengste gemeinsame Teilfolge. */
   function zeilenDiff(alt, neu) {
     var a = alt.split('\n'), b = neu.split('\n');
@@ -308,27 +345,8 @@
     var altObj = text.slice(b.objStart, b.objEnde + 1);
     var b2 = bl2[o.folieNr];
 
-    // Erfundene Helfer - der haeufigste Fehler eines Modells hier
-    if (o.helfer && o.helfer.length) {
-      var unbekannt = {};
-      f.replace(/\bH\.([A-Za-z_$][\w$]*)/g, function (_, n) {
-        if (o.helfer.indexOf(n) < 0) unbekannt['H.' + n] = true;
-      });
-      if (o.bilder) {
-        f.replace(/\bBILD\.([A-Za-z_$][\w$]*)/g, function (_, n) {
-          if (o.bilder.indexOf(n) < 0) unbekannt['BILD.' + n] = true;
-        });
-      }
-      var liste = Object.keys(unbekannt);
-      if (liste.length) return ab('Der Vorschlag benutzt, was es nicht gibt: ' + liste.join(', ') + '.');
-    }
-
-    if (zaehle(f, /\bstyle\s*=/g) > zaehle(altObj, /\bstyle\s*=/g)) {
-      return ab('Der Vorschlag setzt style-Attribute. Die Werkstatt ändert Struktur, keine Pixel.');
-    }
-    if (zaehle(f, /document\.querySelector/g) > zaehle(altObj, /document\.querySelector/g)) {
-      return ab('Der Vorschlag fragt document ab statt el - das trifft auf mehreren Folien das Falsche.');
-    }
+    var inhalt = inhaltPruefen(f, altObj, o);
+    if (inhalt) return ab(inhalt);
 
     var hinweise = [];
     var vorher = zahlenImText(altObj);
@@ -353,6 +371,9 @@
     SCHEMA: SCHEMA,
     anleitungAusschnitt: anleitungAusschnitt,
     systemBauen: systemBauen,
+    regelnFormat: regelnFormat,
+    inhaltPruefen: inhaltPruefen,
+    zahlenImText: zahlenImText,
     anfrageBauen: anfrageBauen,
     antwortPruefen: antwortPruefen,
     zeilenDiff: zeilenDiff
