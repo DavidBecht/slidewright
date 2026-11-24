@@ -34,6 +34,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 
@@ -43,6 +44,9 @@ MODELL = K.MODELL
 AUFWAND = K.AUFWAND
 FRIST = 600                       # Sekunden, dann wird der Prozess beendet
 ERLAUBT = {"StructuredOutput"}    # das einzige Werkzeug: die Antwortform
+# Mit einem Projekt dazu genau die Lesewerkzeuge aus lesen_mcp.py
+LESE_WERKZEUGE = {"mcp__slidewright__liste", "mcp__slidewright__lesen", "mcp__slidewright__suchen"}
+MCP_NAME = "slidewright"
 
 # Was Claude Code nebenbei schicken wuerde, soweit es sich abschalten laesst
 STILL = {
@@ -184,9 +188,46 @@ def abmelden():
     return anmeldestand()
 
 
-def _befehl(systemdatei, schema):
-    return _aufruf() + ["-p",
-            "--safe-mode", "--tools", "", "--strict-mcp-config",
+def _python_fuer_mcp():
+    """Das Python fuer den MCP-Server. pythonw.exe (portable Fassung) hat
+    keine Konsole - fuer stdio braucht es python.exe daneben."""
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        nebenan = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.isfile(nebenan):
+            return nebenan
+    return exe
+
+
+def _mcp_einrichten(ablage, projekt, obergrenze):
+    """Die MCP-Konfiguration fuer lesen_mcp.py - in der Ablage, nie im
+    Arbeitsordner. Liefert (Konfigdatei, Protokolldatei, Haltdatei)."""
+    protokoll = os.path.join(ablage, "lesen.jsonl")
+    halt = os.path.join(ablage, "halt")
+    open(protokoll, "w").close()
+    cfg = os.path.join(ablage, "mcp.json")
+    with open(cfg, "w", encoding="utf-8") as f:
+        json.dump({"mcpServers": {MCP_NAME: {
+            "command": _python_fuer_mcp(),
+            "args": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
+                     "--projekt", projekt, "--protokoll", protokoll,
+                     "--obergrenze", str(int(obergrenze)), "--halt", halt]}}}, f)
+    return cfg, protokoll, halt
+
+
+def _befehl(systemdatei, schema, mcp=None):
+    """mcp: die Konfigdatei der Lesewerkzeuge - oder None (ohne Lesen).
+
+    Ohne Lesen --safe-mode: schaltet alles ab, auch MCP. Mit Lesen geht das
+    nicht (gemessen: --safe-mode laedt auch einen ausdruecklich
+    uebergebenen MCP-Server nicht); dann --restricted, und die Wache beim
+    Start prueft Werkzeuge, MCP-Server und Plugins."""
+    if mcp:
+        abschirmung = ["--restricted", "--tools", "", "--strict-mcp-config", "--mcp-config", mcp,
+                       "--allowedTools", " ".join(sorted(LESE_WERKZEUGE))]
+    else:
+        abschirmung = ["--safe-mode", "--tools", "", "--strict-mcp-config"]
+    return _aufruf() + ["-p"] + abschirmung + [
             "--setting-sources", "", "--disable-slash-commands",
             "--permission-mode", "dontAsk", "--permission-prompts", "none",
             "--no-session-persistence",
@@ -203,8 +244,13 @@ def _abbrechen(p):
         pass
 
 
-def anfragen(system, nachricht, schema):
-    """Wie ki.anfragen(), dieselbe Rueckgabe, dieselben Fehlerklassen."""
+def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
+             obergrenze=None):
+    """Wie ki.anfragen(), dieselbe Rueckgabe, dieselben Fehlerklassen.
+
+    Mit projekt darf das Modell darin lesen (lesen_mcp.py). ereignis(e)
+    bekommt jedes Lesen sofort, halt (threading.Event) haelt die Runde an:
+    Danach wird nichts mehr gelesen, und der Prozess endet."""
     K._pruefen(system, nachricht, schema)
     if not programm():
         raise K.KiFehler(stand()["hinweis"])
@@ -215,9 +261,14 @@ def anfragen(system, nachricht, schema):
         systemdatei = os.path.join(ablage, "system.txt")
         with open(systemdatei, "w", encoding="utf-8") as f:
             f.write(system)
+        mcp = protokoll = haltdatei = None
+        if projekt:
+            import lesen as L
+            mcp, protokoll, haltdatei = _mcp_einrichten(
+                ablage, projekt, obergrenze or L.ZEICHEN_JE_RUNDE)
         try:
             p = subprocess.Popen(
-                _befehl(systemdatei, schema), cwd=arbeit, env=_umgebung(),
+                _befehl(systemdatei, schema, mcp), cwd=arbeit, env=_umgebung(),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
                 errors="replace",
@@ -227,6 +278,16 @@ def anfragen(system, nachricht, schema):
 
         uhr = threading.Timer(FRIST, _abbrechen, [p])
         uhr.start()
+        fertig = threading.Event()
+        gelesen = []
+        mitleser = None
+        if protokoll:
+            mitleser = threading.Thread(target=_mitlesen, args=(protokoll, ereignis, gelesen, fertig),
+                                        daemon=True)
+            mitleser.start()
+        if halt is not None:
+            threading.Thread(target=_halt_weitergeben, args=(halt, haltdatei, p, fertig),
+                             daemon=True).start()
         fehler_text = []
         threading.Thread(target=lambda: fehler_text.append(p.stderr.read()),
                          daemon=True).start()
@@ -236,8 +297,9 @@ def anfragen(system, nachricht, schema):
                 p.stdin.close()
             except OSError:
                 pass
-            ergebnis, verstoss = _lesen(p)
+            ergebnis, verstoss = _lesen(p, lesen=bool(projekt))
         finally:
+            fertig.set()
             uhr.cancel()
             if p.poll() is None:
                 _abbrechen(p)
@@ -246,6 +308,10 @@ def anfragen(system, nachricht, schema):
             except subprocess.TimeoutExpired:
                 pass
 
+        if mitleser:
+            mitleser.join(5)                                   # was noch nachkam
+        if halt is not None and halt.is_set():
+            raise K.KiFehler("Angehalten.")
         if verstoss:
             raise K.KiFehler("Antwort verworfen: " + verstoss)
         if os.listdir(arbeit):
@@ -256,14 +322,65 @@ def anfragen(system, nachricht, schema):
             raise K.KiFehler("Claude Code hat keine Antwort geliefert" +
                              (": " + rest[-300:] if rest else
                               " (nach %d s abgebrochen?)." % FRIST))
-        return _auswerten(ergebnis)
+        aus = _auswerten(ergebnis)
+        aus["gelesen"] = gelesen
+        return aus
     finally:
         shutil.rmtree(ablage, ignore_errors=True)
         shutil.rmtree(arbeit, ignore_errors=True)
 
 
-def _lesen(p):
+def _mitlesen(protokoll, ereignis, gelesen, fertig):
+    """Liest die Protokolldatei des MCP-Servers mit: jedes neue Lesen geht
+    sofort an ereignis() und in gelesen. Endet nach einem letzten Durchgang,
+    sobald fertig gesetzt ist - einmal, in diesem einen Thread."""
+    pos = 0
+    letzter = False
+    while True:
+        try:
+            with open(protokoll, "rb") as f:
+                f.seek(pos)
+                for zeile in f:
+                    if not zeile.endswith(b"\n"):
+                        break                           # halb geschrieben - spaeter
+                    pos += len(zeile)
+                    try:
+                        e = json.loads(zeile.decode("utf-8"))
+                    except ValueError:
+                        continue
+                    gelesen.append(e)
+                    if ereignis:
+                        try:
+                            ereignis(e)
+                        except Exception:              # noqa: BLE001 - Anzeige darf nicht stoeren
+                            pass
+        except OSError:
+            pass
+        if letzter:
+            return
+        letzter = fertig.wait(0.2)
+
+
+def _halt_weitergeben(halt, haltdatei, p, fertig):
+    """Der Stopp-Knopf: Haltdatei anlegen (der MCP-Server liest danach
+    nichts mehr), dann den Prozess beenden."""
+    while not fertig.is_set():
+        if halt.wait(0.2):
+            try:
+                open(haltdatei, "w").close()
+            except OSError:
+                pass
+            _abbrechen(p)
+            return
+
+
+def _plugin_eingebaut(pl):
+    return "@builtin" in str(pl.get("source", "")) or pl.get("path") == "builtin"
+
+
+def _lesen(p, lesen=False):
     """Liest den Strom. Rueckgabe (Ergebnis-Ereignis oder None, Verstoss oder None)."""
+    erlaubt = ERLAUBT | (LESE_WERKZEUGE if lesen else set())
     ergebnis = None
     for zeile in p.stdout:
         zeile = zeile.strip()
@@ -276,20 +393,26 @@ def _lesen(p):
         art = d.get("type")
         if art == "system" and d.get("subtype") == "init":
             werkzeuge = set(d.get("tools") or [])
-            if werkzeuge - ERLAUBT:
+            if werkzeuge - erlaubt:
                 _abbrechen(p)
                 return None, ("Claude Code meldet Werkzeuge (%s)."
-                              % ", ".join(sorted(werkzeuge - ERLAUBT))[:200])
-            if d.get("mcp_servers"):
+                              % ", ".join(sorted(werkzeuge - erlaubt))[:200])
+            server = d.get("mcp_servers") or []
+            fremd = [m.get("name") for m in server if not lesen or m.get("name") != MCP_NAME]
+            if fremd:
                 _abbrechen(p)
-                return None, "Claude Code hat MCP-Server geladen."
+                return None, "Claude Code hat fremde MCP-Server geladen (%s)." % ", ".join(map(str, fremd))[:200]
+            fremde_plugins = [pl.get("name") for pl in d.get("plugins") or [] if not _plugin_eingebaut(pl)]
+            if fremde_plugins:
+                _abbrechen(p)
+                return None, "Claude Code hat Plugins geladen (%s)." % ", ".join(map(str, fremde_plugins))[:200]
             if d.get("apiKeySource") not in (None, "none"):
                 _abbrechen(p)
                 return None, ("Claude Code wollte einen API-Schluessel benutzen statt "
                               "des Abos.")
         elif art == "assistant":
             for b in (d.get("message") or {}).get("content") or []:
-                if b.get("type") == "tool_use" and b.get("name") not in ERLAUBT:
+                if b.get("type") == "tool_use" and b.get("name") not in erlaubt:
                     _abbrechen(p)
                     return None, ("das Modell wollte das Werkzeug %s benutzen."
                                   % str(b.get("name"))[:60])
