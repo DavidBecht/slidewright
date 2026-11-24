@@ -383,7 +383,8 @@ def main():
                  "f.dispatchEvent(new Event('input'))")
             b.ruhe(0.5)
             zeile = b.js("document.getElementById('sendezeile').textContent")
-            pruefe("die Sendezeile nennt vorher den Rahmen", "darf lesen: Projekt" in zeile and "Zeichen dazu" in zeile, zeile)
+            pruefe("die Sendezeile nennt vorher den Rahmen - von Haus aus ohne Obergrenze",
+                   "darf lesen: Projekt" in zeile and "ohne Obergrenze" in zeile, zeile)
             karten_vorher = b.js("document.querySelectorAll('.karte-ki').length")
             b.js("document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.wartet .leseliste-live li').length >= 1", 15)
@@ -409,6 +410,42 @@ def main():
                    [e["art"] for e in chat[-1].get("gelesen", [])] == ["liste", "lesen", "abgelehnt"]
                    and "GEHEIM" not in json.dumps(chat) and "fuenf Stufen" not in json.dumps(chat[-1]["gelesen"]),
                    chat[-1].get("gelesen"))
+
+            print("== Eine Obergrenze, eingestellt im Blatt (Regel 6)")
+            b.js("document.getElementById('b-einstellungen').click()")
+            b.warte("!document.getElementById('einstellfeld').hidden", 5)
+            pruefe("das Blatt: beide Grenzen aus", b.js("!document.getElementById('grenze-anfrage-an').checked && "
+                                                         "!document.getElementById('grenze-bau-an').checked && "
+                                                         "document.getElementById('grenze-anfrage').disabled"))
+            b.js("var c=document.getElementById('grenze-anfrage-an'); c.checked=true; c.dispatchEvent(new Event('change'));"
+                 "document.getElementById('grenze-anfrage').value='1000';"
+                 "document.getElementById('b-einstellungen-speichern').click()")
+            b.warte("document.getElementById('einstellfeld').hidden", 5)
+            io.open(os.path.join(welt.vortrag, "skript", "lang.md"), "w", encoding="utf-8").write("x" * 3000)
+            welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/lang.md"}}])
+            welt.antworten("Zu lang.", "")
+            b.js("var f=document.getElementById('chateingabe'); f.value='Lies lang.md';"
+                 "f.dispatchEvent(new Event('input'))")
+            b.ruhe(0.5)
+            zeile = b.js("document.getElementById('sendezeile').textContent")
+            pruefe("die Sendezeile nennt die Grenze", bool(re.search(r"höchstens 1\D?000 Zeichen dazu", zeile)), zeile)
+            karten_vorher = b.js("document.querySelectorAll('.karte-ki').length")
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-ki').length > %d" % karten_vorher, 30)
+            k = "document.querySelectorAll('.karte-ki')[%d]" % karten_vorher
+            zeilen = b.js("Array.prototype.map.call(" + k + ".querySelectorAll('.leseliste li'), function (l) { return l.textContent; })")
+            pruefe("die Grenze greift: die Datei wird nicht gelesen, mit Grund",
+                   len(zeilen) == 1 and "Obergrenze" in zeilen[0], zeilen)
+            b.js("document.getElementById('b-einstellungen').click()")
+            b.warte("!document.getElementById('einstellfeld').hidden", 5)
+            pruefe("das Blatt zeigt die gesetzte Grenze",
+                   b.js("document.getElementById('grenze-anfrage-an').checked && "
+                        "document.getElementById('grenze-anfrage').value === '1000'"))
+            b.js("var c=document.getElementById('grenze-anfrage-an'); c.checked=false; c.dispatchEvent(new Event('change'));"
+                 "document.getElementById('b-einstellungen-speichern').click()")
+            b.warte("document.getElementById('einstellfeld').hidden", 5)
+            welt.nachschlagen([])
+            b.ruhe(0.5)
 
             print("== Stopp mitten im Lesen")
             welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},

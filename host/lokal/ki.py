@@ -149,7 +149,7 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
             gelesen.append(e)
             if ereignis:
                 ereignis(e)
-        leser = L.Leser(projekt, obergrenze=obergrenze or L.ZEICHEN_JE_RUNDE, protokoll=protokoll)
+        leser = L.Leser(projekt, obergrenze=obergrenze, protokoll=protokoll)
         if halt is not None:
             leser.halt = halt                  # derselbe Stopp fuer Lesen und Aufruf
 

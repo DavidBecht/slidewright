@@ -1,7 +1,7 @@
 """lesen_mcp.py -- Die Lesewerkzeuge als MCP-Server (stdio).
 
     python lesen_mcp.py --projekt <ordner> --protokoll <datei.jsonl>
-                        [--obergrenze 150000] [--halt <datei>]
+                        [--obergrenze N (0: keine)] [--halt <datei>]
 
 MCP ist der offene Standard, ueber den Claude Code, Codex CLI und Gemini
 CLI Werkzeuge einbinden. Ein CLI-Weg zum Modell startet diesen Server mit
@@ -111,7 +111,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--projekt", required=True)
     a.add_argument("--protokoll", required=True)
-    a.add_argument("--obergrenze", type=int, default=L.ZEICHEN_JE_RUNDE)
+    a.add_argument("--obergrenze", type=int, default=0)
     a.add_argument("--halt")
     args = a.parse_args()
     # Windows-Konsolenkodierung waere fuer JSON mit Umlauten falsch

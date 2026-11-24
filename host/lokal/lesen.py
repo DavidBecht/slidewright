@@ -19,7 +19,7 @@ Was hier gilt:
   Schluessel- und Passwortdateien, der Benutzerordner von Slidewright.
   Beim Auflisten stehen gesperrte Eintraege nur als Zahl da.
 - **Grenzen:** 50 000 Zeichen je Aufruf (mit `ab_zeile` weiterblaettern),
-  eine Obergrenze je Runde (Vorgabe 150 000), 500 Eintraege je Liste, die
+  eine Obergrenze je Runde (Vorgabe: keine, einstellbar), 500 Eintraege je Liste, die
   Suche ist woertlich (kein regulaerer Ausdruck) und hoechstens 50 Treffer.
   Ist die Obergrenze erreicht, wird nichts mehr gelesen - auch nichts
   halb.
@@ -42,7 +42,7 @@ import unicodedata
 import schluessel as S
 
 ZEICHEN_JE_AUFRUF = 50_000
-ZEICHEN_JE_RUNDE = 150_000
+ZEICHEN_JE_RUNDE = None          # Vorgabe: keine Obergrenze (Regel 6, 24. November 2026)
 EINTRAEGE_MAX = 500
 TREFFER_MAX = 50
 ZEILE_MAX = 300
@@ -140,8 +140,9 @@ class Leser:
     """Liest in einem Projekt. Ein Leser je Runde - er zaehlt mit."""
 
     def __init__(self, projekt, obergrenze=ZEICHEN_JE_RUNDE, protokoll=None):
+        """obergrenze: Zeichen je Runde, oder None (0) fuer keine."""
         self.projekt = os.path.realpath(projekt)
-        self.obergrenze = int(obergrenze)
+        self.obergrenze = int(obergrenze) if obergrenze else None
         self.gelesen = 0
         self.protokoll = protokoll or (lambda e: None)
         self.halt = threading.Event()          # Stopp aus der Oberflaeche
@@ -212,7 +213,7 @@ class Leser:
     def _darf(self, zeichen):
         if self.halt.is_set():
             raise Abgelehnt("angehalten")
-        if self.gelesen + zeichen > self.obergrenze:
+        if self.obergrenze is not None and self.gelesen + zeichen > self.obergrenze:
             raise Abgelehnt("Obergrenze dieser Runde erreicht (%d Zeichen)" % self.obergrenze)
 
     def _ausgeben(self, art, rel, inhalt, **mehr):

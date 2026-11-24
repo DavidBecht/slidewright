@@ -121,6 +121,20 @@
 
     /** Den Weg zum Modell umstellen: 'api' (Schluessel) oder 'abo'
         (Claude Code mit dem claude.ai-Abo). Liefert den neuen Stand. */
+    /** Einstellungen: {lesen_anfrage, lesen_bau} - je null (keine
+        Obergrenze) oder Zeichen; dazu min, max. */
+    einstellungen: function () {
+      return api('einstellungen').then(alsJson);
+    },
+
+    einstellungenSetzen: function (daten) {
+      return api('einstellungen', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(daten)
+      }).then(alsJson);
+    },
+
     kiWeg: function (weg) {
       return api('kiweg', '', {
         method: 'POST',

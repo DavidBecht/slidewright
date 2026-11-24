@@ -202,6 +202,36 @@ def main():
         pruefe("... und POST", d.ruf("/api/unterlagen", daten=json.dumps({"unterlagen": []}))[0], 404)
 
         print("")
+        print("== Einstellungen: Obergrenzen fuers Lesen (Regel 6)")
+        code, roh = d.ruf("/api/einstellungen")
+        g = json.loads(roh) if code == 200 else {}
+        pruefe("von Haus aus keine Obergrenze", (g.get("lesen_anfrage"), g.get("lesen_bau")), (None, None))
+        code, roh = d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": 5000}))
+        g = json.loads(roh) if code == 200 else {}
+        pruefe("je Anfrage setzen, je Bau bleibt", (g.get("lesen_anfrage"), g.get("lesen_bau")), (5000, None))
+        d.ruf("/api/einstellungen", daten=json.dumps({"lesen_bau": 600000}))
+        pruefe("je Bau setzen, je Anfrage bleibt",
+               json.loads(d.ruf("/api/einstellungen")[1]), {"lesen_anfrage": 5000, "lesen_bau": 600000,
+                                                            "min": 1000, "max": 10000000})
+        for unsinn in ({"lesen_anfrage": 999}, {"lesen_anfrage": 10000001}, {"lesen_anfrage": "5000"},
+                       {"lesen_anfrage": True}, {"lesen_anfrage": 5000.5}, {"andere": 1}, {}, []):
+            pruefe("Unsinn abgelehnt: %s" % json.dumps(unsinn),
+                   d.ruf("/api/einstellungen", daten=json.dumps(unsinn))[0], 400)
+        pruefe("Grenze genau 1000 und 10 000 000 gehen",
+               (d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": 1000}))[0],
+                d.ruf("/api/einstellungen", daten=json.dumps({"lesen_bau": 10000000}))[0]), (200, 200))
+        pruefe("ohne Token: lesen und setzen abgelehnt",
+               (d.ruf("/api/einstellungen", token=False)[0],
+                d.ruf("/api/einstellungen", token=False, daten=json.dumps({"lesen_anfrage": None}))[0]), (403, 403))
+        d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": None, "lesen_bau": None}))
+        pruefe("null schaltet wieder aus", json.loads(d.ruf("/api/einstellungen")[1])["lesen_anfrage"], None)
+        einst_datei = os.path.join(profil, "Slidewright" if os.name == "nt" else "slidewright", "einstellungen.json")
+        if os.path.isfile(einst_datei):
+            pruefe("steht im Benutzerordner, nicht im Vortrag",
+                   "lesen_anfrage" in io.open(einst_datei, encoding="utf-8").read() and
+                   not os.path.exists(os.path.join(WURZEL, VORTRAG, "einstellungen.json")), True)
+
+        print("")
         print("== Schluessel")
         # Gegen einen Wegwerfordner, damit nichts Echtes angefasst wird
         code, roh = d.ruf("/api/schluessel")

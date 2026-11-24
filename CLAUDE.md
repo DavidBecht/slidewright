@@ -109,10 +109,12 @@ widerlegen muss.
    weitere Freigabe sind die Zustimmung; sie gelten auf diesem Rechner und
    stehen nie im Vortrag. Vor dem Senden steht da, was fest mitgeht (Teile
    mit Zeichen), welche Ordner gelesen werden dürfen, über welchen Weg an
-   welches Modell, und wie viel höchstens dazukommt. Während der Antwort
+   welches Modell, und ob eine Obergrenze gilt. Während der Antwort
    erscheint jedes Lesen und jeder abgelehnte Versuch sofort mit Pfad und
-   Zeichen; die Runde lässt sich jederzeit anhalten, an der Obergrenze wird
-   nichts mehr gelesen. Danach bleibt die Liste bei der Runde. Gelesen wird
+   Zeichen; die Runde lässt sich jederzeit anhalten. **Obergrenzen gibt es
+   von Haus aus keine**; einstellbar sind zwei, je Anfrage und je Bau eines
+   ganzen Vortrags (Einstellungen, im Benutzerordner). Ist eine gesetzt,
+   wird an ihr nichts mehr gelesen. Danach bleibt die Liste bei der Runde. Gelesen wird
    nur während einer gestellten Frage — keine Hintergrundindizierung, kein
    Vorab-Einlesen. Schlüssel, Punktdateien und der Benutzerordner von
    Slidewright sind für kein Werkzeug lesbar.
@@ -125,6 +127,15 @@ widerlegen muss.
    Fassung: jede Folie im Probelauf geprüft, mit Befund, ihr Quelltext
    einsehbar, ein Klick *Alle übernehmen* (entschieden am 24. November
    2026). 1500 Plus-Zeilen wären keine Prüfung, sondern Anschein.
+
+**Regel 6 neu gefasst am 24. November 2026** (Nutzer): keine Obergrenze
+von Haus aus, beide einstellbar. Vorher stand eine feste Grenze je Runde
+(150 000 Zeichen) in der Regel. Was das Lesen begrenzt, ist jetzt das
+Vertrauen in den Projektordner, die Sperrliste, die Live-Liste und der
+Stopp-Knopf — und wer mehr will, setzt eine Zahl. Was technisch bleibt,
+ist keine Lesegrenze: 50 000 Zeichen je Werkzeugaufruf (lange Dateien
+kommen in Stücken), höchstens 25 Werkzeugaufrufe je API-Anfrage und 500
+Lesevorgänge je Runde gegen Endlosschleifen.
 
 **Regel 6 neu gefasst am 23. November 2026.** Vorher hieß sie „vor jedem
 Aufruf sichtbar: welche Dateien“ — das geht nicht mehr, sobald das Modell

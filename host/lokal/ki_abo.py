@@ -211,7 +211,7 @@ def _mcp_einrichten(ablage, projekt, obergrenze):
             "command": _python_fuer_mcp(),
             "args": ["-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
                      "--projekt", projekt, "--protokoll", protokoll,
-                     "--obergrenze", str(int(obergrenze)), "--halt", halt]}}}, f)
+                     "--obergrenze", str(int(obergrenze or 0)), "--halt", halt]}}}, f)
     return cfg, protokoll, halt
 
 
@@ -265,7 +265,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         if projekt:
             import lesen as L
             mcp, protokoll, haltdatei = _mcp_einrichten(
-                ablage, projekt, obergrenze or L.ZEICHEN_JE_RUNDE)
+                ablage, projekt, obergrenze)
         try:
             p = subprocess.Popen(
                 _befehl(systemdatei, schema, mcp), cwd=arbeit, env=_umgebung(),

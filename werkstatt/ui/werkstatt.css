@@ -1014,6 +1014,11 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 
 #verlauffeld[hidden], #schluesselfeld[hidden], #abofeld[hidden] { display: none; }
 
+.grenzzeile { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.grenzzeile label { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; }
+.grenzzeile input[type="number"] { width: 130px; font-family: var(--fest); }
+.grenzzeile input[type="number"]:disabled { opacity: 0.5; }
+
 .blatt {
   width: 470px;
   max-width: 90vw;

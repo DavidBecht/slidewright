@@ -79,6 +79,7 @@
     ordner: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     export: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
     neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
+    einstellungen: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     text: '<path d="M4 20h4L18.5 9.5l-4-4L4 16z"/><path d="M13 7l4 4"/>',
     ki: '<path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
     zu: '<path d="M7 7l10 10M17 7L7 17"/>',
@@ -1062,7 +1063,54 @@
      nennt vorher den Rahmen, die Karte zeigt jedes Lesen, sobald es
      passiert. Nur, wo das Gehaeuse Runden kann (HOST.kiRunde) und ein
      Projekt offen ist. */
-  var LESEN_GRENZE = 150000;
+  // Obergrenzen fuers Lesen (Regel 6): von Haus aus keine, einstellbar.
+  // Die Oberflaeche zeigt sie nur an - es gilt, was das Gehaeuse sagt.
+  var lesenGrenzen = { lesen_anfrage: null, lesen_bau: null, min: 1000, max: 10000000 };
+
+  function grenzenLaden() {
+    if (!HOST.einstellungen) return Promise.resolve();
+    return HOST.einstellungen().then(function (g) {
+      lesenGrenzen = g;
+      E('b-einstellungen').hidden = false;
+      sendezeileSetzen();
+    }).catch(function () { /* dann eben ohne Anzeige */ });
+  }
+
+  function einstellfeld(auf) {
+    E('einstellfeld').hidden = !auf;
+    if (!auf) return;
+    [['anfrage', 'lesen_anfrage', 150000], ['bau', 'lesen_bau', 600000]].forEach(function (z) {
+      var w = lesenGrenzen[z[1]];
+      E('grenze-' + z[0] + '-an').checked = w !== null && w !== undefined;
+      E('grenze-' + z[0]).value = w || z[2];
+      E('grenze-' + z[0]).disabled = !E('grenze-' + z[0] + '-an').checked;
+    });
+    E('grenze-anfrage-an').focus();
+  }
+
+  function einstellungenSpeichern() {
+    var neu = {};
+    var fehler = '';
+    [['anfrage', 'lesen_anfrage'], ['bau', 'lesen_bau']].forEach(function (z) {
+      if (!E('grenze-' + z[0] + '-an').checked) { neu[z[1]] = null; return; }
+      var w = parseInt(E('grenze-' + z[0]).value, 10);
+      if (!(w >= lesenGrenzen.min && w <= lesenGrenzen.max)) {
+        fehler = 'Eine Grenze liegt zwischen ' + zahl(lesenGrenzen.min) + ' und ' + zahl(lesenGrenzen.max) + ' Zeichen.';
+      }
+      neu[z[1]] = w;
+    });
+    if (fehler) { melden(fehler, 'schlecht'); return; }
+    HOST.einstellungenSetzen(neu).then(function (g) {
+      lesenGrenzen = g;
+      einstellfeld(false);
+      sendezeileSetzen();
+      melden('Gespeichert.', 'gut');
+    }).catch(function (e) { melden('Nicht gespeichert: ' + e, 'schlecht'); });
+  }
+
+  function grenzeText(w) {
+    return w ? 'höchstens ' + zahl(w) + ' Zeichen dazu' : 'ohne Obergrenze';
+  }
 
   function lesenAn() {
     return !!(HOST.kiRunde && HOST.kiRundeStand && kannProjekte() && projektName);
@@ -1129,7 +1177,6 @@
     var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
-    daten.obergrenze = LESEN_GRENZE;
     var ul = document.createElement('ul');
     ul.className = 'leseliste-live';
     var summe = document.createElement('div');
@@ -1156,7 +1203,7 @@
             ul.appendChild(leseZeile(e));
           });
           summe.textContent = 'bisher ' + zahl(gesehen.reduce(function (a, e) { return a + (e.zeichen || 0); }, 0)) +
-            ' / ' + zahl(LESEN_GRENZE) + ' Zeichen';
+            (lesenGrenzen.lesen_anfrage ? ' / ' + zahl(lesenGrenzen.lesen_anfrage) : '') + ' Zeichen';
           if (st.fertig) {
             var r = st.ergebnis || { ok: false, fehler: 'Keine Antwort.' };
             if (!r.gelesen) r.gelesen = gesehen;
@@ -1209,7 +1256,7 @@
     // Bedingungen als beim API-Schluessel (host/lokal/ki_abo.py)
     z.textContent = (gesendet ? 'gesendet → ' : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
       a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
-      (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, höchstens ' + zahl(LESEN_GRENZE) + ' Zeichen dazu'
+      (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, ' + grenzeText(lesenGrenzen.lesen_anfrage)
                : ' · Unterlagen gehen in diesem Schritt nicht mit');
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
@@ -2391,6 +2438,18 @@
       if (ev.key === 'Escape') vortragfeld(false);
     });
   });
+  E('b-einstellungen').addEventListener('click', function () { einstellfeld(true); });
+  E('b-einstellungen-zu').addEventListener('click', function () { einstellfeld(false); });
+  E('b-einstellungen-speichern').addEventListener('click', einstellungenSpeichern);
+  ['anfrage', 'bau'].forEach(function (n) {
+    E('grenze-' + n + '-an').addEventListener('change', function () {
+      E('grenze-' + n).disabled = !this.checked;
+      if (this.checked) E('grenze-' + n).focus();
+    });
+    E('grenze-' + n).addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); einstellungenSpeichern(); }
+    });
+  });
   E('b-projekt').addEventListener('click', function () { projektwahl(E('projektwahl').hidden); });
   E('b-projekt-neu').addEventListener('click', function () { neufeld(true); });
   E('b-projekt-oeffnen').addEventListener('click', function () {
@@ -2414,6 +2473,7 @@
     projektwahl(false);
     E('rueckfeld').hidden = true;
     E('vortragfeld').hidden = true;
+    E('einstellfeld').hidden = true;
   });
 
   /* ---------------------------------------------------------------- Loslegen */
@@ -2432,6 +2492,7 @@
   }
   E('projektkopf').hidden = !kannProjekte();
   projekteLaden();
+  grenzenLaden();
 
   // Ohne offenes Projekt: nur die Startseite - nichts lesen, nichts laden
   if (kannProjekte() && !HOST.vortragName()) {

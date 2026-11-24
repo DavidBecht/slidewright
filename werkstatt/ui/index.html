@@ -41,6 +41,8 @@
           title="Den Vortrag als eine .html-Datei herunterladen — läuft per Doppelklick und offline">Veröffentlichen</button>
   <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
   <button id="b-neu" class="nur-symbol" data-sym="neu" title="Vorschau neu laden" aria-label="Vorschau neu laden"></button>
+  <button id="b-einstellungen" class="nur-symbol" data-sym="einstellungen" hidden
+          title="Einstellungen" aria-label="Einstellungen"></button>
 </div>
 
 <div id="raum">
@@ -262,6 +264,28 @@
     <div class="knoepfe">
       <button class="speichern" id="b-vortrag-anlegen">Anlegen</button>
       <button id="b-vortrag-zu">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Einstellungen: im Benutzerordner, fuer alle Projekte auf diesem Rechner -->
+<div id="einstellfeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Einstellungen</h2>
+    <p class="hinweis">Wie viel das Modell aus dem Projekt lesen darf. Von Haus aus gibt es
+      keine Obergrenze: Jedes Lesen erscheint sofort im Chat, und <em>Stopp</em> hält die Runde an.</p>
+    <div class="grenzzeile">
+      <label><input type="checkbox" id="grenze-anfrage-an"> Je Anfrage höchstens</label>
+      <input id="grenze-anfrage" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+    </div>
+    <div class="grenzzeile">
+      <label><input type="checkbox" id="grenze-bau-an"> Je ganzem Vortrag höchstens</label>
+      <input id="grenze-bau" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+    </div>
+    <p class="hinweis">Gilt für alle Projekte auf diesem Rechner und steht nie in einem Vortrag.</p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
+      <button id="b-einstellungen-zu">Abbrechen</button>
     </div>
   </div>
 </div>

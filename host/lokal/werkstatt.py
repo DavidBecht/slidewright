@@ -134,7 +134,36 @@ def weg_gemerkt():
         return None
 
 
+def einstellungen_datei():
+    """einstellungen.json im Benutzerordner - nie im Projekt."""
+    try:
+        with open(os.path.join(S.ordner(), WEG_DATEI), encoding="utf-8") as f:
+            daten = json.load(f)
+        return daten if isinstance(daten, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+# Obergrenzen fuers Lesen (Regel 6, 24. November 2026): von Haus aus keine,
+# einstellbar je Anfrage und je Bau eines ganzen Vortrags. Der Dienst nimmt
+# sie aus der Einstellung - was eine Anfrage mitschickt, zaehlt nicht.
+GRENZEN = ("lesen_anfrage", "lesen_bau")
+
+
+def grenze_taugt(w):
+    return w is None or (isinstance(w, int) and not isinstance(w, bool) and LESEN_MIN <= w <= LESEN_MAX)
+
+
+def grenzen():
+    d = einstellungen_datei()
+    return {k: (d.get(k) if grenze_taugt(d.get(k)) else None) for k in GRENZEN}
+
+
 def weg_merken(name):
+    einstellung_setzen({"modellweg": name})
+
+
+def einstellung_setzen(neu):
     pfad = os.path.join(S.ordner(), WEG_DATEI)
     try:
         os.makedirs(S.ordner(), exist_ok=True)          # ablage: kein Projekt
@@ -145,7 +174,7 @@ def weg_merken(name):
                 daten = {}
         except (OSError, ValueError):
             daten = {}
-        daten["modellweg"] = name
+        daten.update(neu)
         with open(pfad, "w", encoding="utf-8") as f:    # ablage: kein Projekt
             json.dump(daten, f, indent=2)
     except OSError:
@@ -292,7 +321,7 @@ def ordner_zum_start(angabe):
 RUNDEN = {}
 RUNDEN_MAX = 8
 EREIGNISSE_MAX = 500                      # Lesevorgaenge je Runde, fuer jeden Weg
-LESEN_MIN, LESEN_MAX = 1000, 400_000
+LESEN_MIN, LESEN_MAX = 1000, 10_000_000
 
 
 def runde_starten(daten, kennung):
@@ -320,12 +349,9 @@ def runde_starten(daten, kennung):
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
             if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung:
-                try:
-                    grenze = int(daten.get("obergrenze") or 150_000)
-                except (TypeError, ValueError, OverflowError):
-                    grenze = 150_000
+                # Aus der Einstellung, nicht aus der Anfrage (None: keine)
                 mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
-                        "obergrenze": max(LESEN_MIN, min(LESEN_MAX, grenze))}
+                        "obergrenze": grenzen()["lesen_anfrage"]}
             elif "halt" in weg.anfragen.__code__.co_varnames:
                 mehr = {"halt": r["halt"]}
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -698,6 +724,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._projekte()
             if pfad == "/api/ki":
                 return self._json(modellstand())
+            if pfad == "/api/einstellungen":
+                return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX))
             if pfad == "/api/abo":
                 if not KA.programm():
                     self.send_error(404, "Claude Code ist nicht installiert")
@@ -1006,6 +1034,23 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except K.KiFehler as e:
             self.send_error(500, str(e))
 
+    def _einstellungen_setzen(self):
+        """{lesen_anfrage, lesen_bau}: je null (keine Grenze) oder Zeichen.
+        Nur, was genannt ist, wird geaendert; Unsinn wird abgelehnt."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
+            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN for k in daten):
+                raise ValueError
+        except ValueError:
+            self.send_error(400, "Erwartet: lesen_anfrage und/oder lesen_bau")
+            return
+        if not all(grenze_taugt(w) for w in daten.values()):
+            self.send_error(400, "Eine Grenze ist null oder eine ganze Zahl von %d bis %d." % (LESEN_MIN, LESEN_MAX))
+            return
+        einstellung_setzen(daten)
+        return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX))
+
     def _kiweg(self):
         """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
         global MODELLWEG
@@ -1243,6 +1288,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._runde_stoppen()
         if pfad == "/api/kiweg":
             return self._kiweg()
+        if pfad == "/api/einstellungen":
+            return self._einstellungen_setzen()
         if pfad == "/api/abo":
             return self._abo()
         if pfad == "/api/probe":
