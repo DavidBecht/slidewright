@@ -21,6 +21,7 @@ nur dazu da waere, JSON zu bekommen, ist das Schema der direkte Weg.
 
 import json
 import re
+import threading
 
 import schluessel as S
 
@@ -99,12 +100,31 @@ def _pruefen(system, nachricht, schema):
         raise AnfrageFehler("Leere Nachricht.")
 
 
-def anfragen(system, nachricht, schema, client=None):
+# Wie oft das Modell in einer Runde nachschlagen darf, bevor abgebrochen
+# wird. Jeder Aufruf schickt den ganzen bisherigen Verlauf noch einmal -
+# mehr als das kostet, ohne dass die Folie besser wird.
+WERKZEUG_RUNDEN_MAX = 25
+
+
+def _werkzeuge_api():
+    import lesen as L
+    return [{"name": w["name"], "description": w["beschreibung"], "input_schema": w["parameter"]}
+            for w in L.WERKZEUGE]
+
+
+def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None, halt=None,
+             obergrenze=None):
     """Schickt eine Anfrage und liefert die Antwort als Objekt.
 
-    Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id}
+    Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id, gelesen}
     Wirft AnfrageFehler bei unzulaessiger Eingabe, KiFehler bei allem, was
     unterwegs schiefgeht - beides mit einem Satz, der gezeigt werden darf.
+
+    Mit `projekt` darf das Modell darin lesen: die Werkzeuge aus lesen.py,
+    ausgefuehrt hier im Gehaeuse, in einer Schleife, bis das Modell die
+    Antwort nach Schema gibt. `ereignis(e)` bekommt jedes Lesen sofort,
+    `halt` (threading.Event) haelt an - vor dem naechsten Aufruf und vor
+    dem naechsten Lesen.
 
     `client` nur fuer die Pruefung (pruefe_ki.py), sonst None.
     """
@@ -120,24 +140,128 @@ def anfragen(system, nachricht, schema, client=None):
                            "auf den Schluessel klicken und ihn eintragen.")
         client = anthropic.Anthropic(api_key=schl, max_retries=2, timeout=600)
 
+    gelesen = []
+    leser = None
+    if projekt:
+        import lesen as L
+
+        def protokoll(e):
+            gelesen.append(e)
+            if ereignis:
+                ereignis(e)
+        leser = L.Leser(projekt, obergrenze=obergrenze or L.ZEICHEN_JE_RUNDE, protokoll=protokoll)
+        if halt is not None:
+            leser.halt = halt                  # derselbe Stopp fuer Lesen und Aufruf
+
+    verlauf = [{"role": "user", "content": nachricht}]
+    summe = {"ein": 0, "aus": 0, "cache_gelesen": 0, "cache_geschrieben": 0}
+    for _ in range(WERKZEUG_RUNDEN_MAX + 1):
+        if halt is not None and halt.is_set():
+            raise KiFehler("Angehalten.")
+        fertig = _ein_aufruf(anthropic, client, system, verlauf, schema,
+                             _werkzeuge_api() if leser else None, halt)
+        n = fertig.usage
+        summe["ein"] += getattr(n, "input_tokens", 0) or 0
+        summe["aus"] += getattr(n, "output_tokens", 0) or 0
+        summe["cache_gelesen"] += getattr(n, "cache_read_input_tokens", 0) or 0
+        summe["cache_geschrieben"] += getattr(n, "cache_creation_input_tokens", 0) or 0
+        if fertig.stop_reason != "tool_use" or leser is None:
+            break
+        # Das Modell will nachsehen: ausfuehren, Ergebnis zurueck, weiter.
+        # Die Bloecke der Antwort gehen unveraendert zurueck - auch das
+        # Denken, sonst verweigert die API die Fortsetzung.
+        verlauf.append({"role": "assistant", "content": fertig.content})
+        ergebnisse = []
+        for b in fertig.content:
+            if getattr(b, "type", "") != "tool_use":
+                continue
+            text = leser.ausfuehren(b.name, b.input)
+            ergebnisse.append({"type": "tool_result", "tool_use_id": b.id, "content": text,
+                               "is_error": text.startswith("Nicht gelesen")})
+        if not ergebnisse:
+            break
+        verlauf.append({"role": "user", "content": ergebnisse})
+    else:
+        raise KiFehler("Das Modell wollte mehr als %d Mal nachschlagen - abgebrochen."
+                       % WERKZEUG_RUNDEN_MAX)
+
+    stop = fertig.stop_reason
+    if stop == "refusal":
+        art = getattr(getattr(fertig, "stop_details", None), "category", None)
+        raise KiFehler("Das Modell hat abgelehnt" + (" (%s)." % art if art else "."))
+    if stop == "max_tokens":
+        raise KiFehler("Die Antwort wurde abgeschnitten - die Folie ist zu lang "
+                       "fuer eine Antwort.")
+    if stop == "tool_use":
+        raise KiFehler("Das Modell wollte nachschlagen, durfte aber nicht.")
+
+    text = next((b.text for b in fertig.content if getattr(b, "type", "") == "text"), "")
     try:
-        with client.beta.messages.stream(
-            model=MODELL,
-            max_tokens=MAX_TOKENS,
-            # Die Anleitung aendert sich zwischen zwei Fragen nicht - sie
-            # darf im Cache liegen. Was sich aendert, steht in der Nachricht.
-            system=[{"type": "text", "text": system,
-                     "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": nachricht}],
-            thinking={"type": "adaptive"},
-            output_config={
-                "effort": AUFWAND,
-                "format": {"type": "json_schema", "schema": schema},
-            },
-            betas=[AUSWEICHEN_BETA],
-            fallbacks="default",
-        ) as strom:
-            fertig = strom.get_final_message()
+        antwort = json.loads(text)
+    except ValueError:
+        raise KiFehler("Die Antwort war kein gueltiges JSON.")
+
+    return {
+        "antwort": antwort,
+        "nutzung": summe,
+        "modell": getattr(fertig, "model", MODELL),
+        "stop": stop,
+        "anfrage_id": getattr(fertig, "_request_id", None),
+        "gelesen": gelesen,
+    }
+
+
+def _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge, halt=None):
+    """Ein Aufruf der API, mit den Fehlern in Saetzen fuer die Oberflaeche.
+
+    halt bricht auch einen laufenden Aufruf ab: Ein Waechter schliesst den
+    Strom, sobald angehalten wird - ein denkendes Modell braucht sonst eine
+    Minute, bis der Stopp wirkt."""
+    k = dict(
+        model=MODELL,
+        max_tokens=MAX_TOKENS,
+        # Die Anleitung aendert sich zwischen zwei Fragen nicht - sie
+        # darf im Cache liegen. Was sich aendert, steht in der Nachricht.
+        system=[{"type": "text", "text": system,
+                 "cache_control": {"type": "ephemeral"}}],
+        messages=verlauf,
+        thinking={"type": "adaptive"},
+        output_config={
+            "effort": AUFWAND,
+            "format": {"type": "json_schema", "schema": schema},
+        },
+        betas=[AUSWEICHEN_BETA],
+        fallbacks="default",
+    )
+    if werkzeuge:
+        k["tools"] = werkzeuge
+    try:
+        with client.beta.messages.stream(**k) as strom:
+            fertig_ = threading.Event()
+            if halt is not None:
+                def waechter():
+                    while not fertig_.is_set():
+                        if halt.wait(0.2):
+                            try:
+                                strom.close()
+                            except Exception:          # noqa: BLE001
+                                pass
+                            return
+                threading.Thread(target=waechter, daemon=True).start()
+            try:
+                return strom.get_final_message()
+            finally:
+                fertig_.set()
+    except Exception as e:
+        if halt is not None and halt.is_set():
+            raise KiFehler("Angehalten.")
+        _uebersetzen(anthropic, e)
+
+
+def _uebersetzen(anthropic, e):
+    """Ein Fehler der API als Satz fuer die Oberflaeche - nie mit Schluessel."""
+    try:
+        raise e
     except anthropic.AuthenticationError:
         raise KiFehler("Der Schluessel wurde abgelehnt. Ist er noch gueltig?")
     except anthropic.PermissionDeniedError:
@@ -164,31 +288,3 @@ def anfragen(system, nachricht, schema, client=None):
         raise KiFehler("Die API meldet Fehler %s." % getattr(e, "status_code", "?"))
     except anthropic.APIConnectionError:
         raise KiFehler("Keine Verbindung zur API. Ist der Rechner online?")
-
-    stop = fertig.stop_reason
-    if stop == "refusal":
-        art = getattr(getattr(fertig, "stop_details", None), "category", None)
-        raise KiFehler("Das Modell hat abgelehnt" + (" (%s)." % art if art else "."))
-    if stop == "max_tokens":
-        raise KiFehler("Die Antwort wurde abgeschnitten - die Folie ist zu lang "
-                       "fuer eine Antwort.")
-
-    text = next((b.text for b in fertig.content if getattr(b, "type", "") == "text"), "")
-    try:
-        antwort = json.loads(text)
-    except ValueError:
-        raise KiFehler("Die Antwort war kein gueltiges JSON.")
-
-    n = fertig.usage
-    return {
-        "antwort": antwort,
-        "nutzung": {
-            "ein": getattr(n, "input_tokens", 0) or 0,
-            "aus": getattr(n, "output_tokens", 0) or 0,
-            "cache_gelesen": getattr(n, "cache_read_input_tokens", 0) or 0,
-            "cache_geschrieben": getattr(n, "cache_creation_input_tokens", 0) or 0,
-        },
-        "modell": getattr(fertig, "model", MODELL),
-        "stop": stop,
-        "anfrage_id": getattr(fertig, "_request_id", None),
-    }

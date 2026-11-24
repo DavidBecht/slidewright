@@ -7,9 +7,14 @@ ohne Kosten.
 
 Die Antwort steht in der Datei aus SW_NACHBAU_ANTWORT (JSON-Text), die
 Anfrage wird nach SW_NACHBAU_MITSCHRIFT geschrieben.
+
+Nachschlagen: Steht in SW_NACHBAU_LESEN eine Datei mit einer JSON-Liste
+von Aufrufen ([{name, eingabe, pause?}]), will das Modell vor der Antwort
+jeden davon - einen je Aufruf der API, mit `pause` Sekunden davor.
 """
 import json
 import os
+import time
 import types
 
 __version__ = "nachbau"
@@ -53,6 +58,11 @@ class BadRequestError(APIStatusError):
 class _Strom:
     def __init__(self, k):
         self.k = k
+        self.zu = False
+
+    def close(self):
+        """Wie das echte SDK: der laufende Strom bricht ab."""
+        self.zu = True
 
     def __enter__(self):
         return self
@@ -61,8 +71,32 @@ class _Strom:
         return False
 
     def get_final_message(self):
+        plan = []
+        datei = os.environ.get("SW_NACHBAU_LESEN")
+        if datei and os.path.isfile(datei) and self.k.get("tools"):
+            with open(datei, encoding="utf-8") as f:
+                plan = json.load(f)
+        schon = sum(1 for m in self.k["messages"] if m["role"] == "assistant")
+        if schon < len(plan):
+            schritt = plan[schon]
+            ende = time.time() + float(schritt.get("pause", 0))
+            while time.time() < ende:
+                if self.zu:
+                    raise APIConnectionError("Strom geschlossen")
+                time.sleep(0.05)
+            return types.SimpleNamespace(
+                content=[types.SimpleNamespace(type="tool_use", id="toolu_%d" % schon,
+                                               name=schritt["name"], input=schritt["eingabe"])],
+                stop_reason="tool_use", stop_details=None, model="nachbau", _request_id="req_n",
+                usage=types.SimpleNamespace(input_tokens=500, output_tokens=20,
+                                            cache_read_input_tokens=0, cache_creation_input_tokens=0))
+        k = dict(self.k)
+        k["messages"] = [m if isinstance(m["content"], str) else
+                         {"role": m["role"], "content": "[%d Bloecke]" % len(m["content"])}
+                         for m in self.k["messages"]]
+        k["tools"] = [t["name"] for t in self.k.get("tools") or []]
         with open(os.environ["SW_NACHBAU_MITSCHRIFT"], "w", encoding="utf-8") as f:
-            json.dump(self.k, f, ensure_ascii=False)
+            json.dump(k, f, ensure_ascii=False)
         with open(os.environ["SW_NACHBAU_ANTWORT"], encoding="utf-8") as f:
             text = f.read()
         return types.SimpleNamespace(

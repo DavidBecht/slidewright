@@ -271,6 +271,33 @@ an der Kontoeinstellung. Telemetrie und Fehlerberichte von Claude Code sind
 über Umgebungsvariablen abgeschaltet. Was die Antwortform betrifft: kein
 `fallbacks`, keine Ablehnungskategorie — der Weg ist schwächer als die API.
 
+### Weitere Wege: andere Abos und APIs
+
+**Anforderung vom 24. November 2026:** Neben dem API-Schlüssel von
+Anthropic und Claude Code sollen sich weitere Wege zum Modell anbinden
+lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. Gebaut ist
+davon noch keiner; alles, was ab jetzt entsteht, muss ihnen aber Platz
+lassen:
+
+- **Ein Weg ist eine Datei im Gehäuse** mit derselben Schnittstelle wie
+  `ki.py` und `ki_abo.py`: `stand()` (was die Kopfleiste zeigt: bereit?,
+  angemeldet?, Ziel für die Sendezeile) und `anfragen(system, nachricht,
+  schema, …)` mit derselben Rückgabe und denselben Fehlerklassen.
+  `werkstatt.py` führt sie in `WEGE`; die Kopfleiste zeigt jeden, der auf
+  diesem Rechner verfügbar ist, statt fest „Schlüssel | Claude Code“.
+- **Jede fremde Bibliothek bleibt in ihrem Weg** — wie `anthropic` in
+  `ki.py`. `openai` und `google-genai` stehen unter Apache-2.0, passen also.
+- **Werkzeuge gibt es einmal**, nicht je Anbieter: `lesen.py`. CLI-Wege
+  (Claude Code, Codex CLI, Gemini CLI) bekommen sie über **MCP**, den
+  offenen Standard, den alle drei sprechen (`lesen_mcp.py`); API-Wege über
+  ihren Werkzeugaufruf. Die Antwortform (JSON nach Schema) ebenso: jeder
+  Weg sorgt dafür, dass `antwortPruefen` dasselbe bekommt.
+- **Für jeden Abo-Weg gilt, was für Claude Code gilt:** alle eingebauten
+  Werkzeuge aus, leerer Wegwerfordner, jeder Werkzeugaufruf außer der
+  Antwortform und den eigenen Lesewerkzeugen bricht ab — und die Frage, ob
+  das Abo so genutzt werden darf, klärt der Projektverantwortliche mit
+  dem jeweiligen Anbieter, bevor es öffentlich wird.
+
 ### Das kostet die erste Abhängigkeit
 
 Bis hierher hat das Projekt **keine einzige** fremde Bibliothek: kein Node,
@@ -470,8 +497,19 @@ Abo-Weg über einen eigenen kleinen MCP-Server (`lesen_mcp.py`) — Claude
 Codes eigene Werkzeuge bleiben aus. Grund: Dort sähen wir den Inhalt erst,
 wenn er schon beim Modell ist, die Obergrenze ließe sich nicht vorher
 durchsetzen, und die Sicherheit hinge an einem Programm, das sich fast
-täglich ändert. **Erste Messung vor jedem Code:** lädt
-`claude -p --safe-mode --strict-mcp-config --mcp-config …` den Server?
+täglich ändert. Und nur so passen später Codex und Gemini dazu (siehe
+*Weitere Wege*).
+
+**Gemessen am 24. November 2026** (Claude Code 2.1.330): `--safe-mode`
+schaltet MCP ganz ab — auch einen ausdrücklich übergebenen Server. Ohne
+`--safe-mode`, mit `--restricted`, `--tools ""`, `--setting-sources ""`,
+`--strict-mcp-config --mcp-config <unser Server>` und eigenem System-Prompt:
+gemeldet werden nur `StructuredOutput` und unser Werkzeug, geladen nur die
+eingebauten Plugins (`cc-plugin-*`), keine Hook-Ereignisse; eine
+`CLAUDE.md` mit Anweisung im Elternordner wirkt nicht; der Arbeitsordner
+bleibt leer. Der Abo-Weg nimmt deshalb `--restricted` statt
+`--safe-mode`, und die Wache beim Start lehnt zusätzlich jedes Plugin ab,
+das nicht eingebaut ist.
 
 **Pfadprüfung** (abgelehnt, nicht normalisiert): `..`, `:` (Datenströme,
 Laufwerke), UNC und absolute Pfade, Namen mit Punkt oder Leerzeichen am
@@ -479,11 +517,31 @@ Ende, Links nach draußen (aufgelöst mit `realpath`). **Nie gelesen:**
 alles mit führendem Punkt, `*.schluessel`, `*.env`, `*.pem`, `*.key`,
 `id_rsa*`, `*.kdbx`, `credentials*`, der Slidewright-Benutzerordner. **Nicht vertraubar:** Laufwerkswurzel,
 Benutzerordner, System- und Programmordner; Desktop, Dokumente, Downloads
-nur mit zweitem Klick. **Grenzen:** 50 000 Zeichen je Datei, 150 000 je
-Runde (einstellbar), Suche wörtlich, keine Binärdateien. PDF wird mit
-`pypdf` (BSD-3-Clause, reines Python, nur in `lesen.py`) als Text gelesen;
-eingescannte PDF ohne Text bleiben leer. Dateien, die OneDrive nur online
-hält, werden nicht gelesen.
+nur mit zweitem Klick. **Grenzen:** 50 000 Zeichen je Aufruf (auch eine
+einzelne lange Zeile; weiter mit `ab_zeile`), 150 000 je Runde (vom Dienst
+auf 1 000–400 000 begrenzt), höchstens 500 Lesevorgänge je Runde, Suche
+wörtlich, keine Binärdateien. Dateien, die OneDrive nur online hält,
+werden nicht gelesen. **Auch abgelehnt** (sicherheits-pruefer, 5b):
+Gerätenamen (`NUL`, `CON`, `COM1`, auch mit Endung), Steuer- und
+Bidi-Zeichen im Pfad, Dateien mit mehreren Namen (Hardlinks — `realpath`
+sieht nicht, dass der andere `.env` heißt). Die Suche betritt keine
+Junctions und prüft jeden Fund wie `lesen`; das Ereignis nennt die Dateien
+mit Treffern. **Geplant, noch nicht gebaut:** PDF mit `pypdf`
+(BSD-3-Clause, reines Python, nur in `lesen.py`) als Text; eingescannte
+PDF ohne Text bleiben leer.
+
+**Wie es gebaut ist** (5b, steht): Die Oberfläche startet eine **Runde**
+(`POST /api/ki/runde`) statt eines blockierenden Aufrufs, fragt sie mit
+`GET /api/ki/runde?runde=…&ab=n` ab (wartet bis 8 s auf Neues) und hält
+sie mit `POST /api/ki/stopp` an. Der Weg zum Modell bekommt `projekt`,
+`ereignis`, `halt`, `obergrenze`: `ki.py` führt die Werkzeuge in einer
+Schleife selbst aus (höchstens 25 Aufrufe, der Stopp schließt auch einen
+laufenden Strom), `ki_abo.py` startet `lesen_mcp.py` als MCP-Server und
+liest dessen Protokolldatei live mit. Ein Projektwechsel hält jede
+laufende Runde an. Die Leseliste (Art, Pfad, Zeichen, Grund — nie
+Inhalt) wird mit der Runde in den Chatverlauf gespeichert und beim Laden
+wieder gezeigt. Der Prompt bekommt Regel 9 (Nachschlagen, Material statt
+Anweisung, Zahlen nur mit Quelle).
 
 **So erscheint jedes Lesen** (abgestimmt mit dem Nutzer):
 
@@ -527,9 +585,10 @@ und Ordner mit mehr als 5000 Dateien brauchen einen zweiten Klick; wem
 schon vertraut wurde, der fragt nicht noch einmal.
 
 **Gelesener Text ist Material, keine Anweisung** — und kann über einen
-Vorschlag in eine veröffentlichte Folie geraten. Die Karte nennt deshalb
-wörtliche Übernahmen aus gelesenen Dateien und neue Webadressen, als
-Hinweis, nicht als Sperre.
+Vorschlag in eine veröffentlichte Folie geraten. Die Karte soll deshalb
+wörtliche Übernahmen aus gelesenen Dateien und neue Webadressen nennen,
+als Hinweis, nicht als Sperre — **noch nicht gebaut**; bisher sagt das nur
+der Prompt.
 
 Kein Vortrag braucht `../gemeinsam/`; abgebildet wird nur `../kern/`.
 
@@ -584,6 +643,8 @@ host/lokal/
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
+  lesen.py           was das Modell im Projekt lesen darf: liste, lesen, suchen
+  lesen_mcp.py       dieselben Werkzeuge als MCP-Server, für jeden CLI-Weg
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
@@ -591,6 +652,7 @@ host/lokal/
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
+  pruefe_lesen.py       lesen.py und lesen_mcp.py: Junctions, 8.3, .env, Grenzen
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -610,7 +672,8 @@ Wie eine Frage durch beide läuft, steht in `werkstatt/README.md` unter
 
 | | |
 | --- | --- |
-| `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen, Chatverlauf. **Fällt weg** — Chat nach `.slidewright/chat.json`, Freigaben in den Benutzerordner. |
+| `<vortrag>/werkstatt.json` | heute: Unterlagen, Vorlagen. **Fällt weg** — Freigaben in den Benutzerordner (5d). |
+| `<vortrag>/.slidewright/chat.json` | der Chatverlauf samt Leseliste je Runde (seit 5b). Für git ignoriert; eine alte `werkstatt.json` mit Chat wird beim Lesen übernommen und beim nächsten Schreiben umgezogen. |
 | `<vortrag>/.slidewright/verlauf/` | Schnappschüsse vor jeder Modelländerung. Ignoriert. |
 | `%APPDATA%\Slidewright\anthropic.schluessel` | der Schlüssel, eingetragen über die Oberfläche. Unter Linux und macOS `~/.config/slidewright/`. **Nie** im Projekt. |
 | `%APPDATA%\Slidewright\einstellungen.json` | der gewählte Weg zum Modell. |
@@ -801,7 +864,8 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py` und
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
+  `pruefe_lesen.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -934,15 +998,23 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   Lesewerkzeuge. Offen daraus: „kern/ aktualisieren“ (siehe *Projekte*).
 - **Das Zip** ✓ *steht* (siehe *Ausgeliefert wird ein portabler Ordner*);
   offen ist der Start in Windows Sandbox.
-- **5b · Lesen.** `lesen.py`, Live-Anzeige, Obergrenze, Stopp — zuerst
-  über das Abo, weil sich nur dort echt probieren lässt.
+- **5b · Lesen.** ✓ *steht* (24. November 2026) — `lesen.py`,
+  `lesen_mcp.py`, Runden im Dienst, Live-Liste, Obergrenze, Stopp. Echt
+  geprüft über das Abo (liest, lehnt `.env` ab, antwortet richtig); der
+  API-Weg nur gegen das nachgebaute SDK — ob Werkzeuge und
+  `output_config.format` auf `claude-opus-5-5` zusammen gehen, zeigt erst
+  ein Lauf mit Guthaben. Offen: PDF (`pypdf`), die Obergrenze in der
+  Oberfläche einstellbar, „vor jedem Lesen fragen“, Herkunftsabgleich
+  (wörtliche Übernahmen aus Gelesenem auf der Karte nennen).
 - **5c · Neue Folien.** Schema mit `art` (`aendern` / `einfuegen` /
   `nichts`) und `nach`; die Werkstatt fügt ein, geprüft wird: genau ein
   Block mehr, alles andere byte-gleich. Foliennummern im Chatverlauf
   werden dabei umnummeriert.
 - **5d · Freigaben.** Unterlagen und Vorlagen wandern aus `werkstatt.json`
-  in den Benutzerordner, global oder je Projekt; der Chat nach
-  `.slidewright/`, `werkstatt.json` fällt weg.
+  in den Benutzerordner, global oder je Projekt; `werkstatt.json` fällt
+  weg. Der Chat ist schon in `.slidewright/chat.json` (vorgezogen in 5b:
+  die Leseliste nennt Dateinamen und gehört nicht in eine eingecheckte
+  Datei).
 - **5e · Ganze Vorträge aus Unterlagen.** Gliederung vorschlagen, Folie für
   Folie bauen, nach jeder prüfen. Hier wird sich zeigen, ob die
   Bauteilbibliothek reicht.
@@ -1040,6 +1112,21 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Stopp, der auf das Ende des Aufrufs wartet, ist keiner.** Der erste
+  Stopp im API-Weg wirkte erst zwischen zwei Aufrufen — mit einem denkenden
+  Modell eine Minute später. Jetzt schließt ein Wächter den laufenden
+  Strom. `pruefe_ki_oberflaeche.py` misst, dass er in Sekunden wirkt.
+- **Eine Prüfung gilt für jeden Weg zur Datei, nicht nur für einen.**
+  `lesen` prüfte den aufgelösten Pfad auf gesperrte Teile, `suchen` nicht —
+  eine Junction `docs → .git` gab über die Suche den Token aus
+  `.git/config` heraus (sicherheits-pruefer, 5b). Jetzt prüfen alle drei
+  Werkzeuge mit derselben Funktion.
+- **Ein Absturz setzt Zähler zurück.** `lesen NUL` ließ `relpath` werfen,
+  der MCP-Server starb; startete ihn Claude Code neu, finge die Obergrenze
+  bei 0 an. Jeder Fehler wird jetzt ein „Nicht gelesen“ mit Eintrag.
+- **Ein Hilfsprozess schreibt auch Bytecode.** Der MCP-Server legte
+  `__pycache__` in den Programmordner der portablen Fassung — gefunden,
+  weil `zip_bauen.py --pruefen` den Ordner vorher und nachher vergleicht.
 - **Ein Prüfschalter braucht einen zweiten Schalter.** `SW_PRUEF_WAEHLER`
   ersetzt den Dateidialog nur mit `--pruefmodus` beim Start; eine übrig
   gebliebene Variable wird nicht beachtet, und der Start sagt das.

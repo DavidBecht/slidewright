@@ -17,9 +17,8 @@ host/tauri/gen/
 *.schluessel
 werkstatt-lokal.json
 
-# Schnappschuesse vor Modellaenderungen - gehoeren dem Arbeitsplatz,
-# nicht der Versionsgeschichte. werkstatt.json dagegen schon: Unterlagen
-# und Vorlagen eines Vortrags sind Teil seiner Bauanleitung.
+# Schnappschuesse und Chatverlauf (.slidewright/chat.json) - gehoeren dem
+# Arbeitsplatz, nicht der Versionsgeschichte.
 .slidewright/
 
 # Betriebssystem

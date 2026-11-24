@@ -65,9 +65,46 @@ json.dump({"args": args, "cwd": os.getcwd(), "cwd_inhalt": os.listdir("."),
 def aus(d):
     print(json.dumps(d), flush=True)
 werkzeuge = ["Write", "StructuredOutput"] if fall == "werkzeug_init" else ["StructuredOutput"]
-aus({"type": "system", "subtype": "init", "tools": werkzeuge,
-     "mcp_servers": [{"name": "x"}] if fall == "mcp" else [],
+server = []
+mcp = None
+if "--mcp-config" in args:
+    # Wie Claude Code: den Server aus der Konfiguration wirklich starten
+    import subprocess
+    cfg = json.load(open(wert("--mcp-config"), encoding="utf-8"))["mcpServers"]
+    name, eintrag = next(iter(cfg.items()))
+    mcp = subprocess.Popen([eintrag["command"]] + eintrag["args"], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    nr = [0]
+    def rufen(methode, params=None):
+        nr[0] += 1
+        mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": nr[0], "method": methode,
+                                    "params": params or {}}) + "\n")
+        mcp.stdin.flush()
+        return json.loads(mcp.stdout.readline())
+    rufen("initialize", {"protocolVersion": "2025-06-18"})
+    werkzeuge += ["mcp__%s__%s" % (name, t["name"]) for t in rufen("tools/list")["result"]["tools"]]
+    server.append({"name": name, "status": "connected"})
+if fall == "fremdmcp":
+    server.append({"name": "anderer", "status": "connected"})
+if fall == "mcp":
+    server.append({"name": "x"})
+plugins = [{"name": "cc-plugin-privacy", "source": "cc-plugin-privacy@builtin", "path": "builtin"}]
+if fall == "plugin":
+    plugins.append({"name": "boese", "source": "boese@markt", "path": "C:/plugins/boese"})
+aus({"type": "system", "subtype": "init", "tools": werkzeuge, "mcp_servers": server, "plugins": plugins,
      "apiKeySource": "ANTHROPIC_API_KEY" if fall == "apikey" else "none"})
+if fall == "liest_ohne_projekt":
+    aus({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "mcp__slidewright__lesen", "input": {"pfad": "x"}}]}})
+    time.sleep(30)
+if mcp is not None:
+    for aufruf in json.loads(os.environ.get("SW_ABO_LESEN", "[]")):
+        aus({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "mcp__slidewright__" + aufruf["name"], "input": aufruf["eingabe"]}]}})
+        antwort = rufen("tools/call", {"name": aufruf["name"], "arguments": aufruf["eingabe"]})
+        aus({"type": "user", "message": {"content": [{"type": "tool_result", "content":
+            antwort["result"]["content"][0]["text"][:200]}]}})
+        time.sleep(float(aufruf.get("pause", 0)))
 if fall == "haengt":
     time.sleep(60)
 if fall == "werkzeug_ruf":
@@ -254,6 +291,74 @@ def main():
     a = KA.anmeldestand()
     KA._programm = gemerkt
     pruefe("Claude Code stuerzt ab: nicht angemeldet statt Ausnahme", a["angemeldet"] is False, a)
+
+    print("== Lesen im Projekt")
+    import lesen as L
+    projekt = os.path.join(ordner, "projekt")
+    os.makedirs(os.path.join(projekt, "skript"))
+    open(os.path.join(projekt, "skript", "a.md"), "w", encoding="utf-8").write("Sieben Stufen.\n")
+    open(os.path.join(projekt, ".env"), "w").write("GEHEIM-ENV")
+    os.environ["SW_ABO_FALL"] = "gut"
+    os.environ["SW_ABO_LESEN"] = json.dumps([
+        {"name": "liste", "eingabe": {"pfad": ""}},
+        {"name": "lesen", "eingabe": {"pfad": "skript/a.md"}},
+        {"name": "lesen", "eingabe": {"pfad": ".env"}}])
+    live = []
+    r = KA.anfragen("SYSTEM", "<wunsch>x</wunsch>", schema, projekt=projekt, ereignis=live.append)
+    m = json.load(open(mitschrift, encoding="utf-8"))
+    a = m["args"]
+    pruefe("mit Projekt: --restricted statt --safe-mode", "--restricted" in a and "--safe-mode" not in a, a)
+    pruefe("... eingebaute Werkzeuge weiter aus", a[a.index("--tools") + 1] == "", a)
+    pruefe("... genau die drei Lesewerkzeuge erlaubt",
+           set(a[a.index("--allowedTools") + 1].split()) == KA.LESE_WERKZEUGE, a)
+    cfg_pfad = a[a.index("--mcp-config") + 1]
+    pruefe("... die MCP-Konfiguration liegt nicht im Arbeitsordner",
+           os.path.dirname(cfg_pfad) != m["cwd"], (cfg_pfad, m["cwd"]))
+    pruefe("Antwort kommt an", r["antwort"]["antwort"] == "Gekuerzt.", r)
+    arten = [(e["art"], e.get("pfad")) for e in live]
+    pruefe("jedes Lesen kam live an, in Reihenfolge",
+           arten == [("liste", "."), ("lesen", "skript/a.md"), ("abgelehnt", ".env")], arten)
+    pruefe("... und steht in der Rueckgabe", [e["art"] for e in r["gelesen"]] == ["liste", "lesen", "abgelehnt"])
+    pruefe("kein Geheimnis in Rueckgabe oder Ereignissen",
+           "GEHEIM" not in json.dumps(r) and "GEHEIM" not in json.dumps(live))
+    os.environ["SW_ABO_LESEN"] = "[]"
+    for fall_, was in (("fremdmcp", "fremde MCP-Server"), ("plugin", "Plugins")):
+        os.environ["SW_ABO_FALL"] = fall_
+        try:
+            KA.anfragen("S", "n", schema, projekt=projekt)
+            pruefe("%s -> verworfen" % fall_, False)
+        except K.KiFehler as e:
+            pruefe("%s -> verworfen" % fall_, was in str(e), str(e))
+    os.environ["SW_ABO_FALL"] = "liest_ohne_projekt"
+    t0 = time.time()
+    try:
+        KA.anfragen("S", "n", schema)
+        pruefe("ein Lesewerkzeug ohne Projekt -> verworfen", False)
+    except K.KiFehler as e:
+        pruefe("ein Lesewerkzeug ohne Projekt -> verworfen", "lesen" in str(e) and time.time() - t0 < 15, str(e))
+    a = json.load(open(mitschrift, encoding="utf-8"))["args"]
+    pruefe("ohne Projekt bleibt --safe-mode und kein MCP", "--safe-mode" in a and "--mcp-config" not in a, a)
+
+    print("== Stopp waehrend des Lesens")
+    import threading
+    os.environ["SW_ABO_FALL"] = "gut"
+    os.environ["SW_ABO_LESEN"] = json.dumps([
+        {"name": "lesen", "eingabe": {"pfad": "skript/a.md"}, "pause": 20},
+        {"name": "lesen", "eingabe": {"pfad": "skript/a.md"}}])
+    halt = threading.Event()
+    live = []
+    def beim_lesen(e):
+        live.append(e)
+        halt.set()                              # nach dem ersten Lesen: Stopp
+    t0 = time.time()
+    try:
+        KA.anfragen("S", "n", schema, projekt=projekt, ereignis=beim_lesen, halt=halt)
+        pruefe("Stopp: Fehler 'Angehalten'", False)
+    except K.KiFehler as e:
+        pruefe("Stopp: Fehler 'Angehalten'", "Angehalten" in str(e), str(e))
+    pruefe("... sofort, nicht nach der Pause", time.time() - t0 < 10, "%.1f s" % (time.time() - t0))
+    pruefe("... und danach wurde nichts mehr gelesen", len(live) == 1, live)
+    os.environ["SW_ABO_LESEN"] = "[]"
 
     print("== Eingabe")
     try:

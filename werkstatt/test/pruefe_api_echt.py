@@ -179,7 +179,7 @@ def main():
             print("     Diff (dazu): " + diff2)
             pruefe("die Rueckfrage zielt wieder auf die Einleitung", "lead:" in diff2, diff2)
             pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
-            gespeichert = json.load(io.open(os.path.join(vortrag, "werkstatt.json"), encoding="utf-8"))
+            gespeichert = json.load(io.open(os.path.join(vortrag, ".slidewright", "chat.json"), encoding="utf-8"))
             pruefe("beide Runden stehen im Chatverlauf", len(gespeichert.get("chat", [])) == 2,
                    gespeichert.get("chat"))
     finally:

@@ -16,6 +16,17 @@ Wegwerfordner; ruft es doch eines, wird abgebrochen und verworfen. Die
 Sendezeile nennt den Weg. Nicht zur Weitergabe gedacht — siehe `CLAUDE.md`.
 Erster echter Lauf der Schleife darüber: bestanden.
 
+### Neu: Das Modell liest im Projekt
+
+Beim Chat darf das Modell jetzt im offenen Projekt nachschlagen — Ordner
+ansehen, Dateien lesen, suchen. Vorher nennt die Sendezeile den Rahmen
+(welches Projekt, wie viel höchstens), während der Antwort erscheint jedes
+Lesen sofort mit Pfad und Zeichen, ein Stopp hält die Runde an. Nie
+gelesen: Punktdateien wie `.env`, Schlüssel- und Passwortdateien, Dateien,
+die OneDrive nur online hält, Binärdateien; nichts außerhalb des
+Projektordners, auch nicht über Verknüpfungen. Ein Baustein für jeden Weg
+zum Modell (über MCP für Claude Code — und später Codex oder Gemini CLI).
+
 ### Neu: Projekte
 
 Ein Projekt ist ein Ordner mit einem Vortrag, den man wählt und dem man

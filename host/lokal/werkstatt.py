@@ -255,6 +255,71 @@ def ordner_zum_start(angabe):
     return pfad
 
 
+# Laufende und fertige Runden - die letzten paar, im Speicher
+RUNDEN = {}
+RUNDEN_MAX = 8
+EREIGNISSE_MAX = 500                      # Lesevorgaenge je Runde, fuer jeden Weg
+LESEN_MIN, LESEN_MAX = 1000, 400_000
+
+
+def runde_starten(daten, kennung):
+    """Startet eine Anfrage in einem eigenen Thread. Liefert ihre Nummer."""
+    nr = secrets.token_urlsafe(9)
+    r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None,
+         "halt": threading.Event(), "bescheid": threading.Condition()}
+    RUNDEN[nr] = r
+    while len(RUNDEN) > RUNDEN_MAX:
+        alt = RUNDEN.pop(next(iter(RUNDEN)))
+        alt["halt"].set()
+
+    def ereignis(e):
+        with r["bescheid"]:
+            # Fuer jeden Weg dieselbe Grenze: Wer mehr will, haelt an
+            # (abgelehnte Aufrufe kosten 0 Zeichen und fuellten sonst den Speicher)
+            if len(r["ereignisse"]) >= EREIGNISSE_MAX:
+                r["halt"].set()
+                return
+            r["ereignisse"].append(e)
+            r["bescheid"].notify_all()
+
+    def laufen():
+        try:
+            weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
+            mehr = {}
+            if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung:
+                try:
+                    grenze = int(daten.get("obergrenze") or 150_000)
+                except (TypeError, ValueError, OverflowError):
+                    grenze = 150_000
+                mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
+                        "obergrenze": max(LESEN_MIN, min(LESEN_MAX, grenze))}
+            elif "halt" in weg.anfragen.__code__.co_varnames:
+                mehr = {"halt": r["halt"]}
+            ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
+                                    daten.get("schema"), **mehr)
+            ergebnis["ok"] = True
+            if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
+                ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
+                            % EREIGNISSE_MAX}
+        except (K.AnfrageFehler, K.KiFehler) as e:
+            ergebnis = {"ok": False, "fehler": str(e)}
+        except Exception as e:                  # noqa: BLE001
+            ergebnis = {"ok": False, "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__}
+        with r["bescheid"]:
+            r["ergebnis"] = ergebnis
+            r["fertig"] = True
+            r["bescheid"].notify_all()
+
+    threading.Thread(target=laufen, daemon=True).start()
+    return nr
+
+
+def runden_anhalten():
+    """Beim Projektwechsel: Was noch laeuft, haelt an."""
+    for r in list(RUNDEN.values()):
+        r["halt"].set()
+
+
 def probe_gilt(nr):
     """Der Text einer Probe - nur, wenn sie zum offenen Projekt gehoert."""
     eintrag = PROBEN.get(nr)
@@ -292,6 +357,7 @@ def projekt_wechseln(ordner):
     """Ein anderes Projekt oeffnen: neue Kennung, neuer Vorschau-Port, alte
     Proben weg. Liefert die neue Adresse des Fensters."""
     with WECHSEL:
+        runden_anhalten()
         projekt_setzen(ordner)
         vorschau_starten()
         return werkstatt_adresse()
@@ -586,6 +652,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(KA.anmeldestand())
             if pfad == "/api/probelauf":
                 return self._probelauf()
+            if pfad == "/api/ki/runde":
+                return self._runde_stand()
             if pfad == "/api/export":
                 return self._export()
             if pfad == "/api/chat":
@@ -638,7 +706,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     # Was ein offenes Projekt braucht - mit der passenden Kennung
     BRAUCHT_PROJEKT = ("/api/folien", "/api/unterlagen", "/api/chat", "/api/verlauf",
-                       "/api/lage", "/api/export", "/api/probe", "/api/probelauf")
+                       "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
+                       "/api/ki/runde", "/api/ki/stopp")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -957,6 +1026,59 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         ergebnis["ok"] = True
         return self._json(ergebnis)
 
+    # ---------------------------------------------------- Runden (5b)
+
+    def _runde_starten(self):
+        """Eine Anfrage, die im Hintergrund laeuft: Das Modell darf dabei im
+        Projekt lesen, und die Oberflaeche soll jedes Lesen sofort sehen
+        (Regel 6) und anhalten koennen. Antwort: {runde}."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > K.MAX_ZEICHEN * 4 + 100_000:
+                raise K.AnfrageFehler("Anfrage zu gross.")
+            try:
+                daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            except ValueError:
+                raise K.AnfrageFehler("Die Anfrage ist kein JSON.")
+            if not isinstance(daten, dict):
+                raise K.AnfrageFehler("Erwartet wird ein Objekt.")
+            K._pruefen(daten.get("system"), daten.get("nachricht"), daten.get("schema"))
+        except K.AnfrageFehler as e:
+            return self._json({"ok": False, "fehler": str(e)})
+        return self._json({"runde": runde_starten(daten, self._vortrag())})
+
+    def _runde_stand(self):
+        """Neue Ereignisse ab Nummer `ab` - wartet bis zu 8 s darauf.
+        {ereignisse, fertig, ergebnis?}"""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        r = RUNDEN.get((frage.get("runde") or [""])[0])
+        if not r or r["kennung"] != self._vortrag():
+            self.send_error(404, "Diese Runde gibt es nicht (mehr).")
+            return
+        try:
+            ab = max(0, int((frage.get("ab") or ["0"])[0]))
+        except ValueError:
+            ab = 0
+        with r["bescheid"]:
+            r["bescheid"].wait_for(lambda: len(r["ereignisse"]) > ab or r["fertig"], timeout=8)
+            antwort = {"ereignisse": r["ereignisse"][ab:], "fertig": r["fertig"]}
+            if r["fertig"]:
+                antwort["ergebnis"] = r["ergebnis"]
+        return self._json(antwort)
+
+    def _runde_stoppen(self):
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
+            r = RUNDEN.get(daten.get("runde")) if isinstance(daten, dict) else None
+        except ValueError:
+            r = None
+        if not r or r["kennung"] != self._vortrag():
+            self.send_error(404, "Diese Runde gibt es nicht (mehr).")
+            return
+        r["halt"].set()
+        return self._json({"ok": True})
+
     def _probe_ablegen(self):
         """Legt eine ungeschriebene Fassung ab und nennt die Adresse dazu."""
         try:
@@ -1084,6 +1206,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._zuruecknehmen()
         if pfad == "/api/ki":
             return self._ki()
+        if pfad == "/api/ki/runde":
+            return self._runde_starten()
+        if pfad == "/api/ki/stopp":
+            return self._runde_stoppen()
         if pfad == "/api/kiweg":
             return self._kiweg()
         if pfad == "/api/abo":

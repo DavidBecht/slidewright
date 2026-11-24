@@ -276,6 +276,23 @@ def pruefen(zipdatei):
             melden("Neues Projekt: %s" % ("ok" if antwort.get("adresse") else antwort))
             if not antwort.get("adresse") or not os.path.isfile(os.path.join(arbeit, "Probe", "kern", "vortrag.js")):
                 fehler.append("ein neues Projekt laesst sich nicht anlegen: %s" % antwort)
+            # Die Lesewerkzeuge (5b): startet der MCP-Server mit dem
+            # gebuendelten Python, und antwortet er?
+            mcp_projekt = os.path.join(arbeit, "Probe")
+            mcp = subprocess.run(
+                [py, os.path.join(programm, "host", "lokal", "lesen_mcp.py"), "--projekt", mcp_projekt,
+                 "--protokoll", os.path.join(tmp, "mcp.jsonl")],
+                input="\n".join(json.dumps(m) for m in (
+                    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                     "params": {"name": "liste", "arguments": {"pfad": ""}}})) + "\n",
+                capture_output=True, text=True, encoding="utf-8", env=umgebung, timeout=60)
+            antworten = [json.loads(z) for z in mcp.stdout.splitlines() if z.strip()]
+            liste = ((antworten[1].get("result") or {}).get("content") or [{}])[0].get("text", "") \
+                if len(antworten) > 1 else ""
+            melden("Lesewerkzeuge (MCP) im Paket: %s" % ("ok" if "folien.js" in liste else mcp.stderr[-300:]))
+            if "folien.js" not in liste:
+                fehler.append("der MCP-Server der Lesewerkzeuge laeuft im Paket nicht")
             vorlage = os.path.join(programm, "vorlage")
             code, roh = holen_("/api/projekt?t=" + token,
                                json.dumps({"tun": "oeffnen", "pfad": vorlage}).encode())
