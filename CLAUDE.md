@@ -523,6 +523,19 @@ Runde (einstellbar), Suche wörtlich, keine Binärdateien. PDF wird mit
 eingescannte PDF ohne Text bleiben leer. Dateien, die OneDrive nur online
 hält, werden nicht gelesen.
 
+**Wie es gebaut ist** (5b, steht): Die Oberfläche startet eine **Runde**
+(`POST /api/ki/runde`) statt eines blockierenden Aufrufs, fragt sie mit
+`GET /api/ki/runde?runde=…&ab=n` ab (wartet bis 8 s auf Neues) und hält
+sie mit `POST /api/ki/stopp` an. Der Weg zum Modell bekommt `projekt`,
+`ereignis`, `halt`, `obergrenze`: `ki.py` führt die Werkzeuge in einer
+Schleife selbst aus (höchstens 25 Aufrufe, der Stopp schließt auch einen
+laufenden Strom), `ki_abo.py` startet `lesen_mcp.py` als MCP-Server und
+liest dessen Protokolldatei live mit. Ein Projektwechsel hält jede
+laufende Runde an. Die Leseliste (Art, Pfad, Zeichen, Grund — nie
+Inhalt) wird mit der Runde in den Chatverlauf gespeichert und beim Laden
+wieder gezeigt. Der Prompt bekommt Regel 9 (Nachschlagen, Material statt
+Anweisung, Zahlen nur mit Quelle).
+
 **So erscheint jedes Lesen** (abgestimmt mit dem Nutzer):
 
 ```
@@ -622,6 +635,8 @@ host/lokal/
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
+  lesen.py           was das Modell im Projekt lesen darf: liste, lesen, suchen
+  lesen_mcp.py       dieselben Werkzeuge als MCP-Server, für jeden CLI-Weg
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
   pruefe_verlauf.py     ebenso
@@ -629,6 +644,7 @@ host/lokal/
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
+  pruefe_lesen.py       lesen.py und lesen_mcp.py: Junctions, 8.3, .env, Grenzen
   pruefe_dienst.py      spricht mit dem laufenden Dienst über HTTP
 ```
 
@@ -839,7 +855,8 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py` und
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
+  `pruefe_lesen.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -972,8 +989,14 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   Lesewerkzeuge. Offen daraus: „kern/ aktualisieren“ (siehe *Projekte*).
 - **Das Zip** ✓ *steht* (siehe *Ausgeliefert wird ein portabler Ordner*);
   offen ist der Start in Windows Sandbox.
-- **5b · Lesen.** `lesen.py`, Live-Anzeige, Obergrenze, Stopp — zuerst
-  über das Abo, weil sich nur dort echt probieren lässt.
+- **5b · Lesen.** ✓ *steht* (24. November 2026) — `lesen.py`,
+  `lesen_mcp.py`, Runden im Dienst, Live-Liste, Obergrenze, Stopp. Echt
+  geprüft über das Abo (liest, lehnt `.env` ab, antwortet richtig); der
+  API-Weg nur gegen das nachgebaute SDK — ob Werkzeuge und
+  `output_config.format` auf `claude-opus-5-5` zusammen gehen, zeigt erst
+  ein Lauf mit Guthaben. Offen: PDF (`pypdf`), die Obergrenze in der
+  Oberfläche einstellbar, „vor jedem Lesen fragen“, Herkunftsabgleich
+  (wörtliche Übernahmen aus Gelesenem auf der Karte nennen).
 - **5c · Neue Folien.** Schema mit `art` (`aendern` / `einfuegen` /
   `nichts`) und `nach`; die Werkstatt fügt ein, geprüft wird: genau ein
   Block mehr, alles andere byte-gleich. Foliennummern im Chatverlauf
@@ -1078,6 +1101,13 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Stopp, der auf das Ende des Aufrufs wartet, ist keiner.** Der erste
+  Stopp im API-Weg wirkte erst zwischen zwei Aufrufen — mit einem denkenden
+  Modell eine Minute später. Jetzt schließt ein Wächter den laufenden
+  Strom. `pruefe_ki_oberflaeche.py` misst, dass er in Sekunden wirkt.
+- **Ein Hilfsprozess schreibt auch Bytecode.** Der MCP-Server legte
+  `__pycache__` in den Programmordner der portablen Fassung — gefunden,
+  weil `zip_bauen.py --pruefen` den Ordner vorher und nachher vergleicht.
 - **Ein Prüfschalter braucht einen zweiten Schalter.** `SW_PRUEF_WAEHLER`
   ersetzt den Dateidialog nur mit `--pruefmodus` beim Start; eine übrig
   gebliebene Variable wird nicht beachtet, und der Start sagt das.
