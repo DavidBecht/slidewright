@@ -128,6 +128,18 @@ def main():
         pruefe("werkstatt/ ist kein Vortrag", "werkstatt" in W.vortraege(), False)
         pruefe("die Vorlage ist einer", "vorlage" in W.vortraege(), True)
 
+        print("== Die portable Fassung: das Programm wird nicht beschrieben")
+        W.GEBUENDELT = True
+        wirft("die Vorlage im Programm wird kein Projekt", W.PJ.ProjektFehler,
+              lambda: W.projekt_setzen(vorlage))
+        wirft("auch nichts sonst unter dem Programmordner", W.PJ.ProjektFehler,
+              lambda: W.nicht_im_programm(os.path.join(W.WURZEL, "irgendwo", "tief")))
+        W.nicht_im_programm(profil)
+        pruefe("ausserhalb des Programms: erlaubt", True, True)
+        W.GEBUENDELT = False
+        pruefe("im Entwicklungsstand ist die Vorlage ein Projekt",
+               W.projekt_setzen(vorlage)["name"], "vorlage")
+
         print("== Start: Name oder Pfad")
         pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), vorlage)
         wirft("ein Ordner ohne index.html", ValueError, lambda: W.ordner_zum_start(leer))

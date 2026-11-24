@@ -47,6 +47,11 @@ import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
+
+# Die portable Fassung (werkzeug/zip_bauen.py) legt gebuendelt.json in die
+# Wurzel. Dann ist sie das Programm und nur zum Lesen da: Projekte liegen
+# woanders, und die Vorlage darin wird nur kopiert, nie selbst beschrieben.
+GEBUENDELT = os.path.isfile(os.path.join(WURZEL, "gebuendelt.json"))
 HOST_JS = os.path.join(HIER, "host.js")
 
 # Pro Start neu. Jeder /api/-Aufruf muss ihn mitbringen.
@@ -211,11 +216,19 @@ def vortragsordner(kennung):
     return PROJEKT["ordner"]
 
 
+def nicht_im_programm(ordner):
+    """In der portablen Fassung ist der Programmordner nur zum Lesen da."""
+    if GEBUENDELT and unterhalb(ordner, WURZEL):
+        raise PJ.ProjektFehler("Dieser Ordner gehoert zum Programm und wird nicht beschrieben. "
+                               "Mit „Neues Projekt“ entsteht eine Kopie der Vorlage.")
+
+
 def projekt_setzen(ordner):
     """Macht ordner zum offenen Projekt. Er muss ein Vortrag sein; ob ihm
     vertraut wird, hat der Aufrufer vorher geklaert (projekte.py)."""
     global PROJEKT
     ordner = os.path.realpath(os.path.abspath(ordner))
+    nicht_im_programm(ordner)
     if not PJ.ist_vortrag(ordner):
         raise PJ.ProjektFehler("In diesem Ordner liegt kein Vortrag (keine index.html).")
     PROJEKT = {"ordner": ordner, "kennung": secrets.token_urlsafe(9),
@@ -274,11 +287,13 @@ def sicherer_pfad(vortrag):
 
 
 def waehler_oeffnen(art):
-    """Oeffnet den Auswahldialog des Betriebssystems, in einem eigenen Prozess.
+    """Oeffnet den Auswahldialog des Betriebssystems, in einem eigenen Prozess
+    (dialog.py): unter Windows der Dialog des Explorers ueber COM, sonst Tk.
 
-    Tk gehoert dem Hauptthread; dieser Dienst beantwortet Anfragen aber in
-    vielen. Ein kurzlebiger Unterprozess umgeht das, stirbt mit dem Dialog
-    und kann den Dienst nicht mitreissen, wenn Tk fehlt.
+    Ein Dialog gehoert einem Thread mit eigener Nachrichtenschleife; dieser
+    Dienst beantwortet Anfragen aber in vielen. Ein kurzlebiger Unterprozess
+    umgeht das, stirbt mit dem Dialog und kann den Dienst nicht mitreissen.
+    Ohne tkinter, weil das Python der portablen Fassung keines mitbringt.
 
     Nur fuer die Pruefungen: Zeigt SW_PRUEF_WAEHLER auf eine Datei, ist ihr
     Inhalt die Auswahl (leer: abgebrochen). Ein Dialog des Betriebssystems
@@ -291,18 +306,10 @@ def waehler_oeffnen(art):
                 return f.read().strip() or None
         except OSError:
             return None
-    programm = (
-        "import sys, tkinter, tkinter.filedialog\n"
-        "w = tkinter.Tk(); w.withdraw(); w.attributes('-topmost', True)\n"
-        "art = sys.argv[1]\n"
-        "p = (tkinter.filedialog.askdirectory(title='Ordner waehlen')\n"
-        "     if art == 'ordner' else\n"
-        "     tkinter.filedialog.askopenfilename(title='Datei waehlen'))\n"
-        "sys.stdout.write(p or '')\n"
-    )
     try:
-        fertig = subprocess.run([sys.executable, "-c", programm, art],
-                                capture_output=True, text=True, timeout=300)
+        fertig = subprocess.run([sys.executable, os.path.join(HIER, "dialog.py"), art],
+                                capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=600)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if fertig.returncode != 0:
@@ -659,11 +666,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 # Wem schon vertraut wurde, der fragt beim Wiederoeffnen nicht
                 if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
                     return self._json({"rueckfrage": frage, "pfad": pfad})
+                nicht_im_programm(pfad)              # vor dem Vertrauen, nicht danach
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad))})
             if tun == "neu":
                 eltern = daten.get("eltern") or waehler_oeffnen("ordner")
                 if not eltern:
                     return self._json({"abgebrochen": True})
+                nicht_im_programm(os.path.join(eltern, "x"))
                 ziel = PJ.neu_aus_vorlage(eltern, daten.get("name"), WURZEL)
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ziel))})
         except PJ.ProjektFehler as e:
@@ -1161,6 +1170,7 @@ def main():
         try:
             ordner = ordner_zum_start(a.vortrag)
             PJ.pruefen(ordner)
+            nicht_im_programm(ordner)
             projekt_setzen(PJ.vertrauen(ordner))
         except (ValueError, PJ.ProjektFehler) as e:
             sys.exit("[werkstatt] " + str(e))

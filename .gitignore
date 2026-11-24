@@ -4,6 +4,7 @@
 dist/
 build/
 bau/
+.bau/
 __pycache__/
 *.pyc
 
