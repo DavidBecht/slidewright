@@ -63,6 +63,7 @@ class Welt:
         self.antwort = os.path.join(self.ordner, "antwort.json")
         self.mitschrift = os.path.join(self.ordner, "mitschrift.json")
         self.lesen = os.path.join(self.ordner, "lesen.json")
+        self.bau = os.path.join(self.ordner, "bau.json")
 
     def nachschlagen(self, aufrufe):
         with io.open(self.lesen, "w", encoding="utf-8") as f:
@@ -77,6 +78,16 @@ class Welt:
 
     def weg(self):
         shutil.rmtree(self.ordner, ignore_errors=True)
+
+
+def welt_basis(b):
+    u = urllib.parse.urlparse(b.js("location.href"))
+    return "%s://%s" % (u.scheme, u.netloc)
+
+
+def kennung_und_token(b):
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(b.js("location.href")).query)
+    return q["t"][0], q["vortrag"][0]
 
 
 class Lauscher:
@@ -132,6 +143,7 @@ def dienst_starten(welt):
         "SW_NACHBAU_ANTWORT": welt.antwort,
         "SW_NACHBAU_MITSCHRIFT": welt.mitschrift,
         "SW_NACHBAU_LESEN": welt.lesen,
+        "SW_NACHBAU_BAU": welt.bau,
     })
     p = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
@@ -464,6 +476,115 @@ def main():
                    "Angehalten" in meldung and "1 Datei gelesen" in meldung, meldung)
             pruefe("keine Karte, kein Vorschlag", b.js("document.querySelectorAll('.karte-ki').length") == karten_vorher)
             welt.nachschlagen([])
+            b.ruhe(1)
+
+            print("== Ein ganzer Vortrag (6b)")
+            vorher_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
+            f = lambda t, extra="": ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>',\n"
+                                     "    notizen: 'Sprechzettel %s'%s\n  }" % (t, t, t, extra))
+            io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
+                "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining", "folien": [
+                    {"titel": "Pipelining", "kernaussage": "Worum es geht.", "quellen": []},
+                    {"titel": "Fuenf Stufen", "kernaussage": "Die Stufen.", "quellen": ["skript/kapitel.md"]},
+                    {"titel": "Kaputt", "kernaussage": "Diese scheitert.", "quellen": []},
+                    {"titel": "Schluss", "kernaussage": "Merken.", "quellen": []}]},
+                "folien": {
+                    "1": {"antwort": "Titel.", "folie": f("Pipelining"), "quellen": []},
+                    "2": {"antwort": "Stufen.", "folie": f("Fuenf Stufen: IF ID EX MEM WB"), "quellen": ["skript/kapitel.md"]},
+                    "3": {"antwort": "Kaputt.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
+                    "4": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
+            welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}}])
+            pruefe("der Knopf Ganzer Vortrag ist da", b.js("!document.getElementById('b-bau').hidden"))
+            b.js("document.getElementById('b-bau').click()")
+            b.ruhe(0.3)
+            pruefe("ohne Wunsch: ein Satz, kein Bau", "beschreiben" in b.js("document.getElementById('meldung').textContent")
+                   and not b.js("document.querySelector('.karte-bau')"))
+            b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag zu skript/kapitel.md';"
+                 "document.getElementById('b-bau').click()")
+            b.warte("document.querySelectorAll('.karte-bau .gliederung li').length === 4", 30)
+            pruefe("die Gliederung: vier Folien, bearbeitbar, Quellen mit Lesestand",
+                   b.js("document.querySelector('.karte-bau .gliederung li:nth-child(2) .gquellen').textContent")
+                   == "skript/kapitel.md")
+            pruefe("... und die Leseliste der Gliederung steht dabei",
+                   b.js("!!document.querySelector('.karte-bau .baulauf .leseliste')"))
+            pruefe("vor dem Uebernehmen ist nichts geschrieben",
+                   io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read() == vorher_text)
+            # Absturz mitten im Bau: neu laden, der Zwischenstand wartet
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
+            b.warte("!!document.querySelector('.karte-bau')", 20)
+            pruefe("nach dem Neuladen: der unterbrochene Bau wird angeboten",
+                   "unterbrochener Bau" in b.js("document.querySelector('.karte-bau .text').textContent"))
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                 " return x.textContent === 'Fortsetzen'; })[0].click()")
+            b.warte("document.querySelectorAll('.karte-bau .gliederung li').length === 4", 10)
+            b.warte("document.getElementById('sendezeile').textContent.indexOf('→') >= 0", 30)
+            pruefe("... Fortsetzen bringt die Gliederung zurueck",
+                   b.js("document.querySelector('.karte-bau .gliederung li:nth-child(2) .gtitel').value") == "Fuenf Stufen")
+            # Titel bearbeiten, dann bauen
+            b.js("var t=document.querySelector('.karte-bau .gliederung li:nth-child(4) .gtitel'); t.value='Zum Merken';"
+                 "t.dispatchEvent(new Event('input'))")
+            welt.nachschlagen([])
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                 " return /^Folien bauen/.test(x.textContent); })[0].click()")
+            b.warte("document.querySelectorAll('.karte-bau .bauliste li').length === 4 && "
+                    "!document.querySelector('.karte-bau .bau-laeuft, .karte-bau .bau-offen') && "
+                    "Array.prototype.some.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                    " return /^Alle übernehmen/.test(x.textContent); })", 120)
+            stati = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .bauliste li'),"
+                         "function (l) { return l.className.split(' ')[0]; })")
+            pruefe("gebaut: drei fertig, die mit erfundenem Helfer gescheitert (nach zweitem Versuch)",
+                   stati == ["bau-fertig", "bau-fertig", "bau-fehler", "bau-fertig"], stati)
+            pruefe("... mit Grund", "H.erfunden" in b.js("document.querySelector('.karte-bau .bau-fehler .befund').textContent"))
+            pruefe("ein Bild aus dem Probelauf", b.js("!!document.querySelector('.karte-bau .baubild img')"))
+            pruefe("Uebernehmen ist gesperrt, solange eine gescheitert ist",
+                   b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                        " return /^Alle übernehmen/.test(x.textContent); })[0].disabled"))
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau .bau-fehler button'), function (x) {"
+                 " return x.textContent === 'weglassen'; })[0].click()")
+            b.ruhe(0.3)
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau .bau-fertig button'), function (x) {"
+                 " return x.textContent === 'Quelltext'; })[1].click()")
+            pruefe("der Quelltext jeder Folie laesst sich aufklappen",
+                   "Fuenf Stufen" in (b.js("(document.querySelector('.karte-bau .bquelle') || {}).textContent") or ""))
+            pruefe("vor dem Klick ist immer noch nichts geschrieben",
+                   io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read() == vorher_text)
+            b.js("document.getElementById('untengriff') && document.querySelector('#unten').style.setProperty('height', '620px')")
+            b.js("document.querySelector('.karte-bau').scrollIntoView()")
+            b.ruhe(0.5)
+            b.bild(os.path.join(tempfile.gettempdir(), "slidewright-bau.png"))
+            print("     Bild: " + os.path.join(tempfile.gettempdir(), "slidewright-bau.png"))
+            gesichert = os.listdir(os.path.join(welt.vortrag, ".slidewright", "bau"))
+            pruefe("der Zwischenstand liegt in .slidewright/bau/", len(gesichert) == 1, gesichert)
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                 " return /^Alle übernehmen/.test(x.textContent); })[0].click()")
+            b.warte("document.querySelector('.karte-bau .wer').textContent.indexOf('übernommen') > 0", 60)
+            neu_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
+            pruefe("geschrieben: drei Folien, im schlichten Rahmen",
+                   neu_text.count("folien.push(") == 3 and "Fuenf Stufen" in neu_text and "Kaputt" not in neu_text
+                   and "window.FOLIEN = folien" in neu_text and "Teil 1" not in neu_text, neu_text[:300])
+            pruefe("die Werkstatt zeigt drei Folien", b.js("document.querySelectorAll('#folienliste li').length") == 3)
+            readme = io.open(os.path.join(welt.vortrag, "README.md"), encoding="utf-8").read()
+            pruefe("README: Abschnitt Quellen, mit kapitel.md bei Folie 2",
+                   "## Quellen" in readme and "| 2 | Fuenf Stufen" in readme and "skript/kapitel.md" in readme, readme[-400:])
+            pruefe("der Zwischenstand ist weg", not os.listdir(os.path.join(welt.vortrag, ".slidewright", "bau")))
+            verlauf = os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))
+            pruefe("der alte Stand liegt als Schnappschuss im Verlauf",
+                   any(n.endswith("-bau.js") for n in verlauf), verlauf)
+            alt = [n for n in verlauf if n.endswith("-bau.js")][0]
+            pruefe("... Byte fuer Byte der alte Stand",
+                   io.open(os.path.join(welt.vortrag, ".slidewright", "verlauf", alt), encoding="utf-8",
+                           newline="").read() == vorher_text)
+            # Zurueck zum alten Stand, fuer die Pruefungen danach
+            urllib.request.urlopen(urllib.request.Request(
+                welt_basis(b) + "/api/folien?t=%s&vortrag=%s&grund=hand" % kennung_und_token(b),
+                data=vorher_text.encode("utf-8"), method="POST",
+                headers={"Content-Type": "text/plain; charset=utf-8", "Origin": welt_basis(b)}))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length > 3", 20)
+            b.js("document.querySelector('.reiter[data-seite=\"chat\"]') && document.querySelector('.reiter[data-seite=\"chat\"]').click()")
             b.ruhe(1)
 
             print("== Der Weg zum Modell")

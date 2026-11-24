@@ -273,6 +273,26 @@ def main():
         W.subprocess.Popen, W.BROWSER, W.webbrowser.open = echt_popen, echt_browser, echt_open
         pruefe("freier Port ist eine Zahl", isinstance(W.freier_port(), int), True)
 
+        print("== Lesegrenze je Vortrag (6b)")
+        W.einstellung_setzen({"lesen_anfrage": None, "lesen_bau": None})
+        pruefe("ohne Einstellung: keine Grenze, auch nicht je Bau", W.bau_grenze("k", "b1"), (None, None))
+        W.einstellung_setzen({"lesen_bau": 5000})
+        W.BAU_GELESEN.clear()
+        pruefe("je Bau 5000, noch nichts gelesen", W.bau_grenze("k", "b1"), (5000, 5000))
+        W.BAU_GELESEN[("k", "b1")] = 3000
+        pruefe("... 3000 gelesen: Rest 2000 ist die Grenze dieser Runde", W.bau_grenze("k", "b1"), (2000, 2000))
+        W.einstellung_setzen({"lesen_anfrage": 1500})
+        pruefe("... die kleinere gilt: je Anfrage 1500", W.bau_grenze("k", "b1"), (1500, 2000))
+        W.BAU_GELESEN[("k", "b1")] = 9000
+        pruefe("... ueberschritten: Rest 0", W.bau_grenze("k", "b1")[1], 0)
+        pruefe("ein anderer Bau zaehlt fuer sich", W.bau_grenze("k", "b2"), (1500, 5000))
+        pruefe("eine andere Kennung (Wechsel) zaehlt fuer sich", W.bau_grenze("x", "b1"), (1500, 5000))
+        pruefe("ohne Bau: nur die Grenze je Anfrage", W.bau_grenze("k", None), (1500, None))
+        W.einstellung_setzen({"lesen_anfrage": None, "lesen_bau": None})
+        W.BAU_GELESEN.clear()
+        pruefe("eine Bau-Nummer mit fremden Zeichen gilt nicht", (bool(W.BAU_NR.match("b1-x_Y")),
+               bool(W.BAU_NR.match("../x")), bool(W.BAU_NR.match("a" * 41))), (True, False, False))
+
         print("== Start mit falschen Argumenten")
         echt_argv = sys.argv
         for argv, was in ((["werkstatt.py", "gibtsnicht", "--kein-fenster"], "unbekannter Vortrag"),

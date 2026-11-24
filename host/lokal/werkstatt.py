@@ -330,9 +330,13 @@ def runde_starten(daten, kennung):
     r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None,
          "halt": threading.Event(), "bescheid": threading.Condition()}
     RUNDEN[nr] = r
+    # Verdraengt werden zuerst fertige Runden - eine laufende anzuhalten,
+    # weil daneben gebaut wird, waere ein Fehler, der sicher eintritt
     while len(RUNDEN) > RUNDEN_MAX:
-        alt = RUNDEN.pop(next(iter(RUNDEN)))
+        fertige = [k for k, v in RUNDEN.items() if v["fertig"] and k != nr]
+        alt = RUNDEN.pop(fertige[0] if fertige else next(iter(RUNDEN)))
         alt["halt"].set()
+    bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
 
     def ereignis(e):
         with r["bescheid"]:
@@ -348,10 +352,17 @@ def runde_starten(daten, kennung):
         try:
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
-            if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung:
+            grenze, rest = bau_grenze(kennung, bau)
+            if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung and rest != 0:
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
                 mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
-                        "obergrenze": grenzen()["lesen_anfrage"]}
+                        "obergrenze": grenze}
+            elif daten.get("lesen") and rest == 0:
+                # Die Grenze je Bau ist erreicht: diese Folie ohne Nachschlagen
+                ereignis({"art": "abgelehnt", "wollte": "lesen", "pfad": ".", "zeichen": 0,
+                          "grund": "Lesegrenze je Vortrag erreicht"})
+                if "halt" in weg.anfragen.__code__.co_varnames:
+                    mehr = {"halt": r["halt"]}
             elif "halt" in weg.anfragen.__code__.co_varnames:
                 mehr = {"halt": r["halt"]}
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -364,6 +375,10 @@ def runde_starten(daten, kennung):
             ergebnis = {"ok": False, "fehler": str(e)}
         except Exception as e:                  # noqa: BLE001
             ergebnis = {"ok": False, "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__}
+        if bau:
+            gelesen = sum(e.get("zeichen") or 0 for e in r["ereignisse"] if e.get("art") != "abgelehnt")
+            with WECHSEL_BAU:
+                BAU_GELESEN[(kennung, bau)] = BAU_GELESEN.get((kennung, bau), 0) + gelesen
         with r["bescheid"]:
             r["ergebnis"] = ergebnis
             r["fertig"] = True
@@ -371,6 +386,25 @@ def runde_starten(daten, kennung):
 
     threading.Thread(target=laufen, daemon=True).start()
     return nr
+
+
+# Was ein Bau schon gelesen hat, je (Kennung, Bau) - fuer die Grenze je
+# Vortrag (Regel 6; von Haus aus keine). Lebt nur im Dienst: Nach einem
+# Neustart faengt die Zaehlung neu an, das sagt die Oberflaeche dazu.
+BAU_GELESEN = {}
+BAU_NR = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+WECHSEL_BAU = threading.Lock()
+
+
+def bau_grenze(kennung, bau):
+    """(Obergrenze fuer diese Runde, Rest je Bau). Rest None: keine Grenze
+    je Bau; 0: erreicht. Die Obergrenze ist die kleinere der beiden."""
+    g = grenzen()
+    if not bau or g["lesen_bau"] is None:
+        return g["lesen_anfrage"], None
+    rest = max(0, g["lesen_bau"] - BAU_GELESEN.get((kennung, bau), 0))
+    je = g["lesen_anfrage"]
+    return (min(je, rest) if je else rest), rest
 
 
 def runden_anhalten():
@@ -739,6 +773,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._export()
             if pfad == "/api/chat":
                 return self._chat_lesen()
+            if pfad == "/api/bau":
+                return self._bau_lesen()
+            if pfad == "/api/readme":
+                return self._readme_lesen()
             if pfad == "/api/folien":
                 return self._folien_lesen()
             if pfad == "/api/waehlen":
@@ -786,7 +824,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # Was ein offenes Projekt braucht - mit der passenden Kennung
     BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
-                       "/api/ki/runde", "/api/ki/stopp")
+                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -900,6 +938,87 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         e["ok"] = True
         e["bytes"] = len(e["html"].encode("utf-8"))
         return self._json(e)
+
+    # ------------------------------------------------ Ganzer Vortrag (6b)
+
+    def _bau_lesen(self):
+        """Der juengste Zwischenstand eines Baus: {bau: {...} | null}.
+        Nach einem Absturz bietet die Oberflaeche damit „fortsetzen“ an."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        bauordner = os.path.join(ordner, ".slidewright", "bau")
+        stand = None
+        try:
+            namen = sorted((n for n in os.listdir(bauordner) if n.endswith(".json")),
+                           key=lambda n: os.path.getmtime(os.path.join(bauordner, n)))
+            if namen:
+                with open(os.path.join(bauordner, namen[-1]), encoding="utf-8") as f:
+                    stand = json.load(f)
+        except (OSError, ValueError):
+            stand = None
+        self._json({"bau": stand if isinstance(stand, dict) else None})
+
+    def _bau_schreiben(self):
+        """{nr, stand}: den Zwischenstand ablegen; stand null loescht ihn.
+        Nur ueber ablage.py, nur nach .slidewright/bau/<nr>.json."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 4_000_000:
+                raise ValueError("Zu gross.")
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            nr = daten.get("nr") if isinstance(daten, dict) else None
+            if not isinstance(nr, str) or not BAU_NR.match(nr):
+                raise ValueError("Keine gueltige Nummer.")
+            rel = ".slidewright/bau/%s.json" % nr
+            if daten.get("stand") is None:
+                A.entfernen(ordner, rel)
+            elif isinstance(daten["stand"], dict):
+                A.schreiben(ordner, rel, json.dumps(daten["stand"], ensure_ascii=False))
+            else:
+                raise ValueError("stand ist ein Objekt oder null.")
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._json({"ok": True})
+
+    def _readme_lesen(self):
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        try:
+            with open(os.path.join(ordner, "README.md"), encoding="utf-8", newline="") as f:
+                text = f.read(1_000_001)
+        except OSError:
+            text = ""
+        self._json({"text": text[:1_000_000]})
+
+    def _readme_schreiben(self):
+        """Die README des Vortrags (Abschnitt Quellen, Regel 5) - ueber
+        ablage.py, wie folien.js."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 1_000_000:
+                raise ValueError("Zu gross.")
+            text = self.rfile.read(laenge).decode("utf-8")
+            A.schreiben(ordner, "README.md", text)
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self.send_response(204)
+        self.end_headers()
 
     def _chat_lesen(self):
         try:
@@ -1214,6 +1333,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return
+        # Die Skripte haengen ?probe= selbst an (location.search), die
+        # Stylesheets nicht - der Hauptport lieferte stil.css und eigen.css
+        # deshalb nie aus, und jeder Probelauf mass eine Folie ohne Stil.
+        # Nur lokale, relative Verweise; was ins Netz zeigt, bleibt, wie es ist.
+        nr = urllib.parse.quote((frage.get("probe") or [""])[0])
+        daten = re.sub(rb'(<link\b[^>]*\bhref=")(?![a-z]+:|//|/)([^"?#]+\.css)(")',
+                       lambda m: m.group(1) + m.group(2) + b"?probe=" + nr.encode("ascii") + m.group(3),
+                       daten, flags=re.I)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(daten)))
@@ -1296,6 +1423,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._probe_ablegen()
         if pfad == "/api/chat":
             return self._chat_schreiben()
+        if pfad == "/api/bau":
+            return self._bau_schreiben()
+        if pfad == "/api/readme":
+            return self._readme_schreiben()
         if pfad != "/api/folien":
             self.send_error(404)
             return

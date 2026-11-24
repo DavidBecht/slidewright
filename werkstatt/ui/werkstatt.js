@@ -1173,10 +1173,11 @@
 
   /** Fragt das Modell. Mit Runden: im Hintergrund, jedes Lesen sofort in
       die wartende Nachricht, mit Stopp. Sonst der alte, blockierende Weg. */
-  function modellFragen(anfrage, warte) {
+  function modellFragen(anfrage, warte, zusatz) {
     var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
+    if (zusatz && zusatz.bau) daten.bau = zusatz.bau;     // fuer die Lesegrenze je Vortrag
     var ul = document.createElement('ul');
     ul.className = 'leseliste-live';
     var summe = document.createElement('div');
@@ -2160,6 +2161,7 @@
   E('b-unten').addEventListener('click', untenUmschalten);
 
   E('b-chat').addEventListener('click', chatSenden);
+  E('b-bau').addEventListener('click', bauStarten);
   E('chateingabe').addEventListener('input', sendezeileSetzen);
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
@@ -2476,6 +2478,451 @@
     E('einstellfeld').hidden = true;
   });
 
+  /* ------------------------------------------- Ganzer Vortrag (6b) */
+
+  /* Ablauf (CLAUDE.md, Fahrplan 6b): Gliederung -> bearbeiten -> Folie fuer
+     Folie bauen, jede im Probelauf -> durchblaettern -> Alle uebernehmen.
+     Geschrieben wird erst beim letzten Klick, ueber denselben Weg wie
+     jede Aenderung (Schnappschuss im Gehaeuse). Bei einem neuen Vortrag
+     ist das Durchblaettern der Diff (Regel 7): Jedes Byte, das geschrieben
+     wird, steht in einer Folie, deren Quelltext sich aufklappen laesst. */
+
+  var bau = null;               // der laufende Bau, oder null
+
+  function kannBauen() {
+    return kannKi() && typeof BAU !== 'undefined' && !!(HOST.bauSichern && HOST.readmeSchreiben &&
+      HOST.kiRunde && HOST.schreiben);
+  }
+
+  function bauNr() {
+    return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  /** Was gesichert wird: alles ausser den Bildern - die entstehen neu. */
+  function bauSichern() {
+    if (!bau) return;
+    var stand = {
+      nr: bau.nr, wunsch: bau.wunsch, titel: bau.titel, dauer: bau.dauer, zeit: bau.zeit,
+      folien: bau.folien.map(function (f) {
+        return { titel: f.titel, kernaussage: f.kernaussage, quellen: f.quellen, status: f.status === 'laeuft' ? 'offen' : f.status,
+                 objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [],
+                 befund: f.befund || '', befundArt: f.befundArt || '', gelesen: f.gelesen || [] };
+      })
+    };
+    HOST.bauSichern(bau.nr, stand).catch(function (e) { melden('Zwischenstand nicht gesichert: ' + e, 'schlecht'); });
+  }
+
+  function bauFolieNeu(f) {
+    return { titel: f.titel, kernaussage: f.kernaussage || '', quellen: f.quellen || [], status: f.status || 'offen',
+             objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [], befund: f.befund || '',
+             befundArt: f.befundArt || '', gelesen: f.gelesen || [], bild: '' };
+  }
+
+  function el(tag, klasse, text) {
+    var e = document.createElement(tag);
+    if (klasse) e.className = klasse;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function knopf(text, klasse, fn) {
+    var b = el('button', klasse || 'klein', text);
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  /** Die Karte des Baus im Chat - eine, die sich je nach Phase neu zeichnet. */
+  function bauKarte() {
+    if (bau.karte && bau.karte.parentNode) return bau.karte;
+    var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
+    if (leer) leer.remove();
+    var k = el('div', 'nachricht karte-bau');
+    k.appendChild(el('div', 'wer', 'Neuer Vortrag'));
+    bau.kopf = k.appendChild(el('div', 'text'));
+    bau.lauf = k.appendChild(el('div', 'baulauf'));
+    bau.inhalt = k.appendChild(el('div', 'bauinhalt'));
+    E('chatverlauf').appendChild(k);
+    bau.karte = k;
+    return k;
+  }
+
+  function bauRollen() { E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight; }
+
+  function bauOrt() {
+    return { helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD') };
+  }
+
+  /* ------------------------------------------------------ 1. Gliederung */
+
+  function bauStarten() {
+    var wunsch = E('chateingabe').value.trim();
+    if (kiLaeuft || bau && bau.laeuft) return;
+    var hindernis = kiHindernis();
+    if (hindernis) { melden(hindernis, 'schlecht'); return; }
+    if (!wunsch) {
+      melden('Erst beschreiben, was der Vortrag zeigen soll - etwa „Vortrag zu skript/kapitel3.md, 45 Minuten“.', 'schlecht');
+      E('chateingabe').focus();
+      return;
+    }
+    E('chateingabe').value = '';
+    chatSagen('ich', 'Ganzer Vortrag · ' + wunsch);
+    bau = { nr: bauNr(), wunsch: wunsch, titel: '', dauer: 20, zeit: jetztText(), folien: [], laeuft: true };
+    bauKarte();
+    bau.kopf.textContent = 'Das Modell liest im Projekt und schlägt eine Gliederung vor …';
+    var anfrage = BAU.gliederungAnfrage({ wunsch: wunsch, vortrag: projektName, projekt: projektName,
+                                           dauer: bau.dauer, lesen: lesenAn() });
+    sendezeileAus(anfrage, true);
+    bauLaeuft(true);
+    var warte = bau.lauf.appendChild(el('div', 'wartet'));
+    modellFragen(anfrage, warte, { bau: bau.nr }).then(function (r) {
+      warte.remove();
+      bauLaeuft(false);
+      if (!r.ok) { bau.kopf.textContent = 'Keine Gliederung: ' + (r.fehler || 'unbekannter Fehler'); bau.laeuft = false; return; }
+      var g = BAU.gliederungPruefen(r.antwort, r.gelesen || []);
+      if (r.gelesen && r.gelesen.length) bau.lauf.appendChild(leselisteKarte(r.gelesen));
+      if (g.fehler || g.leer) {
+        bau.kopf.textContent = (g.antwort ? g.antwort + ' ' : '') + (g.fehler || '');
+        bau.laeuft = false;
+        return;
+      }
+      bau.titel = g.titel;
+      bau.folien = g.folien.map(bauFolieNeu);
+      bau.kopf.textContent = g.antwort || '';
+      bau.laeuft = false;
+      bauSichern();
+      gliederungZeigen();
+    }).catch(function (e) {
+      warte.remove();
+      bauLaeuft(false);
+      bau.laeuft = false;
+      bau.kopf.textContent = 'Das Gehäuse antwortet nicht: ' + e;
+    });
+  }
+
+  function bauLaeuft(an) {
+    kiLaeuft = an;
+    E('b-chat').disabled = an;
+    E('b-bau').disabled = an;
+  }
+
+  function quellenText(f) {
+    return f.quellen.length ? f.quellen.map(function (q) { return q.pfad + (q.gelesen ? '' : ' ?'); }).join(', ') : '—';
+  }
+
+  function gliederungZeigen() {
+    var box = bau.inhalt;
+    box.innerHTML = '';
+    var kopf = box.appendChild(el('div', 'baukopf'));
+    var titel = kopf.appendChild(el('input', 'bautitel'));
+    titel.value = bau.titel;
+    titel.setAttribute('aria-label', 'Titel des Vortrags');
+    titel.addEventListener('input', function () { bau.titel = titel.value; });
+    var dauer = kopf.appendChild(el('input', 'baudauer'));
+    dauer.type = 'number'; dauer.min = '1'; dauer.max = '600'; dauer.value = String(bau.dauer);
+    dauer.setAttribute('aria-label', 'Dauer in Minuten');
+    dauer.addEventListener('input', function () { bau.dauer = parseInt(dauer.value, 10) || 20; });
+    kopf.appendChild(el('span', 'hinweis', 'Minuten'));
+
+    var ol = box.appendChild(el('ol', 'gliederung'));
+    bau.folien.forEach(function (f, i) {
+      var li = ol.appendChild(el('li'));
+      var t = li.appendChild(el('input', 'gtitel'));
+      t.value = f.titel;
+      t.setAttribute('aria-label', 'Titel der Folie ' + (i + 1));
+      t.addEventListener('input', function () { f.titel = t.value; });
+      var k = li.appendChild(el('input', 'gkern'));
+      k.value = f.kernaussage;
+      k.setAttribute('aria-label', 'Kernaussage der Folie ' + (i + 1));
+      k.addEventListener('input', function () { f.kernaussage = k.value; });
+      var q = li.appendChild(el('span', 'gquellen', quellenText(f)));
+      q.title = 'Quellen. Mit „?“: genannt, aber nicht gelesen - vor dem Halten nachprüfen.';
+      var tasten = li.appendChild(el('span', 'gtasten'));
+      tasten.appendChild(knopf('↑', 'klein', function () {
+        if (i > 0) { bau.folien.splice(i - 1, 0, bau.folien.splice(i, 1)[0]); gliederungZeigen(); }
+      })).disabled = i === 0;
+      tasten.appendChild(knopf('↓', 'klein', function () {
+        if (i < bau.folien.length - 1) { bau.folien.splice(i + 1, 0, bau.folien.splice(i, 1)[0]); gliederungZeigen(); }
+      })).disabled = i === bau.folien.length - 1;
+      tasten.appendChild(knopf('✕', 'klein', function () {
+        bau.folien.splice(i, 1); gliederungZeigen();
+      })).title = 'Diese Folie streichen';
+    });
+    var fuss = box.appendChild(el('div', 'knoepfe'));
+    fuss.appendChild(knopf('+ Folie', 'klein', function () {
+      bau.folien.push(bauFolieNeu({ titel: 'Neue Folie', kernaussage: '', quellen: [] }));
+      gliederungZeigen();
+    }));
+    var los = fuss.appendChild(knopf('Folien bauen (' + bau.folien.length + ')', 'speichern', function () {
+      bau.folien = bau.folien.filter(function (f) { return f.titel.trim(); });
+      if (bau.folien.length < BAU.FOLIEN_MIN) { melden('Mindestens ' + BAU.FOLIEN_MIN + ' Folien.', 'schlecht'); return; }
+      bauSichern();
+      folienBauen();
+    }));
+    los.disabled = bau.folien.length < BAU.FOLIEN_MIN;
+    fuss.appendChild(knopf('Verwerfen', '', bauVerwerfen));
+    box.appendChild(el('p', 'hinweis', 'Eine Anfrage je Folie. Geschrieben wird erst mit „Alle übernehmen“ - ' +
+      'bis dahin bleibt folien.js, wie sie ist.'));
+    bauRollen();
+  }
+
+  function bauVerwerfen() {
+    if (!bau) return;
+    HOST.bauSichern(bau.nr, null).catch(function () { /* nichts zu verwerfen */ });
+    if (bau.karte) bau.karte.querySelector('.wer').textContent = 'Neuer Vortrag · verworfen';
+    if (bau.inhalt) bau.inhalt.innerHTML = '';
+    bau = null;
+  }
+
+  /* ---------------------------------------------------- 2. Folien bauen */
+
+  function folienBauen() {
+    var hindernis = kiHindernis();
+    if (hindernis) { melden(hindernis, 'schlecht'); return; }
+    bau.laeuft = true;
+    bau.stopp = false;
+    bauLaeuft(true);
+    bauUebersicht();
+    var offen = bau.folien.map(function (f, i) { return i; })
+      .filter(function (i) { return bau.folien[i].status === 'offen' || bau.folien[i].status === 'fehler'; });
+    (function weiter(k) {
+      if (bau.stopp || k >= offen.length) {
+        bau.laeuft = false;
+        bauLaeuft(false);
+        bau.kopf.textContent = bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
+          'Fertig gebaut. Durchblättern, einzelne neu machen oder weglassen - dann übernehmen.';
+        bauUebersicht();
+        return;
+      }
+      folieBauen(offen[k], 0).then(function () { bauSichern(); bauUebersicht(); weiter(k + 1); });
+    })(0);
+  }
+
+  function folieBauen(i, versuch, bisher) {
+    var f = bau.folien[i];
+    f.status = 'laeuft';
+    bau.kopf.textContent = 'Folie ' + (i + 1) + ' von ' + bau.folien.length + ': „' + f.titel + '“' +
+      (versuch ? ' (zweiter Versuch)' : '') + ' …';
+    bauUebersicht();
+    var vorige = '';
+    for (var j = i - 1; j >= 0; j--) if (bau.folien[j].status === 'fertig') { vorige = bau.folien[j].objekt; break; }
+    var ort = bauOrt();
+    var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
+                                     anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
+                                     lesen: lesenAn(), bisher: bisher || '' });
+    sendezeileAus(anfrage, true);
+    bau.lauf.innerHTML = '';
+    var warte = bau.lauf.appendChild(el('div', 'wartet'));
+    bau.warte = warte;
+    return modellFragen(anfrage, warte, { bau: bau.nr }).then(function (r) {
+      warte.remove();
+      f.gelesen = (f.gelesen || []).concat(r.gelesen || []);
+      if (!r.ok) return fehlschlag(r.fehler || 'Keine Antwort.');
+      var p = BAU.foliePruefen(r.antwort, { helfer: ort.helfer, bilder: ort.bilder, gliederung: bau, nr: i,
+                                           wunsch: bau.wunsch, gelesen: r.gelesen || [] });
+      if (p.fehler) return fehlschlag(p.fehler);
+      return HOST.probe(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1).then(function (pr) {
+        var befund = probeBefund(pr, 0);
+        if (befund.art === 'schlecht') return fehlschlag('Probelauf: ' + befund.text);
+        f.status = 'fertig';
+        f.objekt = p.objekt;
+        f.antwort = p.antwort;
+        f.hinweise = p.hinweise;
+        f.quellen = p.quellen.length ? p.quellen.map(function (q) {
+          return { pfad: q, gelesen: (r.gelesen || []).some(function (e) { return e.art === 'lesen' && e.pfad === q; }) };
+        }) : f.quellen;
+        f.befund = befund.text;
+        f.befundArt = befund.art;
+        f.bild = pr.bild || '';
+        bau.zeige = i;
+      });
+    }).catch(function (e) {
+      warte.remove();
+      return fehlschlag('Das Gehäuse antwortet nicht: ' + e);
+    });
+
+    function fehlschlag(grund) {
+      // Einmal von selbst noch einmal - mit dem Grund als <bisher>
+      if (versuch === 0 && !bau.stopp && !/Angehalten/.test(grund)) return folieBauen(i, 1, grund);
+      f.status = 'fehler';
+      f.befund = grund;
+      f.befundArt = 'schlecht';
+      return null;
+    }
+  }
+
+  /** Befund aus dem Probelauf, wie bei der Karte eines Vorschlags. */
+  function probeBefund(r, nr) {
+    var fehler = (r.fehler || []).map(String);
+    if (!r.ok || !r.befunde) {
+      return { art: 'schlecht', text: fehler.length ? 'läuft nicht: ' + fehler.join(' · ') : 'baut sich nicht auf' };
+    }
+    var b = r.befunde[nr] || {};
+    var teile = [];
+    if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
+    if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+    if (b.leer) teile.push('zeigt nichts an');
+    return teile.length ? { art: 'warn', text: teile.join(' · ') } : { art: 'gut', text: 'läuft, passt auf die Bühne' };
+  }
+
+  /* ------------------------------------------ 3. Durchblaettern, uebernehmen */
+
+  var STATUS = { offen: '·', laeuft: '⟳', fertig: '✓', fehler: '✕', weg: '–' };
+
+  function bauUebersicht() {
+    var box = bau.inhalt;
+    box.innerHTML = '';
+    var fertig = bau.folien.filter(function (f) { return f.status === 'fertig'; }).length;
+    var mit = bau.folien.filter(function (f) { return f.status !== 'weg'; }).length;
+    box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig'));
+
+    // Das Bild der gewaehlten Folie - aus dem Probelauf, nicht live:
+    // Ungepruefter Code laeuft nie in der Werkstatt
+    var z = bau.zeige != null ? bau.zeige : 0;
+    var fz = bau.folien[z];
+    if (fz && fz.status === 'fertig') {
+      var bild = box.appendChild(el('div', 'baubild'));
+      if (fz.bild) {
+        var img = bild.appendChild(el('img'));
+        img.src = fz.bild;
+        img.alt = 'Folie ' + (z + 1) + ': ' + fz.titel;
+      } else {
+        bild.appendChild(knopf('Bild erzeugen', 'klein', function () { bildNeu(z); }));
+      }
+    }
+
+    var ol = box.appendChild(el('ol', 'bauliste'));
+    bau.folien.forEach(function (f, i) {
+      var li = ol.appendChild(el('li', 'bau-' + f.status + (i === z ? ' gezeigt' : '')));
+      li.appendChild(el('span', 'bstatus', STATUS[f.status] || '?'));
+      var wahl = li.appendChild(knopf((i + 1) + '. ' + f.titel, 'btitel', function () { bau.zeige = i; bauUebersicht(); }));
+      wahl.disabled = f.status !== 'fertig';
+      var b = li.appendChild(el('span', 'befund ' + (f.befundArt || ''), f.befund || ''));
+      if (f.hinweise && f.hinweise.length) b.title = f.hinweise.join('\n');
+      if (!bau.laeuft) {
+        var t = li.appendChild(el('span', 'btasten'));
+        if (f.status === 'fertig') {
+          t.appendChild(knopf('Quelltext', 'klein', function () {
+            var pre = li.querySelector('pre');
+            if (pre) { pre.remove(); return; }
+            pre = li.appendChild(el('pre', 'bquelle', f.objekt));
+          }));
+        }
+        if (f.status !== 'weg') {
+          t.appendChild(knopf('neu machen', 'klein', function () {
+            f.status = 'offen'; f.objekt = ''; f.bild = ''; f.befund = '';
+            folienBauen();
+          }));
+        }
+        t.appendChild(knopf(f.status === 'weg' ? 'zurückholen' : 'weglassen', 'klein', function () {
+          f.status = f.status === 'weg' ? (f.objekt ? 'fertig' : 'offen') : 'weg';
+          bauSichern();
+          bauUebersicht();
+        }));
+      }
+      if (f.status === 'fertig' && f.hinweise && f.hinweise.length) {
+        li.appendChild(el('div', 'bhinweis', f.hinweise.join(' · ')));
+      }
+    });
+
+    var fuss = box.appendChild(el('div', 'knoepfe'));
+    if (bau.laeuft) {
+      fuss.appendChild(knopf('Bau anhalten', 'stopp', function () {
+        bau.stopp = true;
+        var s = bau.warte && bau.warte.querySelector('.stopp');
+        if (s && !s.disabled) s.click();
+      }));
+    } else {
+      var offen = bau.folien.filter(function (f) { return f.status === 'offen' || f.status === 'fehler'; }).length;
+      if (offen) fuss.appendChild(knopf('Weiter bauen (' + offen + ')', 'klein', folienBauen));
+      var ja = fuss.appendChild(knopf('Alle übernehmen (' + fertig + ' Folien)', 'speichern', alleUebernehmen));
+      ja.disabled = !fertig || offen > 0;
+      ja.title = offen ? 'Erst die übrigen Folien bauen oder weglassen.' :
+        'Ersetzt alle Folien dieses Vortrags. Vorher entsteht ein Schnappschuss - der alte Stand lässt sich wiederherstellen.';
+      fuss.appendChild(knopf('Verwerfen', '', bauVerwerfen));
+    }
+    bauRollen();
+  }
+
+  function bildNeu(i) {
+    var f = bau.folien[i];
+    HOST.probe(BAU.satzBauen(bau.titel, bau.dauer, [f.objekt]), 1).then(function (r) {
+      f.bild = r.bild || '';
+      bauUebersicht();
+    }).catch(function (e) { melden('Kein Bild: ' + e, 'schlecht'); });
+  }
+
+  function alleUebernehmen() {
+    var gewaehlt = bau.folien.filter(function (f) { return f.status === 'fertig'; });
+    var objekte = gewaehlt.map(function (f) { return f.objekt; });
+    var text;
+    try { text = BAU.satzBauen(bau.titel, bau.dauer, objekte); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    var p = BAU.satzPruefen(text, bau.titel, bau.dauer, objekte);
+    if (!p.gut) { melden('Nicht übernommen: ' + p.grund, 'schlecht'); return; }
+    bau.laeuft = true;
+    bauLaeuft(true);
+    bau.kopf.textContent = 'Der ganze Satz läuft einmal im Probelauf …';
+    // Der Gesamtsatz einmal im Probelauf: alle Folien da, keine wirft
+    HOST.probe(text, 1).then(function (r) {
+      var fehler = (r.fehler || []).map(String);
+      if (!r.ok || !r.befunde || r.befunde.length !== objekte.length || fehler.length) {
+        throw new Error('Der ganze Satz läuft nicht: ' + (fehler.join(' · ') ||
+          (r.befunde ? r.befunde.length + ' statt ' + objekte.length + ' Folien' : 'baut sich nicht auf')));
+      }
+      return HOST.schreiben(text, 'bau');
+    }).then(function () {
+      quelltext = text;
+      folien = FQ.lesen(quelltext);
+      zeichneListe();
+      vorschauLaden();
+      speicherstand('gespeichert', 'gut');
+      return HOST.readmeLesen().then(function (alt) {
+        var abschnitt = BAU.readmeAbschnitt(jetztText().slice(0, 10), gewaehlt);
+        return HOST.readmeSchreiben(BAU.readmeEinsetzen(alt, bau.titel, abschnitt));
+      }).catch(function (e) { melden('Vortrag übernommen, README nicht geschrieben: ' + e, 'schlecht'); });
+    }).then(function () {
+      var runde = { folieNr: 0, wunsch: 'Ganzer Vortrag · ' + bau.wunsch,
+                    antwort: '„' + bau.titel + '“ mit ' + objekte.length + ' Folien gebaut, Quellen in README.md.',
+                    ergebnis: 'übernommen', zeit: jetztText(),
+                    gelesen: [].concat.apply([], gewaehlt.map(function (f) { return f.gelesen || []; })) };
+      kiBisher.push(runde);
+      chatSpeichern();
+      HOST.bauSichern(bau.nr, null).catch(function () { /* schon weg */ });
+      bau.karte.querySelector('.wer').textContent = 'Neuer Vortrag · übernommen';
+      bau.kopf.textContent = runde.antwort + ' Der alte Stand liegt im Verlauf.';
+      bau.inhalt.innerHTML = '';
+      bauLaeuft(false);
+      bau = null;
+      melden('Vortrag übernommen.', 'gut');
+      verlaufLaden();
+    }).catch(function (e) {
+      bau.laeuft = false;
+      bauLaeuft(false);
+      bau.kopf.textContent = String(e.message || e);
+      bauUebersicht();
+    });
+  }
+
+  /** Nach einem Absturz: ein unterbrochener Bau wartet. */
+  function bauFortsetzenAnbieten() {
+    if (!kannBauen() || !HOST.bauLesen) return;
+    HOST.bauLesen().then(function (stand) {
+      if (!stand || !Array.isArray(stand.folien) || !stand.folien.length) return;
+      bau = { nr: stand.nr, wunsch: stand.wunsch || '', titel: stand.titel || '', dauer: stand.dauer || 20,
+              zeit: stand.zeit || '', folien: stand.folien.map(bauFolieNeu), laeuft: false };
+      bauKarte();
+      var fertig = bau.folien.filter(function (f) { return f.status === 'fertig'; }).length;
+      bau.kopf.textContent = 'Ein unterbrochener Bau vom ' + bau.zeit + ': ' + fertig + ' von ' +
+        bau.folien.length + ' Folien fertig. Die Lesegrenze je Vortrag zählt nach einem Neustart von vorn.';
+      var t = bau.inhalt.appendChild(el('div', 'knoepfe'));
+      t.appendChild(knopf('Fortsetzen', 'speichern', function () {
+        if (fertig || bau.folien.some(function (f) { return f.status !== 'offen'; })) bauUebersicht();
+        else gliederungZeigen();
+      }));
+      t.appendChild(knopf('Verwerfen', '', bauVerwerfen));
+    }).catch(function () { /* kein Zwischenstand */ });
+  }
+
   /* ---------------------------------------------------------------- Loslegen */
 
   if (HOST.dunkel && HOST.dunkel()) document.body.classList.add('dunkel');
@@ -2514,6 +2961,8 @@
   hervorhebenStand();
   chatLeer();
   chatLaden();
+  E('b-bau').hidden = !kannBauen();
+  bauFortsetzenAnbieten();
   auswahlZeigen(null, false);
   einpassen();
   vorschauLaden();

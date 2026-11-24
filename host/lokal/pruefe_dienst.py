@@ -501,6 +501,17 @@ def main():
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
         nr = json.loads(d.ruf("/api/probe", daten=vorher)[1])["probe"]
+        # Die Probe-Seite gibt ihren Stylesheets ?probe= mit - sonst lief
+        # jeder Probelauf ohne stil.css und mass eine Folie ohne Stil
+        code, seite = d.roh("/projekt/index.html?probe=" + nr)
+        pruefe("Probe-Seite: stil.css und eigen.css tragen die Probe",
+               (code, b"../kern/stil.css?probe=" + nr.encode() in seite, b'href="eigen.css?probe=' + nr.encode() in seite),
+               (200, True, True))
+        pruefe("... und kommen damit auf dem Hauptport",
+               (d.roh("/kern/stil.css?probe=" + nr)[0], d.roh("/projekt/eigen.css?probe=" + nr)[0]), (200, 200))
+        pruefe("... ohne Probe weiterhin nicht", d.roh("/kern/stil.css")[0], 404)
+        pruefe("... Verweise ins Netz bleiben unveraendert", b"fonts.googleapis.com/css2?family=Inter" in seite and
+               b"display=swap?probe" not in seite, True)
         code, roh = d.ruf("/api/probelauf", extra={"probe": nr, "folie": "2"})
         lauf = json.loads(roh) if code == 200 else {}
         pruefe("Probelauf liefert einen Befund je Folie",

@@ -1079,7 +1079,10 @@ sich lauffähig:
 - **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
   Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
   zur Zeit, Wechsel lädt neu.
-- **6b · Ein ganzer Vortrag über den Chat.** Gliederung (Titel,
+- **6b · Ein ganzer Vortrag über den Chat.** *(gebaut, gegen das
+  nachgebaute SDK geprüft; Messlauf über das Abo steht aus)* Knopf *Ganzer
+  Vortrag* neben *Senden*, `werkstatt/ki/bau.js`, `/api/bau`,
+  `/api/readme`, Grenze je Bau im Dienst (`bau_grenze`). Gliederung (Titel,
   Kernaussage, Quellen je Folie; bearbeitbar; Kästchen „ohne
   Gliederung“) → eine Anfrage je Folie, nacheinander, jede im Probelauf →
   als Bild auf der Bühne (drehen erst nach dem Übernehmen) → Durchblättern
@@ -1189,6 +1192,13 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Jeder Probelauf lief ohne Stil** (gefunden mit 6b, bestand seit der
+  Probe auf dem Hauptport). Die Skripte hängen `?probe=` selbst an, die
+  `<link>`-Stylesheets nicht — der Hauptport lieferte `stil.css` und
+  `eigen.css` nie aus, das Bild zeigte Times auf Weiß, und „passt auf die
+  Bühne“ maß ein Layout ohne Stil. Jetzt bekommen lokale Stylesheets der
+  Probe-Seite die Probe mit. Gesehen hat es erst das Bild — kein Test, der
+  nur prüft, *dass* ein Bild da ist.
 - **Ein Projekt kann das Programm enthalten** (sicherheits-pruefer, 6a).
   Geprüft wurde nur, ob das Projekt *im* Programmordner liegt — nicht der
   umgekehrte Fall: `E:\Schule\` mit `Slidewright\` darin machte dessen
