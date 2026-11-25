@@ -541,17 +541,19 @@
                   (f.felder.kicker && f.felder.kicker.wert) || '—';
       li.innerHTML = '<b>' + (i + 1) + '</b><span></span>' +
         '<span class="schub"><button data-hoch="' + i + '" title="nach vorn">↑</button>' +
-        '<button data-runter="' + i + '" title="nach hinten">↓</button></span>';
+        '<button data-runter="' + i + '" title="nach hinten">↓</button>' +
+        '<button data-weg="' + i + '" title="Folie löschen (zweimal klicken)">✕</button></span>';
       li.querySelector('span').textContent = titel;
       li.addEventListener('click', function (ev) {
         if (ev.target.dataset.hoch !== undefined) { verschieben(i, i - 1); return; }
         if (ev.target.dataset.runter !== undefined) { verschieben(i, i + 1); return; }
+        if (ev.target.dataset.weg !== undefined) { folieLoeschenFragen(ev.target, i); return; }
         gehe(i, 0);
       });
       ol.appendChild(li);
     });
     E('listehinweis').textContent = folien.length
-      ? 'Pfeile verschieben die Folie.'
+      ? 'Pfeile verschieben die Folie, ✕ löscht sie.'
       : 'Keine Folien gefunden.';
   }
 
@@ -781,8 +783,8 @@
 
   /** Der einzige Weg, der die Datei anfasst. Erst rechnen, dann pruefen,
       dann schreiben - nie umgekehrt. */
-  function anwenden(neuerText, grund, was) {
-    var p = FQ.pruefen(neuerText, folien.length);
+  function anwenden(neuerText, grund, was, erwartet) {
+    var p = FQ.pruefen(neuerText, erwartet === undefined ? folien.length : erwartet);
     if (!p.gut) {
       speicherstand('Fehler', 'offen');
       melden('Nicht gespeichert: ' + p.grund, 'schlecht');
@@ -809,7 +811,78 @@
     try { neu = FQ.verschieben(quelltext, von, nach); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     jetzt = nach;
-    anwenden(neu, 'hand', 'Folie ' + (von + 1) + ' ist jetzt Nummer ' + (nach + 1));
+    anwenden(neu, 'hand', 'Folie ' + (von + 1) + ' ist jetzt Nummer ' + (nach + 1)).then(function (ok) {
+      if (ok) chatNummern(function (n) {
+        if (n === von) return nach;
+        if (von < nach && n > von && n <= nach) return n - 1;
+        if (nach < von && n >= nach && n < von) return n + 1;
+        return n;
+      });
+    });
+  }
+
+  /* Einfuegen und Loeschen (6c) - derselbe Schreibweg, mit Schnappschuss */
+
+  var NEUE_FOLIE = "{\n    titel: 'Neue Folie',\n    lead: '',\n    notizen: ''\n  }";
+
+  function folieNeu() {
+    if (!folien.length) return;
+    var neu;
+    try { neu = FQ.einfuegen(quelltext, jetzt, NEUE_FOLIE); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    var nach = jetzt;
+    anwenden(neu, 'hand', 'Neue Folie ' + (nach + 2) + ' angelegt', folien.length + 1).then(function (ok) {
+      if (!ok) return;
+      chatNummern(function (n) { return n > nach ? n + 1 : n; });
+      gehe(nach + 1, 0);
+    });
+  }
+
+  var wegUhr = null;
+  /** Zweimal klicken: Der erste Klick fragt, der zweite loescht. */
+  function folieLoeschenFragen(knopf, i) {
+    if (knopf.dataset.sicher) {
+      clearTimeout(wegUhr);
+      folieLoeschen(i);
+      return;
+    }
+    knopf.dataset.sicher = '1';
+    knopf.textContent = 'Löschen?';
+    knopf.classList.add('sicher');
+    wegUhr = setTimeout(function () {
+      delete knopf.dataset.sicher;
+      knopf.textContent = '✕';
+      knopf.classList.remove('sicher');
+    }, 3000);
+  }
+
+  function folieLoeschen(i) {
+    var neu;
+    try { neu = FQ.loeschen(quelltext, i); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    anwenden(neu, 'hand', 'Folie ' + (i + 1) + ' gelöscht - der alte Stand liegt im Verlauf',
+             folien.length - 1).then(function (ok) {
+      if (!ok) return;
+      chatNummern(function (n) { return n === i ? -1 : n > i ? n - 1 : n; });
+      gehe(Math.min(i, folien.length - 1), 0);
+    });
+  }
+
+  /** Foliennummern im Chatverlauf sind Positionen (CLAUDE.md, Was im Weg
+      steht) - nach Einfuegen, Loeschen, Verschieben werden sie nachgezogen.
+      Eine Runde zu einer geloeschten Folie bleibt stehen, ohne Folie. */
+  function chatNummern(abbild) {
+    var geaendert = false;
+    kiBisher.forEach(function (r) {
+      if (r.folieNr < 0) return;
+      var n = abbild(r.folieNr);
+      if (n !== r.folieNr) {
+        geaendert = true;
+        if (n < 0 && r.ergebnis.indexOf('Folie gelöscht') < 0) r.ergebnis += ' · Folie gelöscht';
+        r.folieNr = n;
+      }
+    });
+    if (geaendert) chatSpeichern();
   }
 
   /* ----------------------------------------------------------- Sprechzettel */
@@ -999,7 +1072,7 @@
     HOST.chatLesen().then(function (liste) {
       if (!liste || !liste.length) return;
       kiBisher = liste.map(function (r) {
-        return { folieNr: (r.folie || 1) - 1, wunsch: r.wunsch || '', antwort: r.antwort || '',
+        return { folieNr: r.folie ? r.folie - 1 : -1, wunsch: r.wunsch || '', antwort: r.antwort || '',
                  ergebnis: r.ergebnis || '', zeit: r.zeit || '', gelesen: r.gelesen || [] };
       }).concat(kiBisher);
       var trenner = document.createElement('p');
@@ -1012,7 +1085,7 @@
       verlauf.insertBefore(trenner, verlauf.firstChild);
       var vor = trenner.nextSibling;
       liste.forEach(function (r) {
-        var ich = chatSagen('ich', 'Folie ' + r.folie + ' · ' + (r.wunsch || ''));
+        var ich = chatSagen('ich', (r.folie ? 'Folie ' + r.folie + ' · ' : '') + (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
         if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
         ich.classList.add('alt');
@@ -2162,6 +2235,7 @@
 
   E('b-chat').addEventListener('click', chatSenden);
   E('b-bau').addEventListener('click', bauStarten);
+  E('b-folie-neu').addEventListener('click', folieNeu);
   E('chateingabe').addEventListener('input', sendezeileSetzen);
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
@@ -2873,6 +2947,32 @@
 
   function alleUebernehmen() {
     var gewaehlt = bau.folien.filter(function (f) { return f.status === 'fertig'; });
+    // Jedes Objekt noch einmal durch die Pruefung - auch eines, das aus
+    // einem Zwischenstand kommt, den jemand mitgeliefert haben kann
+    // (sicherheits-pruefer, 6b: Bidi und erfundene Helfer kamen so durch)
+    var ort = bauOrt();
+    if (!ort.helfer.length) {
+      // Ohne die Namen aus der Vorschau entfiele die Pruefung auf erfundene Helfer still
+      melden('Die Vorschau lädt noch - gleich noch einmal.', 'schlecht');
+      return;
+    }
+    var durchgefallen = gewaehlt.filter(function (f) {
+      var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
+                               { helfer: ort.helfer, bilder: ort.bilder, gliederung: bau, nr: 0, wunsch: '' });
+      if (p.fehler || p.objekt !== f.objekt) {
+        f.status = 'fehler';
+        f.befund = p.fehler || 'Das Objekt hat nicht die geprüfte Form.';
+        f.befundArt = 'schlecht';
+        return true;
+      }
+      return false;
+    });
+    if (durchgefallen.length) {
+      melden(durchgefallen.length + ' Folie(n) bestehen die Prüfung nicht - neu machen oder weglassen.', 'schlecht');
+      bauSichern();
+      bauUebersicht();
+      return;
+    }
     var objekte = gewaehlt.map(function (f) { return f.objekt; });
     var text;
     try { text = BAU.satzBauen(bau.titel, bau.dauer, objekte); }
@@ -2901,7 +3001,7 @@
         return HOST.readmeSchreiben(BAU.readmeEinsetzen(alt, bau.titel, abschnitt));
       }).catch(function (e) { melden('Vortrag übernommen, README nicht geschrieben: ' + e, 'schlecht'); });
     }).then(function () {
-      var runde = { folieNr: 0, wunsch: 'Ganzer Vortrag · ' + bau.wunsch,
+      var runde = { folieNr: -1, wunsch: 'Ganzer Vortrag · ' + bau.wunsch,
                     antwort: '„' + bau.titel + '“ mit ' + objekte.length + ' Folien gebaut, Quellen in README.md.',
                     ergebnis: 'übernommen', zeit: jetztText(),
                     gelesen: [].concat.apply([], gewaehlt.map(function (f) { return f.gelesen || []; })) };
@@ -2928,14 +3028,54 @@
     if (!kannBauen() || !HOST.bauLesen) return;
     HOST.bauLesen().then(function (stand) {
       if (!stand || !Array.isArray(stand.folien) || !stand.folien.length) return;
-      bau = { nr: stand.nr, wunsch: stand.wunsch || '', titel: stand.titel || '', dauer: stand.dauer || 20,
-              zeit: stand.zeit || '', folien: stand.folien.map(bauFolieNeu), laeuft: false };
+      // Ein Zwischenstand ist Material, kein gepruefter Vorschlag: Er kann
+      // mit dem Projektordner weitergegeben worden sein. Titel und Quellen
+      // werden gesaeubert, jedes Objekt beim Uebernehmen neu geprueft, und
+      // eine Folie gilt erst wieder als fertig, wenn sie hier geprueft ist -
+      // beim Klick auf Fortsetzen, wenn die Vorschau ihre Helfer genannt hat.
+      var nr = /^b[a-z0-9]{4,39}$/.test(String(stand.nr)) ? stand.nr : bauNr();
+      bau = { nr: nr, wunsch: BAU.sauber(stand.wunsch, 2000), titel: BAU.sauber(stand.titel, 120),
+              dauer: Math.max(1, Math.min(600, parseInt(stand.dauer, 10) || 20)),
+              zeit: BAU.sauber(stand.zeit, 40), laeuft: false,
+              folien: stand.folien.slice(0, BAU.FOLIEN_MAX).map(function (f) {
+                f = f && typeof f === 'object' ? f : {};
+                var neu = bauFolieNeu({
+                  titel: BAU.sauber(f.titel, 120) || 'Folie', kernaussage: BAU.sauber(f.kernaussage, 400),
+                  quellen: (Array.isArray(f.quellen) ? f.quellen : []).map(function (q) {
+                    return { pfad: BAU.sauber(q && q.pfad, 300), gelesen: !!(q && q.gelesen) };
+                  }).filter(function (q) { return BAU.quelleTaugt(q.pfad); }).slice(0, 8),
+                  status: f.status === 'weg' ? 'weg' : 'offen', objekt: typeof f.objekt === 'string' ? f.objekt : ''
+                });
+                neu.warFertig = f.status === 'fertig' && !!neu.objekt;
+                return neu;
+              }) };
       bauKarte();
-      var fertig = bau.folien.filter(function (f) { return f.status === 'fertig'; }).length;
+      var fertig = bau.folien.filter(function (f) { return f.warFertig; }).length;
       bau.kopf.textContent = 'Ein unterbrochener Bau vom ' + bau.zeit + ': ' + fertig + ' von ' +
         bau.folien.length + ' Folien fertig. Die Lesegrenze je Vortrag zählt nach einem Neustart von vorn.';
       var t = bau.inhalt.appendChild(el('div', 'knoepfe'));
       t.appendChild(knopf('Fortsetzen', 'speichern', function () {
+        var ort = bauOrt();
+        if (fertig && !ort.helfer.length) {
+          melden('Die Vorschau lädt noch - gleich noch einmal.', 'schlecht');
+          return;
+        }
+        bau.folien.forEach(function (f) {
+          if (!f.warFertig) return;
+          delete f.warFertig;
+          var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
+                                   { helfer: ort.helfer, bilder: ort.bilder, gliederung: { folien: [] }, nr: 0 });
+          if (!p.fehler && p.objekt === f.objekt) {
+            f.status = 'fertig';
+            f.befund = 'aus dem Zwischenstand - Bild neu erzeugen';
+            f.befundArt = 'warn';
+            f.hinweise = p.hinweise;
+          } else {
+            f.status = 'fehler';
+            f.befund = 'aus dem Zwischenstand: ' + (p.fehler || 'nicht in der geprüften Form');
+            f.befundArt = 'schlecht';
+          }
+        });
         if (fertig || bau.folien.some(function (f) { return f.status !== 'offen'; })) bauUebersicht();
         else gliederungZeigen();
       }));

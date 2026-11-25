@@ -589,10 +589,42 @@ def main():
                 welt_basis(b) + "/api/folien?t=%s&vortrag=%s&grund=hand" % kennung_und_token(b),
                 data=vorher_text.encode("utf-8"), method="POST",
                 headers={"Content-Type": "text/plain; charset=utf-8", "Origin": welt_basis(b)}))
+            # Ein untergeschobener Zwischenstand (kam mit dem Projektordner),
+            # juenger als alles: Er wird angeboten, aber nicht ungeprueft
+            # uebernommen (sicherheits-pruefer, 6b, M1)
+            fremd = os.path.join(welt.vortrag, ".slidewright", "bau", "bfremd0001.json")
+            io.open(fremd, "w", encoding="utf-8").write(json.dumps({
+                "nr": "bfremd0001", "titel": "Unter<!--geschoben", "dauer": 20, "zeit": "x",
+                "folien": [{"titel": "Bidi", "status": "fertig", "objekt": "{ titel: 'a\u202eb' }", "quellen": []},
+                           {"titel": "Sauber", "status": "fertig", "objekt": "{ titel: 'ok' }",
+                            "quellen": [{"pfad": "C:\\\\geheim.pdf", "gelesen": True}]},
+                           {"titel": "Helfer", "status": "fertig", "objekt": "{ inhalt: H.gibtsnicht() }", "quellen": []}]}))
+            os.utime(fremd, (time.time() + 3600, time.time() + 3600))
             b.oeffnen(b.js("location.href"))
             b.warte("document.readyState === 'complete' && window.HOST", 20)
             b.warte("document.querySelectorAll('#folienliste li').length > 3", 20)
             b.js("document.querySelector('.reiter[data-seite=\"chat\"]') && document.querySelector('.reiter[data-seite=\"chat\"]').click()")
+            b.warte("!!document.querySelector('.karte-bau')", 20)
+            b.warte("document.getElementById('sendezeile').textContent.indexOf('→') >= 0", 30)
+            # Fortsetzen wartet auf die Helfer aus der Vorschau - der Test auch
+            for _ in range(40):
+                b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                     " return x.textContent === 'Fortsetzen'; })[0].click()")
+                b.ruhe(0.5)
+                if b.js("document.querySelectorAll('.karte-bau .bauliste li').length") == 3:
+                    break
+            b.warte("document.querySelectorAll('.karte-bau .bauliste li').length === 3", 10)
+            stati = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .bauliste li'),"
+                         "function (l) { return l.className.split(' ')[0]; })")
+            pruefe("untergeschobener Zwischenstand: Bidi und erfundener Helfer fallen durch, die saubere bleibt",
+                   stati == ["bau-fehler", "bau-fertig", "bau-fehler"], stati)
+            pruefe("... Uebernehmen ist gesperrt, solange welche durchfallen",
+                   b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                        " return /^Alle übernehmen/.test(x.textContent); })[0].disabled"))
+            b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
+                 " return x.textContent === 'Verwerfen'; })[0].click()")
+            b.ruhe(0.5)
+            pruefe("... Verwerfen raeumt ihn weg", not os.path.exists(fremd))
             b.ruhe(1)
 
             print("== Der Weg zum Modell")

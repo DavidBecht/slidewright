@@ -104,6 +104,19 @@
       .replace(/\s+/g, ' ').trim().slice(0, max);
   }
 
+  /** Eine Quelle ist ein Pfad relativ zum Projekt - kein Laufwerk, kein
+      absoluter Pfad, kein .., keine Adresse (sicherheits-pruefer, 6b: ein
+      C:\\Users\\…\\Kunden\\geheim.pdf landete sonst in der README). */
+  function quelleTaugt(q) {
+    return !!q && !/^[a-z][a-z0-9+.-]*:|^[\\/]/i.test(q) &&
+      q.replace(/\\/g, '/').split('/').indexOf('..') < 0;
+  }
+
+  function quellenSaeubern(liste) {
+    return (Array.isArray(liste) ? liste : []).slice(0, QUELLEN_MAX)
+      .map(function (q) { return sauber(q, 300); }).filter(quelleTaugt);
+  }
+
   /** Was geschickt wird, mit Zaehlung je Teil - wie in ki.js (Regel 6). */
   function anfrage(k, system, stuecke, schema, lesen) {
     var teile = [{ was: 'Anleitung', zeichen: system.length }];
@@ -202,8 +215,7 @@
       folien.push({
         titel: titel,
         kernaussage: sauber(f.kernaussage, KERN_MAX),
-        quellen: (Array.isArray(f.quellen) ? f.quellen : []).slice(0, QUELLEN_MAX)
-          .map(function (q) { return sauber(q, 300); }).filter(Boolean)
+        quellen: quellenSaeubern(f.quellen)
           .map(function (q) { return { pfad: q, gelesen: !!gelesenePfade[q] }; })
       });
     }
@@ -322,8 +334,7 @@
     var inhalt = KI.inhaltPruefen(f, '', o);
     if (inhalt) return ab(inhalt);
 
-    var quellen = (Array.isArray(antwort.quellen) ? antwort.quellen : []).slice(0, QUELLEN_MAX)
-      .map(function (q) { return sauber(q, 300); }).filter(Boolean);
+    var quellen = quellenSaeubern(antwort.quellen);
     var gelesenePfade = {};
     (o.gelesen || []).forEach(function (e) {
       if (e && e.art === 'lesen' && e.pfad) gelesenePfade[e.pfad] = true;
@@ -339,6 +350,7 @@
     }
     var ungelesen = quellen.filter(function (q) { return !gelesenePfade[q]; });
     if (ungelesen.length) hinweise.push('Als Quelle genannt, in dieser Runde nicht gelesen: ' + ungelesen.join(', '));
+    hinweise = hinweise.concat(KI.netzHinweise(f, ''));
     return { objekt: f, antwort: satz, quellen: quellen, hinweise: hinweise };
   }
 
@@ -372,7 +384,15 @@
   var MARKE_AUF = '<!-- slidewright:quellen -->';
   var MARKE_ZU = '<!-- /slidewright:quellen -->';
 
-  function zelle(s) { return sauber(s, 300).replace(/\|/g, '\\|'); }
+  /** Text fuer die README: keine Auszeichnung, die etwas laedt oder
+      versteckt - <!-- haette sonst den Rest ausgeblendet oder beim
+      naechsten Einsetzen eigenen Text geloescht (sicherheits-pruefer, 6b). */
+  function mdText(s, max) {
+    return sauber(s, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/([\\`*_[\]!|])/g, '\\$1');
+  }
+
+  function zelle(s) { return mdText(s, 300); }
 
   /** Der Abschnitt „Quellen“: je Folie, woher ihr Inhalt kommt (Regel 5). */
   function readmeAbschnitt(datum, folien) {
@@ -383,7 +403,7 @@
       '| Folie | Titel | Quellen |', '| --- | --- | --- |'];
     folien.forEach(function (f, i) {
       z.push('| ' + (i + 1) + ' | ' + zelle(f.titel) + ' | ' + ((f.quellen || []).map(function (q) {
-        return '`' + zelle(q.pfad).replace(/`/g, '') + '`' + (q.gelesen ? '' : ' ?');
+        return '`' + sauber(q.pfad, 300).replace(/[`|]/g, '') + '`' + (q.gelesen ? '' : ' ?');
       }).join(', ') || '—') + ' |');
     });
     z.push(MARKE_ZU);
@@ -393,10 +413,24 @@
   /** Setzt den Abschnitt in eine README - ersetzt einen alten, laesst den Rest. */
   function readmeEinsetzen(alt, titel, abschnitt) {
     alt = String(alt || '');
-    var a = alt.indexOf(MARKE_AUF), z = alt.indexOf(MARKE_ZU);
-    if (a >= 0 && z > a) return alt.slice(0, a) + abschnitt + alt.slice(z + MARKE_ZU.length).replace(/^\n/, '');
-    if (!alt.trim()) return '# ' + sauber(titel, TITEL_MAX) + '\n\n' + abschnitt;
+    // Die Marken zaehlen nur als ganze Zeile, und das Ende erst nach dem Anfang
+    var a = zeilenMarke(alt, MARKE_AUF, 0);
+    var z = a >= 0 ? zeilenMarke(alt, MARKE_ZU, a + MARKE_AUF.length) : -1;
+    if (a >= 0 && z > a) return alt.slice(0, a) + abschnitt + alt.slice(z + MARKE_ZU.length).replace(/^\r?\n/, '');
+    if (!alt.trim()) return '# ' + mdText(titel, TITEL_MAX) + '\n\n' + abschnitt;
     return alt.replace(/\s*$/, '\n\n') + abschnitt;
+  }
+
+  function zeilenMarke(text, marke, ab) {
+    var i = ab;
+    while ((i = text.indexOf(marke, i)) >= 0) {
+      var anfang = i === 0 || text[i - 1] === '\n';
+      var e = i + marke.length;
+      var ende = e === text.length || text[e] === '\n' || text[e] === '\r';
+      if (anfang && ende) return i;
+      i = e;
+    }
+    return -1;
   }
 
   global.BAU = {
@@ -411,6 +445,8 @@
     satzBauen: satzBauen,
     satzPruefen: satzPruefen,
     readmeAbschnitt: readmeAbschnitt,
-    readmeEinsetzen: readmeEinsetzen
+    readmeEinsetzen: readmeEinsetzen,
+    quelleTaugt: quelleTaugt,
+    sauber: sauber
   };
 })(typeof window !== 'undefined' ? window : this);

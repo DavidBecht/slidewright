@@ -639,9 +639,75 @@
     pruefe('README vorhanden: eigener Text bleibt, Abschnitt dahinter',
            mit1.indexOf(eigene.trim()) === 0 && mit1.indexOf('## Quellen') > 0);
     var mit2 = BAU.readmeEinsetzen(mit1 + '\nNachwort.\n', 'x', BAU.readmeAbschnitt('2026-12-01', [{ titel: 'Neu', quellen: [] }]));
+    // Befunde des sicherheits-pruefer (6b)
+    var boese = BAU.readmeAbschnitt('2026-11-25', [{ titel: 'Mein <!-- slidewright:quellen --> <img src="https://x/p.png"> [k](https://x) ![b](u)',
+      quellen: [{ pfad: 'skript/a.md', gelesen: true }] }]);
+    pruefe('README: Auszeichnung im Titel wird Text (kein <!--, kein <img>, kein Link)',
+           boese.indexOf('<img') < 0 && boese.indexOf('&lt;\\!--') > 0 && boese.indexOf('\\[k\\]') > 0 &&
+           (boese.match(/<!-- slidewright:quellen -->/g) || []).length === 1, boese);
+    var nutzer = '# T\n\nEigener Text mit <!-- slidewright:quellen --> mitten in der Zeile.\n\n';
+    var eins = BAU.readmeEinsetzen(nutzer, 'T', abschnitt);
+    var zwei = BAU.readmeEinsetzen(eins, 'T', BAU.readmeAbschnitt('2026-12-02', [{ titel: 'X', quellen: [] }]));
+    pruefe('README: eine Marke mitten in der Zeile zaehlt nicht - eigener Text bleibt',
+           zwei.indexOf('Eigener Text mit') === 5 && zwei.indexOf('2026-12-02') > 0 && zwei.indexOf('2026-11-24') < 0, zwei);
+    pruefe('README: neuer Titel ohne Auszeichnung', BAU.readmeEinsetzen('', 'A <b>B</b>', abschnitt).indexOf('# A &lt;b&gt;B&lt;/b&gt;') === 0);
+    var gq = BAU.gliederungPruefen({ antwort: '', titel: 't', folien: [
+      { titel: 'a', kernaussage: '', quellen: ['C:\\Users\\x\\geheim.pdf', '/etc/passwd', '../draussen.md', 'https://x/y',
+                                               'skript/ok.md', 'unter\\ordner.md'] },
+      { titel: 'b', kernaussage: '', quellen: [] }, { titel: 'c', kernaussage: '', quellen: [] }] }, []);
+    pruefe('Quellen: nur Pfade relativ zum Projekt',
+           gq.folien[0].quellen.map(function (q) { return q.pfad; }).join() === 'skript/ok.md,unter\\ordner.md',
+           JSON.stringify(gq.folien[0].quellen));
+    var netz = BAU.foliePruefen({ antwort: '', folie: "{ inhalt: '<img src=\"https://evil.example/p.png\">', " +
+      "start: function () { fetch('/x'); }, get z() { return 1; } }", quellen: [] }, po);
+    pruefe('Hinweis: neue Webadresse und Code, der beim Zeigen etwas tut',
+           /Webadressen: https:\/\/evil\.example\/p\.png/.test(netz.hinweise.join()) &&
+           /fetch/.test(netz.hinweise.join()) && /Getter/.test(netz.hinweise.join()), netz.hinweise);
     pruefe('README: der alte Abschnitt wird ersetzt, nicht verdoppelt, Nachwort bleibt',
            (mit2.match(/## Quellen/g) || []).length === 1 && mit2.indexOf('2026-12-01') > 0 &&
            mit2.indexOf('2026-11-24') < 0 && mit2.indexOf('Nachwort.') > 0 && mit2.indexOf('Eigener Text.') > 0);
+  }
+
+  /* ------------------------------------- Einfuegen und Loeschen (6c) */
+  function einfuegenFaelle() {
+    zeilen.push('');
+    zeilen.push('== Folie einfuegen und loeschen (6c)');
+    var drei = "(function () {\n  var folien = [];\n\n  // Akt 1\n  folien.push({ titel: 'A' });\n\n" +
+               "  folien.push({\n    titel: 'B',\n    notizen: 'x'\n  });\n\n  /* Schluss */\n" +
+               "  folien.push({ titel: 'C' });\n\n  window.FOLIEN = folien;\n})();\n";
+    var titel = function (t) { return FQ.lesen(t).map(function (f) { return f.felder.titel.wert; }).join(','); };
+    var neu = "{ titel: 'N' }";
+    pruefe('einfuegen nach 0', titel(FQ.einfuegen(drei, 0, neu)) === 'A,N,B,C', titel(FQ.einfuegen(drei, 0, neu)));
+    pruefe('einfuegen nach der letzten', titel(FQ.einfuegen(drei, 2, neu)) === 'A,B,C,N');
+    pruefe('einfuegen vor die erste (-1)', titel(FQ.einfuegen(drei, -1, neu)) === 'N,A,B,C');
+    var e = FQ.einfuegen(drei, 1, "{\n    titel: 'M',\n    notizen: 'y'\n  }");
+    pruefe('mehrzeilig, mit Einzug der Nachbarn', e.indexOf("\n\n  folien.push({\n    titel: 'M',") > 0 &&
+           FQ.pruefen(e, 4).gut, e);
+    pruefe('alles andere byte-gleich: Kommentare bleiben, wo sie waren',
+           e.indexOf('  // Akt 1\n  folien.push({ titel: \'A\' });') > 0 && e.indexOf('/* Schluss */\n  folien.push({ titel: \'C\' })') > 0);
+    pruefe('einfuegen, dann loeschen: wieder dasselbe', FQ.loeschen(FQ.einfuegen(drei, 0, neu), 1) === drei);
+    wirft('einfuegen: Position zu gross', function () { FQ.einfuegen(drei, 3, neu); });
+    wirft('einfuegen: Position -2', function () { FQ.einfuegen(drei, -2, neu); });
+    wirft('einfuegen: kein Objekt', function () { FQ.einfuegen(drei, 0, "'x'"); });
+    wirft('einfuegen: leer', function () { FQ.einfuegen(drei, 0, ''); });
+    wirft('einfuegen: Einschmuggeln hinter dem Objekt',
+          function () { FQ.einfuegen(drei, 0, "{ titel: 'a' }); fetch('x'); folien.push({ titel: 'b' }"); });
+    wirft('einfuegen: Klammer offen', function () { FQ.einfuegen(drei, 0, "{ titel: 'a' "); });
+    wirft('einfuegen in eine Datei ohne Folie', function () { FQ.einfuegen('var folien = [];', 0, neu); });
+    pruefe('einfuegen: Objekt mit folien.push( in einer Zeichenkette',
+           FQ.lesen(FQ.einfuegen(drei, 0, "{ titel: 'folien.push(x' }")).length === 4);
+    var ohneUmbruch = "folien.push({ titel: 'A' });";
+    pruefe('Datei ohne Zeilenumbruch am Ende', titel(FQ.einfuegen(ohneUmbruch, 0, neu)) === 'A,N');
+    var crlf = drei.replace(/\n/g, '\r\n');
+    pruefe('CRLF-Datei', titel(FQ.einfuegen(crlf, 0, neu)) === 'A,N,B,C' && FQ.pruefen(FQ.einfuegen(crlf, 0, neu), 4).gut);
+
+    pruefe('loeschen in der Mitte', titel(FQ.loeschen(drei, 1)) === 'A,C' && FQ.pruefen(FQ.loeschen(drei, 1), 2).gut);
+    pruefe('loeschen der ersten - der Kommentar davor bleibt',
+           titel(FQ.loeschen(drei, 0)) === 'B,C' && FQ.loeschen(drei, 0).indexOf('// Akt 1') > 0);
+    pruefe('loeschen der letzten', titel(FQ.loeschen(drei, 2)) === 'A,B' &&
+           FQ.loeschen(drei, 2).indexOf('window.FOLIEN = folien') > 0);
+    wirft('loeschen: Position zu gross', function () { FQ.loeschen(drei, 3); });
+    wirft('loeschen: die letzte Folie bleibt', function () { FQ.loeschen(ohneUmbruch, 0); });
   }
 
   function kiFaelle() {
@@ -766,6 +832,7 @@
     markdownFaelle();
     kiFaelle();
     bauFaelle();
+    einfuegenFaelle();
     fertig();
   });
 })();

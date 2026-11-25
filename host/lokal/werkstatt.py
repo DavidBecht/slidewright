@@ -30,6 +30,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import webbrowser
 
@@ -337,8 +338,13 @@ def runde_starten(daten, kennung):
         alt = RUNDEN.pop(fertige[0] if fertige else next(iter(RUNDEN)))
         alt["halt"].set()
     bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
+    ort = os.path.normcase(os.path.realpath(PROJEKT["ablage"])) \
+        if PROJEKT and PROJEKT.get("ablage") and PROJEKT["kennung"] == kennung else None
 
     def ereignis(e):
+        if bau and ort and e.get("art") != "abgelehnt":
+            with WECHSEL_BAU:
+                BAU_GELESEN[(ort, bau)] = BAU_GELESEN.get((ort, bau), 0) + (e.get("zeichen") or 0)
         with r["bescheid"]:
             # Fuer jeden Weg dieselbe Grenze: Wer mehr will, haelt an
             # (abgelehnte Aufrufe kosten 0 Zeichen und fuellten sonst den Speicher)
@@ -352,7 +358,7 @@ def runde_starten(daten, kennung):
         try:
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
-            grenze, rest = bau_grenze(kennung, bau)
+            grenze, rest = bau_grenze(ort, bau)
             if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung and rest != 0:
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
                 mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
@@ -379,10 +385,6 @@ def runde_starten(daten, kennung):
             ergebnis = {"ok": False, "fehler": str(e)}
         except Exception as e:                  # noqa: BLE001
             ergebnis = {"ok": False, "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__}
-        if bau:
-            gelesen = sum(e.get("zeichen") or 0 for e in r["ereignisse"] if e.get("art") != "abgelehnt")
-            with WECHSEL_BAU:
-                BAU_GELESEN[(kennung, bau)] = BAU_GELESEN.get((kennung, bau), 0) + gelesen
         with r["bescheid"]:
             r["ergebnis"] = ergebnis
             r["fertig"] = True
@@ -392,21 +394,26 @@ def runde_starten(daten, kennung):
     return nr
 
 
-# Was ein Bau schon gelesen hat, je (Kennung, Bau) - fuer die Grenze je
-# Vortrag (Regel 6; von Haus aus keine). Lebt nur im Dienst: Nach einem
-# Neustart faengt die Zaehlung neu an, das sagt die Oberflaeche dazu.
+# Was ein Bau schon gelesen hat, je (Ablage, Bau) - fuer die Grenze je
+# Vortrag (Regel 6; von Haus aus keine). Nach der Ablage, nicht nach der
+# Kennung: die ist nach jedem Wiederoeffnen neu, und die Zaehlung fing von
+# vorn an (sicherheits-pruefer, 6b). Gezaehlt wird laufend, waehrend der
+# Runde. Lebt nur im Dienst: Nach einem Neustart faengt sie neu an.
 BAU_GELESEN = {}
-BAU_NR = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+# Wie die Oberflaeche sie macht: b und Kleinbuchstaben/Ziffern - kein
+# Geraetename (CON.json), kein Punkt (sicherheits-pruefer, 6b)
+BAU_NR = re.compile(r"^b[a-z0-9]{4,39}$")
 WECHSEL_BAU = threading.Lock()
 
 
-def bau_grenze(kennung, bau):
+def bau_grenze(ort, bau):
     """(Obergrenze fuer diese Runde, Rest je Bau). Rest None: keine Grenze
     je Bau; 0: erreicht. Die Obergrenze ist die kleinere der beiden."""
     g = grenzen()
     if not bau or g["lesen_bau"] is None:
         return g["lesen_anfrage"], None
-    rest = max(0, g["lesen_bau"] - BAU_GELESEN.get((kennung, bau), 0))
+    with WECHSEL_BAU:
+        rest = max(0, g["lesen_bau"] - BAU_GELESEN.get((ort, bau), 0))
     je = g["lesen_anfrage"]
     return (min(je, rest) if je else rest), rest
 
@@ -956,12 +963,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         bauordner = os.path.join(ordner, ".slidewright", "bau")
         stand = None
         try:
-            namen = sorted((n for n in os.listdir(bauordner) if n.endswith(".json")),
+            if A.ist_verweis(os.path.join(ordner, ".slidewright")) or A.ist_verweis(bauordner):
+                raise OSError("Verweis")
+            namen = sorted((n for n in os.listdir(bauordner)
+                            if n.endswith(".json") and BAU_NR.match(n[:-5])),
                            key=lambda n: os.path.getmtime(os.path.join(bauordner, n)))
             if namen:
-                with open(os.path.join(bauordner, namen[-1]), encoding="utf-8") as f:
-                    stand = json.load(f)
-        except (OSError, ValueError):
+                stand = json.loads(A.lesen(ordner, ".slidewright/bau/" + namen[-1], 4_000_000) or "null")
+        except (OSError, ValueError, A.AblageFehler):
             stand = None
         self._json({"bau": stand if isinstance(stand, dict) else None})
 
@@ -999,11 +1008,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, str(e))
             return
         try:
-            with open(os.path.join(ordner, "README.md"), encoding="utf-8", newline="") as f:
-                text = f.read(1_000_001)
-        except OSError:
-            text = ""
-        self._json({"text": text[:1_000_000]})
+            text = A.lesen(ordner, "README.md", 1_000_000)
+        except (OSError, A.AblageFehler) as e:
+            return self._json({"text": "", "fehler": str(e)})
+        self._json({"text": text})
 
     def _readme_schreiben(self):
         """Die README des Vortrags (Abschnitt Quellen, Regel 5) - ueber
@@ -1014,6 +1022,15 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if laenge > 1_000_000:
                 raise ValueError("Zu gross.")
             text = self.rfile.read(laenge).decode("utf-8")
+            # Die alte README in den Verlauf - umkehrbar wie folien.js (Regel 7)
+            try:
+                alt = A.lesen(ordner, "README.md", 1_000_000)
+            except A.AblageFehler as e:
+                raise ValueError("README.md wird nicht ueberschrieben: %s" % e)
+            if alt and alt != text:
+                jetzt = time.localtime()
+                marke = "%s-%03d-readme" % (time.strftime("%Y%m%d-%H%M%S", jetzt), int((time.time() % 1) * 1000))
+                A.schreiben(ordner, ".slidewright/verlauf/%s.md" % marke, alt)
             A.schreiben(ordner, "README.md", text)
         except Gewechselt as e:
             self.send_error(409, str(e))

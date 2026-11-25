@@ -1079,7 +1079,8 @@ sich lauffähig:
 - **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
   Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
   zur Zeit, Wechsel lädt neu.
-- **6b · Ein ganzer Vortrag über den Chat.** *(steht; gegen das
+- **6b · Ein ganzer Vortrag über den Chat.** *(steht, vom
+  sicherheits-pruefer geprüft und nachgebessert; gegen das
   nachgebaute SDK geprüft und am 24. November 2026 einmal echt über das
   Abo gebaut — `werkstatt/test/messlauf_bau.py --wirklich --abo`)* Knopf *Ganzer
   Vortrag* neben *Senden*, `werkstatt/ki/bau.js`, `/api/bau`,
@@ -1094,7 +1095,12 @@ sich lauffähig:
   kommt aus einem Messlauf über das Abo (genehmigt). **Das ist die
   Scheibe für das Erfolgsmaß.**
 - **6c · Einzelne Folien** einfügen, löschen, neu machen — per Chat und im
-  Folienbaum; Foliennummern im Chat werden umnummeriert.
+  Folienbaum; Foliennummern im Chat werden umnummeriert. *(Im Folienbaum
+  steht es: `FQ.einfuegen`/`FQ.loeschen` prüfen selbst genau einen Block
+  mehr bzw. weniger und alles andere byte-gleich; Löschen mit zweitem
+  Klick; der Chatverlauf zieht die Nummern nach, eine Runde zu einer
+  gelöschten Folie bleibt „ohne Folie“. Offen: Einfügen und Löschen über
+  den Chat.)*
 - **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
@@ -1213,6 +1219,24 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Zwischenstand ist Material, kein geprüfter Vorschlag**
+  (sicherheits-pruefer, 6b). `.slidewright/` reist mit, wenn jemand einen
+  Projektordner weitergibt; ein untergeschobener Bau mit Bidi-Zeichen
+  oder erfundenem Helfer wurde beim Fortsetzen als „fertig“ übernommen.
+  Jetzt wird jedes Objekt beim Fortsetzen und noch einmal bei *Alle
+  übernehmen* geprüft — und zwar erst, wenn die Vorschau ihre Helfer
+  genannt hat: Mit leerer Liste entfiel die Prüfung auf erfundene Helfer
+  still (gefunden vom Test, der den Befund nachstellt).
+- **Was die Werkstatt liest und der Oberfläche gibt, geht durch dieselbe
+  Prüfung wie das Schreiben.** `README.md` und der Zwischenstand wurden
+  mit `open()` gelesen — ein Hardlink auf einen Schlüssel kam bis in die
+  Oberfläche und mit dem nächsten Bau in die README. Jetzt `ablage.lesen`:
+  kein Verweis, ein Name, eine Größengrenze.
+- **Text vom Modell in Markdown ist Auszeichnung.** Ein `<!--` im Titel
+  blendete den Rest der README aus und löschte beim nächsten Bau eigenen
+  Text; `<img src=…>` lud aus dem Netz. Jetzt werden `<`, `[`, `!` und
+  Verwandte maskiert, Marken zählen nur als ganze Zeile, Quellen nur als
+  Pfad relativ zum Projekt, und die alte README kommt in den Verlauf.
 - **Jeder Probelauf lief ohne Stil** (gefunden mit 6b, bestand seit der
   Probe auf dem Hauptport). Die Skripte hängen `?probe=` selbst an, die
   `<link>`-Stylesheets nicht — der Hauptport lieferte `stil.css` und

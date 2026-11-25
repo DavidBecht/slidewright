@@ -345,6 +345,59 @@ def main():
         pruefe("Stopp einer unbekannten Runde: 404",
                d.ruf("/api/ki/stopp", daten=json.dumps({"runde": "gibtsnicht"}))[0], 404)
         pruefe("Stopp ohne Token", d.ruf("/api/ki/stopp", token=False, daten=json.dumps({"runde": runde}))[0], 403)
+
+        # Ganzer Vortrag (6b): Zwischenstand und README - Befunde des sicherheits-pruefer
+        ablage = os.path.join(WURZEL, VORTRAG)
+        readme = os.path.join(ablage, "README.md")
+        readme_vorher = io.open(readme, encoding="utf-8", newline="").read() if os.path.isfile(readme) else None
+        try:
+            pruefe("Bau-Nummer CON: abgelehnt",
+                   d.ruf("/api/bau", daten=json.dumps({"nr": "CON", "stand": {}}))[0], 400)
+            pruefe("Bau-Nummer gueltig: abgelegt",
+                   d.ruf("/api/bau", daten=json.dumps({"nr": "bprobe1", "stand": {"folien": []}}))[0], 200)
+            pruefe("... und wieder gelesen", json.loads(d.ruf("/api/bau")[1])["bau"], {"folien": []})
+            d.ruf("/api/bau", daten=json.dumps({"nr": "bprobe1", "stand": None}))
+            if os.path.isfile(readme):
+                os.remove(readme)
+            pruefe("README schreiben (neu)", d.ruf("/api/readme", daten="# Eins\n")[0], 204)
+            pruefe("README ueberschreiben", d.ruf("/api/readme", daten="# Zwei\n")[0], 204)
+            alte = [n for n in os.listdir(os.path.join(ablage, ".slidewright", "verlauf")) if n.endswith("-readme.md")]
+            pruefe("... die alte README liegt im Verlauf",
+                   any(io.open(os.path.join(ablage, ".slidewright", "verlauf", n), encoding="utf-8").read() == "# Eins\n"
+                       for n in alte), True)
+            for n in alte:
+                os.remove(os.path.join(ablage, ".slidewright", "verlauf", n))
+            os.remove(readme)
+            geheim = os.path.join(profil, "geheim.schluessel")
+            io.open(geheim, "w", encoding="utf-8").write("sk-ant-api03-GEHEIM-hardlink")
+            try:
+                os.link(geheim, readme)
+                code, roh = d.ruf("/api/readme")
+                text = roh.decode("utf-8", "replace") if isinstance(roh, bytes) else roh
+                pruefe("README als Hardlink auf einen Schluessel: nicht gelesen, mit Grund",
+                       code == 200 and "GEHEIM" not in text and "Hardlink" in text, True)
+                pruefe("... und nicht ueberschrieben", d.ruf("/api/readme", daten="# X\n")[0], 400)
+                pruefe("... der Schluessel ist unveraendert", io.open(geheim, encoding="utf-8").read(),
+                       "sk-ant-api03-GEHEIM-hardlink")
+                os.remove(readme)
+            except OSError:
+                print("     (Hardlink nicht anlegbar - uebersprungen)")
+            bauordner = os.path.join(ablage, ".slidewright", "bau")
+            fremd = os.path.join(profil, "fremdbau")
+            os.makedirs(fremd, exist_ok=True)
+            io.open(os.path.join(fremd, "bfremd1.json"), "w", encoding="utf-8").write('{"geheim": "FREMD"}')
+            if os.path.isdir(bauordner) and not os.listdir(bauordner):
+                os.rmdir(bauordner)
+            if not os.path.exists(bauordner) and subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", bauordner, fremd], capture_output=True).returncode == 0:
+                pruefe("Zwischenstand ueber eine Junction: nicht gelesen", json.loads(d.ruf("/api/bau")[1])["bau"], None)
+                os.rmdir(bauordner)
+        finally:
+            if readme_vorher is None:
+                if os.path.isfile(readme):
+                    os.remove(readme)
+            else:
+                io.open(readme, "w", encoding="utf-8", newline="").write(readme_vorher)
         pruefe("Stopp einer bekannten Runde", d.ruf("/api/ki/stopp", daten=json.dumps({"runde": runde}))[0], 200)
         pruefe("Stopp mit Unsinn", d.ruf("/api/ki/stopp", daten="{")[0], 404)
         code, roh = d.ruf("/api/ki/runde", daten="kein json")

@@ -258,6 +258,32 @@
     return null;
   }
 
+  /**
+   * Was ein Folienobjekt ins Netz schickt oder beim Laden selbst ausfuehrt -
+   * neu gegenueber altObj. Kein Grund zum Ablehnen (eine Folie darf das),
+   * aber ein Hinweis auf der Karte: Der Probelauf merkt es nicht, weil sein
+   * Proxy ins Leere still scheitert (CLAUDE.md: „neue Webadressen“ nennen).
+   */
+  function netzHinweise(f, altObj) {
+    var hinweise = [];
+    var adressen = function (t) {
+      var aus = {};
+      String(t).replace(/\b(?:https?|wss?):\/\/[^\s'"`<>)]+/gi, function (a) { aus[a] = true; return a; });
+      return aus;
+    };
+    var vorher = adressen(altObj || '');
+    var neu = Object.keys(adressen(f)).filter(function (a) { return !vorher[a]; });
+    if (neu.length) hinweise.push('Neue Webadressen: ' + neu.slice(0, 5).join(', ') + ' - lädt beim Zeigen aus dem Netz.');
+    var muster = [[/\bfetch\s*\(/g, 'fetch'], [/XMLHttpRequest/g, 'XMLHttpRequest'], [/\bsendBeacon\b/g, 'sendBeacon'],
+                  [/\bWebSocket\b/g, 'WebSocket'], [/\bnew\s+Image\b/g, 'new Image'], [/\bimport\s*\(/g, 'import()'],
+                  [/\beval\s*\(|\bnew\s+Function\b/g, 'eval'], [/\bget\s+[A-Za-z_$][\w$]*\s*\(/g, 'Getter']];
+    var gefunden = muster.filter(function (m) {
+      return zaehle(f, m[0]) > zaehle(altObj || '', m[0]);
+    }).map(function (m) { return m[1]; });
+    if (gefunden.length) hinweise.push('Code, der beim Zeigen etwas tut: ' + gefunden.join(', ') + ' - im Quelltext ansehen.');
+    return hinweise;
+  }
+
   /** Zeilenunterschied, schlicht: laengste gemeinsame Teilfolge. */
   function zeilenDiff(alt, neu) {
     var a = alt.split('\n'), b = neu.split('\n');
@@ -357,6 +383,7 @@
       hinweise.push('Neue Zahlen im Text: ' + dazu.slice(0, 8).join(', ') +
                     ' - vor dem Halten nachprüfen.');
     }
+    hinweise = hinweise.concat(netzHinweise(f, altObj));
 
     return {
       aendert: true,
@@ -374,6 +401,7 @@
     regelnFormat: regelnFormat,
     inhaltPruefen: inhaltPruefen,
     zahlenImText: zahlenImText,
+    netzHinweise: netzHinweise,
     anfrageBauen: anfrageBauen,
     antwortPruefen: antwortPruefen,
     zeilenDiff: zeilenDiff

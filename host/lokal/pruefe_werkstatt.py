@@ -290,8 +290,9 @@ def main():
         pruefe("ohne Bau: nur die Grenze je Anfrage", W.bau_grenze("k", None), (1500, None))
         W.einstellung_setzen({"lesen_anfrage": None, "lesen_bau": None})
         W.BAU_GELESEN.clear()
-        pruefe("eine Bau-Nummer mit fremden Zeichen gilt nicht", (bool(W.BAU_NR.match("b1-x_Y")),
-               bool(W.BAU_NR.match("../x")), bool(W.BAU_NR.match("a" * 41))), (True, False, False))
+        pruefe("Bau-Nummer: nur b und Kleinbuchstaben/Ziffern (kein CON, kein Punkt)",
+               [bool(W.BAU_NR.match(x)) for x in ("bk2x9ab1", "b1-x_Y", "CON", "../x", "b" + "a" * 40, "b12")],
+               [True, False, False, False, False, False])
 
         print("== Start mit falschen Argumenten")
         echt_argv = sys.argv

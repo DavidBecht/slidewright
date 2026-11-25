@@ -333,6 +333,8 @@ aside h2 {
   line-height: 18px;
   border-radius: var(--rund);
 }
+/* Der erste Klick auf ✕ fragt - in Bernstein, nicht schon rot */
+#folienliste li .schub button.sicher { color: var(--warn); border-color: var(--warn); }
 
 /* --------------------------------------------------------- Unterlagen */
 

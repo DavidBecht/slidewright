@@ -137,7 +137,10 @@
     },
 
     readmeLesen: function () {
-      return api('readme').then(alsJson).then(function (d) { return d.text; });
+      return api('readme').then(alsJson).then(function (d) {
+        if (d.fehler) throw new Error(d.fehler);
+        return d.text;
+      });
     },
 
     readmeSchreiben: function (text) {
