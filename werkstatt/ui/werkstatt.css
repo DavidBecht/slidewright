@@ -1334,3 +1334,96 @@ body.ohneprojekt #b-neu, body.ohneprojekt #k-unterlagen, body.ohneprojekt #speic
   color: var(--leise);
 }
 .leseliste summary:hover { color: var(--tinte); }
+
+/* ------------------------------------------------ Reiter (6d, huelle.html)
+   Oben die offenen Vortraege wie in einer Entwicklungsumgebung. Der
+   aktive Reiter hat die Flaeche der Kopfleiste darunter (--karte) und
+   einen Kupferstrich oben; die anderen stehen auf dem Grund. */
+body.huelle {
+  display: flex;
+  flex-direction: column;
+}
+#reiterleiste {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 34px;
+  padding: 0 6px;
+  background: var(--grund);
+  border-bottom: 1px solid var(--linie);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#reiterleiste[hidden] { display: none; }
+.reiter-tab {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  max-width: 240px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--rund) var(--rund) 0 0;
+  color: var(--leise);
+}
+.reiter-tab:hover { background: var(--karte); color: var(--tinte-weich); }
+.reiter-tab.hier {
+  background: var(--karte);
+  border-color: var(--linie);
+  color: var(--tinte);
+  box-shadow: inset 0 2px 0 var(--primaer-kraeftig);
+}
+.reiter-tab button {
+  background: none;
+  border: 0;
+  color: inherit;
+  height: 100%;
+}
+.reiter-tab button:hover { background: none; }
+.reiter-wahl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+}
+.reiter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reiter-marke { font-size: 11px; }
+.reiter-marke.ungespeichert { color: var(--warn); }
+.reiter-marke.arbeitet { color: var(--primaer); display: inline-block; animation: reiter-dreht 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .reiter-marke.arbeitet { animation: none; } }
+@keyframes reiter-dreht { to { transform: rotate(360deg); } }
+.reiter-zu {
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--leise);
+  white-space: nowrap;
+}
+.reiter-zu:hover { color: var(--tinte); }
+.reiter-tab.fragt .reiter-zu { color: var(--warn); }
+#reiterrahmen {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+#reiterrahmen > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--grund);
+}
+#reiterrahmen > iframe[hidden] { display: none; }
+/* In der Vortragsliste: schon als Reiter offen */
+.projektliste li.offen .pname::after {
+  content: 'offen';
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--leise);
+}

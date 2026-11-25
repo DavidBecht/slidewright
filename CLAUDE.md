@@ -506,8 +506,9 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   Chat übernommen). 5d schrumpft auf „globale Freigabe eines Ordners
   außerhalb“ und ist zurückgestellt, bis jemand danach fragt.
 
-Was folgt (Fahrplan 6b–6d): ein ganzer Vortrag über den Chat, einzelne
-Folien einfügen und löschen, Reiter oben wie in einer IDE.
+Darauf gebaut (Fahrplan 6b–6d, stehen): ein ganzer Vortrag über den
+Chat, einzelne Folien einfügen und löschen, Reiter oben wie in einer IDE
+— mehrere Vorträge zugleich offen, jeder mit eigener Kennung und Vorschau.
 
 ---
 
@@ -672,7 +673,8 @@ werkstatt/         der Editor
                    pruefe_auswahl.py (Element wählen, Text ändern),
                    pruefe_leiste.py (das Band unten ziehen),
                    pruefe_export.py (ein Vortrag als eine Datei),
-                   pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel)
+                   pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel),
+                   pruefe_reiter.py (mehrere Vorträge als Reiter, 6d)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -911,6 +913,9 @@ Bevor etwas als fertig gilt:
   `/kern/`) berührt wurden. Eigenes Profil und eigener Benutzerordner; der
   Ordnerdialog wird über `SW_PRUEF_WAEHLER` (eine Datei mit der Auswahl)
   ersetzt — nur für Prüfungen.
+- `python werkstatt/test/pruefe_reiter.py` läuft durch, wenn die Hülle,
+  `/api/reiter`, die offenen Vorträge im Dienst oder das Gespräch
+  zwischen Rahmen und Hülle berührt wurden.
 - `python werkstatt/test/pruefe_export.py` läuft durch, wenn der Export,
   eine `index.html`-Vorlage oder `kern/` berührt wurde — `kern/` landet
   in jeder veröffentlichten Datei.
@@ -1076,7 +1081,7 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
 `architekt`, 24. November 2026). In dieser Reihenfolge, jede Scheibe für
 sich lauffähig:
 
-- **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
+- **6a · Projekt und Vortrag trennen.** *(steht)* `ablage.py`,
   Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
   zur Zeit, Wechsel lädt neu.
 - **6b · Ein ganzer Vortrag über den Chat.** *(steht, vom
@@ -1111,7 +1116,30 @@ sich lauffähig:
 - **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
-  Verbindungen je Herkunft).
+  Verbindungen je Herkunft). **Steht** (25. November 2026):
+  `werkstatt/ui/huelle.html` + `huelle.js`; das Fenster öffnet die Hülle,
+  der Dienst nennt beim Start weiter auch die Adresse ohne Hülle (die
+  Prüfungen und die eingefrorenen Gehäuse nehmen die). Im Dienst sind
+  mehrere Vorträge zugleich offen (`OFFEN`: je Kennung Ablage und eigener
+  Vorschau-Port), `/api/reiter` (auflisten, `auf`, `zu`, `aktiv`),
+  höchstens 8 Reiter; `projekte.json` merkt je Projekt `reiter`. Ein
+  Rahmen bekommt `?eingebettet=1` und spricht mit der Hülle nur per
+  `postMessage` mit Herkunftsprüfung: Zustand (●/⟳), „als Reiter öffnen“,
+  „darf das Projekt wechseln?“ (nein, solange ein anderer Reiter
+  Ungespeichertes hat oder arbeitet), Strg+Bild auf/ab. Schließen mit ●
+  oder ⟳ fragt per zweitem Klick; danach gilt die Kennung nicht mehr
+  (409), Runden halten an, Proben und Vorschau sind weg. **Abweichung vom
+  Plan des `architekt`:** statt gebündelter Abfrage und asynchronem
+  Probelauf eine Grenze im Dienst — höchstens 3 Runden zugleich über alle
+  Reiter, gebaut wird in einem zur Zeit (`runde_erlaubt`); das hält die
+  Verbindungen unter sechs, mit weniger Umbau. Gemessen vorher: Chrome
+  drosselt versteckte Rahmen derselben Herkunft nicht, fremde (die
+  Vorschau) auf etwa 1/s. Geprüft in `pruefe_reiter.py`. Vom
+  `sicherheits-pruefer` geprüft (kein hoher Befund) und nachgebessert:
+  `frame-ancestors 'self'` nur noch für `index.html` der Werkstatt, nie
+  für eine Probe; die Rundengrenzen unter einer Sperre; eine Probe gilt
+  nur für ihren eigenen Reiter; kein Vorschau-Port wird geliehen oder
+  zweimal vergeben (siehe *Was im Weg steht*).
 
 **Messlauf 6b** (24. November 2026, Abo, `claude-opus-5-5`): Skript 2 161
 Zeichen, Übung 176. Gliederung mit 8 Folien in 36 s, auf 5 gekürzt, gebaut
@@ -1198,6 +1226,13 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   mit `display` überstimmt es (`#auswahltext` mit `-webkit-box`). Wer neu
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
   prüfen `offsetHeight`, nicht das Attribut.
+- **Ein Stil für zwei Seiten trifft beide.** Die Hülle lädt
+  `werkstatt.css` mit, und ihr `#rahmen iframe { width: 100% }` traf in
+  jedem Reiter auch die Vorschau der Werkstatt — die Bühne heißt dort
+  ebenfalls `#rahmen`. Die Folie war 1010 statt 1280 Pixel breit, und im
+  Bild war die Bühne leer. Gesehen hat es erst das Bild; jetzt heißt der
+  Container `#reiterrahmen`, und `pruefe_reiter.py` misst die Breite der
+  Vorschau im Rahmen.
 - **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
   Einfügen zeigten alte Runden und `<bisher>` auf die falsche Folie. Seit
   6c zieht die Werkstatt sie bei jedem eigenen Einfügen, Löschen und
@@ -1230,6 +1265,20 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Eine Lockerung gilt für alles, was denselben Kopf bekommt**
+  (sicherheits-pruefer, 6d). Damit die Hülle die Werkstatt rahmen kann,
+  wurde `frame-ancestors 'none'` zu `'self'` — für jede Antwort des
+  Hauptports, auch für die Probe-Seite eines ungeprüften Vorschlags.
+  Ohne `sandbox` gerahmt, läse ihr Code den Token aus `parent.location`.
+  Kein Code tat das, aber die Schutzschicht war weg. Jetzt `'self'` nur
+  für `/werkstatt/ui/index.html`, sonst `'none'`, und die Probe-CSP sagt
+  es selbst noch einmal.
+- **Eine Grenze, die erst prüft und dann einträgt, ist keine.** Zwölf
+  gleichzeitige Anfragen starteten zehn Runden statt drei, in drei
+  Reitern wurde zugleich gebaut, und die Verdrängung warf mitten in der
+  Schleife — eine Runde ohne Thread blieb für immer „laufend“. Jetzt
+  geschieht beides unter `RUNDEN_SPERRE`; `pruefe_werkstatt.py` lässt
+  dafür Fäden an einer Schranke losrennen.
 - **Löschen nimmt ganze Zeilen mit** (sicherheits-pruefer, 6c). Aus
   `folien.push({…}); var geheim = 1;` verschwand auch die Variable, und
   unter einem `if (false)` ohne Klammern hing danach die *nächste* Folie
@@ -1321,7 +1370,8 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 - **Offen** (niedrig, bestand vor 5a): Jede Webseite kann eine Datei vom
   Vorschau-Port per `<script src>` einbinden, wenn sie den Port errät —
   aktuelles Chrome/Edge dämpft das (Private Network Access). Die Kennung
-  in die Adresse der Vorschau zu nehmen, würde es schließen.
+  in die Adresse der Vorschau zu nehmen, würde es schließen. Seit 6d
+  sind es bis zu acht solcher Ports statt einem.
 - **Der normalisierte Pfad ist für Vergleiche, nicht für Sätze.**
   `normcase` macht unter Windows alles klein — die Rückfrage hieß dann
   „„desktop“ ist ein Sammelordner“. Für das, was der Nutzer liest, den

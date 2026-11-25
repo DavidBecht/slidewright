@@ -55,6 +55,10 @@
 
   var standUhr = null;
   /** Die kleine Zeile in der Leiste: offen, gespeichert, Fehler. */
+  // In der Huelle mit Reitern (6d)? Nur mit Fenster darueber und Schalter
+  var EINGEBETTET = window.parent !== window &&
+    new URLSearchParams(location.search).get('eingebettet') === '1';
+
   function speicherstand(text, art) {
     var s = E('speicherstand');
     s.textContent = text;
@@ -134,9 +138,15 @@
      resize messen, sondern den Rahmen selbst beobachten - das deckt auch
      das Ein- und Ausklappen ab, ohne dass jeder Schalter daran denken
      muss. */
+  // In einem versteckten Reiter (6d) laedt die Vorschau ohne Platz und
+  // passt sich auf 0 x 0 ein - beim Aufdecken kommt bei ihr kein resize an.
+  // Dann einmal neu laden, sobald Platz da ist.
+  var vorschauVerdeckt = false;
+
   function einpassen() {
     var r = E('rahmen');
     if (!r.clientHeight) return;
+    if (vorschauVerdeckt) { vorschauVerdeckt = false; vorschauLaden(); }
     var s = Math.min(r.clientWidth / 1280, r.clientHeight / 720);
     vorschau.style.transform = 'scale(' + s + ')';
     wahlLeisteSetzen();
@@ -328,6 +338,7 @@
     // Die index.html des Vortrags haengt ihn an ihre eigenen Dateien weiter.
     // Ohne das laedt der Browser die alte folien.js aus dem Cache.
     var url = HOST.vorschauUrl();
+    vorschauVerdeckt = !E('rahmen').clientHeight;
     // Gleich auf der richtigen Folie anfangen (#2.3 = Folie 2, Schritt 3),
     // sonst blitzt nach jedem Speichern Folie 1 auf.
     vorschau.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'w=' + Date.now() +
@@ -2403,6 +2414,7 @@
   function vortraegeZeichnen() {
     var o = (projektStand || {}).offen;
     var liste = o ? (o.vortraege || []) : [];
+    var offene = o && Array.isArray(o.offene) ? o.offene : [];
     E('vortraege').hidden = !o;
     E('vortragzahl').textContent = liste.length ? String(liste.length) : '';
     E('startprojekt').hidden = !o;
@@ -2430,7 +2442,14 @@
       ort.textContent = '\u200E' + (v.rel || '(Projektwurzel)');
       wahl.appendChild(n);
       wahl.appendChild(ort);
-      wahl.addEventListener('click', function () { projektTun({ tun: 'vortrag_oeffnen', rel: v.rel }); });
+      if (offene.indexOf(v.rel) >= 0 && !hier) {
+        li.classList.add('offen');
+        wahl.title += ' · schon als Reiter offen';
+      }
+      wahl.addEventListener('click', function () {
+        if (EINGEBETTET && HOST.reiterAuf) return reiterOeffnen(v.rel);
+        projektTun({ tun: 'vortrag_oeffnen', rel: v.rel });
+      });
       li.appendChild(wahl);
       ul.appendChild(li);
     });
@@ -2451,7 +2470,7 @@
     var ort = E('vortragneuort').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!ort) { melden('Erst einen Namen oder Ordner eingeben.', 'schlecht'); E('vortragneuname').focus(); return; }
     vortragfeld(false);
-    projektTun({ tun: 'vortrag_neu', rel: ort });
+    projektTun({ tun: 'vortrag_neu', rel: ort, reiter: EINGEBETTET || undefined });
   }
 
   function listeZeichnen(ul, liste, hier) {
@@ -2501,7 +2520,17 @@
       melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
       return Promise.resolve();
     }
-    return HOST.projektTun(daten).then(function (r) {
+    var wechsel = daten.tun === 'oeffnen' || daten.tun === 'neu';
+    // In der Huelle schliesst ein Projektwechsel alle Reiter - vorher fragen,
+    // ob in einem anderen noch etwas ungespeichert ist oder arbeitet
+    var frei = EINGEBETTET && wechsel ? huelleFragen('wechsel?') : Promise.resolve({ frei: true });
+    return frei.then(function (f) {
+      if (!f.frei) { melden(f.grund || 'Ein anderer Reiter ist noch nicht so weit.', 'schlecht'); return null; }
+      return HOST.projektTun(daten);
+    }).then(function (r) {
+      if (!r) return;
+      if (r.reiter && EINGEBETTET) { anHuelle({ art: 'reiter', kennung: r.reiter }); return; }
+      if (r.adresse && EINGEBETTET) { anHuelle({ art: 'neu laden' }); return; }
       if (r.adresse) { location.replace(r.adresse); return; }
       if (r.rueckfrage) {
         E('rueckfrage').textContent = r.rueckfrage;
@@ -3133,6 +3162,79 @@
   grenzenLaden();
 
   // Ohne offenes Projekt: nur die Startseite - nichts lesen, nichts laden
+  /* ---------------------------------------------------- Reiter (6d) */
+
+  /* In der Huelle (huelle.html) laeuft diese Seite als ein Rahmen je
+     Vortrag. Sie meldet, ob sie Ungespeichertes hat oder arbeitet, und
+     bittet die Huelle, einen anderen Vortrag als Reiter zu oeffnen. Nur
+     mit dem eigenen Fenster darueber, nur mit derselben Herkunft - die
+     Vorschau (anderer Port) kommt damit nicht an die Huelle heran. */
+  var huelleWarte = {};
+  var huelleNr = 0;
+
+  function anHuelle(nachricht) {
+    if (!EINGEBETTET) return;
+    nachricht.sw6d = true;
+    window.parent.postMessage(nachricht, location.origin);
+  }
+
+  function huelleFragen(frage) {
+    return new Promise(function (fertig) {
+      var id = 'f' + (++huelleNr);
+      huelleWarte[id] = fertig;
+      anHuelle({ art: frage, id: id });
+      // Antwortet die Huelle nicht, lieber nicht wechseln
+      setTimeout(function () {
+        if (huelleWarte[id]) { delete huelleWarte[id]; fertig({ frei: false, grund: 'Die Reiterleiste antwortet nicht.' }); }
+      }, 3000);
+    });
+  }
+
+  function reiterOeffnen(rel) {
+    HOST.reiterAuf(rel).then(function (r) {
+      if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
+      anHuelle({ art: 'reiter', kennung: r.kennung });
+    }).catch(function (e) { melden('Das ging nicht: ' + e, 'schlecht'); });
+  }
+
+  function reiterZustand() {
+    return {
+      ungespeichert: E('speicherstand').classList.contains('offen'),
+      arbeitet: !!(kiLaeuft || (bau && bau.laeuft)),
+      bau: !!(bau && bau.laeuft)
+    };
+  }
+
+  if (EINGEBETTET) {
+    document.body.classList.add('eingebettet');
+    window.addEventListener('message', function (e) {
+      if (e.source !== window.parent || e.origin !== location.origin) return;
+      var d = e.data;
+      if (!d || typeof d !== 'object' || !d.sw6d) return;
+      if (d.art === 'antwort' && huelleWarte[d.id]) {
+        var f = huelleWarte[d.id];
+        delete huelleWarte[d.id];
+        f({ frei: !!d.frei, grund: typeof d.grund === 'string' ? d.grund : '' });
+      } else if (d.art === 'neu?') {
+        // Ein anderer Reiter hat einen Vortrag angelegt oder geoeffnet
+        if (kannProjekte()) projekteLaden();
+      }
+    });
+    var zuletzt = '';
+    setInterval(function () {
+      var z = reiterZustand();
+      var s = JSON.stringify(z);
+      if (s !== zuletzt) { zuletzt = s; z.art = 'zustand'; anHuelle(z); }
+    }, 500);
+    document.addEventListener('keydown', function (ev) {
+      // Strg+Bild auf/ab wie im Browser: zum Reiter daneben
+      if (ev.ctrlKey && (ev.key === 'PageDown' || ev.key === 'PageUp')) {
+        ev.preventDefault();
+        anHuelle({ art: 'weiter', um: ev.key === 'PageDown' ? 1 : -1 });
+      }
+    });
+  }
+
   if (kannProjekte() && !HOST.vortragName()) {
     document.body.classList.add('ohneprojekt');
     E('startseite').hidden = false;

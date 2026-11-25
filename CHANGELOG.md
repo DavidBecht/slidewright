@@ -5,6 +5,17 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Mehrere Vorträge als Reiter
+
+Oben stehen die offenen Vorträge des Projekts als Reiter, wie in einer
+Entwicklungsumgebung. Ein Klick auf einen Vortrag links öffnet ihn als
+neuen Reiter, der Wechsel lädt nichts neu — Ungespeichertes und laufende
+Fragen bleiben. ● heißt ungespeichert, ⟳ arbeitet; Schließen fragt dann
+noch einmal. Strg+Bild auf/ab blättert durch die Reiter. Welche offen
+waren, merkt sich die Werkstatt je Projekt. Gebaut wird ein ganzer
+Vortrag in einem Reiter zur Zeit — auch wenn mehrere Reiter im selben
+Augenblick fragen.
+
 ### Sicherer: Löschen, Einfügen, Schreiben
 
 Eine Folie, die sich ihre Zeile mit anderem Code teilt, wird nicht mehr

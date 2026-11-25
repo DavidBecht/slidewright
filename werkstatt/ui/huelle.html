@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slidewright Werkstatt</title>
+<link rel="stylesheet" href="werkstatt.css">
+</head>
+<body class="huelle">
+
+<!-- Die Huelle mit Reitern (Fahrplan 6d): oben die offenen Vortraege des
+     Projekts wie in einer Entwicklungsumgebung, darunter ein Rahmen je
+     Vortrag mit der ganzen Werkstatt (index.html?eingebettet=1). Ein
+     Wechsel zwischen Reitern laedt nichts neu - Ungespeichertes und
+     laufende Fragen bleiben. Nur ein Projektwechsel laedt die Huelle neu.
+
+     Die eingefrorenen Gehaeuse (vscode, tauri) laden index.html ohne Huelle. -->
+
+<nav id="reiterleiste" role="tablist" aria-label="Offene Vorträge"></nav>
+<div id="reiterrahmen"></div>
+
+<script src="huelle.js"></script>
+</body>
+</html>

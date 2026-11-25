@@ -1,0 +1,265 @@
+"""pruefe_reiter.py -- Mehrere Vortraege als Reiter (Fahrplan 6d), durch die echte Huelle.
+
+    python werkstatt/test/pruefe_reiter.py
+
+Startet die Werkstatt mit eigenem Benutzerprofil und Benutzerordner in einem
+Wegwerfordner, auf einem leeren Projekt, legt zwei Vortraege an und oeffnet
+die Huelle (huelle.html). Geprueft: ein Rahmen je Vortrag mit eigener
+Kennung und eigener Vorschau, Wechsel laedt nichts neu, ein dritter Vortrag
+aus der Liste eines Rahmens wird ein Reiter (und ein offener nicht doppelt),
+Strg+Bild ab, ● und Schliessen mit zweitem Klick, danach 409 und keine
+Vorschau mehr, gemerkte Reiter, Projektwechsel nur, wenn kein anderer
+Reiter Ungespeichertes hat. Rueckgabewert 0, wenn alles besteht.
+"""
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(os.path.dirname(HIER))
+sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
+from cdp import Browser                                       # noqa: E402
+
+fehler = 0
+
+
+def pruefe(name, bedingung, zusatz=""):
+    global fehler
+    if bedingung:
+        print("OK   " + name)
+    else:
+        fehler += 1
+        print("FEHL %s  -> %s" % (name, str(zusatz)[:300]))
+
+
+def starten(tmp, projekt):
+    umgebung = dict(os.environ, PYTHONIOENCODING="utf-8",
+                    APPDATA=os.path.join(tmp, "profil"), XDG_CONFIG_HOME=os.path.join(tmp, "profil"),
+                    USERPROFILE=os.path.join(tmp, "heim"))
+    for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer", "SW_PRUEF_WAEHLER"):
+        umgebung.pop(n, None)
+    p = subprocess.Popen([sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
+                          projekt, "--kein-fenster"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, encoding="utf-8", errors="replace", env=umgebung)
+    for _ in range(40):
+        m = re.search(r"Reiter: (http://127\.0\.0\.1:\d+/werkstatt/ui/huelle\.html\S*)", p.stdout.readline() or "")
+        if m:
+            return p, m.group(1)
+    p.kill()
+    sys.exit("[pruefe] Der Dienst hat keine Adresse genannt.")
+
+
+def ruf(basis, token, pfad, daten=None):
+    anfrage = urllib.request.Request(
+        basis + pfad + ("&" if "?" in pfad else "?") + "t=" + token,
+        data=json.dumps(daten).encode("utf-8") if daten is not None else None,
+        method="POST" if daten is not None else "GET",
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(anfrage, timeout=15) as a:
+            return a.status, a.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except OSError:
+        return 0, ""
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="slidewright-reiter-")
+    os.makedirs(os.path.join(tmp, "heim"))
+    projekt = os.path.join(tmp, "arbeit", "kurs")
+    anderes = os.path.join(tmp, "arbeit", "anderes")
+    os.makedirs(projekt)
+    os.makedirs(anderes)
+    io.open(os.path.join(projekt, "skript.md"), "w", encoding="utf-8").write("# Skript\n")
+    # Ein zweites Projekt, dem schon vertraut wird - fuer den Wechsel ueber die Liste
+    os.makedirs(os.path.join(tmp, "profil", "Slidewright"))
+    io.open(os.path.join(tmp, "profil", "Slidewright", "projekte.json"), "w", encoding="utf-8").write(
+        json.dumps({"version": 2, "projekte": [{"pfad": os.path.realpath(anderes), "name": "anderes",
+                                                 "zuletzt": "2026-11-25T10:00:00"}]}))
+
+    dienst, huelle = starten(tmp, projekt)
+    basis = huelle.split("/werkstatt/")[0]
+    token = urllib.parse.parse_qs(urllib.parse.urlparse(huelle).query)["t"][0]
+    try:
+        for rel in ("vortraege/Alpha", "vortraege/Beta"):
+            code, roh = ruf(basis, token, "/api/projekt?vortrag=", {"tun": "vortrag_neu", "rel": rel})
+            pruefe("Vortrag angelegt: " + rel, code == 200 and "adresse" in json.loads(roh or "{}"), roh)
+
+        with Browser() as b:
+            R = "document.querySelectorAll('#reiterrahmen > iframe')"
+
+            def rahmen(i, ausdruck):
+                return b.js("(function(){var d=%s[%d].contentWindow; with (d) { return %s; }})()" % (R, i, ausdruck))
+
+            def sichtbar():
+                return b.js("Array.prototype.findIndex.call(%s, function (f) { return !f.hidden; })" % R)
+
+            def tabs():
+                return b.js("Array.prototype.map.call(document.querySelectorAll('.reiter-tab'),"
+                            "function (t) { return (t.classList.contains('hier') ? '*' : '') +"
+                            " t.querySelector('.reiter-name').textContent + "
+                            "(t.querySelector('.reiter-marke') ? t.querySelector('.reiter-marke').textContent : ''); })")
+
+            def bereit(i):
+                b.warte("%s[%d] && %s[%d].contentDocument && %s[%d].contentDocument.querySelectorAll("
+                        "'#folienliste li').length > 0" % (R, i, R, i, R, i), 30)
+
+            print("== Die Huelle mit zwei Vortraegen")
+            b.oeffnen(huelle)
+            b.warte("document.querySelectorAll('.reiter-tab').length === 2", 20)
+            bereit(0)
+            bereit(1)
+            pruefe("zwei Reiter, der zuletzt angelegte ist aktiv", tabs() == ["Alpha", "*Beta"], tabs())
+            pruefe("ein Rahmen je Vortrag, nur der aktive sichtbar",
+                   b.js(R + ".length") == 2 and sichtbar() == 1, (b.js(R + ".length"), sichtbar()))
+            k0 = rahmen(0, "HOST.vortragName()")
+            k1 = rahmen(1, "HOST.vortragName()")
+            pruefe("jeder Rahmen hat seine eigene Kennung", k0 and k1 and k0 != k1, (k0, k1))
+            v0, v1 = rahmen(0, "HOST.vorschauUrl()"), rahmen(1, "HOST.vorschauUrl()")
+            pruefe("... und seine eigene Vorschau (eigener Port)",
+                   v0.split("/projekt/")[0] != v1.split("/projekt/")[0], (v0, v1))
+            for v in (v0, v1):
+                vb = v.split("/projekt/")[0]
+                c1, t1 = ruf(vb, "x", "/projekt/index.html")
+                c2, _ = ruf(vb, "x", "/projekt/folien.js")
+                c3, _ = ruf(vb, "x", "/projekt/kern/stil.css")
+                pruefe("die Vorschau %s liefert index.html, folien.js und kern/" % vb, (c1, c2, c3) == (200, 200, 200),
+                       (c1, c2, c3, t1[:200]))
+            pruefe("im Rahmen steht sein Vortrag", (rahmen(0, "document.getElementById('vortragname').textContent"),
+                   rahmen(1, "document.getElementById('vortragname').textContent")) == ("Alpha", "Beta"))
+            pruefe("die Vorschau im Rahmen hat ihre Buehnengroesse (kein CSS der Huelle schlaegt durch)",
+                   rahmen(1, "document.getElementById('vorschau').offsetWidth") == 1280,
+                   rahmen(1, "document.getElementById('vorschau').offsetWidth"))
+            pruefe("der Rahmen weiss, dass er eingebettet ist",
+                   rahmen(0, "document.body.classList.contains('eingebettet')"))
+            pruefe("beide Kennungen gelten zugleich",
+                   ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 200 and
+                   ruf(basis, token, "/api/folien?vortrag=" + k1)[0] == 200)
+
+            print("== Wechsel laedt nichts neu")
+            rahmen(1, "(window.__marke = 'bleibt')")
+            b.js("document.querySelectorAll('.reiter-tab .reiter-wahl')[0].click()")
+            b.ruhe(0.5)
+            pruefe("Klick auf Alpha: Alpha sichtbar", sichtbar() == 0 and tabs()[0] == "*Alpha", tabs())
+            b.js("document.querySelectorAll('.reiter-tab .reiter-wahl')[1].click()")
+            b.ruhe(0.5)
+            pruefe("zurueck zu Beta: derselbe Rahmen, nicht neu geladen", rahmen(1, "window.__marke") == "bleibt")
+            rahmen(1, "document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'PageDown', ctrlKey: true, bubbles: true}))")
+            b.ruhe(0.5)
+            pruefe("Strg+Bild ab im Rahmen: der naechste Reiter", tabs()[0] == "*Alpha", tabs())
+            profil = json.load(io.open(os.path.join(tmp, "profil", "Slidewright", "projekte.json"), encoding="utf-8"))
+            eintrag = [p for p in profil["projekte"] if os.path.basename(p["pfad"]) == "kurs"][0]
+            pruefe("gemerkt: beide Reiter, der aktive", (eintrag.get("reiter"), eintrag.get("aktiv")) ==
+                   (["vortraege/Alpha", "vortraege/Beta"], "vortraege/Alpha"), eintrag)
+
+            print("== Ein dritter Vortrag aus der Liste eines Rahmens")
+            rahmen(0, "document.getElementById('b-vortrag-neu').click()")
+            b.ruhe(0.3)
+            rahmen(0, "(function(){var n=document.getElementById('vortragneuname'); n.value='Gamma';"
+                      "n.dispatchEvent(new Event('input')); document.getElementById('vortragneuort').value="
+                      "'vortraege/Gamma'; document.getElementById('b-vortrag-anlegen').click();})()")
+            b.warte("document.querySelectorAll('.reiter-tab').length === 3", 20)
+            bereit(2)
+            pruefe("ein neuer Reiter, aktiv, die anderen bleiben", tabs() == ["Alpha", "Beta", "*Gamma"], tabs())
+            pruefe("... Alpha und Beta nicht neu geladen", rahmen(1, "window.__marke") == "bleibt")
+            b.warte("%s[1].contentDocument.querySelector('#vortragliste li.offen')" % R, 10)
+            pruefe("die Liste in Beta zeigt Alpha und Gamma als offen",
+                   rahmen(1, "document.querySelectorAll('#vortragliste li.offen').length") == 2)
+            rahmen(2, "Array.prototype.filter.call(document.querySelectorAll('#vortragliste .pname'),"
+                      "function (n) { return n.textContent === 'Alpha'; })[0].parentNode.click()")
+            b.ruhe(1)
+            pruefe("ein schon offener Vortrag aus der Liste: kein zweiter Reiter, nur dorthin",
+                   tabs() == ["*Alpha", "Beta", "Gamma"], tabs())
+
+            print("== Ungespeichert und Schliessen")
+            rahmen(1, "(document.getElementById('speicherstand').className = 'offen')")
+            b.warte("document.querySelectorAll('.reiter-tab')[1].querySelector('.reiter-marke.ungespeichert')", 5)
+            pruefe("Beta traegt ●", tabs()[1] == "Beta●", tabs())
+            bild = os.path.join(tempfile.gettempdir(), "slidewright-reiter.png")
+            b.ruhe(1)
+            b.bild(bild)
+            print("     Bild: " + bild)
+
+            zu = "document.querySelectorAll('.reiter-tab')[1].querySelector('.reiter-zu')"
+            b.js(zu + ".click()")
+            b.ruhe(0.3)
+            pruefe("✕ auf Beta mit ●: fragt erst", b.js(zu + ".textContent") == "Schließen?" and len(tabs()) == 3)
+            b.js(zu + ".click()")
+            b.warte("document.querySelectorAll('.reiter-tab').length === 2", 10)
+            pruefe("der zweite Klick schliesst: Alpha und Gamma bleiben",
+                   [t.strip("*") for t in tabs()] == ["Alpha", "Gamma"], tabs())
+            pruefe("die Kennung von Beta gilt nicht mehr (409)",
+                   ruf(basis, token, "/api/folien?vortrag=" + k1)[0] == 409)
+            vor = v1.split("/projekt/")[0]
+            pruefe("... und ihre Vorschau liefert nichts mehr",
+                   ruf(vor, "x", "/projekt/folien.js")[0] in (0, 404), ruf(vor, "x", "/projekt/folien.js"))
+            pruefe("Alpha gilt weiter", ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 200)
+            profil = json.load(io.open(os.path.join(tmp, "profil", "Slidewright", "projekte.json"), encoding="utf-8"))
+            eintrag = [p for p in profil["projekte"] if os.path.basename(p["pfad"]) == "kurs"][0]
+            pruefe("gemerkt: nur noch Alpha und Gamma", eintrag.get("reiter") == ["vortraege/Alpha", "vortraege/Gamma"],
+                   eintrag)
+
+            print("== Ein Projektwechsel wartet auf die anderen Reiter")
+            rahmen(0, "(document.getElementById('speicherstand').className = 'offen')")
+            b.warte("document.querySelectorAll('.reiter-tab')[0].querySelector('.reiter-marke.ungespeichert')", 5)
+            b.js("window.__huelle = 'alt'")
+
+            def anderes_oeffnen():
+                rahmen(1, "document.getElementById('b-projekt').click()")
+                try:
+                    b.warte("%s[1].contentDocument.querySelectorAll('#projektliste .pname').length >= 2" % R, 10)
+                except TimeoutError:
+                    print("     Liste: " + str(rahmen(1, "Array.prototype.map.call(document.querySelectorAll("
+                                                     "'#projektliste .pname'), function (n) { return n.textContent; })")))
+                    print("     " + open(os.path.join(tmp, "profil", "Slidewright", "projekte.json"),
+                                         encoding="utf-8").read()[:600])
+                    raise
+                rahmen(1, "Array.prototype.filter.call(document.querySelectorAll('#projektliste .pname'),"
+                          "function (n) { return n.textContent === 'anderes'; })[0].parentNode.click()")
+
+            anderes_oeffnen()
+            b.ruhe(1.5)
+            pruefe("Alpha hat ●: Gamma wechselt das Projekt nicht, und sagt warum",
+                   b.js("window.__huelle") == "alt" and
+                   rahmen(1, "document.body.textContent.indexOf('„Alpha“ ist noch etwas ungespeichert') >= 0"),
+                   rahmen(1, "document.body.textContent.slice(-300)"))
+            pruefe("... der Dienst ist beim alten Projekt", ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 200)
+            rahmen(0, "(document.getElementById('speicherstand').className = '')")
+            b.warte("!document.querySelector('.reiter-marke.ungespeichert')", 5)
+            anderes_oeffnen()
+            b.warte("window.__huelle !== 'alt' && document.readyState === 'complete'", 20)
+            b.warte("document.querySelector('#reiterrahmen > iframe') && document.querySelector('#reiterrahmen > iframe')"
+                    ".contentDocument && document.querySelector('#reiterrahmen > iframe').contentDocument"
+                    ".getElementById('startprojektname') && document.querySelector('#reiterrahmen > iframe')"
+                    ".contentDocument.getElementById('startprojektname').textContent === 'anderes'", 20)
+            pruefe("ohne ●: die Huelle laedt neu, das andere Projekt ohne Vortrag zeigt seine Startseite",
+                   b.js("document.querySelectorAll('.reiter-tab').length") == 0 and
+                   b.js("document.getElementById('reiterleiste').hidden"))
+            pruefe("die alten Kennungen gelten nicht mehr",
+                   ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 409)
+            pruefe("keine Ausnahme in Huelle und Rahmen", not b.ausnahmen, b.ausnahmen)
+    finally:
+        dienst.kill()
+        shutil.rmtree(tmp, ignore_errors=True)
+        if os.path.exists(tmp):
+            print("     Hinweis: Reste in " + tmp)
+
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    sys.exit(main())

@@ -204,6 +204,8 @@ def vertrauen(pfad):
     eintrag = {"pfad": voll, "name": os.path.basename(voll), "zuletzt": jetzt}
     if isinstance(alt.get("aktiv"), str):
         eintrag["aktiv"] = alt["aktiv"]          # welcher Vortrag zuletzt offen war
+    if isinstance(alt.get("reiter"), list):
+        eintrag["reiter"] = alt["reiter"]        # welche als Reiter offen waren (6d)
     _schreiben([eintrag] + rest)
     return voll
 
@@ -226,6 +228,28 @@ def aktiv_merken(pfad, rel):
             if p.get("aktiv") == rel:
                 return
             p["aktiv"] = rel
+            _schreiben(alle)
+            return
+
+
+def reiter(pfad):
+    """Die Vortraege, die zuletzt als Reiter offen waren (6d) - oder None."""
+    voll = _norm(pfad)
+    for p in _lesen():
+        if _norm(p["pfad"]) == voll and isinstance(p.get("reiter"), list):
+            return [r for r in p["reiter"] if isinstance(r, str)][:20]
+    return None
+
+
+def reiter_merken(pfad, liste):
+    """Merkt sich die offenen Reiter - nur fuer ein Projekt, dem vertraut wird."""
+    voll = _norm(pfad)
+    alle = _lesen()
+    for p in alle:
+        if _norm(p["pfad"]) == voll:
+            if p.get("reiter") == list(liste):
+                return
+            p["reiter"] = list(liste)
             _schreiben(alle)
             return
 

@@ -181,10 +181,17 @@ def main():
         try:
             with urllib.request.urlopen(d.basis + "/werkstatt/ui/index.html", timeout=10) as a:
                 kopf = a.headers
-            pruefe("die Werkstatt laesst sich nicht einbetten",
-                   "frame-ancestors 'none'" in " ".join(kopf.get_all("Content-Security-Policy") or []), True)
+            pruefe("die Werkstatt laesst sich nur von sich selbst einbetten (6d: die Huelle)",
+                   "frame-ancestors 'self'" in " ".join(kopf.get_all("Content-Security-Policy") or []), True)
             pruefe("und teilt ihr Fenster mit keinem Popup",
                    kopf.get("Cross-Origin-Opener-Policy"), "same-origin")
+            # Nur die Werkstatt selbst darf in die Huelle - nicht die Huelle,
+            # keine Anleitung und nie eine Probe (sicherheits-pruefer, 6d)
+            for seite in ("/werkstatt/ui/huelle.html", "/werkstatt/ui/werkstatt.css", "/docs/vortrag-bauen.md"):
+                with urllib.request.urlopen(d.basis + seite, timeout=10) as a:
+                    csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
+                pruefe("... %s laesst sich nicht einbetten" % seite,
+                       ("frame-ancestors 'none'" in csp, "frame-ancestors 'self'" in csp), (True, False))
         except urllib.error.HTTPError as e:
             pruefe("Werkstatt-Seite abrufbar", e.code, 200)
         pruefe("Punktordner bleiben zu (.git)", d.roh("/.git/HEAD")[0], 404)
@@ -557,6 +564,10 @@ def main():
         # Die Probe-Seite gibt ihren Stylesheets ?probe= mit - sonst lief
         # jeder Probelauf ohne stil.css und mass eine Folie ohne Stil
         code, seite = d.roh("/projekt/index.html?probe=" + nr)
+        with urllib.request.urlopen(d.basis + "/projekt/index.html?probe=" + nr, timeout=10) as a:
+            csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
+        pruefe("eine Probe laesst sich nie einbetten, auch nicht von der Werkstatt (6d)",
+               ("frame-ancestors 'none'" in csp, "frame-ancestors 'self'" in csp), (True, False))
         pruefe("Probe-Seite: stil.css und eigen.css tragen die Probe",
                (code, b"../kern/stil.css?probe=" + nr.encode() in seite, b'href="eigen.css?probe=' + nr.encode() in seite),
                (200, True, True))
@@ -576,6 +587,20 @@ def main():
                d.ruf("/api/probelauf", token=False, extra={"probe": nr, "folie": "1"})[0], 403)
         code, roh = d.ruf("/api/probelauf", extra={"probe": "gibtsnicht", "folie": "1"})
         pruefe("Probelauf einer erfundenen Probe", json.loads(roh).get("ok"), False)
+
+        # Die Reiter (6d): dieselben Tueren wie jeder andere Aufruf
+        pruefe("Reiter ohne Token", d.ruf("/api/reiter", token=False)[0], 403)
+        pruefe("Reiter mit fremder Herkunft",
+               d.ruf("/api/reiter", kopf={"Origin": "https://beispiel.invalid"})[0], 403)
+        code, roh = d.ruf("/api/reiter")
+        liste = json.loads(roh) if code == 200 else {}
+        pruefe("Reiter: der offene Vortrag, mit eigener Vorschau",
+               [(r["kennung"], "&v=" in r["adresse"]) for r in liste.get("reiter") or []], [(d.kennung, True)])
+        for falsch in ("..", "../vorlage", "C:/Windows", "kern", ".slidewright", "gibtsnicht"):
+            code, roh = d.ruf("/api/reiter", daten=json.dumps({"tun": "auf", "rel": falsch}))
+            pruefe("Reiter auf %r: abgelehnt" % falsch, "kennung" in (json.loads(roh) if code == 200 else {}), False)
+        code, _ = d.ruf("/api/reiter", daten=json.dumps({"tun": "zu", "kennung": "erfunden"}))
+        pruefe("einen erfundenen Reiter schliessen: 409", code, 409)
 
         # Ein Vorschlag, der einen Download ausloest, darf nichts in den
         # Downloads-Ordner des Nutzers legen
