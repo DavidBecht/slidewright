@@ -5,6 +5,15 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Folien einfügen und löschen
+
+Im Folienbaum legt „+“ eine neue Folie nach der aktuellen an, ✕ löscht
+eine (zweiter Klick bestätigt). Im Chat kann das Modell jetzt auch eine
+neue Folie direkt nach der aktuellen vorschlagen oder die aktuelle
+löschen - die Karte sagt, was geschieht, der Unterschied zeigt die ganze
+Folie. Alles mit Schnappschuss; die Foliennummern im Chatverlauf ziehen
+mit.
+
 ### Neu: Ein ganzer Vortrag über den Chat
 
 Wunsch eintippen, *Ganzer Vortrag*: Das Modell liest im Projekt und

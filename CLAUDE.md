@@ -1099,8 +1099,13 @@ sich lauffähig:
   steht es: `FQ.einfuegen`/`FQ.loeschen` prüfen selbst genau einen Block
   mehr bzw. weniger und alles andere byte-gleich; Löschen mit zweitem
   Klick; der Chatverlauf zieht die Nummern nach, eine Runde zu einer
-  gelöschten Folie bleibt „ohne Folie“. Offen: Einfügen und Löschen über
-  den Chat.)*
+  gelöschten Folie bleibt „ohne Folie“.)* **Steht** (25. November 2026):
+  Auch über den Chat — die Antwortform hat `art` (`aendern`, `einfuegen`,
+  `loeschen`, `nichts`); `antwortPruefen` nimmt dafür `FQ.einfuegen` bzw.
+  `FQ.loeschen` und dieselben Inhaltsprüfungen; die Karte nennt, was
+  geschieht („Neue Folie nach Folie 2“), der Diff ist ganz Plus bzw. ganz
+  Minus. Echt geprüft über das Abo: Das Modell wählt `einfuegen` von
+  selbst, der Vorschlag läuft und wird übernommen.
 - **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
@@ -1192,7 +1197,11 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
   prüfen `offsetHeight`, nicht das Attribut.
 - **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
-  Einfügen zeigen alte Runden und `<bisher>` auf die falsche Folie.
+  Einfügen zeigten alte Runden und `<bisher>` auf die falsche Folie. Seit
+  6c zieht die Werkstatt sie bei jedem eigenen Einfügen, Löschen und
+  Verschieben nach (`chatNummern`); eine Runde zu einer gelöschten Folie
+  bleibt „ohne Folie“ (`folie: 0`). Was jemand von Hand in `folien.js`
+  umstellt, sieht sie nicht.
 - **Der Elternordner ging hinaus** (bis 5a). Ein externer Vortrag gab
   seinen ganzen Elternordner unter `/extern/` frei — im Zweifel
   „Dokumente“. Jetzt gibt es nur `/projekt/` und `/kern/`;

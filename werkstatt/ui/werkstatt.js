@@ -1546,7 +1546,10 @@
     k.className = 'nachricht karte-ki';
     var kopf = document.createElement('div');
     kopf.className = 'wer';
-    kopf.textContent = g.aendert ? 'Vorschlag für Folie ' + (lage.folieNr + 1) : 'Slidewright';
+    kopf.textContent = !g.aendert ? 'Slidewright'
+      : g.art === 'einfuegen' ? 'Neue Folie nach Folie ' + (lage.folieNr + 1)
+      : g.art === 'loeschen' ? 'Folie ' + (lage.folieNr + 1) + ' löschen'
+      : 'Vorschlag für Folie ' + (lage.folieNr + 1);
     k.appendChild(kopf);
 
     if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
@@ -1622,8 +1625,17 @@
           erledigt('Veraltet — die Datei hat sich seither geändert.', 'warn');
           return;
         }
-        anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen').then(function (ok) {
+        anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen', g.erwartet).then(function (ok) {
           if (ok) {
+            // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
+            var nr = lage.folieNr;
+            if (g.art === 'einfuegen') {
+              chatNummern(function (n) { return n > nr ? n + 1 : n; });
+              gehe(nr + 1, 0);
+            } else if (g.art === 'loeschen') {
+              chatNummern(function (n) { return n === nr ? -1 : n > nr ? n - 1 : n; });
+              gehe(Math.min(nr, folien.length - 1), 0);
+            }
             if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }
             erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
             verlaufLaden();
@@ -1631,7 +1643,9 @@
         });
       });
 
-      probePruefen(g.neuText, lage.folieNr, befund, bild, ja);
+      // Gerendert wird die neue Folie, beim Loeschen die, die nachrueckt
+      probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
+        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : lage.folieNr, befund, bild, ja);
     }
 
     var fuss = document.createElement('div');

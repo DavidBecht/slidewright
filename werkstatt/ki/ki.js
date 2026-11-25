@@ -19,7 +19,8 @@
 
   var FQ = global.FQ;
 
-  /* Die Form der Antwort. Strikt: genau diese zwei Felder. */
+  /* Die Form der Antwort. Strikt: genau diese drei Felder (6c: art). */
+  var ARTEN = ['aendern', 'einfuegen', 'loeschen', 'nichts'];
   var SCHEMA = {
     type: 'object',
     properties: {
@@ -28,14 +29,20 @@
         description: 'Ein bis vier Sätze auf Deutsch: was geändert wurde, ' +
           'oder warum nicht.'
       },
+      art: {
+        type: 'string',
+        enum: ARTEN,
+        description: 'aendern: diese Folie ersetzen. einfuegen: eine neue Folie direkt nach ' +
+          'dieser. loeschen: diese Folie entfernen. nichts: keine Änderung.'
+      },
       folie: {
         type: 'string',
-        description: 'Das vollständige neue Objekt dieser einen Folie, von { bis }, ' +
-          'ohne folien.push( davor und ohne ); danach. Leer, wenn nichts ' +
-          'geändert wird.'
+        description: 'Bei aendern das vollständige neue Objekt dieser Folie, bei einfuegen ' +
+          'das der neuen Folie - von { bis }, ohne folien.push( davor und ohne ); danach. ' +
+          'Leer bei loeschen und nichts.'
       }
     },
-    required: ['antwort', 'folie'],
+    required: ['antwort', 'art', 'folie'],
     additionalProperties: false
   };
 
@@ -83,17 +90,22 @@
       'Du bist der Editor in Slidewright. Slidewright macht Vorträge, die ' +
       'Webseiten sind: Jede Folie ist ein Objekt in folien.js, die Engine ' +
       'setzt es auf eine feste Bühne von 1280 x 720 Pixeln. Du änderst ' +
-      'genau eine Folie, und zwar so, wie der Wunsch es verlangt - nicht mehr.',
+      'genau eine Folie, fügst direkt nach ihr eine neue ein oder löschst ' +
+      'sie - so, wie der Wunsch es verlangt, nicht mehr.',
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis vier Sätze auf Deutsch, was du geändert hast ' +
-      'oder warum du nichts änderst.',
-      '- `folie`: das vollständige neue Objekt dieser Folie, beginnend mit ' +
-      '`{` und endend mit `}` - ohne `folien.push(` davor und ohne `);` ' +
-      'danach. Ein leerer String, wenn du nichts änderst: bei einer Frage, ' +
-      'bei einem unklaren Wunsch, oder wenn der Wunsch etwas außerhalb ' +
-      'dieser Folie verlangt.',
+      '- `antwort`: ein bis vier Sätze auf Deutsch, was du getan hast ' +
+      'oder warum du nichts tust.',
+      '- `art`: `aendern` (diese Folie ersetzen), `einfuegen` (eine neue ' +
+      'Folie direkt nach dieser), `loeschen` (diese Folie entfernen - nur, ' +
+      'wenn der Wunsch das ausdrücklich verlangt) oder `nichts` (bei einer ' +
+      'Frage, bei einem unklaren Wunsch, oder wenn der Wunsch etwas ' +
+      'außerhalb dieser Folie verlangt).',
+      '- `folie`: bei `aendern` das vollständige neue Objekt dieser Folie, ' +
+      'bei `einfuegen` das der neuen Folie - beginnend mit `{` und endend ' +
+      'mit `}`, ohne `folien.push(` davor und ohne `);` danach. Ein leerer ' +
+      'String bei `loeschen` und `nichts`.',
       '- Alles, was der Wunsch nicht betrifft, bleibt Zeichen für Zeichen ' +
       'stehen: Felder, Reihenfolge, Einrückung, Kommentare, Sprechzettel.',
       '',
@@ -321,9 +333,31 @@
     }
     var satz = antwort.antwort.trim();
     var f = antwort.folie.trim();
-    if (!f) return { aendert: false, antwort: satz };
+    // Ohne art (aeltere Antwortform): eine Folie ist ein Aendern, keine ein Nichts
+    var art = antwort.art === undefined ? (f ? 'aendern' : 'nichts') : antwort.art;
+    if (ARTEN.indexOf(art) < 0) {
+      return { aendert: false, fehler: 'Die Antwort hat nicht die verabredete Form.', antwort: satz };
+    }
+    if (art === 'nichts') return { aendert: false, antwort: satz };
 
-    var ab = function (grund) { return { aendert: true, fehler: grund, antwort: satz }; };
+    var ab = function (grund) { return { aendert: true, art: art, fehler: grund, antwort: satz }; };
+
+    if (art === 'loeschen') {
+      var vorher = FQ.bloecke(o.quelltext);
+      var weg = vorher[o.folieNr];
+      if (!weg) return ab('Die Folie steht nicht mehr im Quelltext.');
+      var ohne;
+      try { ohne = FQ.loeschen(o.quelltext, o.folieNr); }
+      catch (e) { return ab(String(e.message || e)); }
+      var pl = FQ.pruefen(ohne, vorher.length - 1);
+      if (!pl.gut) return ab('Danach wäre die Datei ungültig: ' + pl.grund);
+      return {
+        aendert: true, art: art, antwort: satz, neuText: ohne, erwartet: vorher.length - 1, zielNr: o.folieNr,
+        diff: o.quelltext.slice(weg.start, weg.ende + 1).split('\n').map(function (z) { return { art: '-', text: z }; }),
+        hinweise: []
+      };
+    }
+    if (!f) return ab('Für ' + (art === 'einfuegen' ? 'eine neue Folie' : 'eine Änderung') + ' fehlt das Objekt.');
 
     // Unsichtbare Steuerzeichen: Bidi-Umschalter ordnen eine Zeile in der
     // Anzeige um ("Trojan Source"), Nullbreiten verstecken Text. Der Diff
@@ -341,6 +375,32 @@
     f = f.replace(/^folien\.push\(\s*/, '').replace(/\)\s*;?\s*$/, '');
     if (f[0] !== '{' || f[f.length - 1] !== '}') {
       return ab('Der Vorschlag ist kein Objekt von { bis }.');
+    }
+
+    if (art === 'einfuegen') {
+      var alle = FQ.bloecke(o.quelltext);
+      if (!alle[o.folieNr]) return ab('Die Folie steht nicht mehr im Quelltext.');
+      var mit;
+      // FQ.einfuegen prueft selbst: ein Block mehr, genau dieses Objekt,
+      // alles andere byte-gleich - ein Objekt, das sich schliesst und Code
+      // anhaengt, faellt dort durch
+      try { mit = FQ.einfuegen(o.quelltext, o.folieNr, f); }
+      catch (e) { return ab('Die neue Folie lässt sich nicht einfügen: ' + String(e.message || e)); }
+      var pe = FQ.pruefen(mit, alle.length + 1);
+      if (!pe.gut) return ab('Danach wäre die Datei ungültig: ' + pe.grund);
+      var neuInhalt = inhaltPruefen(f, '', o);
+      if (neuInhalt) return ab(neuInhalt);
+      var neuHinweise = [];
+      var neuZahlen = Object.keys(zahlenImText(f)).filter(function (z) { return String(o.wunsch || '').indexOf(z) < 0; });
+      if (neuZahlen.length) {
+        neuHinweise.push('Neue Zahlen im Text: ' + neuZahlen.slice(0, 8).join(', ') + ' - vor dem Halten nachprüfen.');
+      }
+      var nb = FQ.bloecke(mit)[o.folieNr + 1];
+      return {
+        aendert: true, art: art, antwort: satz, neuText: mit, erwartet: alle.length + 1, zielNr: o.folieNr + 1,
+        diff: mit.slice(nb.start, nb.ende + 1).split('\n').map(function (z) { return { art: '+', text: z }; }),
+        hinweise: neuHinweise.concat(netzHinweise(f, ''))
+      };
     }
 
     var text = o.quelltext;
@@ -387,6 +447,9 @@
 
     return {
       aendert: true,
+      art: 'aendern',
+      erwartet: bl.length,
+      zielNr: o.folieNr,
       antwort: satz,
       neuText: neuText,
       diff: zeilenDiff(text.slice(b.start, b.ende + 1), neuText.slice(b2.start, b2.ende + 1)),
@@ -396,6 +459,7 @@
 
   global.KI = {
     SCHEMA: SCHEMA,
+    ARTEN: ARTEN,
     anleitungAusschnitt: anleitungAusschnitt,
     systemBauen: systemBauen,
     regelnFormat: regelnFormat,

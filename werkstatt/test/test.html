@@ -752,8 +752,38 @@
     var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
     pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
     o.kennung = 'kk';
-    pruefe('Schema ist strikt', a.schema.additionalProperties === false &&
-           a.schema.required.join() === 'antwort,folie');
+    pruefe('Schema ist strikt, mit art (6c)', a.schema.additionalProperties === false &&
+           a.schema.required.join() === 'antwort,art,folie' &&
+           a.schema.properties.art.enum.join() === 'aendern,einfuegen,loeschen,nichts');
+    pruefe('der Prompt nennt die Arten', /`einfuegen` \(eine neue/.test(a.system) && /`loeschen` \(diese Folie/.test(a.system));
+
+    // Einfuegen und Loeschen ueber den Chat (6c)
+    var n0 = FQ.bloecke(o.quelltext).length;
+    var ein = KI.antwortPruefen({ antwort: 'Neu.', art: 'einfuegen', folie: "{ titel: 'Ganz neu' }" }, o);
+    pruefe('einfuegen: eine Folie mehr, direkt nach dieser', !ein.fehler && ein.erwartet === n0 + 1 &&
+           ein.zielNr === o.folieNr + 1 && FQ.lesen(ein.neuText)[o.folieNr + 1].felder.titel.wert === 'Ganz neu', ein.fehler);
+    pruefe('... der Diff zeigt nur die neue Folie, ganz in Plus',
+           ein.diff.every(function (z) { return z.art === '+'; }) && ein.diff[0].text.indexOf('folien.push(') >= 0);
+    pruefe('... alles andere byte-gleich', FQ.loeschen(ein.neuText, o.folieNr + 1) === o.quelltext);
+    pruefe('einfuegen: Einschmuggeln faellt durch', !!KI.antwortPruefen({ antwort: '', art: 'einfuegen',
+           folie: "{ titel: 'a' }); fetch('x'); folien.push({ titel: 'b' }" }, o).fehler);
+    pruefe('einfuegen: erfundener Helfer faellt durch', /H\.zeitstrahl/.test(KI.antwortPruefen({ antwort: '',
+           art: 'einfuegen', folie: '{ inhalt: H.zeitstrahl() }' }, o).fehler || ''));
+    pruefe('einfuegen: Steuerzeichen fallen durch', !!KI.antwortPruefen({ antwort: '', art: 'einfuegen',
+           folie: "{ titel: 'a\u202eb' }" }, o).fehler);
+    pruefe('einfuegen ohne Objekt: ein Satz', /fehlt das Objekt/.test(KI.antwortPruefen({ antwort: '', art: 'einfuegen',
+           folie: '' }, o).fehler || ''));
+    var weg = KI.antwortPruefen({ antwort: 'Weg.', art: 'loeschen', folie: '' }, o);
+    pruefe('loeschen: eine Folie weniger, Diff ganz in Minus', !weg.fehler && weg.erwartet === n0 - 1 &&
+           FQ.bloecke(weg.neuText).length === n0 - 1 && weg.diff.every(function (z) { return z.art === '-'; }), weg.fehler);
+    pruefe('nichts: keine Aenderung', !KI.antwortPruefen({ antwort: 'Frage?', art: 'nichts', folie: '' }, o).aendert);
+    pruefe('eine unbekannte Art: falsche Form', !!KI.antwortPruefen({ antwort: '', art: 'verschieben', folie: '' }, o).fehler);
+    pruefe('aendern traegt Art, Zahl und Ziel', (function () {
+      var r = KI.antwortPruefen({ antwort: '', art: 'aendern', folie: FQ.bloecke(o.quelltext).length ? (function () {
+        var b = FQ.bloecke(o.quelltext)[o.folieNr]; return o.quelltext.slice(b.objStart, b.objEnde + 1).replace(/\}$/, ', kurz: \'K\' }');
+      })() : '' }, o);
+      return r.art === 'aendern' && r.erwartet === n0 && r.zielNr === o.folieNr && !r.fehler;
+    })());
 
     var leer = KI.antwortPruefen({ antwort: 'Was meinst du?', folie: '' }, o);
     pruefe('leere Folie heisst: nichts aendern', leer.aendert === false && !leer.fehler);
