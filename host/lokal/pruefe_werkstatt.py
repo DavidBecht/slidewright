@@ -105,7 +105,13 @@ def main():
         wirft("einen Vortrag, den es dort nicht gibt", W.PJ.ProjektFehler, lambda: W.projekt_setzen(leer, "x"))
         wirft("einen Ordner, den es nicht gibt", W.PJ.ProjektFehler,
               lambda: W.projekt_setzen(os.path.join(profil, "gibtsnicht")))
-        vorlage = os.path.join(W.WURZEL, "vorlage")
+        # Geoeffnet wird nie die echte vorlage/, nur eine Kopie im Wegwerfordner;
+        # die echte nur, wo sie abgelehnt oder nur nach dem Pfad gefragt wird
+        echt = os.path.join(W.WURZEL, "vorlage")
+        vorlage = os.path.join(profil, "kopie", "vorlage")
+        os.makedirs(vorlage)
+        for n in ("index.html", "folien.js"):
+            shutil.copyfile(os.path.join(echt, n), os.path.join(vorlage, n))
         pr = W.projekt_setzen(vorlage)
         pruefe("Projekt gesetzt: Ordner und Name", (pr["ordner"], pr["name"]),
                (os.path.realpath(vorlage), "vorlage"))
@@ -113,12 +119,12 @@ def main():
                (pr["vortrag"], pr["ablage"]), ("", os.path.realpath(vorlage)))
         pruefe("gesperrt: die Werkstatt selbst, nicht vorlage/",
                (W.A.gesperrt(os.path.join(W.WURZEL, "kern", "x")), W.A.gesperrt(os.path.join(W.WURZEL, "werkstatt")),
-                W.A.gesperrt(vorlage)), (True, True, False))
+                W.A.gesperrt(echt)), (True, True, False))
         W.GEBUENDELT = True
         try:
             W.projekt_setzen(leer)
             pruefe("portabel: der ganze Programmordner gesperrt, auch wenn ein Projekt ihn enthaelt",
-                   W.A.gesperrt(vorlage) and W.A.gesperrt(W.WURZEL) and not W.A.gesperrt(leer), True)
+                   W.A.gesperrt(echt) and W.A.gesperrt(W.WURZEL) and not W.A.gesperrt(leer), True)
         finally:
             W.GEBUENDELT = False
         pr = W.projekt_setzen(vorlage)
@@ -289,17 +295,17 @@ def main():
         print("== Die portable Fassung: das Programm wird nicht beschrieben")
         W.GEBUENDELT = True
         wirft("die Vorlage im Programm wird kein Projekt", W.PJ.ProjektFehler,
-              lambda: W.projekt_setzen(vorlage))
+              lambda: W.projekt_setzen(echt))
         wirft("auch nichts sonst unter dem Programmordner", W.PJ.ProjektFehler,
               lambda: W.nicht_im_programm(os.path.join(W.WURZEL, "irgendwo", "tief")))
         W.nicht_im_programm(profil)
         pruefe("ausserhalb des Programms: erlaubt", True, True)
         W.GEBUENDELT = False
-        pruefe("im Entwicklungsstand ist die Vorlage ein Projekt",
-               W.projekt_setzen(vorlage)["name"], "vorlage")
+        W.nicht_im_programm(echt)
+        pruefe("im Entwicklungsstand ist die Vorlage nicht gesperrt", True, True)
 
         print("== Start: Name oder Pfad")
-        pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), vorlage)
+        pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), echt)
         pruefe("ein Ordner ohne index.html ist ein Projekt", W.ordner_zum_start(leer), leer)
         wirft("einen, den es nicht gibt", ValueError, lambda: W.ordner_zum_start("gibtsnicht"))
         fremd = os.path.join(profil, "aussen", "fremd")
