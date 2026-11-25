@@ -153,7 +153,8 @@ def chat_saeubern(liste):
         if not isinstance(r, dict):
             continue
         folie = r.get("folie")
-        if not isinstance(folie, int) or isinstance(folie, bool) or not 1 <= folie <= 10000:
+        # 0: ohne Folie (ganzer Vortrag, oder die Folie wurde geloescht)
+        if not isinstance(folie, int) or isinstance(folie, bool) or not 0 <= folie <= 10000:
             continue
         runde = {
             "folie": folie,

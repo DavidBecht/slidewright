@@ -19,7 +19,7 @@ Was hier gilt:
   Schluessel- und Passwortdateien, der Benutzerordner von Slidewright.
   Beim Auflisten stehen gesperrte Eintraege nur als Zahl da.
 - **Grenzen:** 50 000 Zeichen je Aufruf (mit `ab_zeile` weiterblaettern),
-  eine Obergrenze je Runde (Vorgabe 150 000), 500 Eintraege je Liste, die
+  eine Obergrenze je Runde (Vorgabe: keine, einstellbar), 500 Eintraege je Liste, die
   Suche ist woertlich (kein regulaerer Ausdruck) und hoechstens 50 Treffer.
   Ist die Obergrenze erreicht, wird nichts mehr gelesen - auch nichts
   halb.
@@ -42,7 +42,7 @@ import unicodedata
 import schluessel as S
 
 ZEICHEN_JE_AUFRUF = 50_000
-ZEICHEN_JE_RUNDE = 150_000
+ZEICHEN_JE_RUNDE = None          # Vorgabe: keine Obergrenze (Regel 6, 24. November 2026)
 EINTRAEGE_MAX = 500
 TREFFER_MAX = 50
 ZEILE_MAX = 300
@@ -139,9 +139,20 @@ def _dekodieren(roh):
 class Leser:
     """Liest in einem Projekt. Ein Leser je Runde - er zaehlt mit."""
 
-    def __init__(self, projekt, obergrenze=ZEICHEN_JE_RUNDE, protokoll=None):
+    def __init__(self, projekt, obergrenze=ZEICHEN_JE_RUNDE, protokoll=None, ausnehmen=None):
+        """obergrenze: Zeichen je Runde, oder None (0) fuer keine.
+        ausnehmen: Pfade relativ zum Projekt, die in dieser Runde nicht
+        gelesen werden - beim Bau eines ganzen Vortrags dieser Vortrag
+        selbst: Er wird ohnehin ersetzt, und seine Vorlagen-Folien lasen
+        sich im Messlauf mit 17 000 Zeichen je Folie als Vorbild."""
         self.projekt = os.path.realpath(projekt)
-        self.obergrenze = int(obergrenze)
+        self.ausnahmen = []
+        for rel in ausnehmen or []:
+            if isinstance(rel, str):
+                teile = [t for t in rel.replace("\\", "/").split("/") if t not in ("", ".")]
+                if teile and ".." not in teile:
+                    self.ausnahmen.append(os.path.realpath(os.path.join(self.projekt, *teile)))
+        self.obergrenze = int(obergrenze) if obergrenze else None
         self.gelesen = 0
         self.protokoll = protokoll or (lambda e: None)
         self.halt = threading.Event()          # Stopp aus der Oberflaeche
@@ -190,6 +201,8 @@ class Leser:
             return "gesperrt"
         if _unterhalb(echt, S.ordner()):
             return "gesperrt"
+        if any(_unterhalb(echt, a) for a in self.ausnahmen):
+            return "der Vortrag, der gerade entsteht"
         return None
 
     @staticmethod
@@ -212,7 +225,7 @@ class Leser:
     def _darf(self, zeichen):
         if self.halt.is_set():
             raise Abgelehnt("angehalten")
-        if self.gelesen + zeichen > self.obergrenze:
+        if self.obergrenze is not None and self.gelesen + zeichen > self.obergrenze:
             raise Abgelehnt("Obergrenze dieser Runde erreicht (%d Zeichen)" % self.obergrenze)
 
     def _ausgeben(self, art, rel, inhalt, **mehr):
@@ -269,7 +282,7 @@ class Leser:
             self._abgelehnt("liste", rel, "nicht lesbar")
         for n in namen:
             if gesperrt(n) or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
-                    or steuerzeichen(n):
+                    or steuerzeichen(n) or any(_unterhalb(os.path.join(echt, n), a) for a in self.ausnahmen):
                 verborgen += 1
                 continue
             p = os.path.join(echt, n)

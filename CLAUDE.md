@@ -109,10 +109,12 @@ widerlegen muss.
    weitere Freigabe sind die Zustimmung; sie gelten auf diesem Rechner und
    stehen nie im Vortrag. Vor dem Senden steht da, was fest mitgeht (Teile
    mit Zeichen), welche Ordner gelesen werden dürfen, über welchen Weg an
-   welches Modell, und wie viel höchstens dazukommt. Während der Antwort
+   welches Modell, und ob eine Obergrenze gilt. Während der Antwort
    erscheint jedes Lesen und jeder abgelehnte Versuch sofort mit Pfad und
-   Zeichen; die Runde lässt sich jederzeit anhalten, an der Obergrenze wird
-   nichts mehr gelesen. Danach bleibt die Liste bei der Runde. Gelesen wird
+   Zeichen; die Runde lässt sich jederzeit anhalten. **Obergrenzen gibt es
+   von Haus aus keine**; einstellbar sind zwei, je Anfrage und je Bau eines
+   ganzen Vortrags (Einstellungen, im Benutzerordner). Ist eine gesetzt,
+   wird an ihr nichts mehr gelesen. Danach bleibt die Liste bei der Runde. Gelesen wird
    nur während einer gestellten Frage — keine Hintergrundindizierung, kein
    Vorab-Einlesen. Schlüssel, Punktdateien und der Benutzerordner von
    Slidewright sind für kein Werkzeug lesbar.
@@ -125,6 +127,15 @@ widerlegen muss.
    Fassung: jede Folie im Probelauf geprüft, mit Befund, ihr Quelltext
    einsehbar, ein Klick *Alle übernehmen* (entschieden am 24. November
    2026). 1500 Plus-Zeilen wären keine Prüfung, sondern Anschein.
+
+**Regel 6 neu gefasst am 24. November 2026** (Nutzer): keine Obergrenze
+von Haus aus, beide einstellbar. Vorher stand eine feste Grenze je Runde
+(150 000 Zeichen) in der Regel. Was das Lesen begrenzt, ist jetzt das
+Vertrauen in den Projektordner, die Sperrliste, die Live-Liste und der
+Stopp-Knopf — und wer mehr will, setzt eine Zahl. Was technisch bleibt,
+ist keine Lesegrenze: 50 000 Zeichen je Werkzeugaufruf (lange Dateien
+kommen in Stücken), höchstens 25 Werkzeugaufrufe je API-Anfrage und 500
+Lesevorgänge je Runde gegen Endlosschleifen.
 
 **Regel 6 neu gefasst am 23. November 2026.** Vorher hieß sie „vor jedem
 Aufruf sichtbar: welche Dateien“ — das geht nicht mehr, sobald das Modell
@@ -1068,7 +1079,12 @@ sich lauffähig:
 - **6a · Projekt und Vortrag trennen.** *(in Arbeit)* `ablage.py`,
   Vorträge im Projekt, „Neuer Vortrag in …“, Wurzel-Ablage, ein Vortrag
   zur Zeit, Wechsel lädt neu.
-- **6b · Ein ganzer Vortrag über den Chat.** Gliederung (Titel,
+- **6b · Ein ganzer Vortrag über den Chat.** *(steht, vom
+  sicherheits-pruefer geprüft und nachgebessert; gegen das
+  nachgebaute SDK geprüft und am 24. November 2026 einmal echt über das
+  Abo gebaut — `werkstatt/test/messlauf_bau.py --wirklich --abo`)* Knopf *Ganzer
+  Vortrag* neben *Senden*, `werkstatt/ki/bau.js`, `/api/bau`,
+  `/api/readme`, Grenze je Bau im Dienst (`bau_grenze`). Gliederung (Titel,
   Kernaussage, Quellen je Folie; bearbeitbar; Kästchen „ohne
   Gliederung“) → eine Anfrage je Folie, nacheinander, jede im Probelauf →
   als Bild auf der Bühne (drehen erst nach dem Übernehmen) → Durchblättern
@@ -1079,11 +1095,36 @@ sich lauffähig:
   kommt aus einem Messlauf über das Abo (genehmigt). **Das ist die
   Scheibe für das Erfolgsmaß.**
 - **6c · Einzelne Folien** einfügen, löschen, neu machen — per Chat und im
-  Folienbaum; Foliennummern im Chat werden umnummeriert.
+  Folienbaum; Foliennummern im Chat werden umnummeriert. *(Im Folienbaum
+  steht es: `FQ.einfuegen`/`FQ.loeschen` prüfen selbst genau einen Block
+  mehr bzw. weniger und alles andere byte-gleich; Löschen mit zweitem
+  Klick; der Chatverlauf zieht die Nummern nach, eine Runde zu einer
+  gelöschten Folie bleibt „ohne Folie“. Offen: Einfügen und Löschen über
+  den Chat.)*
 - **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
   Verbindungen je Herkunft).
+
+**Messlauf 6b** (24. November 2026, Abo, `claude-opus-5-5`): Skript 2 161
+Zeichen, Übung 176. Gliederung mit 8 Folien in 36 s, auf 5 gekürzt, gebaut
+in 208 s, alle fünf beim ersten Versuch durch, übernommen.
+
+| | gelesen | Lesevorgänge | Token hin (davon Cache) | Token zurück |
+| --- | --- | --- | --- | --- |
+| Gliederung | 19 610 | 8 | 27 694 (14 505) | 2 397 |
+| 5 Folien zusammen | 33 595 | 22 | 250 079 (212 433) | 14 728 |
+| **Bau gesamt** | **53 205** | 30 | **277 773** | **17 125** |
+
+Gelesen wurde 23-mal so viel wie das Material: Jede Folie schlägt neu
+nach, und das Modell liest die `folien.js` des eigenen, noch leeren
+Vortrags (Kopie der Vorlage, 17 000 Zeichen) als Vorbild. Richtwert: etwa
+10 000 Zeichen und 50 000 Token je Folie; ein Vortrag mit 12 Folien aus
+einem echten Skript eher 150 000–300 000 Zeichen. Steht so im Blatt
+*Einstellungen*. Daraus umgesetzt (25. November 2026): Beim Bauen ist der
+eigene Vortrag vom Lesen ausgenommen (`ausnehmen` in `lesen.py`, für beide
+Wege; in der Projektwurzel nur seine `folien.js`), und die Dauer kommt aus
+dem Wunsch („15 Minuten“, „1 Stunde“), sonst 20.
 
 **7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
@@ -1178,6 +1219,31 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Ein Zwischenstand ist Material, kein geprüfter Vorschlag**
+  (sicherheits-pruefer, 6b). `.slidewright/` reist mit, wenn jemand einen
+  Projektordner weitergibt; ein untergeschobener Bau mit Bidi-Zeichen
+  oder erfundenem Helfer wurde beim Fortsetzen als „fertig“ übernommen.
+  Jetzt wird jedes Objekt beim Fortsetzen und noch einmal bei *Alle
+  übernehmen* geprüft — und zwar erst, wenn die Vorschau ihre Helfer
+  genannt hat: Mit leerer Liste entfiel die Prüfung auf erfundene Helfer
+  still (gefunden vom Test, der den Befund nachstellt).
+- **Was die Werkstatt liest und der Oberfläche gibt, geht durch dieselbe
+  Prüfung wie das Schreiben.** `README.md` und der Zwischenstand wurden
+  mit `open()` gelesen — ein Hardlink auf einen Schlüssel kam bis in die
+  Oberfläche und mit dem nächsten Bau in die README. Jetzt `ablage.lesen`:
+  kein Verweis, ein Name, eine Größengrenze.
+- **Text vom Modell in Markdown ist Auszeichnung.** Ein `<!--` im Titel
+  blendete den Rest der README aus und löschte beim nächsten Bau eigenen
+  Text; `<img src=…>` lud aus dem Netz. Jetzt werden `<`, `[`, `!` und
+  Verwandte maskiert, Marken zählen nur als ganze Zeile, Quellen nur als
+  Pfad relativ zum Projekt, und die alte README kommt in den Verlauf.
+- **Jeder Probelauf lief ohne Stil** (gefunden mit 6b, bestand seit der
+  Probe auf dem Hauptport). Die Skripte hängen `?probe=` selbst an, die
+  `<link>`-Stylesheets nicht — der Hauptport lieferte `stil.css` und
+  `eigen.css` nie aus, das Bild zeigte Times auf Weiß, und „passt auf die
+  Bühne“ maß ein Layout ohne Stil. Jetzt bekommen lokale Stylesheets der
+  Probe-Seite die Probe mit. Gesehen hat es erst das Bild — kein Test, der
+  nur prüft, *dass* ein Bild da ist.
 - **Ein Projekt kann das Programm enthalten** (sicherheits-pruefer, 6a).
   Geprüft wurde nur, ob das Projekt *im* Programmordner liegt — nicht der
   umgekehrte Fall: `E:\Schule\` mit `Slidewright\` darin machte dessen

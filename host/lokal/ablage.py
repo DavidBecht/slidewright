@@ -48,6 +48,7 @@ ERLAUBT = (
     re.compile(r"^README\.md$"),
     re.compile(r"^\.slidewright/chat\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-readme\.md$"),
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
 )
 
@@ -218,6 +219,28 @@ def schreiben(ablage, rel, text):
             pass
         raise
     return ziel
+
+
+def lesen(ablage, rel, hoechstens):
+    """Liest ablage/rel als Text - fuer README.md und Zwischenstaende, die
+    die Oberflaeche zurueckbekommt. Dieselben Pruefungen wie beim Schreiben
+    (Ablage im Projekt, kein Verweis auf dem Weg, nur Ziele aus ERLAUBT),
+    dazu: eine Datei mit nur einem Namen (ein Hardlink auf einen Schluessel
+    kam sonst bis in die Oberflaeche - sicherheits-pruefer, 6b) und
+    hoechstens so viele Bytes. Liefert "" fuer eine Datei, die es nicht
+    gibt; wirft AblageFehler fuer eine, die nicht gelesen wird."""
+    ablage, ziel = _ziel(ablage, rel)
+    if not os.path.lexists(ziel):
+        return ""
+    if ist_verweis(ziel) or not os.path.isfile(ziel):
+        raise AblageFehler("Das ist keine gewoehnliche Datei.")
+    s = os.stat(ziel)
+    if s.st_nlink > 1:
+        raise AblageFehler("Die Datei hat mehrere Namen (Hardlink) - sie wird nicht gelesen.")
+    if s.st_size > hoechstens:
+        raise AblageFehler("Die Datei ist zu gross.")
+    with io.open(ziel, encoding="utf-8", errors="replace", newline="") as f:
+        return f.read(hoechstens)
 
 
 def entfernen(ablage, rel):

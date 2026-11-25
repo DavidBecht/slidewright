@@ -569,6 +569,60 @@
   }
 
   /**
+   * Fuegt eine neue Folie ein - nach Folie `nach` (nullbasiert; -1: vor die
+   * erste). objekt ist der Text von { bis }. Liefert den neuen Quelltext.
+   *
+   * Prueft selbst, was es verspricht: genau ein Block mehr, an dieser
+   * Stelle genau dieses Objekt, und ausserhalb des Eingefuegten jedes Byte
+   * wie vorher. Ein Objekt, das sich selbst schliesst und Code dahinter
+   * anhaengt ("{ }); fetch(…); folien.push({"), faellt damit durch.
+   */
+  function einfuegen(text, nach, objekt) {
+    var liste = bloecke(text);
+    if (!liste.length) throw new Error('Ohne eine Folie fehlt der Ort zum Einfuegen.');
+    if (typeof objekt !== 'string' || objekt[0] !== '{' || objekt[objekt.length - 1] !== '}') {
+      throw new Error('Eine Folie ist ein Objekt von { bis }.');
+    }
+    if (nach < -1 || nach >= liste.length) throw new Error('Ungueltige Position.');
+    var bezug = liste[Math.max(nach, 0)];
+    var zeilenAnfang = text.lastIndexOf('\n', bezug.start) + 1;
+    var einzug = text.slice(zeilenAnfang, bezug.start);
+    if (!/^[ \t]*$/.test(einzug)) einzug = '  ';
+    var block = einzug + PUSH + objekt + ');\n';
+    var pos, neu, stueck;
+    if (nach < 0) {
+      pos = blockBereich(text, liste[0]).start;
+      stueck = block + '\n';
+    } else {
+      var zeilenEnde = text.indexOf('\n', liste[nach].ende);
+      pos = zeilenEnde < 0 ? text.length : zeilenEnde + 1;
+      stueck = (zeilenEnde < 0 ? '\n' : '') + '\n' + block;
+    }
+    neu = text.slice(0, pos) + stueck + text.slice(pos);
+    var danach = bloecke(neu);
+    var nr = nach + 1;
+    if (danach.length !== liste.length + 1 ||
+        neu.slice(danach[nr].objStart, danach[nr].objEnde + 1) !== objekt ||
+        neu.slice(0, pos) + neu.slice(pos + stueck.length) !== text) {
+      throw new Error('Die neue Folie reicht ueber ihr Objekt hinaus.');
+    }
+    return neu;
+  }
+
+  /**
+   * Loescht eine Folie samt der Leerzeilen danach. Kommentare davor bleiben
+   * stehen - aus demselben Grund wie beim Verschieben. Die letzte Folie
+   * bleibt: Ein Vortrag ohne Folie hat keinen Ort mehr zum Einfuegen.
+   */
+  function loeschen(text, nr) {
+    var liste = bloecke(text);
+    if (!liste[nr]) throw new Error('Ungueltige Position.');
+    if (liste.length === 1) throw new Error('Die letzte Folie bleibt.');
+    var bereich = blockBereich(text, liste[nr]);
+    return text.slice(0, bereich.start) + text.slice(bereich.ende);
+  }
+
+  /**
    * Grobe Pruefung vor dem Schreiben: Geht die Klammerbilanz auf und ist die
    * Zahl der Folien unveraendert? Ein fehlendes } macht die Seite weiss,
    * ohne dass etwas in der Konsole steht - das faengt diese Pruefung ab.
@@ -608,6 +662,8 @@
     textFinden: textFinden,
     textErsetzen: textErsetzen,
     verschieben: verschieben,
+    einfuegen: einfuegen,
+    loeschen: loeschen,
     pruefen: pruefen,
     TEXTFELDER: TEXTFELDER
   };

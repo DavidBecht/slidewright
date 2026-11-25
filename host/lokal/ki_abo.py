@@ -199,7 +199,7 @@ def _python_fuer_mcp():
     return exe
 
 
-def _mcp_einrichten(ablage, projekt, obergrenze):
+def _mcp_einrichten(ablage, projekt, obergrenze, ausnehmen=None):
     """Die MCP-Konfiguration fuer lesen_mcp.py - in der Ablage, nie im
     Arbeitsordner. Liefert (Konfigdatei, Protokolldatei, Haltdatei)."""
     protokoll = os.path.join(ablage, "lesen.jsonl")
@@ -211,7 +211,8 @@ def _mcp_einrichten(ablage, projekt, obergrenze):
             "command": _python_fuer_mcp(),
             "args": ["-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
                      "--projekt", projekt, "--protokoll", protokoll,
-                     "--obergrenze", str(int(obergrenze)), "--halt", halt]}}}, f)
+                     "--obergrenze", str(int(obergrenze or 0)), "--halt", halt]
+            + [x for rel in (ausnehmen or []) for x in ("--ausnehmen", rel)]}}}, f)
     return cfg, protokoll, halt
 
 
@@ -245,7 +246,7 @@ def _abbrechen(p):
 
 
 def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
-             obergrenze=None):
+             obergrenze=None, ausnehmen=None):
     """Wie ki.anfragen(), dieselbe Rueckgabe, dieselben Fehlerklassen.
 
     Mit projekt darf das Modell darin lesen (lesen_mcp.py). ereignis(e)
@@ -265,7 +266,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         if projekt:
             import lesen as L
             mcp, protokoll, haltdatei = _mcp_einrichten(
-                ablage, projekt, obergrenze or L.ZEICHEN_JE_RUNDE)
+                ablage, projekt, obergrenze, ausnehmen)
         try:
             p = subprocess.Popen(
                 _befehl(systemdatei, schema, mcp), cwd=arbeit, env=_umgebung(),

@@ -11,7 +11,13 @@ Anfrage wird nach SW_NACHBAU_MITSCHRIFT geschrieben.
 Nachschlagen: Steht in SW_NACHBAU_LESEN eine Datei mit einer JSON-Liste
 von Aufrufen ([{name, eingabe, pause?}]), will das Modell vor der Antwort
 jeden davon - einen je Aufruf der API, mit `pause` Sekunden davor.
+
+Ganzer Vortrag (6b): Steht in SW_NACHBAU_BAU eine Datei
+{gliederung: {...}, folien: {"1": {...}, ...}}, antwortet das Modell auf
+eine Anfrage nach Gliederung mit `gliederung` und auf "Zu bauen ist
+Folie N" mit `folien[N]` - erkannt am Schema der Anfrage.
 """
+import re
 import json
 import os
 import time
@@ -97,8 +103,24 @@ class _Strom:
         k["tools"] = [t["name"] for t in self.k.get("tools") or []]
         with open(os.environ["SW_NACHBAU_MITSCHRIFT"], "w", encoding="utf-8") as f:
             json.dump(k, f, ensure_ascii=False)
-        with open(os.environ["SW_NACHBAU_ANTWORT"], encoding="utf-8") as f:
-            text = f.read()
+        text = None
+        bau = os.environ.get("SW_NACHBAU_BAU")
+        schema = json.dumps((self.k.get("output_config") or {}).get("format") or {})
+        if bau and os.path.isfile(bau):
+            with open(bau, encoding="utf-8") as f:
+                plan = json.load(f)
+            letzte = self.k["messages"][0]["content"]
+            letzte = letzte if isinstance(letzte, str) else ""
+            if '"kernaussage"' in schema:
+                text = json.dumps(plan["gliederung"], ensure_ascii=False)
+            elif '"quellen"' in schema:
+                m = re.search(r"Zu bauen ist Folie (\d+)", letzte)
+                text = json.dumps(plan["folien"].get(m.group(1) if m else "", {"antwort": "?", "folie": "",
+                                                                                 "quellen": []}),
+                                  ensure_ascii=False)
+        if text is None:
+            with open(os.environ["SW_NACHBAU_ANTWORT"], encoding="utf-8") as f:
+                text = f.read()
         return types.SimpleNamespace(
             content=[types.SimpleNamespace(type="text", text=text)],
             stop_reason="end_turn", stop_details=None, model="nachbau",

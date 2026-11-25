@@ -202,6 +202,36 @@ def main():
         pruefe("... und POST", d.ruf("/api/unterlagen", daten=json.dumps({"unterlagen": []}))[0], 404)
 
         print("")
+        print("== Einstellungen: Obergrenzen fuers Lesen (Regel 6)")
+        code, roh = d.ruf("/api/einstellungen")
+        g = json.loads(roh) if code == 200 else {}
+        pruefe("von Haus aus keine Obergrenze", (g.get("lesen_anfrage"), g.get("lesen_bau")), (None, None))
+        code, roh = d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": 5000}))
+        g = json.loads(roh) if code == 200 else {}
+        pruefe("je Anfrage setzen, je Bau bleibt", (g.get("lesen_anfrage"), g.get("lesen_bau")), (5000, None))
+        d.ruf("/api/einstellungen", daten=json.dumps({"lesen_bau": 600000}))
+        pruefe("je Bau setzen, je Anfrage bleibt",
+               json.loads(d.ruf("/api/einstellungen")[1]), {"lesen_anfrage": 5000, "lesen_bau": 600000,
+                                                            "min": 1000, "max": 10000000})
+        for unsinn in ({"lesen_anfrage": 999}, {"lesen_anfrage": 10000001}, {"lesen_anfrage": "5000"},
+                       {"lesen_anfrage": True}, {"lesen_anfrage": 5000.5}, {"andere": 1}, {}, []):
+            pruefe("Unsinn abgelehnt: %s" % json.dumps(unsinn),
+                   d.ruf("/api/einstellungen", daten=json.dumps(unsinn))[0], 400)
+        pruefe("Grenze genau 1000 und 10 000 000 gehen",
+               (d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": 1000}))[0],
+                d.ruf("/api/einstellungen", daten=json.dumps({"lesen_bau": 10000000}))[0]), (200, 200))
+        pruefe("ohne Token: lesen und setzen abgelehnt",
+               (d.ruf("/api/einstellungen", token=False)[0],
+                d.ruf("/api/einstellungen", token=False, daten=json.dumps({"lesen_anfrage": None}))[0]), (403, 403))
+        d.ruf("/api/einstellungen", daten=json.dumps({"lesen_anfrage": None, "lesen_bau": None}))
+        pruefe("null schaltet wieder aus", json.loads(d.ruf("/api/einstellungen")[1])["lesen_anfrage"], None)
+        einst_datei = os.path.join(profil, "Slidewright" if os.name == "nt" else "slidewright", "einstellungen.json")
+        if os.path.isfile(einst_datei):
+            pruefe("steht im Benutzerordner, nicht im Vortrag",
+                   "lesen_anfrage" in io.open(einst_datei, encoding="utf-8").read() and
+                   not os.path.exists(os.path.join(WURZEL, VORTRAG, "einstellungen.json")), True)
+
+        print("")
         print("== Schluessel")
         # Gegen einen Wegwerfordner, damit nichts Echtes angefasst wird
         code, roh = d.ruf("/api/schluessel")
@@ -315,6 +345,59 @@ def main():
         pruefe("Stopp einer unbekannten Runde: 404",
                d.ruf("/api/ki/stopp", daten=json.dumps({"runde": "gibtsnicht"}))[0], 404)
         pruefe("Stopp ohne Token", d.ruf("/api/ki/stopp", token=False, daten=json.dumps({"runde": runde}))[0], 403)
+
+        # Ganzer Vortrag (6b): Zwischenstand und README - Befunde des sicherheits-pruefer
+        ablage = os.path.join(WURZEL, VORTRAG)
+        readme = os.path.join(ablage, "README.md")
+        readme_vorher = io.open(readme, encoding="utf-8", newline="").read() if os.path.isfile(readme) else None
+        try:
+            pruefe("Bau-Nummer CON: abgelehnt",
+                   d.ruf("/api/bau", daten=json.dumps({"nr": "CON", "stand": {}}))[0], 400)
+            pruefe("Bau-Nummer gueltig: abgelegt",
+                   d.ruf("/api/bau", daten=json.dumps({"nr": "bprobe1", "stand": {"folien": []}}))[0], 200)
+            pruefe("... und wieder gelesen", json.loads(d.ruf("/api/bau")[1])["bau"], {"folien": []})
+            d.ruf("/api/bau", daten=json.dumps({"nr": "bprobe1", "stand": None}))
+            if os.path.isfile(readme):
+                os.remove(readme)
+            pruefe("README schreiben (neu)", d.ruf("/api/readme", daten="# Eins\n")[0], 204)
+            pruefe("README ueberschreiben", d.ruf("/api/readme", daten="# Zwei\n")[0], 204)
+            alte = [n for n in os.listdir(os.path.join(ablage, ".slidewright", "verlauf")) if n.endswith("-readme.md")]
+            pruefe("... die alte README liegt im Verlauf",
+                   any(io.open(os.path.join(ablage, ".slidewright", "verlauf", n), encoding="utf-8").read() == "# Eins\n"
+                       for n in alte), True)
+            for n in alte:
+                os.remove(os.path.join(ablage, ".slidewright", "verlauf", n))
+            os.remove(readme)
+            geheim = os.path.join(profil, "geheim.schluessel")
+            io.open(geheim, "w", encoding="utf-8").write("sk-ant-api03-GEHEIM-hardlink")
+            try:
+                os.link(geheim, readme)
+                code, roh = d.ruf("/api/readme")
+                text = roh.decode("utf-8", "replace") if isinstance(roh, bytes) else roh
+                pruefe("README als Hardlink auf einen Schluessel: nicht gelesen, mit Grund",
+                       code == 200 and "GEHEIM" not in text and "Hardlink" in text, True)
+                pruefe("... und nicht ueberschrieben", d.ruf("/api/readme", daten="# X\n")[0], 400)
+                pruefe("... der Schluessel ist unveraendert", io.open(geheim, encoding="utf-8").read(),
+                       "sk-ant-api03-GEHEIM-hardlink")
+                os.remove(readme)
+            except OSError:
+                print("     (Hardlink nicht anlegbar - uebersprungen)")
+            bauordner = os.path.join(ablage, ".slidewright", "bau")
+            fremd = os.path.join(profil, "fremdbau")
+            os.makedirs(fremd, exist_ok=True)
+            io.open(os.path.join(fremd, "bfremd1.json"), "w", encoding="utf-8").write('{"geheim": "FREMD"}')
+            if os.path.isdir(bauordner) and not os.listdir(bauordner):
+                os.rmdir(bauordner)
+            if not os.path.exists(bauordner) and subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", bauordner, fremd], capture_output=True).returncode == 0:
+                pruefe("Zwischenstand ueber eine Junction: nicht gelesen", json.loads(d.ruf("/api/bau")[1])["bau"], None)
+                os.rmdir(bauordner)
+        finally:
+            if readme_vorher is None:
+                if os.path.isfile(readme):
+                    os.remove(readme)
+            else:
+                io.open(readme, "w", encoding="utf-8", newline="").write(readme_vorher)
         pruefe("Stopp einer bekannten Runde", d.ruf("/api/ki/stopp", daten=json.dumps({"runde": runde}))[0], 200)
         pruefe("Stopp mit Unsinn", d.ruf("/api/ki/stopp", daten="{")[0], 404)
         code, roh = d.ruf("/api/ki/runde", daten="kein json")
@@ -471,6 +554,17 @@ def main():
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
         nr = json.loads(d.ruf("/api/probe", daten=vorher)[1])["probe"]
+        # Die Probe-Seite gibt ihren Stylesheets ?probe= mit - sonst lief
+        # jeder Probelauf ohne stil.css und mass eine Folie ohne Stil
+        code, seite = d.roh("/projekt/index.html?probe=" + nr)
+        pruefe("Probe-Seite: stil.css und eigen.css tragen die Probe",
+               (code, b"../kern/stil.css?probe=" + nr.encode() in seite, b'href="eigen.css?probe=' + nr.encode() in seite),
+               (200, True, True))
+        pruefe("... und kommen damit auf dem Hauptport",
+               (d.roh("/kern/stil.css?probe=" + nr)[0], d.roh("/projekt/eigen.css?probe=" + nr)[0]), (200, 200))
+        pruefe("... ohne Probe weiterhin nicht", d.roh("/kern/stil.css")[0], 404)
+        pruefe("... Verweise ins Netz bleiben unveraendert", b"fonts.googleapis.com/css2?family=Inter" in seite and
+               b"display=swap?probe" not in seite, True)
         code, roh = d.ruf("/api/probelauf", extra={"probe": nr, "folie": "2"})
         lauf = json.loads(roh) if code == 200 else {}
         pruefe("Probelauf liefert einen Befund je Folie",

@@ -279,6 +279,32 @@ def main():
         pruefe("... und nicht durchsucht", "kapitel2" not in le.suchen("forwarding"))
         L._nur_online = echt
 
+        print("== Ausnahme: der Vortrag, der gerade entsteht (6b)")
+        schreiben(os.path.join(projekt, "vortraege", "neu", "folien.js"), "VORLAGE-FOLIEN")
+        schreiben(os.path.join(projekt, "vortraege", "alt", "folien.js"), "VORBILD")
+        aus = []
+        bauleser = L.Leser(projekt, protokoll=aus.append, ausnehmen=["vortraege/neu", "../draussen", "", None])
+        try:
+            bauleser.lesen("vortraege/neu/folien.js")
+            pruefe("der eigene Vortrag wird nicht gelesen", False)
+        except L.Abgelehnt as e:
+            pruefe("der eigene Vortrag wird nicht gelesen - mit Grund",
+                   "gerade entsteht" in str(e) and aus[-1]["art"] == "abgelehnt", str(e))
+        pruefe("... ein anderer Vortrag schon", bauleser.lesen("vortraege/alt/folien.js") == "VORBILD")
+        pruefe("... in der Liste steht er nicht", "neu/" not in bauleser.liste("vortraege"))
+        pruefe("... die Suche geht nicht hinein", "VORLAGE-FOLIEN" not in bauleser.suchen("FOLIEN")
+               and "VORBILD" in bauleser.suchen("VORBILD"))
+        pruefe("... .. und leere Angaben werden nicht zur Ausnahme des ganzen Projekts",
+               "skript/" in bauleser.liste(""))
+        wurzel = L.Leser(projekt, ausnehmen=["folien.js"])
+        try:
+            wurzel.lesen("folien.js")
+            pruefe("Wurzel-Ablage: nur folien.js ausgenommen", False)
+        except L.Abgelehnt:
+            pruefe("Wurzel-Ablage: nur folien.js ausgenommen", "Hazards" in wurzel.lesen("skript/kapitel2.md"))
+        import shutil as _sh
+        _sh.rmtree(os.path.join(projekt, "vortraege"))
+
         print("== Als MCP-Server (lesen_mcp.py)")
         import json
         import lesen_mcp as M
@@ -329,6 +355,11 @@ def main():
         nach = {x.get("id"): x for x in (json.loads(z) for z in nul.getvalue().splitlines())}
         pruefe("MCP: NUL und Unsinn bringen den Server nicht zum Absturz",
                nach[1]["result"]["isError"] is True and 2 in nach and 3 in nach and nach[4]["result"] == {}, nach)
+        ausmcp = io.StringIO()
+        M.Server(projekt, proto, 100_000, None, aus=ausmcp, ausnehmen=["skript"]).laufen(io.StringIO(json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+             "params": {"name": "lesen", "arguments": {"pfad": "skript/kapitel1.md"}}}) + chr(10)))
+        pruefe("MCP: die Ausnahme gilt auch hier", "gerade entsteht" in ausmcp.getvalue())
         pruefe("eine unbekannte Protokollversion: wir nennen unsere",
                json.loads(unbekannt.getvalue())["result"]["protocolVersion"] == M.PROTOKOLL_VERSIONEN[0])
 

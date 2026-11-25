@@ -66,7 +66,8 @@ def main():
                  "ergebnis": "uebernommen", "zeit": "2026-11-23 01:00"}
         U.einstellungen_schreiben(vortrag, {"unterlagen": [], "vorlagen": [],
                                         "chat": [runde, {"folie": "x"}, "unsinn",
-                                                 {"folie": 0, "wunsch": "a"},
+                                                 {"folie": -1, "wunsch": "a"},
+                                                 {"folie": 10001, "wunsch": "z"},
                                                  {"folie": True, "wunsch": "b"}]})
         c = U.einstellungen_lesen(vortrag)["chat"]
         pruefe("Chat: nur gueltige Runden bleiben", c == [runde], c)

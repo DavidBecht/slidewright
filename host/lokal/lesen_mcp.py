@@ -1,7 +1,7 @@
 """lesen_mcp.py -- Die Lesewerkzeuge als MCP-Server (stdio).
 
     python lesen_mcp.py --projekt <ordner> --protokoll <datei.jsonl>
-                        [--obergrenze 150000] [--halt <datei>]
+                        [--obergrenze N (0: keine)] [--halt <datei>]
 
 MCP ist der offene Standard, ueber den Claude Code, Codex CLI und Gemini
 CLI Werkzeuge einbinden. Ein CLI-Weg zum Modell startet diesen Server mit
@@ -37,11 +37,11 @@ def werkzeuge_mcp():
 
 
 class Server:
-    def __init__(self, projekt, protokoll, obergrenze, halt=None, aus=None):
+    def __init__(self, projekt, protokoll, obergrenze, halt=None, aus=None, ausnehmen=None):
         self.protokoll_datei = protokoll
         self.halt_datei = halt
         self.aus = aus or sys.stdout
-        self.leser = L.Leser(projekt, obergrenze=obergrenze, protokoll=self._ereignis)
+        self.leser = L.Leser(projekt, obergrenze=obergrenze, protokoll=self._ereignis, ausnehmen=ausnehmen)
 
     def _ereignis(self, e):
         with open(self.protokoll_datei, "a", encoding="utf-8") as f:
@@ -111,14 +111,15 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--projekt", required=True)
     a.add_argument("--protokoll", required=True)
-    a.add_argument("--obergrenze", type=int, default=L.ZEICHEN_JE_RUNDE)
+    a.add_argument("--obergrenze", type=int, default=0)
     a.add_argument("--halt")
+    a.add_argument("--ausnehmen", action="append", default=[])
     args = a.parse_args()
     # Windows-Konsolenkodierung waere fuer JSON mit Umlauten falsch
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
         sys.stdin.reconfigure(encoding="utf-8")
-    Server(args.projekt, args.protokoll, args.obergrenze, args.halt).laufen()
+    Server(args.projekt, args.protokoll, args.obergrenze, args.halt, ausnehmen=args.ausnehmen).laufen()
 
 
 if __name__ == "__main__":

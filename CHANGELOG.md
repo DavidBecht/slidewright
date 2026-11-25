@@ -5,6 +5,30 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Ein ganzer Vortrag über den Chat
+
+Wunsch eintippen, *Ganzer Vortrag*: Das Modell liest im Projekt und
+schlägt eine Gliederung vor (Titel, Kernaussage, Quellen je Folie). Du
+änderst, streichst, ordnest um, dann wird Folie für Folie gebaut - jede
+im Probelauf geprüft, mit Bild. Durchblättern, einzelne neu machen oder
+weglassen, Quelltext jeder Folie aufklappbar; erst *Alle übernehmen*
+schreibt, mit Schnappschuss des alten Stands. Die README des Vortrags
+bekommt einen Abschnitt *Quellen*. Ein unterbrochener Bau lässt sich nach
+dem Neustart fortsetzen.
+
+### Behoben: Der Probelauf sah Folien ohne Stil
+
+Jede geprüfte Folie lief bisher ohne stil.css - das Bild auf der Karte
+zeigte Times auf Weiß, und „passt auf die Bühne“ maß das Falsche.
+
+### Neu: Einstellungen - keine Obergrenze fürs Lesen, außer du willst eine
+
+Das Modell darf im Projekt von Haus aus unbegrenzt lesen; jedes Lesen
+erscheint weiter sofort im Chat, *Stopp* hält an. Über das neue Blatt
+*Einstellungen* (Kopfleiste) lassen sich zwei Obergrenzen setzen: je
+Anfrage und je ganzem Vortrag. Sie gelten für alle Projekte auf diesem
+Rechner und stehen nie in einem Vortrag. Die Sendezeile nennt, was gilt.
+
 ### Neu: Ein Projekt ist ein Ordner mit Unterlagen, Vorträge liegen darin
 
 Ein Projekt ist jetzt der Ordner mit deinen Unterlagen — Skripten,

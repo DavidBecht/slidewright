@@ -41,6 +41,8 @@
           title="Den Vortrag als eine .html-Datei herunterladen — läuft per Doppelklick und offline">Veröffentlichen</button>
   <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
   <button id="b-neu" class="nur-symbol" data-sym="neu" title="Vorschau neu laden" aria-label="Vorschau neu laden"></button>
+  <button id="b-einstellungen" class="nur-symbol" data-sym="einstellungen" hidden
+          title="Einstellungen" aria-label="Einstellungen"></button>
 </div>
 
 <div id="raum">
@@ -70,6 +72,8 @@
     </section>
     <div class="spaltenkopf">
       <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
+      <button id="b-folie-neu" class="nur-symbol klein" data-sym="plus"
+              title="Neue Folie nach der aktuellen" aria-label="Neue Folie"></button>
       <button id="b-links-zu" class="nur-symbol klein" data-sym="links"
               title="Folien einklappen (Strg+B)" aria-label="Folien einklappen"></button>
     </div>
@@ -214,6 +218,7 @@
           <textarea id="chateingabe" rows="2" spellcheck="false"
                     placeholder="Was soll geändert werden?"></textarea>
           <button id="b-chat" class="speichern">Senden</button>
+          <button id="b-bau" hidden title="Aus dem Wunsch einen ganzen Vortrag bauen: erst eine Gliederung, dann Folie für Folie. Geschrieben wird erst mit „Alle übernehmen“.">Ganzer Vortrag</button>
         </div>
         <!-- Regel 6: bevor etwas hinausgeht, steht hier, was und wohin -->
         <div id="sendezeile"></div>
@@ -262,6 +267,31 @@
     <div class="knoepfe">
       <button class="speichern" id="b-vortrag-anlegen">Anlegen</button>
       <button id="b-vortrag-zu">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Einstellungen: im Benutzerordner, fuer alle Projekte auf diesem Rechner -->
+<div id="einstellfeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Einstellungen</h2>
+    <p class="hinweis">Wie viel das Modell aus dem Projekt lesen darf. Von Haus aus gibt es
+      keine Obergrenze: Jedes Lesen erscheint sofort im Chat, und <em>Stopp</em> hält die Runde an.</p>
+    <div class="grenzzeile">
+      <label><input type="checkbox" id="grenze-anfrage-an"> Je Anfrage höchstens</label>
+      <input id="grenze-anfrage" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+    </div>
+    <div class="grenzzeile">
+      <label><input type="checkbox" id="grenze-bau-an"> Je ganzem Vortrag höchstens</label>
+      <input id="grenze-bau" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+    </div>
+    <p class="hinweis">Richtwert aus einem Messlauf: Ein Vortrag mit 5 Folien aus einem kurzen
+      Skript las rund 53 000 Zeichen, also etwa 10 000 je Folie — das Modell liest pro Folie
+      neu nach, auch andere Vorträge im Projekt als Vorbild.</p>
+    <p class="hinweis">Gilt für alle Projekte auf diesem Rechner und steht nie in einem Vortrag.</p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
+      <button id="b-einstellungen-zu">Abbrechen</button>
     </div>
   </div>
 </div>
@@ -352,6 +382,7 @@
 
 <script src="../kern/folien_quelle.js"></script>
 <script src="../ki/ki.js"></script>
+<script src="../ki/bau.js"></script>
 <script src="host.js"></script>
 <script src="werkstatt.js"></script>
 </body>
