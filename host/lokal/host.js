@@ -65,6 +65,15 @@
       }).then(alsJson);
     },
 
+    /** Einen Vortrag des Projekts als Reiter oeffnen (6d): {kennung, name, rel, adresse} | {fehler} */
+    reiterAuf: function (rel) {
+      return api('reiter', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ tun: 'auf', rel: rel })
+      }).then(alsJson);
+    },
+
     vorschauUrl: function () { return vorschau; },
 
     /** Wo der Vortrag liegt: {vortrag, extern, ordner, vorschau} */

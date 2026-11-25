@@ -95,6 +95,17 @@ BROWSER = (
 # Dienst 409 - so schreibt ein alter Tab nach einem Wechsel nicht in das
 # neue Projekt.
 PROJEKT = None
+# Die offenen Vortraege des Projekts (6d, Reiter): Kennung -> {kennung,
+# vortrag (relativ zum Projekt), ablage, name, port, server}. Jeder hat
+# seine eigene Kennung und seinen eigenen Vorschau-Port; PROJEKT nennt
+# daneben den, mit dem das Projekt geoeffnet wurde (fuer die Adresse ohne
+# Huelle und alte Aufrufer). Ein Projektwechsel schliesst alle.
+OFFEN = {}
+REITER_MAX = 8
+# Wie viele Runden zugleich laufen duerfen, ueber alle Reiter: Jede haelt
+# eine Abfrage offen, und Chrome erlaubt sechs Verbindungen je Herkunft
+# (architekt, 6d) - drei lassen Platz fuer Probelauf und Speichern.
+RUNDEN_ZUGLEICH = 3
 PROJEKT_PRAEFIX = "/projekt/"
 KERN_PRAEFIX = "/kern/"
 WECHSEL = threading.Lock()
@@ -254,13 +265,77 @@ def vortragsordner(kennung):
     Seit 6a ist das Projekt der Ordner mit den Unterlagen (gelesen), die
     Ablage der Ordner des Vortrags darin (beschrieben, ueber ablage.py).
     Die Kennung steht fuer das Paar: Ein anderer Vortrag ist ein Wechsel."""
+    return offener(kennung)["ablage"]
+
+
+def offener(kennung):
+    """Der offene Vortrag zu dieser Kennung (6d: einer von mehreren)."""
     if not PROJEKT:
         raise Gewechselt("Kein Projekt offen.")
-    if not kennung or not secrets.compare_digest(str(kennung), PROJEKT["kennung"]):
-        raise Gewechselt("Das Projekt wurde gewechselt - bitte die Werkstatt neu laden.")
-    if not PROJEKT.get("ablage"):
+    if kennung:
+        for k, v in list(OFFEN.items()):
+            if secrets.compare_digest(str(kennung), k):
+                return v
+    if not OFFEN:
         raise Gewechselt("In diesem Projekt ist kein Vortrag offen.")
-    return PROJEKT["ablage"]
+    raise Gewechselt("Das Projekt wurde gewechselt oder der Reiter geschlossen - bitte neu laden.")
+
+
+def _eintrag(rel, name):
+    ablage = os.path.join(PROJEKT["ordner"], *rel.split("/")) if rel else PROJEKT["ordner"]
+    return {"kennung": secrets.token_urlsafe(9), "vortrag": rel, "ablage": ablage,
+            "name": name, "port": None, "server": None}
+
+
+def _vorschau_zu(eintrag):
+    srv = eintrag.get("server")
+    eintrag["server"] = None
+    if srv is not None:
+        threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
+
+
+def reiter_merken():
+    """Welche Vortraege offen sind, je Projekt - nur fuer ein vertrautes."""
+    if PROJEKT:
+        PJ.reiter_merken(PROJEKT["ordner"], [v["vortrag"] for v in OFFEN.values()])
+
+
+def reiter_auf(rel):
+    """Einen Vortrag des Projekts als Reiter oeffnen - oder den, der es
+    schon ist. Liefert seinen Eintrag."""
+    if not PROJEKT:
+        raise PJ.ProjektFehler("Kein Projekt offen.")
+    with WECHSEL:
+        for v in OFFEN.values():
+            if v["vortrag"] == rel:
+                return v
+        funde = A.vortraege_finden(PROJEKT["ordner"])
+        PROJEKT["vortraege"] = funde
+        namen = {f["rel"]: f["name"] for f in funde}
+        if rel not in namen:
+            raise PJ.ProjektFehler("Diesen Vortrag gibt es im Projekt nicht.")
+        if len(OFFEN) >= REITER_MAX:
+            raise PJ.ProjektFehler("Höchstens %d Vorträge zugleich offen - erst einen Reiter schließen."
+                                   % REITER_MAX)
+        v = _eintrag(rel, namen[rel])
+        OFFEN[v["kennung"]] = v
+        vorschau_starten()
+        reiter_merken()
+        PJ.aktiv_merken(PROJEKT["ordner"], rel)
+        return v
+
+
+def reiter_zu(kennung):
+    """Einen Reiter schliessen: seine Runden halten an, seine Proben und
+    seine Vorschau sind weg."""
+    with WECHSEL:
+        v = offener(kennung)
+        runden_anhalten(v["kennung"])
+        for nr in [n for n, e in PROBEN.items() if e[0] == v["kennung"]]:
+            PROBEN.pop(nr, None)
+        OFFEN.pop(v["kennung"], None)
+        _vorschau_zu(v)
+        reiter_merken()
 
 
 def nicht_im_programm(ordner):
@@ -292,10 +367,31 @@ def projekt_setzen(ordner, vortrag=None):
         zuletzt = PJ.aktiv(ordner)
         rel = zuletzt if zuletzt in namen else ("" if "" in namen else (funde[0]["rel"] if funde else None))
     ablage = (os.path.join(ordner, *rel.split("/")) if rel else ordner) if rel is not None else None
+    for alt in list(OFFEN.values()):
+        _vorschau_zu(alt)
+    OFFEN.clear()
     PROJEKT = {"ordner": ordner, "kennung": secrets.token_urlsafe(9),
                "name": os.path.basename(ordner), "ablage": ablage, "vortrag": rel,
                "vortrag_name": namen.get(rel) if rel is not None else None,
                "vortraege": funde}
+    # Die Reiter von zuletzt, soweit es die Vortraege noch gibt (6d) -
+    # in ihrer Reihenfolge, der gewaehlte mittendrin an seiner Stelle
+    if rel is not None:
+        gemerkt = []
+        for r in (PJ.reiter(ordner) or []):
+            if r in namen and r not in gemerkt:
+                gemerkt.append(r)
+        if rel not in gemerkt:
+            gemerkt.append(rel)
+        while len(gemerkt) > REITER_MAX:            # die aeltesten zuerst, nie den gewaehlten
+            del gemerkt[next(i for i, r in enumerate(gemerkt) if r != rel)]
+        for r in gemerkt:
+            if r == rel:
+                v = {"kennung": PROJEKT["kennung"], "vortrag": rel, "ablage": ablage,
+                     "name": namen[rel], "port": None, "server": None}
+            else:
+                v = _eintrag(r, namen[r])
+            OFFEN[v["kennung"]] = v
     A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
     # Nie beschrieben, auch nicht, wenn das Projekt sie enthaelt: der ganze
     # Programmordner in der portablen Fassung, sonst die Werkstatt selbst
@@ -305,6 +401,7 @@ def projekt_setzen(ordner, vortrag=None):
     PROBEN.clear()
     if rel is not None:
         PJ.aktiv_merken(ordner, rel)
+        reiter_merken()
     return PROJEKT
 
 
@@ -340,8 +437,12 @@ def runde_starten(daten, kennung):
         alt = RUNDEN.pop(fertige[0] if fertige else next(iter(RUNDEN)))
         alt["halt"].set()
     bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
-    ort = os.path.normcase(os.path.realpath(PROJEKT["ablage"])) \
-        if PROJEKT and PROJEKT.get("ablage") and PROJEKT["kennung"] == kennung else None
+    r["bau"] = bau
+    try:
+        eintrag = offener(kennung)
+    except Gewechselt:
+        eintrag = None
+    ort = os.path.normcase(os.path.realpath(eintrag["ablage"])) if eintrag else None
 
     def ereignis(e):
         if bau and ort and e.get("art") != "abgelehnt":
@@ -361,14 +462,14 @@ def runde_starten(daten, kennung):
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
             grenze, rest = bau_grenze(ort, bau)
-            if daten.get("lesen") and PROJEKT and PROJEKT["kennung"] == kennung and rest != 0:
+            if daten.get("lesen") and eintrag and eintrag["kennung"] in OFFEN and rest != 0:
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
                 mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
                         "obergrenze": grenze}
-                if bau and PROJEKT.get("vortrag") is not None:
+                if bau:
                     # Der Vortrag, der gerade entsteht, ist kein Material:
                     # in der Projektwurzel nur seine folien.js, sonst sein Ordner
-                    mehr["ausnehmen"] = [PROJEKT["vortrag"] or "folien.js"]
+                    mehr["ausnehmen"] = [eintrag["vortrag"] or "folien.js"]
             elif daten.get("lesen") and rest == 0:
                 # Die Grenze je Bau ist erreicht: diese Folie ohne Nachschlagen
                 ereignis({"art": "abgelehnt", "wollte": "lesen", "pfad": ".", "zeichen": 0,
@@ -420,16 +521,36 @@ def bau_grenze(ort, bau):
     return (min(je, rest) if je else rest), rest
 
 
-def runden_anhalten():
-    """Beim Projektwechsel: Was noch laeuft, haelt an."""
+def runden_anhalten(kennung=None):
+    """Beim Projektwechsel: Was noch laeuft, haelt an - beim Schliessen
+    eines Reiters nur, was zu ihm gehoert."""
     for r in list(RUNDEN.values()):
-        r["halt"].set()
+        if kennung is None or r["kennung"] == kennung:
+            r["halt"].set()
+
+
+def runde_erlaubt(daten, kennung):
+    """Darf diese Runde jetzt starten? Ein Satz, wenn nicht (6d).
+
+    Gebaut wird in einem Reiter zur Zeit (Kosten, Abo-Limit), und zugleich
+    laufen hoechstens RUNDEN_ZUGLEICH Runden - jede haelt eine Verbindung."""
+    laufend = [r for r in list(RUNDEN.values()) if not r["fertig"]]
+    if len(laufend) >= RUNDEN_ZUGLEICH:
+        return ("Es laufen schon %d Fragen in anderen Reitern - erst eine abwarten oder anhalten."
+                % len(laufend))
+    if isinstance(daten.get("bau"), str):
+        for r in laufend:
+            if r.get("bau") and r["kennung"] != kennung:
+                v = OFFEN.get(r["kennung"])
+                return ("Im Reiter „%s“ wird gerade ein Vortrag gebaut - gebaut wird in einem "
+                        "Reiter zur Zeit." % (v["name"] if v else "?"))
+    return None
 
 
 def probe_gilt(nr):
-    """Der Text einer Probe - nur, wenn sie zum offenen Projekt gehoert."""
+    """Der Text einer Probe - nur, wenn ihr Vortrag noch offen ist."""
     eintrag = PROBEN.get(nr)
-    if not eintrag or not PROJEKT or eintrag[0] != PROJEKT["kennung"]:
+    if not eintrag or not PROJEKT or eintrag[0] not in OFFEN:
         return None
     return eintrag[1]
 
@@ -442,29 +563,44 @@ WEB_ENDUNGEN = (".html", ".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".gif",
                 ".woff", ".woff2", ".ttf", ".ico")
 
 
-def vorschau_adresse():
-    return "http://127.0.0.1:%d%sindex.html" % (VORSCHAU_PORT or 0, PROJEKT_PRAEFIX)
+def vorschau_adresse(kennung=None):
+    v = OFFEN.get(kennung) if kennung else None
+    port = (v or {}).get("port") or VORSCHAU_PORT or 0
+    return "http://127.0.0.1:%d%sindex.html" % (port, PROJEKT_PRAEFIX)
 
 
-def werkstatt_adresse():
-    """Die Adresse des Fensters - mit Projekt oder fuer die Startseite."""
+def werkstatt_adresse(kennung=None, eingebettet=False):
+    """Die Adresse der Oberflaeche - fuer einen Vortrag (ohne Angabe: den,
+    mit dem das Projekt geoeffnet wurde) oder fuer die Startseite."""
     a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s" % (PORT or 0, TOKEN)
-    if PROJEKT and PROJEKT.get("ablage"):
-        a += "&vortrag=%s&v=%s" % (urllib.parse.quote(PROJEKT["kennung"]),
-                                   urllib.parse.quote(vorschau_adresse()))
+    k = kennung or (PROJEKT["kennung"] if PROJEKT and PROJEKT.get("ablage") else None)
+    if k and k in OFFEN:
+        a += "&vortrag=%s&v=%s" % (urllib.parse.quote(k), urllib.parse.quote(vorschau_adresse(k)))
+    if eingebettet:
+        a += "&eingebettet=1"
     return a
 
 
+def huelle_adresse():
+    """Das Fenster mit Reitern (6d): eine Huelle, darin ein Rahmen je Vortrag."""
+    return "http://127.0.0.1:%d/werkstatt/ui/huelle.html?t=%s" % (PORT or 0, TOKEN)
+
+
 def vorschau_starten():
-    """Den Vorschau-Dienst (neu) starten - auf einem neuen Port."""
+    """Jedem offenen Vortrag ohne Vorschau-Dienst einen starten - je
+    Vortrag ein eigener, neuer Port: Eine Vorschau bekommt so keine
+    Herkunft, unter der sie Dateien eines anderen Vortrags laden koennte."""
     global VORSCHAU_PORT, VORSCHAU_SERVER
-    alt = VORSCHAU_SERVER
-    port = freier_port()
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), VorschauDienst)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    VORSCHAU_PORT, VORSCHAU_SERVER = port, srv
-    if alt is not None:
-        threading.Thread(target=lambda: (alt.shutdown(), alt.server_close()), daemon=True).start()
+    for v in list(OFFEN.values()):
+        if v.get("server") is not None:
+            continue
+        port = freier_port()
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), VorschauDienst)
+        srv.kennung = v["kennung"]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        v["port"], v["server"] = port, srv
+    haupt = OFFEN.get(PROJEKT["kennung"]) if PROJEKT else None
+    VORSCHAU_PORT, VORSCHAU_SERVER = (haupt["port"], haupt["server"]) if haupt else (None, None)
 
 
 def projekt_wechseln(ordner, vortrag=None):
@@ -628,10 +764,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if "\x00" in rein or "\\" in rein or ":" in rein or \
                 any(t == ".." for t in rein.split("/")):
             return None
-        if rein.startswith(PROJEKT_PRAEFIX) and PROJEKT and PROJEKT.get("ablage") \
-                and not PJ.netzpfad(PROJEKT["ablage"]):
-            # /projekt/ ist die Ablage des offenen Vortrags - nie der Projektbaum
-            basis, rest = PROJEKT["ablage"], rein[len(PROJEKT_PRAEFIX):]
+        reiter = self._reiter() if rein.startswith(PROJEKT_PRAEFIX) else None
+        if reiter and not PJ.netzpfad(reiter["ablage"]):
+            # /projekt/ ist die Ablage dieses einen Vortrags - nie der Projektbaum
+            basis, rest = reiter["ablage"], rein[len(PROJEKT_PRAEFIX):]
         elif rein.startswith(KERN_PRAEFIX):
             basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
         elif rein.startswith(("/werkstatt/", "/docs/")):
@@ -642,6 +778,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if not unterhalb(voll, basis):
             return None
         return basis, voll
+
+    def _reiter(self):
+        """Welcher offene Vortrag unter /projekt/ liegt. Auf dem Hauptport
+        nur der einer abgelegten Probe (?probe=); die Vorschau ueberschreibt
+        das mit ihrem eigenen."""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        eintrag = PROBEN.get((frage.get("probe") or [""])[0])
+        return OFFEN.get(eintrag[0]) if eintrag and PROJEKT else None
 
     def translate_path(self, pfad):
         """Was aus den erlaubten Ordnern herauszeigt, landet auf einem
@@ -720,7 +864,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if unterhalb(voll, S.ordner()):
             return True
         # Ein Vortrag in der Projektwurzel: daneben liegen die Unterlagen
-        if PROJEKT and PROJEKT.get("vortrag") == "" and \
+        reiter = self._reiter()
+        if PROJEKT and reiter and reiter["vortrag"] == "" and \
                 os.path.normcase(basis) == os.path.normcase(os.path.realpath(PROJEKT["ordner"])):
             # Nur, was ein Vortrag laedt - nicht jede Datei mit Web-Endung:
             # loesung.html oder daten.js daneben sind Unterlagen
@@ -738,9 +883,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if getattr(self, "_probe_csp", False):
             self.send_header("Content-Security-Policy", PROBE_CSP)
         if self._eigener_port() == PORT:
-            # Den Hauptport bettet niemand ein, und die Werkstatt teilt ihr
+            # Den Hauptport bettet niemand ein ausser die Huelle mit den
+            # Reitern (6d, dieselbe Herkunft), und die Werkstatt teilt ihr
             # Fenster mit keinem Popup, das sich von dort hochhangeln koennte
-            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         super().end_headers()
 
@@ -781,6 +927,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return
             if pfad == "/api/projekte":
                 return self._projekte()
+            if pfad == "/api/reiter":
+                return self._reiter_liste()
             if pfad == "/api/ki":
                 return self._json(modellstand())
             if pfad == "/api/einstellungen":
@@ -868,10 +1016,59 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def _projekte(self):
         offen = None
         if PROJEKT:
+            # Der Vortrag dieses Reiters - nicht der, mit dem das Projekt aufging
+            hier = OFFEN.get(self._vortrag())
             offen = {"name": PROJEKT["name"], "ordner": PROJEKT["ordner"],
-                     "vortrag": PROJEKT.get("vortrag"), "vortrag_name": PROJEKT.get("vortrag_name"),
+                     "vortrag": hier["vortrag"] if hier else None,
+                     "vortrag_name": hier["name"] if hier else None,
+                     "offene": [v["vortrag"] for v in OFFEN.values()],
                      "vortraege": PROJEKT.get("vortraege") or []}
         return self._json({"offen": offen, "liste": PJ.liste()})
+
+    def _reiter_liste(self):
+        """Was die Huelle zeigt (6d): die offenen Vortraege mit ihren
+        Adressen, der zuletzt aktive, und die Startseite."""
+        reiter = [{"kennung": v["kennung"], "name": v["name"], "rel": v["vortrag"],
+                   "adresse": werkstatt_adresse(v["kennung"], eingebettet=True)}
+                  for v in OFFEN.values()]
+        aktiv = PJ.aktiv(PROJEKT["ordner"]) if PROJEKT else None
+        return self._json({
+            "projekt": PROJEKT["name"] if PROJEKT else None,
+            "reiter": reiter,
+            "aktiv": next((r["kennung"] for r in reiter if r["rel"] == aktiv),
+                          reiter[0]["kennung"] if reiter else None),
+            "start": "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s&eingebettet=1" % (PORT or 0, TOKEN),
+        })
+
+    def _reiter_tun(self):
+        """{tun: "auf", rel} | {tun: "zu", kennung} | {tun: "aktiv", kennung}"""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 10000)).decode("utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError
+        except ValueError:
+            self.send_error(400, "Erwartet wird ein Objekt.")
+            return
+        tun = daten.get("tun")
+        try:
+            if tun == "auf":
+                rel = str(daten.get("rel") or "").replace("\\", "/").strip("/")
+                v = reiter_auf(rel)
+                return self._json({"kennung": v["kennung"], "name": v["name"], "rel": v["vortrag"],
+                                   "adresse": werkstatt_adresse(v["kennung"], eingebettet=True)})
+            if tun == "zu":
+                reiter_zu(daten.get("kennung"))
+                return self._json({"ok": True})
+            if tun == "aktiv":
+                v = offener(daten.get("kennung"))
+                PJ.aktiv_merken(PROJEKT["ordner"], v["vortrag"])
+                return self._json({"ok": True})
+        except Gewechselt as e:
+            return self._json({"fehler": str(e)}, 409)
+        except PJ.ProjektFehler as e:
+            return self._json({"fehler": str(e)})
+        self.send_error(400, "Erwartet: tun = auf, zu oder aktiv")
 
     def _projekt(self):
         """Projekt oeffnen, neu anlegen oder vergessen.
@@ -925,6 +1122,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     # So, wie er auf der Platte heisst - die Suche findet ihn so
                     rel = os.path.relpath(os.path.realpath(ziel),
                                           os.path.realpath(PROJEKT["ordner"])).replace(os.sep, "/")
+                if daten.get("reiter"):
+                    # In der Huelle (6d): ein Reiter mehr, die anderen bleiben offen
+                    v = reiter_auf(rel)
+                    return self._json({"reiter": v["kennung"]})
                 return self._json({"adresse": projekt_wechseln(PROJEKT["ordner"], rel)})
         except A.AblageFehler as e:
             return self._json({"fehler": str(e)})
@@ -1130,15 +1331,16 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             self.send_error(400, str(e))
             return
+        v = OFFEN.get(vortrag) or {}
         self._json({
             "vortrag": vortrag,
-            "name": PROJEKT.get("vortrag_name") or PROJEKT["name"],
+            "name": v.get("name") or PROJEKT["name"],
             "projekt": PROJEKT["name"],
             "projektordner": PROJEKT["ordner"],
             "ordner": ordner,
-            # Die Vorschau liegt auf dem zweiten Port - eine Adresse auf
+            # Die Vorschau liegt auf ihrem eigenen Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
-            "vorschau": vorschau_adresse(),
+            "vorschau": vorschau_adresse(vortrag),
         })
 
     def _schluessel_setzen(self):
@@ -1277,6 +1479,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             K._pruefen(daten.get("system"), daten.get("nachricht"), daten.get("schema"))
         except K.AnfrageFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
+        nein = runde_erlaubt(daten, self._vortrag())
+        if nein:
+            return self._json({"ok": False, "fehler": nein})
         return self._json({"runde": runde_starten(daten, self._vortrag())})
 
     def _runde_stand(self):
@@ -1438,6 +1643,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/projekt":
             return self._projekt()
+        if pfad == "/api/reiter":
+            return self._reiter_tun()
         if pfad == "/api/schluessel":
             return self._schluessel_setzen()
         if pfad == "/api/verlauf":
@@ -1516,7 +1723,12 @@ class VorschauDienst(Dienst):
     """
 
     def _eigener_port(self):
-        return VORSCHAU_PORT
+        return self.server.server_address[1]
+
+    def _reiter(self):
+        # Diese Vorschau gehoert zu genau einem Vortrag - und nach dem
+        # Schliessen seines Reiters zu keinem mehr
+        return OFFEN.get(getattr(self.server, "kennung", None)) if PROJEKT else None
 
     def do_GET(self):
         self._probe_csp = False
@@ -1604,13 +1816,14 @@ def main():
     print("[werkstatt] " + ("Projekt: " + PROJEKT["ordner"] if PROJEKT
                             else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))
     print("[werkstatt] " + adresse)
+    print("[werkstatt] Reiter: " + huelle_adresse())
     if MODELLWEG is KA:
         print("[werkstatt] Modell ueber Claude Code (claude.ai-Abo): " +
               (KA.programm() or "claude nicht gefunden"))
     if a.kein_fenster:
         print("[werkstatt] Fenster nicht geoeffnet (--kein-fenster).")
     else:
-        print("[werkstatt] Fenster: " + fenster_oeffnen(adresse))
+        print("[werkstatt] Fenster: " + fenster_oeffnen(huelle_adresse()))
     print("[werkstatt] Beenden mit Strg+C.")
 
     try:

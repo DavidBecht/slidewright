@@ -181,8 +181,8 @@ def main():
         try:
             with urllib.request.urlopen(d.basis + "/werkstatt/ui/index.html", timeout=10) as a:
                 kopf = a.headers
-            pruefe("die Werkstatt laesst sich nicht einbetten",
-                   "frame-ancestors 'none'" in " ".join(kopf.get_all("Content-Security-Policy") or []), True)
+            pruefe("die Werkstatt laesst sich nur von sich selbst einbetten (6d: die Huelle)",
+                   "frame-ancestors 'self'" in " ".join(kopf.get_all("Content-Security-Policy") or []), True)
             pruefe("und teilt ihr Fenster mit keinem Popup",
                    kopf.get("Cross-Origin-Opener-Policy"), "same-origin")
         except urllib.error.HTTPError as e:

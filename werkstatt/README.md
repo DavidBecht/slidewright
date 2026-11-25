@@ -172,6 +172,13 @@ Geändert wird er rechts im Feld *Sprechzettel*, als Markdown.
 | **lokal** | `python host/lokal/werkstatt.py <vortrag>` | läuft |
 | **Tauri** | `python host/tauri/bauen.py` | läuft; Installer fehlt noch |
 
+Das lokale Gehäuse öffnet die Werkstatt in einer **Hülle mit Reitern**
+(`ui/huelle.html`, Fahrplan 6d): ein Rahmen je offenem Vortrag, jeder die
+ganze `index.html` mit `?eingebettet=1`. Die Hülle kennt nur die Reiter
+(`/api/reiter`); mit den Rahmen spricht sie per `postMessage`, nur mit
+derselben Herkunft. Ohne `eingebettet` läuft `index.html` wie immer —
+so laden sie die eingefrorenen Gehäuse und die Prüfungen.
+
 `ui/werkstatt.js` weiß nicht, wo es läuft. Alles Äußere geht durch
 `window.HOST`:
 
@@ -271,6 +278,7 @@ python werkstatt/test/pruefe.py ../pfad/zu/folien.js  # und weitere
 python host/lokal/pruefe_unterlagen.py                # Unterlagen, reines Python
 python host/lokal/pruefe_dienst.py                    # der laufende Dienst
 python werkstatt/test/pruefe_gehaeuse.py              # ein armes Gehäuse
+python werkstatt/test/pruefe_reiter.py                # mehrere Vorträge als Reiter
 ```
 
 **202 Prüfungen** insgesamt.

@@ -159,6 +159,63 @@ def main():
         pruefe("ohne Projekt gilt keine", W.probe_gilt("passt"), None)
         W.PROBEN.clear()
 
+        print("== Reiter: mehrere Vortraege in einem Dienst (6d)")
+        mehr = os.path.join(profil, "mehr")
+        for rel in ("a", os.path.join("tief", "b")):
+            os.makedirs(os.path.join(mehr, rel))
+            for n in ("index.html", "folien.js"):
+                io.open(os.path.join(mehr, rel, n), "w").write("folien.push({ titel: 'x' });" + chr(10))
+        W.PJ.vertrauen(mehr)
+        pr = W.projekt_setzen(mehr, "a")
+        pruefe("ein Vortrag offen", [v["vortrag"] for v in W.OFFEN.values()], ["a"])
+        try:
+            b = W.reiter_auf("tief/b")
+            pruefe("ein zweiter als Reiter: beide offen, eigene Kennung, eigener Port",
+                   (sorted(v["vortrag"] for v in W.OFFEN.values()), b["kennung"] != pr["kennung"],
+                    bool(b["port"]) and b["port"] != W.OFFEN[pr["kennung"]]["port"]), (["a", "tief/b"], True, True))
+            pruefe("... beide Kennungen gelten", (W.vortragsordner(pr["kennung"]), W.vortragsordner(b["kennung"])),
+                   (os.path.join(mehr, "a"), os.path.join(mehr, "tief", "b")))
+            pruefe("derselbe noch einmal: derselbe Reiter", W.reiter_auf("tief/b")["kennung"], b["kennung"])
+            wirft("einen, den es nicht gibt", W.PJ.ProjektFehler, lambda: W.reiter_auf("gibtsnicht"))
+            pruefe("gemerkt je Projekt", W.PJ.reiter(mehr), ["a", "tief/b"])
+            W.PROBEN["pb"] = (b["kennung"], "t")
+            W.PROBEN["pa"] = (pr["kennung"], "t")
+            W.RUNDEN["rb"] = {"kennung": b["kennung"], "fertig": False, "bau": "b1234",
+                              "halt": W.threading.Event()}
+            pruefe("gebaut wird in einem Reiter zur Zeit: der andere bekommt einen Satz",
+                   "gebaut" in (W.runde_erlaubt({"bau": "b9999"}, pr["kennung"]) or ""), True)
+            pruefe("... eine Frage ohne Bau geht", W.runde_erlaubt({}, pr["kennung"]), None)
+            pruefe("... und im selben Reiter weiterbauen auch", W.runde_erlaubt({"bau": "b1234"}, b["kennung"]), None)
+            W.RUNDEN["r2"] = {"kennung": pr["kennung"], "fertig": False, "halt": W.threading.Event()}
+            W.RUNDEN["r3"] = {"kennung": pr["kennung"], "fertig": False, "halt": W.threading.Event()}
+            pruefe("hoechstens drei Runden zugleich, ueber alle Reiter",
+                   "laufen schon 3" in (W.runde_erlaubt({}, pr["kennung"]) or ""), True)
+            W.reiter_zu(b["kennung"])
+            pruefe("Schliessen: seine Runde haelt an, die anderen nicht",
+                   (W.RUNDEN["rb"]["halt"].is_set(), W.RUNDEN["r2"]["halt"].is_set()), (True, False))
+            pruefe("... seine Proben sind weg, die anderen bleiben", sorted(W.PROBEN), ["pa"])
+            wirft("... seine Kennung gilt nicht mehr", W.Gewechselt, lambda: W.vortragsordner(b["kennung"]))
+            pruefe("... gemerkt nur noch der eine", W.PJ.reiter(mehr), ["a"])
+            W.reiter_auf("tief/b")
+            W.projekt_setzen(mehr)
+            pruefe("wieder geoeffnet: die gemerkten Reiter sind wieder da",
+                   sorted(v["vortrag"] for v in W.OFFEN.values()), ["a", "tief/b"])
+            W.projekt_setzen(mehr, "a")
+            for i in range(W.REITER_MAX + 1):
+                os.makedirs(os.path.join(mehr, "v%d" % i))
+                for n in ("index.html", "folien.js"):
+                    io.open(os.path.join(mehr, "v%d" % i, n), "w").write("folien.push({ titel: 'x' });" + chr(10))
+            for i in range(W.REITER_MAX - 2):
+                W.reiter_auf("v%d" % i)
+            pruefe("genau an der Grenze: %d Reiter" % W.REITER_MAX, len(W.OFFEN), W.REITER_MAX)
+            wirft("einer darueber: abgelehnt", W.PJ.ProjektFehler, lambda: W.reiter_auf("v%d" % W.REITER_MAX))
+        finally:
+            for v in list(W.OFFEN.values()):
+                W._vorschau_zu(v)
+            W.OFFEN.clear()
+            W.RUNDEN.clear()
+            W.PROBEN.clear()
+
         print("== Die portable Fassung: das Programm wird nicht beschrieben")
         W.GEBUENDELT = True
         wirft("die Vorlage im Programm wird kein Projekt", W.PJ.ProjektFehler,
