@@ -133,7 +133,10 @@
       return;
     }
     var stelle = reiter.indexOf(r);
-    api('reiter', { tun: 'zu', kennung: r.kennung }).then(function () {
+    api('reiter', { tun: 'zu', kennung: r.kennung }).then(function (d) {
+      // Nur, wenn der Dienst ihn wirklich geschlossen hat - sonst gilt
+      // seine Kennung weiter, und der Rahmen kaeme beim naechsten Laden wieder
+      if (!d || !d.ok) { r.fragt = false; zeichnen(); return laden(aktiv); }
       r.rahmen.remove();
       reiter = reiter.filter(function (x) { return x !== r; });
       var naechster = reiter[Math.min(stelle, reiter.length - 1)];

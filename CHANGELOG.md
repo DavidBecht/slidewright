@@ -13,7 +13,8 @@ neuen Reiter, der Wechsel lädt nichts neu — Ungespeichertes und laufende
 Fragen bleiben. ● heißt ungespeichert, ⟳ arbeitet; Schließen fragt dann
 noch einmal. Strg+Bild auf/ab blättert durch die Reiter. Welche offen
 waren, merkt sich die Werkstatt je Projekt. Gebaut wird ein ganzer
-Vortrag in einem Reiter zur Zeit.
+Vortrag in einem Reiter zur Zeit — auch wenn mehrere Reiter im selben
+Augenblick fragen.
 
 ### Sicherer: Löschen, Einfügen, Schreiben
 

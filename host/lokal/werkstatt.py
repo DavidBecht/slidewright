@@ -234,7 +234,7 @@ PROBE_CSP = ("default-src 'none'; "
              "font-src 'self' data: https://fonts.gstatic.com; "
              "img-src 'self' data: blob:; media-src 'self' data: blob:; "
              "connect-src 'none'; frame-src 'none'; worker-src 'none'; "
-             "form-action 'none'; base-uri 'none'")
+             "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
 def unterhalb(pfad, basis):
@@ -289,7 +289,7 @@ def _eintrag(rel, name):
 
 def _vorschau_zu(eintrag):
     srv = eintrag.get("server")
-    eintrag["server"] = None
+    eintrag["server"], eintrag["port"] = None, None
     if srv is not None:
         threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
 
@@ -297,7 +297,7 @@ def _vorschau_zu(eintrag):
 def reiter_merken():
     """Welche Vortraege offen sind, je Projekt - nur fuer ein vertrautes."""
     if PROJEKT:
-        PJ.reiter_merken(PROJEKT["ordner"], [v["vortrag"] for v in OFFEN.values()])
+        PJ.reiter_merken(PROJEKT["ordner"], [v["vortrag"] for v in list(OFFEN.values())])
 
 
 def reiter_auf(rel):
@@ -331,7 +331,7 @@ def reiter_zu(kennung):
     with WECHSEL:
         v = offener(kennung)
         runden_anhalten(v["kennung"])
-        for nr in [n for n, e in PROBEN.items() if e[0] == v["kennung"]]:
+        for nr in [n for n, e in list(PROBEN.items()) if e[0] == v["kennung"]]:
             PROBEN.pop(nr, None)
         OFFEN.pop(v["kennung"], None)
         _vorschau_zu(v)
@@ -343,6 +343,12 @@ def nicht_im_programm(ordner):
     if GEBUENDELT and unterhalb(ordner, WURZEL):
         raise PJ.ProjektFehler("Dieser Ordner gehoert zum Programm und wird nicht beschrieben. "
                                "Ein eigener Vortrag entsteht in einem Projekt mit „Neuer Vortrag“.")
+
+
+def sperren_setzen():
+    A.sperren_setzen([WURZEL] if GEBUENDELT else
+                     [os.path.join(WURZEL, d) for d in ("kern", "werkstatt", "host", "docs",
+                                                         "werkzeug", "design_template", ".git")])
 
 
 def projekt_setzen(ordner, vortrag=None):
@@ -357,6 +363,11 @@ def projekt_setzen(ordner, vortrag=None):
     nicht_im_programm(ordner)
     if not os.path.isdir(ordner):
         raise PJ.ProjektFehler("Diesen Ordner gibt es nicht.")
+    # Nie beschrieben, auch nicht, wenn das Projekt sie enthaelt: der ganze
+    # Programmordner in der portablen Fassung, sonst die Werkstatt selbst.
+    # Vor der Suche - sonst fand das erste Oeffnen nach dem Start die
+    # vorlage/ des Programms als Vortrag (sicherheits-pruefer, 6d)
+    sperren_setzen()
     funde = A.vortraege_finden(ordner)
     namen = {f["rel"]: f["name"] for f in funde}
     if vortrag is not None:
@@ -393,11 +404,6 @@ def projekt_setzen(ordner, vortrag=None):
                 v = _eintrag(r, namen[r])
             OFFEN[v["kennung"]] = v
     A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
-    # Nie beschrieben, auch nicht, wenn das Projekt sie enthaelt: der ganze
-    # Programmordner in der portablen Fassung, sonst die Werkstatt selbst
-    A.sperren_setzen([WURZEL] if GEBUENDELT else
-                     [os.path.join(WURZEL, d) for d in ("kern", "werkstatt", "host", "docs",
-                                                         "werkzeug", "design_template", ".git")])
     PROBEN.clear()
     if rel is not None:
         PJ.aktiv_merken(ordner, rel)
@@ -420,24 +426,36 @@ def ordner_zum_start(angabe):
 # Laufende und fertige Runden - die letzten paar, im Speicher
 RUNDEN = {}
 RUNDEN_MAX = 8
+RUNDEN_SPERRE = threading.Lock()
 EREIGNISSE_MAX = 500                      # Lesevorgaenge je Runde, fuer jeden Weg
 LESEN_MIN, LESEN_MAX = 1000, 10_000_000
 
 
+class RundeAbgelehnt(Exception):
+    """Diese Runde darf jetzt nicht starten - mit Satz (runde_erlaubt)."""
+
+
 def runde_starten(daten, kennung):
-    """Startet eine Anfrage in einem eigenen Thread. Liefert ihre Nummer."""
+    """Startet eine Anfrage in einem eigenen Thread. Liefert ihre Nummer.
+
+    Ob sie darf und ihr Eintrag geschehen unter einer Sperre: Sonst
+    starteten zwoelf gleichzeitige Anfragen zehn Runden statt drei, und in
+    drei Reitern wurde zugleich gebaut (sicherheits-pruefer, 6d)."""
     nr = secrets.token_urlsafe(9)
-    r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None,
-         "halt": threading.Event(), "bescheid": threading.Condition()}
-    RUNDEN[nr] = r
-    # Verdraengt werden zuerst fertige Runden - eine laufende anzuhalten,
-    # weil daneben gebaut wird, waere ein Fehler, der sicher eintritt
-    while len(RUNDEN) > RUNDEN_MAX:
-        fertige = [k for k, v in RUNDEN.items() if v["fertig"] and k != nr]
-        alt = RUNDEN.pop(fertige[0] if fertige else next(iter(RUNDEN)))
-        alt["halt"].set()
     bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
-    r["bau"] = bau
+    r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None, "bau": bau,
+         "halt": threading.Event(), "bescheid": threading.Condition()}
+    with RUNDEN_SPERRE:
+        nein = runde_erlaubt(daten, kennung)
+        if nein:
+            raise RundeAbgelehnt(nein)
+        RUNDEN[nr] = r
+        # Verdraengt werden zuerst fertige Runden - eine laufende anzuhalten,
+        # weil daneben gebaut wird, waere ein Fehler, der sicher eintritt
+        while len(RUNDEN) > RUNDEN_MAX:
+            fertige = [k for k, v in RUNDEN.items() if v["fertig"] and k != nr]
+            alt = RUNDEN.pop(fertige[0] if fertige else next(iter(RUNDEN)))
+            alt["halt"].set()
     try:
         eintrag = offener(kennung)
     except Gewechselt:
@@ -493,7 +511,14 @@ def runde_starten(daten, kennung):
             r["fertig"] = True
             r["bescheid"].notify_all()
 
-    threading.Thread(target=laufen, daemon=True).start()
+    try:
+        threading.Thread(target=laufen, daemon=True).start()
+    except BaseException:
+        # Eine Runde ohne Thread bliebe "laufend" und sperrte die Grenze
+        with r["bescheid"]:
+            r["ergebnis"] = {"ok": False, "fehler": "Die Runde liess sich nicht starten."}
+            r["fertig"] = True
+        raise
     return nr
 
 
@@ -547,10 +572,13 @@ def runde_erlaubt(daten, kennung):
     return None
 
 
-def probe_gilt(nr):
-    """Der Text einer Probe - nur, wenn ihr Vortrag noch offen ist."""
+def probe_gilt(nr, kennung=None):
+    """Der Text einer Probe - nur, wenn ihr Vortrag noch offen ist, und mit
+    kennung nur fuer genau diesen Vortrag (sicherheits-pruefer, 6d)."""
     eintrag = PROBEN.get(nr)
     if not eintrag or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    if kennung is not None and eintrag[0] != kennung:
         return None
     return eintrag[1]
 
@@ -564,8 +592,14 @@ WEB_ENDUNGEN = (".html", ".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".gif",
 
 
 def vorschau_adresse(kennung=None):
-    v = OFFEN.get(kennung) if kennung else None
-    port = (v or {}).get("port") or VORSCHAU_PORT or 0
+    """Ohne eigenen Port keine Adresse - nie die eines anderen Reiters
+    (sicherheits-pruefer, 6d)."""
+    if kennung:
+        port = (OFFEN.get(kennung) or {}).get("port")
+        if not port:
+            return None
+    else:
+        port = VORSCHAU_PORT or 0
     return "http://127.0.0.1:%d%sindex.html" % (port, PROJEKT_PRAEFIX)
 
 
@@ -575,7 +609,10 @@ def werkstatt_adresse(kennung=None, eingebettet=False):
     a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s" % (PORT or 0, TOKEN)
     k = kennung or (PROJEKT["kennung"] if PROJEKT and PROJEKT.get("ablage") else None)
     if k and k in OFFEN:
-        a += "&vortrag=%s&v=%s" % (urllib.parse.quote(k), urllib.parse.quote(vorschau_adresse(k)))
+        a += "&vortrag=%s" % urllib.parse.quote(k)
+        v = vorschau_adresse(k)
+        if v:
+            a += "&v=" + urllib.parse.quote(v)
     if eingebettet:
         a += "&eingebettet=1"
     return a
@@ -880,13 +917,19 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         # Jede Antwort auf eine Adresse mit ?probe= bekommt die enge CSP -
         # nicht nur ".../index.html". Sonst lieferten INDEX.HTML oder die
         # Ordneradresse dieselbe Seite ohne sie aus (sicherheits-pruefer).
-        if getattr(self, "_probe_csp", False):
+        probe = getattr(self, "_probe_csp", False)
+        if probe:
             self.send_header("Content-Security-Policy", PROBE_CSP)
         if self._eigener_port() == PORT:
-            # Den Hauptport bettet niemand ein ausser die Huelle mit den
-            # Reitern (6d, dieselbe Herkunft), und die Werkstatt teilt ihr
-            # Fenster mit keinem Popup, das sich von dort hochhangeln koennte
-            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+            # Den Hauptport bettet niemand ein - nur die Werkstatt selbst
+            # darf in die Huelle mit den Reitern (6d, dieselbe Herkunft).
+            # Eine Probe nie: Ohne sandbox gerahmt, liefe ungepruefter Code
+            # beim Elternfenster und laese den Token (sicherheits-pruefer, 6d).
+            # Und die Werkstatt teilt ihr Fenster mit keinem Popup.
+            pfad = urllib.parse.urlparse(self.path).path
+            eigen = pfad == "/werkstatt/ui/index.html" and not probe
+            self.send_header("Content-Security-Policy",
+                             "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         super().end_headers()
 
@@ -1027,10 +1070,15 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     def _reiter_liste(self):
         """Was die Huelle zeigt (6d): die offenen Vortraege mit ihren
-        Adressen, der zuletzt aktive, und die Startseite."""
+        Adressen, der zuletzt aktive, und die Startseite. Unter der Sperre
+        des Wechsels - mitten darin haette ein Reiter noch keinen Port."""
+        with WECHSEL:
+            return self._reiter_liste_ohne_sperre()
+
+    def _reiter_liste_ohne_sperre(self):
         reiter = [{"kennung": v["kennung"], "name": v["name"], "rel": v["vortrag"],
                    "adresse": werkstatt_adresse(v["kennung"], eingebettet=True)}
-                  for v in OFFEN.values()]
+                  for v in list(OFFEN.values())]
         aktiv = PJ.aktiv(PROJEKT["ordner"]) if PROJEKT else None
         return self._json({
             "projekt": PROJEKT["name"] if PROJEKT else None,
@@ -1479,10 +1527,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             K._pruefen(daten.get("system"), daten.get("nachricht"), daten.get("schema"))
         except K.AnfrageFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
-        nein = runde_erlaubt(daten, self._vortrag())
-        if nein:
-            return self._json({"ok": False, "fehler": nein})
-        return self._json({"runde": runde_starten(daten, self._vortrag())})
+        try:
+            return self._json({"runde": runde_starten(daten, self._vortrag())})
+        except RundeAbgelehnt as e:
+            return self._json({"ok": False, "fehler": str(e)})
 
     def _runde_stand(self):
         """Neue Ereignisse ab Nummer `ab` - wartet bis zu 8 s darauf.
@@ -1548,7 +1596,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             vortrag = self._vortrag()
             vortragsordner(vortrag)
             folie = int((frage.get("folie") or ["1"])[0])
-            if probe_gilt(nr) is None:
+            if probe_gilt(nr, vortrag) is None:
                 raise ValueError("Diese Probe gibt es nicht (mehr).")
         except Exception as e:
             return self._json({"ok": False, "fehler": [str(e)]})
@@ -1751,10 +1799,21 @@ class VorschauDienst(Dienst):
         self.send_error(405)
 
 
+# Jeder Vorschau-Port nur einmal je Dienst: Bekaeme ein neuer Reiter den
+# Port eines geschlossenen, zeigte ein alter Rahmen den fremden Vortrag
+# (sicherheits-pruefer, 6d)
+BENUTZTE_PORTS = set()
+
+
 def freier_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    for _ in range(50):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        if port not in BENUTZTE_PORTS:
+            BENUTZTE_PORTS.add(port)
+            return port
+    raise OSError("kein freier Port")
 
 
 def fenster_oeffnen(adresse):

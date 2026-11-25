@@ -1134,7 +1134,12 @@ sich lauffähig:
   Reiter, gebaut wird in einem zur Zeit (`runde_erlaubt`); das hält die
   Verbindungen unter sechs, mit weniger Umbau. Gemessen vorher: Chrome
   drosselt versteckte Rahmen derselben Herkunft nicht, fremde (die
-  Vorschau) auf etwa 1/s. Geprüft in `pruefe_reiter.py`.
+  Vorschau) auf etwa 1/s. Geprüft in `pruefe_reiter.py`. Vom
+  `sicherheits-pruefer` geprüft (kein hoher Befund) und nachgebessert:
+  `frame-ancestors 'self'` nur noch für `index.html` der Werkstatt, nie
+  für eine Probe; die Rundengrenzen unter einer Sperre; eine Probe gilt
+  nur für ihren eigenen Reiter; kein Vorschau-Port wird geliehen oder
+  zweimal vergeben (siehe *Was im Weg steht*).
 
 **Messlauf 6b** (24. November 2026, Abo, `claude-opus-5-5`): Skript 2 161
 Zeichen, Übung 176. Gliederung mit 8 Folien in 36 s, auf 5 gekürzt, gebaut
@@ -1260,6 +1265,20 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Eine Lockerung gilt für alles, was denselben Kopf bekommt**
+  (sicherheits-pruefer, 6d). Damit die Hülle die Werkstatt rahmen kann,
+  wurde `frame-ancestors 'none'` zu `'self'` — für jede Antwort des
+  Hauptports, auch für die Probe-Seite eines ungeprüften Vorschlags.
+  Ohne `sandbox` gerahmt, läse ihr Code den Token aus `parent.location`.
+  Kein Code tat das, aber die Schutzschicht war weg. Jetzt `'self'` nur
+  für `/werkstatt/ui/index.html`, sonst `'none'`, und die Probe-CSP sagt
+  es selbst noch einmal.
+- **Eine Grenze, die erst prüft und dann einträgt, ist keine.** Zwölf
+  gleichzeitige Anfragen starteten zehn Runden statt drei, in drei
+  Reitern wurde zugleich gebaut, und die Verdrängung warf mitten in der
+  Schleife — eine Runde ohne Thread blieb für immer „laufend“. Jetzt
+  geschieht beides unter `RUNDEN_SPERRE`; `pruefe_werkstatt.py` lässt
+  dafür Fäden an einer Schranke losrennen.
 - **Löschen nimmt ganze Zeilen mit** (sicherheits-pruefer, 6c). Aus
   `folien.push({…}); var geheim = 1;` verschwand auch die Variable, und
   unter einem `if (false)` ohne Klammern hing danach die *nächste* Folie
@@ -1351,7 +1370,8 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 - **Offen** (niedrig, bestand vor 5a): Jede Webseite kann eine Datei vom
   Vorschau-Port per `<script src>` einbinden, wenn sie den Port errät —
   aktuelles Chrome/Edge dämpft das (Private Network Access). Die Kennung
-  in die Adresse der Vorschau zu nehmen, würde es schließen.
+  in die Adresse der Vorschau zu nehmen, würde es schließen. Seit 6d
+  sind es bis zu acht solcher Ports statt einem.
 - **Der normalisierte Pfad ist für Vergleiche, nicht für Sätze.**
   `normcase` macht unter Windows alles klein — die Rückfrage hieß dann
   „„desktop“ ist ein Sammelordner“. Für das, was der Nutzer liest, den

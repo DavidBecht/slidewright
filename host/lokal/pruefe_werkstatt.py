@@ -137,6 +137,9 @@ def main():
         pruefe("sicherer_pfad endet auf folien.js",
                W.sicherer_pfad(zweite).endswith(os.path.join("vorlage", "folien.js")), True)
         W.PORT, W.VORSCHAU_PORT = 1234, 5678
+        pruefe("ohne eigenen Vorschau-Port: keine Vorschau in der Adresse (6d)",
+               "&v=" in W.werkstatt_adresse(), False)
+        W.OFFEN[zweite]["port"] = 5678
         a = W.werkstatt_adresse()
         pruefe("mit Projekt: Kennung und Vorschau in der Adresse",
                "vortrag=" + zweite in a and "5678" in a and "/projekt/index.html" in
@@ -175,6 +178,12 @@ def main():
                     bool(b["port"]) and b["port"] != W.OFFEN[pr["kennung"]]["port"]), (["a", "tief/b"], True, True))
             pruefe("... beide Kennungen gelten", (W.vortragsordner(pr["kennung"]), W.vortragsordner(b["kennung"])),
                    (os.path.join(mehr, "a"), os.path.join(mehr, "tief", "b")))
+            W.PROBEN["pb0"] = (b["kennung"], "t")
+            pruefe("eine Probe gilt nur fuer ihren eigenen Reiter (sicherheits-pruefer, 6d)",
+                   (W.probe_gilt("pb0", b["kennung"]), W.probe_gilt("pb0", pr["kennung"])), ("t", None))
+            W.PROBEN.clear()
+            pruefe("ohne eigenen Port keine Vorschau-Adresse, auch nicht die eines anderen",
+                   W.vorschau_adresse("gibtsnicht"), None)
             pruefe("derselbe noch einmal: derselbe Reiter", W.reiter_auf("tief/b")["kennung"], b["kennung"])
             wirft("einen, den es nicht gibt", W.PJ.ProjektFehler, lambda: W.reiter_auf("gibtsnicht"))
             pruefe("gemerkt je Projekt", W.PJ.reiter(mehr), ["a", "tief/b"])
@@ -209,6 +218,67 @@ def main():
                 W.reiter_auf("v%d" % i)
             pruefe("genau an der Grenze: %d Reiter" % W.REITER_MAX, len(W.OFFEN), W.REITER_MAX)
             wirft("einer darueber: abgelehnt", W.PJ.ProjektFehler, lambda: W.reiter_auf("v%d" % W.REITER_MAX))
+            ports = [v["port"] for v in W.OFFEN.values()]
+            pruefe("jeder Reiter einen eigenen Port", len(set(ports)), len(ports))
+            alt_port = W.OFFEN[b["kennung"]]["port"] if b["kennung"] in W.OFFEN else None
+            neu = [W.freier_port() for _ in range(20)]
+            pruefe("kein Port wird je Dienst zweimal vergeben",
+                   (len(set(neu)), any(p in ports for p in neu)), (20, False))
+
+            print("== Grenzen unter gleichzeitigen Anfragen (sicherheits-pruefer, 6d)")
+            W.RUNDEN.clear()
+            los = W.threading.Event()
+
+            class Haengt:
+                def anfragen(self, system, nachricht, schema, halt=None):
+                    los.wait(20)
+                    return {"antwort": {}}
+            vorher_weg = W.MODELLWEG
+            W.MODELLWEG = Haengt()
+            try:
+                kennungen = list(W.OFFEN)
+                schranke = W.threading.Barrier(len(kennungen))
+                gestartet, abgelehnt, sonst = [], [], []
+
+                def fragen(i):
+                    schranke.wait()
+                    try:
+                        gestartet.append(W.runde_starten({"bau": "b%05d" % i}, kennungen[i % len(kennungen)]))
+                    except W.RundeAbgelehnt:
+                        abgelehnt.append(i)
+                    except Exception as e:           # noqa: BLE001
+                        sonst.append(repr(e))
+                faeden = [W.threading.Thread(target=fragen, args=(i,)) for i in range(len(kennungen))]
+                for f in faeden:
+                    f.start()
+                for f in faeden:
+                    f.join(20)
+                bauend = {r["kennung"] for r in W.RUNDEN.values() if r.get("bau") and not r["fertig"]}
+                pruefe("in %d Reitern zugleich bauen: genau einer baut, die anderen bekommen einen Satz"
+                       % len(kennungen), (len(gestartet), len(abgelehnt), sonst, len(bauend)),
+                       (1, len(kennungen) - 1, [], 1))
+                W.RUNDEN.clear()
+                gestartet[:], abgelehnt[:], sonst[:] = [], [], []
+                schranke = W.threading.Barrier(12)
+
+                def frage_ohne_bau(i):
+                    schranke.wait()
+                    try:
+                        gestartet.append(W.runde_starten({}, kennungen[i % len(kennungen)]))
+                    except W.RundeAbgelehnt:
+                        abgelehnt.append(i)
+                    except Exception as e:           # noqa: BLE001
+                        sonst.append(repr(e))
+                faeden = [W.threading.Thread(target=frage_ohne_bau, args=(i,)) for i in range(12)]
+                for f in faeden:
+                    f.start()
+                for f in faeden:
+                    f.join(20)
+                pruefe("zwoelf Fragen zugleich: genau %d laufen" % W.RUNDEN_ZUGLEICH,
+                       (len(gestartet), len(abgelehnt), sonst), (W.RUNDEN_ZUGLEICH, 12 - W.RUNDEN_ZUGLEICH, []))
+            finally:
+                los.set()
+                W.MODELLWEG = vorher_weg
         finally:
             for v in list(W.OFFEN.values()):
                 W._vorschau_zu(v)
