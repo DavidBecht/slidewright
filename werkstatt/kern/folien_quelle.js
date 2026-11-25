@@ -601,12 +601,27 @@
     neu = text.slice(0, pos) + stueck + text.slice(pos);
     var danach = bloecke(neu);
     var nr = nach + 1;
+    // Was schuetzt: ein Block mehr, an seiner Stelle genau dieses Objekt,
+    // und jeder alte Block byte-gleich an seiner (um eins versetzten) Stelle
     if (danach.length !== liste.length + 1 ||
         neu.slice(danach[nr].objStart, danach[nr].objEnde + 1) !== objekt ||
-        neu.slice(0, pos) + neu.slice(pos + stueck.length) !== text) {
+        !gleicheBloecke(text, liste, neu, danach, nr)) {
       throw new Error('Die neue Folie reicht ueber ihr Objekt hinaus.');
     }
     return neu;
+  }
+
+  /** Stehen die alten Bloecke unveraendert im neuen Text - bis auf den
+      an Stelle `luecke` (eingefuegt) bzw. ohne ihn (geloescht)? */
+  function gleicheBloecke(alt, altListe, neu, neuListe, luecke) {
+    var mehr = neuListe.length - altListe.length;       // +1 eingefuegt, -1 geloescht
+    for (var i = 0; i < altListe.length; i++) {
+      if (mehr < 0 && i === luecke) continue;
+      var j = i < luecke ? i : i + mehr;
+      if (!neuListe[j] || alt.slice(altListe[i].start, altListe[i].ende + 1) !==
+          neu.slice(neuListe[j].start, neuListe[j].ende + 1)) return false;
+    }
+    return true;
   }
 
   /**
@@ -616,10 +631,33 @@
    */
   function loeschen(text, nr) {
     var liste = bloecke(text);
-    if (!liste[nr]) throw new Error('Ungueltige Position.');
+    var b = liste[nr];
+    if (!b) throw new Error('Ungueltige Position.');
     if (liste.length === 1) throw new Error('Die letzte Folie bleibt.');
-    var bereich = blockBereich(text, liste[nr]);
-    return text.slice(0, bereich.start) + text.slice(bereich.ende);
+    var bereich = blockBereich(text, b);
+    // Geloescht wird ganze Zeilen - also nur, wenn auf ihnen nichts steht
+    // als dieser Block: kein Code davor oder dahinter, der mitginge
+    // (sicherheits-pruefer, 6c), und kein if/else/=>/Komma davor, an dem
+    // danach die naechste Folie haengen wuerde
+    var zeileEnde = text.indexOf('\n', b.ende);
+    var rest = text.slice(b.ende + 1, zeileEnde < 0 ? text.length : zeileEnde);
+    if (!/^[ \t]*$/.test(text.slice(bereich.start, b.start)) || !/^\s*(\/\/.*)?$/.test(rest)) {
+      throw new Error('Diese Folie teilt sich ihre Zeile mit anderem Code - nur im Quelltext löschbar.');
+    }
+    var maske = codeMaske(text);
+    for (var i = bereich.start - 1; i >= 0; i--) {
+      if (!maske[i] || /\s/.test(text[i])) continue;
+      if (';{}'.indexOf(text[i]) < 0) {
+        throw new Error('Vor dieser Folie steht Code, der zu ihr gehört - nur im Quelltext löschbar.');
+      }
+      break;
+    }
+    var neu = text.slice(0, bereich.start) + text.slice(bereich.ende);
+    var danach = bloecke(neu);
+    if (danach.length !== liste.length - 1 || !gleicheBloecke(text, liste, neu, danach, nr)) {
+      throw new Error('Nach dem Löschen stimmen die übrigen Folien nicht mehr.');
+    }
+    return neu;
   }
 
   /**

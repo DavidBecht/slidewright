@@ -32,6 +32,18 @@
 
   function alsJson(r) { return r.json(); }
 
+  /** SHA-256 eines Texts als Hex - oder '' ohne Text oder ohne crypto.subtle. */
+  function pruefsumme(text) {
+    if (typeof text !== 'string' || !(window.crypto && crypto.subtle && window.TextEncoder)) {
+      return Promise.resolve('');
+    }
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) {
+        return ('0' + x.toString(16)).slice(-2);
+      }).join('');
+    });
+  }
+
   window.HOST = {
     name: 'lokal',
 
@@ -62,12 +74,17 @@
       return api('folien').then(function (r) { return r.text(); });
     },
 
-    /** grund landet im Namen des Schnappschusses: 'hand', 'ki', … */
-    schreiben: function (text, grund) {
-      return api('folien', '&grund=' + encodeURIComponent(grund || 'hand'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: text
+    /** grund landet im Namen des Schnappschusses: 'hand', 'ki', …
+        basis: der Text, auf dem die Aenderung gerechnet ist. Steht auf
+        der Platte inzwischen etwas anderes (Editor, git), lehnt der Dienst
+        mit 409 ab, statt es still zu ueberschreiben. */
+    schreiben: function (text, grund, basis) {
+      return pruefsumme(basis).then(function (summe) {
+        var kopf = { 'Content-Type': 'text/plain; charset=utf-8' };
+        if (summe) kopf['X-Basis'] = summe;
+        return api('folien', '&grund=' + encodeURIComponent(grund || 'hand'), {
+          method: 'POST', headers: kopf, body: text
+        });
       }).then(function () {});
     },
 

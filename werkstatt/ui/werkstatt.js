@@ -7,7 +7,7 @@
  *   HOST.vortragName() Anzeigename
  *   HOST.vorschauUrl() Adresse der index.html des Vortrags
  *   HOST.lesen()       -> Promise<string>  Inhalt von folien.js
- *   HOST.schreiben(t, grund) -> Promise<void>
+ *   HOST.schreiben(t, grund, basis?) -> Promise<void>   (409, wenn basis nicht mehr auf der Platte steht)
  *   HOST.dunkel()      -> bool             dunkles Thema?  (freiwillig)
  *
  * Freiwillig, je nach Gehaeuse:
@@ -790,7 +790,7 @@
       melden('Nicht gespeichert: ' + p.grund, 'schlecht');
       return Promise.resolve(false);
     }
-    return HOST.schreiben(neuerText, grund || 'hand').then(function () {
+    return HOST.schreiben(neuerText, grund || 'hand', quelltext).then(function () {
       quelltext = neuerText;
       folien = FQ.lesen(quelltext);
       zeichneListe();
@@ -1072,8 +1072,13 @@
     HOST.chatLesen().then(function (liste) {
       if (!liste || !liste.length) return;
       kiBisher = liste.map(function (r) {
-        return { folieNr: r.folie ? r.folie - 1 : -1, wunsch: r.wunsch || '', antwort: r.antwort || '',
-                 ergebnis: r.ergebnis || '', zeit: r.zeit || '', gelesen: r.gelesen || [] };
+        // .slidewright/ reist mit einem weitergegebenen Projekt mit - hart
+        // in Form bringen (sicherheits-pruefer, 6c: eine Zahl als ergebnis
+        // liess chatNummern nach dem Schreiben werfen)
+        var text = function (x) { return typeof x === 'string' ? x : ''; };
+        return { folieNr: Number.isInteger(r.folie) && r.folie >= 1 ? r.folie - 1 : -1,
+                 wunsch: text(r.wunsch), antwort: text(r.antwort), ergebnis: text(r.ergebnis),
+                 zeit: text(r.zeit), gelesen: Array.isArray(r.gelesen) ? r.gelesen : [] };
       }).concat(kiBisher);
       var trenner = document.createElement('p');
       trenner.className = 'leer geladen';
@@ -1627,6 +1632,7 @@
         }
         anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen', g.erwartet).then(function (ok) {
           if (ok) {
+            if (runde) runde.ergebnis = 'übernommen';
             // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
             var nr = lage.folieNr;
             if (g.art === 'einfuegen') {
@@ -1636,7 +1642,7 @@
               chatNummern(function (n) { return n === nr ? -1 : n > nr ? n - 1 : n; });
               gehe(Math.min(nr, folien.length - 1), 0);
             }
-            if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }
+            if (runde) chatSpeichern();
             erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
             verlaufLaden();
           }
@@ -1645,7 +1651,8 @@
 
       // Gerendert wird die neue Folie, beim Loeschen die, die nachrueckt
       probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
-        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : lage.folieNr, befund, bild, ja);
+        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : lage.folieNr, befund, bild, ja,
+        g.erwartet);
     }
 
     var fuss = document.createElement('div');
@@ -1664,7 +1671,7 @@
       senden. Deshalb laeuft er im Gehaeuse, in einem eigenen Chrome ohne
       Netz (host/lokal/probelauf.py). Zurueck kommen der Befund der Engine
       und ein Bild der Folie - kein laufender Code. */
-  function probePruefen(neuText, folieNr, befund, bild, ja) {
+  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet) {
     befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
     HOST.probe(neuText, folieNr + 1).then(function (r) {
       if (r.bild) {
@@ -1681,7 +1688,17 @@
           : 'Die Seite baut sich mit diesem Vorschlag nicht auf.';
         return;
       }
-      var b = r.befunde[folieNr] || {};
+      // Zur Laufzeit so viele Folien wie gezaehlt - sonst steckt eine
+      // zweite im Vorschlag, die keine Zaehlung sieht (sicherheits-pruefer, 6c)
+      if (!Array.isArray(r.befunde) || !r.befunde[folieNr] ||
+          (erwartet !== undefined && r.befunde.length !== erwartet)) {
+        befund.className = 'befund schlecht';
+        befund.textContent = 'Im Probelauf stehen ' + (Array.isArray(r.befunde) ? r.befunde.length : 0) +
+          ' Folien, erwartet waren ' + (erwartet !== undefined ? erwartet : folieNr + 1) +
+          ' - nicht übernehmbar.';
+        return;
+      }
+      var b = r.befunde[folieNr];
       var teile = [];
       if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
       if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
@@ -3003,7 +3020,7 @@
         throw new Error('Der ganze Satz läuft nicht: ' + (fehler.join(' · ') ||
           (r.befunde ? r.befunde.length + ' statt ' + objekte.length + ' Folien' : 'baut sich nicht auf')));
       }
-      return HOST.schreiben(text, 'bau');
+      return HOST.schreiben(text, 'bau', quelltext);
     }).then(function () {
       quelltext = text;
       folien = FQ.lesen(quelltext);

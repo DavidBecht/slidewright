@@ -247,6 +247,19 @@
    * Fuer das Aendern (antwortPruefen) und das Bauen (bau.js) dieselbe Stelle.
    */
   function inhaltPruefen(f, altObj, o) {
+    // Eine Folie fasst die Liste der Folien nicht an: folien.push im
+    // Objekt waere eine zweite Folie, die keine Zaehlung sieht
+    // (sicherheits-pruefer, 6c)
+    var fm = FQ.codeMaske(f);
+    var fz = /\b(folien|FOLIEN)\b/g, ft;
+    while ((ft = fz.exec(f))) {
+      if (fm[ft.index]) return 'Der Vorschlag greift auf die Liste der Folien zu (' + ft[0] + ').';
+    }
+    // Ohne die Namen der Vorschau laesst sich kein Helfer pruefen - dann
+    // lieber nicht annehmen, statt still durchzuwinken
+    if (Array.isArray(o.helfer) && !o.helfer.length && /\bH\.[A-Za-z_$]/.test(f)) {
+      return 'Die Vorschau hat ihre Helfer noch nicht genannt - bitte gleich noch einmal fragen.';
+    }
     // Erfundene Helfer - der haeufigste Fehler eines Modells hier
     if (o.helfer && o.helfer.length) {
       var unbekannt = {};
@@ -327,6 +340,14 @@
    * Ein abgelehnter Vorschlag erscheint nie als Vorschlag. Hinweise
    * sperren nicht, sie stehen auf der Karte.
    */
+  /** Das Stueck, das von alt nach neu weggefallen ist (ein zusammenhaengendes). */
+  function entfernt(alt, neu) {
+    var p = 0;
+    while (p < neu.length && alt[p] === neu[p]) p++;
+    var weg = alt.slice(p, p + alt.length - neu.length);
+    return weg.replace(/\n$/, '');
+  }
+
   function antwortPruefen(antwort, o) {
     if (!antwort || typeof antwort.antwort !== 'string' || typeof antwort.folie !== 'string') {
       return { aendert: false, fehler: 'Die Antwort hat nicht die verabredete Form.', antwort: '' };
@@ -343,6 +364,8 @@
     var ab = function (grund) { return { aendert: true, art: art, fehler: grund, antwort: satz }; };
 
     if (art === 'loeschen') {
+      // Wer loeschen sagt und ein Objekt mitschickt, meint vielleicht etwas anderes
+      if (f) return ab('Die Antwort ist widersprüchlich: löschen, aber mit einer Folie dazu.');
       var vorher = FQ.bloecke(o.quelltext);
       var weg = vorher[o.folieNr];
       if (!weg) return ab('Die Folie steht nicht mehr im Quelltext.');
@@ -353,7 +376,8 @@
       if (!pl.gut) return ab('Danach wäre die Datei ungültig: ' + pl.grund);
       return {
         aendert: true, art: art, antwort: satz, neuText: ohne, erwartet: vorher.length - 1, zielNr: o.folieNr,
-        diff: o.quelltext.slice(weg.start, weg.ende + 1).split('\n').map(function (z) { return { art: '-', text: z }; }),
+        // Was wirklich wegfaellt - ganze Zeilen, samt Leerzeilen danach
+        diff: entfernt(o.quelltext, ohne).split('\n').map(function (z) { return { art: '-', text: z }; }),
         hinweise: []
       };
     }
@@ -366,9 +390,8 @@
     // dazu die Hangul-Fueller und Variationswaehler - unsichtbar, aber in
     // JavaScript-Bezeichnern gueltig ("unsichtbare Hintertuer").
     if (/[\p{Cf}\u115f\u1160\u3164\uffa0\ufe00-\ufe0f\u2028\u2029]/u.test(f)) {
-      return { aendert: true, antwort: satz,
-               fehler: 'Der Vorschlag enthält unsichtbare Steuerzeichen, die den ' +
-                       'Unterschied anders aussehen lassen könnten, als er ist.' };
+      return ab('Der Vorschlag enthält unsichtbare Steuerzeichen, die den ' +
+                'Unterschied anders aussehen lassen könnten, als er ist.');
     }
 
     // Nachsichtig mit der Verpackung, streng mit dem Inhalt

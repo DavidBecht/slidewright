@@ -661,6 +661,46 @@ def main():
             verlauf = os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))
             pruefe("beides mit Schnappschuss", sum(1 for x in verlauf if x.endswith("-hand.js")) >= 2, verlauf)
 
+            print("== Eine untergeschobene chat.json (sicherheits-pruefer, 6c)")
+            roh = json.load(io.open(chatdatei, encoding="utf-8"))
+            roh["chat"].append({"folie": 5, "ergebnis": 7, "wunsch": {"x": 1}, "antwort": ["a"],
+                                "zeit": 3, "gelesen": "kein Array"})
+            roh["chat"].append({"folie": "abc", "ergebnis": None})
+            io.open(chatdatei, "w", encoding="utf-8").write(json.dumps(roh, ensure_ascii=False))
+            ausnahmen0 = len(b.ausnahmen)
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 20)
+            b.ruhe(2)
+            b.js("document.querySelectorAll('#folienliste li')[0].click()")
+            b.ruhe(0.5)
+            b.js("document.getElementById('b-folie-neu').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
+            b.ruhe(1.5)
+            chat3 = json.load(io.open(chatdatei, encoding="utf-8"))["chat"]
+            fremd3 = [r for r in chat3 if r.get("antwort") == "['a']" or r.get("wunsch") == "{'x': 1}"]
+            pruefe("nach dem Einfuegen: keine Ausnahme, die Runde mit Zahl als Ergebnis zieht mit",
+                   len(b.ausnahmen) == ausnahmen0 and len(fremd3) == 1 and fremd3[0]["folie"] == 6,
+                   (b.ausnahmen[ausnahmen0:], fremd3))
+            pruefe("... und alles ist in Form gebracht (die kaputte Runde ist weg)",
+                   all(isinstance(fremd3[0].get(k), str) for k in ("ergebnis", "wunsch", "antwort", "zeit")) and
+                   not any(r.get("folie") == "abc" for r in chat3), fremd3)
+            weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
+            b.js(weg + ".click()")
+            b.ruhe(0.3)
+            b.js(weg + ".click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
+            pruefe("... wieder geloescht, Byte fuer Byte wie vorher",
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.ruhe(1)
+            roh = json.load(io.open(chatdatei, encoding="utf-8"))
+            roh["chat"] = [r for r in roh["chat"] if r.get("wunsch") != "{'x': 1}"]
+            io.open(chatdatei, "w", encoding="utf-8").write(json.dumps(roh, ensure_ascii=False))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 20)
+            b.ruhe(1.5)
+
             print("== Einfuegen und Loeschen ueber den Chat (6c)")
             text0 = io.open(quelle, encoding="utf-8", newline="").read()
             n0 = b.js("document.querySelectorAll('#folienliste li').length")

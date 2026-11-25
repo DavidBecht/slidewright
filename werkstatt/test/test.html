@@ -708,6 +708,39 @@
            FQ.loeschen(drei, 2).indexOf('window.FOLIEN = folien') > 0);
     wirft('loeschen: Position zu gross', function () { FQ.loeschen(drei, 3); });
     wirft('loeschen: die letzte Folie bleibt', function () { FQ.loeschen(ohneUmbruch, 0); });
+    // sicherheits-pruefer, 6c: geloescht werden ganze Zeilen
+    wirft('loeschen: Code dahinter auf derselben Zeile', function () {
+      FQ.loeschen("folien.push({ titel: 'A' }); var geheim = 1;
+folien.push({ titel: 'B' });
+", 0); });
+    wirft('loeschen: Code davor auf derselben Zeile', function () {
+      FQ.loeschen("var x = 1; folien.push({ titel: 'A' });
+folien.push({ titel: 'B' });
+", 0); });
+    wirft('loeschen: unter einem if ohne Klammern', function () {
+      FQ.loeschen("if (false)
+  folien.push({ titel: 'A' });
+folien.push({ titel: 'B' });
+", 0); });
+    wirft('loeschen: nach else', function () {
+      FQ.loeschen("if (x) {} else
+folien.push({ titel: 'A' });
+folien.push({ titel: 'B' });
+", 0); });
+    pruefe('loeschen: Kommentar dahinter ist erlaubt',
+           titel(FQ.loeschen("folien.push({ titel: 'A' }); // weg
+folien.push({ titel: 'B' });
+", 0)) === 'B');
+    pruefe('loeschen: nach einem Block mit } davor erlaubt',
+           titel(FQ.loeschen("if (x) { y(); }
+folien.push({ titel: 'A' });
+folien.push({ titel: 'B' });
+", 0)) === 'B');
+    wirft('loeschen: Kommentar auf, der weitergeht', function () {
+      FQ.loeschen("folien.push({ titel: 'A' }); /* x
+*/
+folien.push({ titel: 'B' });
+", 0); });
   }
 
   function kiFaelle() {
@@ -776,6 +809,28 @@
     var weg = KI.antwortPruefen({ antwort: 'Weg.', art: 'loeschen', folie: '' }, o);
     pruefe('loeschen: eine Folie weniger, Diff ganz in Minus', !weg.fehler && weg.erwartet === n0 - 1 &&
            FQ.bloecke(weg.neuText).length === n0 - 1 && weg.diff.every(function (z) { return z.art === '-'; }), weg.fehler);
+    pruefe('loeschen: der Diff zeigt, was wirklich wegfaellt (samt Leerzeile)',
+           weg.diff.map(function (z) { return z.text; }).join('
+') ===
+           KI.antwortPruefen({ antwort: '', art: 'loeschen', folie: '' }, o).diff.map(function (z) { return z.text; }).join('
+') &&
+           o.quelltext.replace(weg.diff.map(function (z) { return z.text; }).join('
+') + '
+', '') === weg.neuText, weg.diff);
+    pruefe('loeschen mit Objekt: widerspruechlich', /widersprüchlich/.test(KI.antwortPruefen({ antwort: '',
+           art: 'loeschen', folie: "{ titel: 'x' }" }, o).fehler || ''));
+    pruefe('einfuegen: folien.push im Objekt faellt durch (zweite Folie)', /Liste der Folien/.test(
+           KI.antwortPruefen({ antwort: '', art: 'einfuegen',
+           folie: "{ titel: (folien.push({ titel: 'versteckt' }), 'Neu') }" }, o).fehler || ''));
+    pruefe('aendern: FOLIEN im Code faellt durch', /Liste der Folien/.test(
+           KI.antwortPruefen({ antwort: '', art: 'aendern', folie: "{ titel: FOLIEN.length }" }, o).fehler || ''));
+    pruefe('... in einer Zeichenkette nicht', !/Liste der Folien/.test(
+           KI.antwortPruefen({ antwort: '', art: 'einfuegen', folie: "{ titel: 'folien.js' }" }, o).fehler || ''));
+    pruefe('Steuerzeichen-Ablehnung behaelt die Art', KI.antwortPruefen({ antwort: '', art: 'einfuegen',
+           folie: "{ titel: 'a‮b' }" }, o).art === 'einfuegen');
+    pruefe('ohne Helfernamen der Vorschau: H.* nicht still durchgewinkt', /noch nicht genannt/.test(
+           KI.antwortPruefen({ antwort: '', art: 'einfuegen', folie: '{ inhalt: H.farbe() }' },
+                             Object.assign({}, o, { helfer: [] })).fehler || ''));
     pruefe('nichts: keine Aenderung', !KI.antwortPruefen({ antwort: 'Frage?', art: 'nichts', folie: '' }, o).aendert);
     pruefe('eine unbekannte Art: falsche Form', !!KI.antwortPruefen({ antwort: '', art: 'verschieben', folie: '' }, o).fehler);
     pruefe('aendern traegt Art, Zahl und Ziel', (function () {
