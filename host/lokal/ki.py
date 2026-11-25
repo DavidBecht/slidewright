@@ -113,7 +113,7 @@ def _werkzeuge_api():
 
 
 def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None, halt=None,
-             obergrenze=None):
+             obergrenze=None, ausnehmen=None):
     """Schickt eine Anfrage und liefert die Antwort als Objekt.
 
     Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id, gelesen}
@@ -149,7 +149,7 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
             gelesen.append(e)
             if ereignis:
                 ereignis(e)
-        leser = L.Leser(projekt, obergrenze=obergrenze, protokoll=protokoll)
+        leser = L.Leser(projekt, obergrenze=obergrenze, protokoll=protokoll, ausnehmen=ausnehmen)
         if halt is not None:
             leser.halt = halt                  # derselbe Stopp fuer Lesen und Aufruf
 

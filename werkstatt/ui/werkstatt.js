@@ -2577,7 +2577,11 @@
     }
     E('chateingabe').value = '';
     chatSagen('ich', 'Ganzer Vortrag · ' + wunsch);
-    bau = { nr: bauNr(), wunsch: wunsch, titel: '', dauer: 20, zeit: jetztText(), folien: [], laeuft: true };
+    // „15 Minuten“, „45 min“, „1 Stunde“ im Wunsch: das ist die Dauer
+    var m = /(\d{1,3})\s*(min\b|minuten|stunden?|h\b)/i.exec(wunsch);
+    var dauer = m ? parseInt(m[1], 10) * (/^(stunde|h)/i.test(m[2]) ? 60 : 1) : 20;
+    bau = { nr: bauNr(), wunsch: wunsch, titel: '', dauer: Math.max(1, Math.min(600, dauer)),
+            zeit: jetztText(), folien: [], laeuft: true };
     bauKarte();
     bau.kopf.textContent = 'Das Modell liest im Projekt und schlägt eine Gliederung vor …';
     var anfrage = BAU.gliederungAnfrage({ wunsch: wunsch, vortrag: projektName, projekt: projektName,

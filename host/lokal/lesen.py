@@ -139,9 +139,19 @@ def _dekodieren(roh):
 class Leser:
     """Liest in einem Projekt. Ein Leser je Runde - er zaehlt mit."""
 
-    def __init__(self, projekt, obergrenze=ZEICHEN_JE_RUNDE, protokoll=None):
-        """obergrenze: Zeichen je Runde, oder None (0) fuer keine."""
+    def __init__(self, projekt, obergrenze=ZEICHEN_JE_RUNDE, protokoll=None, ausnehmen=None):
+        """obergrenze: Zeichen je Runde, oder None (0) fuer keine.
+        ausnehmen: Pfade relativ zum Projekt, die in dieser Runde nicht
+        gelesen werden - beim Bau eines ganzen Vortrags dieser Vortrag
+        selbst: Er wird ohnehin ersetzt, und seine Vorlagen-Folien lasen
+        sich im Messlauf mit 17 000 Zeichen je Folie als Vorbild."""
         self.projekt = os.path.realpath(projekt)
+        self.ausnahmen = []
+        for rel in ausnehmen or []:
+            if isinstance(rel, str):
+                teile = [t for t in rel.replace("\\", "/").split("/") if t not in ("", ".")]
+                if teile and ".." not in teile:
+                    self.ausnahmen.append(os.path.realpath(os.path.join(self.projekt, *teile)))
         self.obergrenze = int(obergrenze) if obergrenze else None
         self.gelesen = 0
         self.protokoll = protokoll or (lambda e: None)
@@ -191,6 +201,8 @@ class Leser:
             return "gesperrt"
         if _unterhalb(echt, S.ordner()):
             return "gesperrt"
+        if any(_unterhalb(echt, a) for a in self.ausnahmen):
+            return "der Vortrag, der gerade entsteht"
         return None
 
     @staticmethod
@@ -270,7 +282,7 @@ class Leser:
             self._abgelehnt("liste", rel, "nicht lesbar")
         for n in namen:
             if gesperrt(n) or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
-                    or steuerzeichen(n):
+                    or steuerzeichen(n) or any(_unterhalb(os.path.join(echt, n), a) for a in self.ausnahmen):
                 verborgen += 1
                 continue
             p = os.path.join(echt, n)

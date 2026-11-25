@@ -1115,9 +1115,10 @@ nach, und das Modell liest die `folien.js` des eigenen, noch leeren
 Vortrags (Kopie der Vorlage, 17 000 Zeichen) als Vorbild. Richtwert: etwa
 10 000 Zeichen und 50 000 Token je Folie; ein Vortrag mit 12 Folien aus
 einem echten Skript eher 150 000–300 000 Zeichen. Steht so im Blatt
-*Einstellungen*. Naheliegend als Nächstes: den eigenen Vortrag beim Bauen
-vom Lesen ausnehmen (er wird ohnehin ersetzt), und die Dauer aus dem
-Wunsch übernehmen statt fest 20 Minuten.
+*Einstellungen*. Daraus umgesetzt (25. November 2026): Beim Bauen ist der
+eigene Vortrag vom Lesen ausgenommen (`ausnehmen` in `lesen.py`, für beide
+Wege; in der Projektwurzel nur seine `folien.js`), und die Dauer kommt aus
+dem Wunsch („15 Minuten“, „1 Stunde“), sonst 20.
 
 **7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.

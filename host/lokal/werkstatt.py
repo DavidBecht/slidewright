@@ -357,6 +357,10 @@ def runde_starten(daten, kennung):
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
                 mehr = {"projekt": PROJEKT["ordner"], "ereignis": ereignis, "halt": r["halt"],
                         "obergrenze": grenze}
+                if bau and PROJEKT.get("vortrag") is not None:
+                    # Der Vortrag, der gerade entsteht, ist kein Material:
+                    # in der Projektwurzel nur seine folien.js, sonst sein Ordner
+                    mehr["ausnehmen"] = [PROJEKT["vortrag"] or "folien.js"]
             elif daten.get("lesen") and rest == 0:
                 # Die Grenze je Bau ist erreicht: diese Folie ohne Nachschlagen
                 ereignis({"art": "abgelehnt", "wollte": "lesen", "pfad": ".", "zeichen": 0,

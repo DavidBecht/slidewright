@@ -493,13 +493,14 @@ def main():
                     "2": {"antwort": "Stufen.", "folie": f("Fuenf Stufen: IF ID EX MEM WB"), "quellen": ["skript/kapitel.md"]},
                     "3": {"antwort": "Kaputt.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
                     "4": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
-            welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}}])
+            welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
+                               {"name": "lesen", "eingabe": {"pfad": "folien.js"}}])
             pruefe("der Knopf Ganzer Vortrag ist da", b.js("!document.getElementById('b-bau').hidden"))
             b.js("document.getElementById('b-bau').click()")
             b.ruhe(0.3)
             pruefe("ohne Wunsch: ein Satz, kein Bau", "beschreiben" in b.js("document.getElementById('meldung').textContent")
                    and not b.js("document.querySelector('.karte-bau')"))
-            b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag zu skript/kapitel.md';"
+            b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag zu skript/kapitel.md, 15 Minuten';"
                  "document.getElementById('b-bau').click()")
             b.warte("document.querySelectorAll('.karte-bau .gliederung li').length === 4", 30)
             pruefe("die Gliederung: vier Folien, bearbeitbar, Quellen mit Lesestand",
@@ -507,6 +508,13 @@ def main():
                    == "skript/kapitel.md")
             pruefe("... und die Leseliste der Gliederung steht dabei",
                    b.js("!!document.querySelector('.karte-bau .baulauf .leseliste')"))
+            lz = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .baulauf .leseliste li'),"
+                      "function (l) { return l.textContent; })")
+            pruefe("der eigene Vortrag wird beim Bauen nicht gelesen - mit Grund",
+                   len(lz) == 2 and "gelesen" in lz[0] and "gerade entsteht" in lz[1], lz)
+            pruefe("die Dauer kommt aus dem Wunsch: 15 Minuten",
+                   b.js("document.querySelector('.karte-bau .baudauer').value") == "15" and
+                   "Dauer: 15 Minuten" in json.load(io.open(welt.mitschrift, encoding="utf-8"))["messages"][0]["content"])
             pruefe("vor dem Uebernehmen ist nichts geschrieben",
                    io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read() == vorher_text)
             # Absturz mitten im Bau: neu laden, der Zwischenstand wartet
