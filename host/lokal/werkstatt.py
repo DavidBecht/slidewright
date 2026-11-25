@@ -594,13 +594,12 @@ WEB_ENDUNGEN = (".html", ".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".gif",
 def vorschau_adresse(kennung=None):
     """Ohne eigenen Port keine Adresse - nie die eines anderen Reiters
     (sicherheits-pruefer, 6d)."""
-    if kennung:
-        port = (OFFEN.get(kennung) or {}).get("port")
-        if not port:
+    v = OFFEN.get(kennung) if kennung else (OFFEN.get(PROJEKT["kennung"]) if PROJEKT else None)
+    if not v or not v.get("port"):
+        if kennung:
             return None
-    else:
-        port = VORSCHAU_PORT or 0
-    return "http://127.0.0.1:%d%sindex.html" % (port, PROJEKT_PRAEFIX)
+        return "http://127.0.0.1:%d%sindex.html" % (VORSCHAU_PORT or 0, PROJEKT_PRAEFIX)
+    return "http://127.0.0.1:%d/%s%sindex.html" % (v["port"], v["geheim"], PROJEKT_PRAEFIX)
 
 
 def werkstatt_adresse(kennung=None, eingebettet=False):
@@ -634,6 +633,11 @@ def vorschau_starten():
         port = freier_port()
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), VorschauDienst)
         srv.kennung = v["kennung"]
+        # Ein geheimer erster Pfadteil: Eine fremde Webseite, die den Port
+        # erraet, bindet trotzdem keine Datei per <script src> ein - sie
+        # muesste auch das Geheimnis kennen (offen seit 5a, mit 6d bis zu
+        # acht Ports)
+        srv.geheim = v["geheim"] = secrets.token_urlsafe(16)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         v["port"], v["server"] = port, srv
     haupt = OFFEN.get(PROJEKT["kennung"]) if PROJEKT else None
@@ -1778,9 +1782,22 @@ class VorschauDienst(Dienst):
         # Schliessen seines Reiters zu keinem mehr
         return OFFEN.get(getattr(self.server, "kennung", None)) if PROJEKT else None
 
+    def _geheim_ab(self):
+        """Nimmt den geheimen ersten Pfadteil ab. False, wenn er fehlt oder
+        nicht passt - dann gibt es nichts, auch keinen Hinweis."""
+        geheim = getattr(self.server, "geheim", None)
+        teile = self.path.split("/", 2)              # "", geheim, rest
+        if not geheim or len(teile) < 3 or not secrets.compare_digest(teile[1], geheim):
+            return False
+        self.path = "/" + teile[2]
+        return True
+
     def do_GET(self):
         self._probe_csp = False
         if not self._host_passt():
+            return
+        if not self._geheim_ab():
+            self.send_error(404)
             return
         pfad = urllib.parse.urlparse(self.path).path
         if not pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) or "probe" in \

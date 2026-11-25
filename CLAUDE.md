@@ -1367,11 +1367,12 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 - **Ein Prüfschalter braucht einen zweiten Schalter.** `SW_PRUEF_WAEHLER`
   ersetzt den Dateidialog nur mit `--pruefmodus` beim Start; eine übrig
   gebliebene Variable wird nicht beachtet, und der Start sagt das.
-- **Offen** (niedrig, bestand vor 5a): Jede Webseite kann eine Datei vom
-  Vorschau-Port per `<script src>` einbinden, wenn sie den Port errät —
-  aktuelles Chrome/Edge dämpft das (Private Network Access). Die Kennung
-  in die Adresse der Vorschau zu nehmen, würde es schließen. Seit 6d
-  sind es bis zu acht solcher Ports statt einem.
+- **Ein Port ist kein Geheimnis** (bestand seit 5a, geschlossen am 25.
+  November 2026). Jede Webseite konnte eine Datei vom Vorschau-Port per
+  `<script src>` einbinden, wenn sie den Port erriet — seit 6d bis zu
+  acht. Jetzt hat jede Vorschau einen geheimen ersten Pfadteil
+  (`http://127.0.0.1:<port>/<geheim>/projekt/index.html`, 16 Byte
+  Zufall); ohne ihn gibt es auf dem Port nur 404.
 - **Der normalisierte Pfad ist für Vergleiche, nicht für Sätze.**
   `normcase` macht unter Windows alles klein — die Rückfrage hieß dann
   „„desktop“ ist ein Sammelordner“. Für das, was der Nutzer liest, den
