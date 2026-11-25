@@ -182,6 +182,29 @@ def main():
             gespeichert = json.load(io.open(os.path.join(vortrag, ".slidewright", "chat.json"), encoding="utf-8"))
             pruefe("beide Runden stehen im Chatverlauf", len(gespeichert.get("chat", [])) == 2,
                    gespeichert.get("chat"))
+
+            print("== Eine neue Folie dahinter (6c: art einfuegen)")
+            k3, f = frage("Füge direkt nach dieser Folie eine neue Folie ein, die nur den Titel "
+                          "„Zwischenfrage“ und einen einzeiligen lead trägt.", 2)
+            if f:
+                print("[api] " + f)
+                return 1
+            kopf3 = b.js(k3 + ".querySelector('.wer').textContent")
+            print("     Karte: " + kopf3)
+            print("     Modell: " + b.js(k3 + ".querySelector('.text') ? " + k3 + ".querySelector('.text').textContent : ''"))
+            print("     Befund: " + b.js(k3 + ".querySelector('.befund') ? " + k3 + ".querySelector('.befund').textContent : ''"))
+            pruefe("das Modell waehlt einfuegen", kopf3 == "Neue Folie nach Folie 2", kopf3)
+            vorher3 = io.open(quelle, encoding="utf-8").read().count("folien.push(")
+            ja3 = k3 + ".querySelector('.knoepfe .speichern')"
+            b.warte("!" + ja3 + " || !" + ja3 + ".disabled", 60)
+            if b.js("!!" + ja3 + " && !" + ja3 + ".disabled"):
+                b.js(ja3 + ".click()")
+                b.warte("document.querySelectorAll('#folienliste li').length === %d" % (vorher3 + 1), 20)
+                neu3 = io.open(quelle, encoding="utf-8").read()
+                pruefe("uebernommen: eine Folie mehr, mit dem Titel",
+                       neu3.count("folien.push(") == vorher3 + 1 and "Zwischenfrage" in neu3)
+            else:
+                pruefe("der Vorschlag laesst sich uebernehmen", False, "Knopf gesperrt")
     finally:
         dienst.kill()
         shutil.rmtree(ordner, ignore_errors=True)

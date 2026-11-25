@@ -615,6 +615,14 @@ def main():
         pruefe("kaputte folien.js",
                d.ruf("/api/folien", daten="folien.push({ titel: 'x' ")[0], 400)
         pruefe("leere folien.js", d.ruf("/api/folien", daten="  ")[0], 400)
+        import hashlib
+        summe = hashlib.sha256(vorher.encode("utf-8")).hexdigest()
+        pruefe("auf dem Stand der Platte gerechnet (X-Basis): geht durch",
+               d.ruf("/api/folien", daten=vorher, kopf={"X-Basis": summe})[0], 204)
+        anders = vorher.replace("folien.push({", "folien.push({ kurz: 'basis',", 1)
+        pruefe("auf einem anderen Stand gerechnet: 409, nichts geschrieben (sicherheits-pruefer, 6c)",
+               d.ruf("/api/folien", daten=anders, kopf={"X-Basis": "0" * 64})[0], 409)
+        pruefe("... die Datei ist unveraendert", d.ruf("/api/folien")[1] == vorher, True)
 
         print("")
         print("== Verlauf")

@@ -21,6 +21,8 @@ Beenden: Fenster schliessen, dann Strg+C im Terminal.
 """
 
 import argparse
+import codecs
+import hashlib
 import http.server
 import json
 import os
@@ -473,6 +475,18 @@ def projekt_wechseln(ordner, vortrag=None):
         projekt_setzen(ordner, vortrag)
         vorschau_starten()
         return werkstatt_adresse()
+
+
+def platten_summe(datei):
+    """SHA-256 der Datei, wie die Oberflaeche sie liest (ohne BOM)."""
+    try:
+        with open(datei, "rb") as f:
+            roh = f.read()
+    except OSError:
+        roh = b""
+    if roh.startswith(codecs.BOM_UTF8):
+        roh = roh[3:]
+    return hashlib.sha256(roh).hexdigest()
 
 
 def sicherer_pfad(vortrag):
@@ -1460,6 +1474,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("Leerer Inhalt.")
             if not bilanz_stimmt(text):
                 raise ValueError("Klammerbilanz stimmt nicht - nicht geschrieben.")
+            # Gerechnet auf dem Stand, der auf der Platte steht? Sonst haette
+            # jemand die Datei inzwischen anders geaendert (sicherheits-pruefer, 6c)
+            basis = (self.headers.get("X-Basis") or "").strip().lower()
+            if basis and not secrets.compare_digest(basis, platten_summe(ziel)):
+                self.send_error(409, "folien.js wurde ausserhalb der Werkstatt geaendert - "
+                                     "bitte neu laden; nichts geschrieben.")
+                return
 
             # Aendert sich nichts, passiert nichts. Sonst entstuende bei
             # jedem Speichern ein Schnappschuss desselben Textes, und der

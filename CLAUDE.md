@@ -1099,8 +1099,15 @@ sich lauffähig:
   steht es: `FQ.einfuegen`/`FQ.loeschen` prüfen selbst genau einen Block
   mehr bzw. weniger und alles andere byte-gleich; Löschen mit zweitem
   Klick; der Chatverlauf zieht die Nummern nach, eine Runde zu einer
-  gelöschten Folie bleibt „ohne Folie“. Offen: Einfügen und Löschen über
-  den Chat.)*
+  gelöschten Folie bleibt „ohne Folie“.)* **Steht** (25. November 2026):
+  Auch über den Chat — die Antwortform hat `art` (`aendern`, `einfuegen`,
+  `loeschen`, `nichts`); `antwortPruefen` nimmt dafür `FQ.einfuegen` bzw.
+  `FQ.loeschen` und dieselben Inhaltsprüfungen; die Karte nennt, was
+  geschieht („Neue Folie nach Folie 2“), der Diff ist ganz Plus bzw. ganz
+  Minus. Echt geprüft über das Abo: Das Modell wählt `einfuegen` von
+  selbst, der Vorschlag läuft und wird übernommen. Vom
+  `sicherheits-pruefer` geprüft und nachgebessert (siehe *Was im Weg
+  steht*).
 - **6d · Reiter** oben wie in einer IDE: eine Hülle mit einem Rahmen je
   Vortrag, ● ungespeichert, ⟳ arbeitet, gemerkt je Projekt. Gebaut wird
   vorerst nur in einem Reiter zur Zeit (Kosten, Abo-Limit, sechs
@@ -1192,7 +1199,11 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
   prüfen `offsetHeight`, nicht das Attribut.
 - **Foliennummern im Chatverlauf sind Positionen.** Nach Verschieben oder
-  Einfügen zeigen alte Runden und `<bisher>` auf die falsche Folie.
+  Einfügen zeigten alte Runden und `<bisher>` auf die falsche Folie. Seit
+  6c zieht die Werkstatt sie bei jedem eigenen Einfügen, Löschen und
+  Verschieben nach (`chatNummern`); eine Runde zu einer gelöschten Folie
+  bleibt „ohne Folie“ (`folie: 0`). Was jemand von Hand in `folien.js`
+  umstellt, sieht sie nicht.
 - **Der Elternordner ging hinaus** (bis 5a). Ein externer Vortrag gab
   seinen ganzen Elternordner unter `/extern/` frei — im Zweifel
   „Dokumente“. Jetzt gibt es nur `/projekt/` und `/kern/`;
@@ -1219,6 +1230,24 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   und solche Namen sind abgelehnt.
 - **Eine Probe gehört zu ihrem Projekt.** Kam ihr Rumpf erst nach einem
   Wechsel an, galt sie im neuen Projekt. Jetzt trägt sie die Kennung.
+- **Löschen nimmt ganze Zeilen mit** (sicherheits-pruefer, 6c). Aus
+  `folien.push({…}); var geheim = 1;` verschwand auch die Variable, und
+  unter einem `if (false)` ohne Klammern hing danach die *nächste* Folie
+  — der Diff zeigte nur den Block. Jetzt lehnt `FQ.loeschen` Code auf
+  derselben Zeile und ein `if`/`else`/`=>`/Komma davor ab, prüft sich
+  selbst (ein Block weniger, alle anderen byte-gleich), und der Diff
+  zeigt, was wirklich wegfällt.
+- **Die Zählung im Quelltext ist nicht die zur Laufzeit.** Ein Objekt
+  `{ titel: (folien.push({…}), 'Neu') }` ist für `FQ` eine Folie, im
+  Browser zwei — die Nummern von Baum und Vorschau liefen danach
+  auseinander. Jetzt fällt `folien`/`FOLIEN` im Code eines Objekts durch,
+  und der Probelauf gibt *Übernehmen* nur frei, wenn er genau so viele
+  Folien sieht wie erwartet.
+- **Geschrieben wird auf den Stand, der auf der Platte steht.** Änderte
+  ein Editor oder `git checkout` die `folien.js`, rechnete die Werkstatt
+  auf dem alten Text weiter und überschrieb die fremde Änderung. Jetzt
+  schickt `HOST.schreiben` die Prüfsumme des Ausgangstexts mit
+  (`X-Basis`); passt sie nicht, sagt der Dienst 409 und schreibt nichts.
 - **Ein Zwischenstand ist Material, kein geprüfter Vorschlag**
   (sicherheits-pruefer, 6b). `.slidewright/` reist mit, wenn jemand einen
   Projektordner weitergibt; ein untergeschobener Bau mit Bidi-Zeichen

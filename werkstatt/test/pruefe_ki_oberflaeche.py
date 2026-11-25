@@ -72,9 +72,10 @@ class Welt:
     def text(self):
         return io.open(self.quelle, encoding="utf-8", newline="").read()
 
-    def antworten(self, satz, folie):
+    def antworten(self, satz, folie, art=None):
         with io.open(self.antwort, "w", encoding="utf-8") as f:
-            json.dump({"antwort": satz, "folie": folie}, f, ensure_ascii=False)
+            json.dump(dict({"antwort": satz, "folie": folie}, **({"art": art} if art else {})), f,
+                      ensure_ascii=False)
 
     def weg(self):
         shutil.rmtree(self.ordner, ignore_errors=True)
@@ -626,6 +627,123 @@ def main():
             b.ruhe(0.5)
             pruefe("... Verwerfen raeumt ihn weg", not os.path.exists(fremd))
             b.ruhe(1)
+
+            print("== Folien einfuegen und loeschen im Baum (6c)")
+            quelle = os.path.join(welt.vortrag, "folien.js")
+            chatdatei = os.path.join(welt.vortrag, ".slidewright", "chat.json")
+            text0 = io.open(quelle, encoding="utf-8", newline="").read()
+            n0 = b.js("document.querySelectorAll('#folienliste li').length")
+            nummern0 = sorted(r["folie"] for r in json.load(io.open(chatdatei, encoding="utf-8"))["chat"])
+            b.js("document.querySelectorAll('#folienliste li')[0].click()")
+            b.ruhe(0.5)
+            b.js("document.getElementById('b-folie-neu').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
+            text1 = io.open(quelle, encoding="utf-8", newline="").read()
+            pruefe("neue Folie nach Folie 1: eine mehr, mit Titel", text1.count("folien.push(") == text0.count("folien.push(") + 1
+                   and "Neue Folie" in text1)
+            pruefe("... und sie ist die aktuelle", b.js("document.querySelector('#folienliste li.hier b').textContent") == "2")
+            b.ruhe(1)
+            nummern1 = sorted(r["folie"] for r in json.load(io.open(chatdatei, encoding="utf-8"))["chat"])
+            pruefe("der Chatverlauf zaehlt mit: was nach Folie 1 lag, ist eins weiter",
+                   nummern1 == sorted(f + 1 if f > 1 else f for f in nummern0), (nummern0, nummern1))
+            weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
+            b.js(weg + ".click()")
+            b.ruhe(0.5)
+            pruefe("ein Klick auf das Kreuz fragt nur", b.js("document.querySelectorAll('#folienliste li').length") == n0 + 1
+                   and b.js(weg + ".textContent") == "Löschen?")
+            b.js(weg + ".click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
+            pruefe("der zweite loescht: folien.js wieder Byte fuer Byte wie vorher",
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.ruhe(1)
+            nummern2 = sorted(r["folie"] for r in json.load(io.open(chatdatei, encoding="utf-8"))["chat"])
+            pruefe("... und die Nummern im Chat stimmen wieder", nummern2 == nummern0, (nummern0, nummern2))
+            verlauf = os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))
+            pruefe("beides mit Schnappschuss", sum(1 for x in verlauf if x.endswith("-hand.js")) >= 2, verlauf)
+
+            print("== Eine untergeschobene chat.json (sicherheits-pruefer, 6c)")
+            roh = json.load(io.open(chatdatei, encoding="utf-8"))
+            roh["chat"].append({"folie": 5, "ergebnis": 7, "wunsch": {"x": 1}, "antwort": ["a"],
+                                "zeit": 3, "gelesen": "kein Array"})
+            roh["chat"].append({"folie": "abc", "ergebnis": None})
+            io.open(chatdatei, "w", encoding="utf-8").write(json.dumps(roh, ensure_ascii=False))
+            ausnahmen0 = len(b.ausnahmen)
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 20)
+            b.ruhe(2)
+            b.js("document.querySelectorAll('#folienliste li')[0].click()")
+            b.ruhe(0.5)
+            b.js("document.getElementById('b-folie-neu').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
+            b.ruhe(1.5)
+            chat3 = json.load(io.open(chatdatei, encoding="utf-8"))["chat"]
+            fremd3 = [r for r in chat3 if r.get("antwort") == "['a']" or r.get("wunsch") == "{'x': 1}"]
+            pruefe("nach dem Einfuegen: keine Ausnahme, die Runde mit Zahl als Ergebnis zieht mit",
+                   len(b.ausnahmen) == ausnahmen0 and len(fremd3) == 1 and fremd3[0]["folie"] == 6,
+                   (b.ausnahmen[ausnahmen0:], fremd3))
+            pruefe("... und alles ist in Form gebracht (die kaputte Runde ist weg)",
+                   all(isinstance(fremd3[0].get(k), str) for k in ("ergebnis", "wunsch", "antwort", "zeit")) and
+                   not any(r.get("folie") == "abc" for r in chat3), fremd3)
+            weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
+            b.js(weg + ".click()")
+            b.ruhe(0.3)
+            b.js(weg + ".click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
+            pruefe("... wieder geloescht, Byte fuer Byte wie vorher",
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.ruhe(1)
+            roh = json.load(io.open(chatdatei, encoding="utf-8"))
+            roh["chat"] = [r for r in roh["chat"] if r.get("wunsch") != "{'x': 1}"]
+            io.open(chatdatei, "w", encoding="utf-8").write(json.dumps(roh, ensure_ascii=False))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 20)
+            b.ruhe(1.5)
+
+            print("== Einfuegen und Loeschen ueber den Chat (6c)")
+            text0 = io.open(quelle, encoding="utf-8", newline="").read()
+            n0 = b.js("document.querySelectorAll('#folienliste li').length")
+
+            def chat_vorschlag(wunsch):
+                vorher = b.js("document.querySelectorAll('.karte-ki').length")
+                b.js("var f=document.getElementById('chateingabe'); f.value=%s;"
+                     "document.getElementById('b-chat').click()" % json.dumps(wunsch))
+                b.warte("document.querySelectorAll('.karte-ki').length > %d" % vorher, 30)
+                k = "document.querySelectorAll('.karte-ki')[%d]" % vorher
+                b.warte("!%s.querySelector('.knoepfe .speichern') || !%s.querySelector('.knoepfe .speichern').disabled"
+                        % (k, k), 60)
+                return k
+
+            b.js("document.querySelectorAll('#folienliste li')[1].click()")
+            b.ruhe(0.5)
+            welt.antworten("Eine Übungsfolie dahinter.", "{\n    titel: 'Übung',\n    notizen: 'x'\n  }", "einfuegen")
+            k = chat_vorschlag("Füge danach eine Übungsfolie ein")
+            pruefe("die Karte sagt, was geschieht: neue Folie nach Folie 2",
+                   b.js(k + ".querySelector('.wer').textContent") == "Neue Folie nach Folie 2")
+            pruefe("... der Diff: nur Plus", b.js("Array.prototype.every.call(" + k + ".querySelectorAll('.kidiff div'),"
+                                                 "function (d) { return d.className === 'dazu'; })"))
+            pruefe("vor dem Klick unveraendert", io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
+            pruefe("uebernommen: eine Folie mehr, an Stelle 3, und sie ist die aktuelle",
+                   b.js("document.querySelectorAll('#folienliste li')[2].textContent").find("Übung") >= 0 and
+                   b.js("document.querySelector('#folienliste li.hier b').textContent") == "3")
+            welt.antworten("Weg damit.", "", "loeschen")
+            k = chat_vorschlag("Lösch diese Folie wieder")
+            pruefe("die Karte: Folie 3 loeschen, Diff nur Minus",
+                   b.js(k + ".querySelector('.wer').textContent") == "Folie 3 löschen" and
+                   b.js("Array.prototype.every.call(" + k + ".querySelectorAll('.kidiff div'),"
+                        "function (d) { return d.className === 'weg'; })"))
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
+            pruefe("geloescht: folien.js wieder Byte fuer Byte wie vorher",
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            welt.antworten("Neu.", "", "einfuegen")
+            k = chat_vorschlag("Füge etwas ein")
+            pruefe("einfuegen ohne Objekt: abgelehnt mit Grund, kein Knopf",
+                   "fehlt das Objekt" in b.js(k + ".textContent") and not b.js("!!" + k + ".querySelector('.knoepfe .speichern')"))
+            welt.antworten("Fertig.", "", "nichts")
 
             print("== Der Weg zum Modell")
             # Nur umstellen und ansehen - ueber das Abo wird hier nie gesendet
