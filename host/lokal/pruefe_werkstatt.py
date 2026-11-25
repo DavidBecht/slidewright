@@ -145,13 +145,13 @@ def main():
         W.PORT, W.VORSCHAU_PORT = 1234, 5678
         pruefe("ohne eigenen Vorschau-Port: keine Vorschau in der Adresse (6d)",
                "&v=" in W.werkstatt_adresse(), False)
-        W.OFFEN[zweite]["port"] = 5678
+        W.OFFEN[zweite]["port"], W.OFFEN[zweite]["geheim"] = 5678, "g3h31m"
         a = W.werkstatt_adresse()
         pruefe("mit Projekt: Kennung und Vorschau in der Adresse",
                "vortrag=" + zweite in a and "5678" in a and "/projekt/index.html" in
                W.urllib.parse.unquote(a), True)
-        pruefe("die Vorschau liegt auf dem eigenen Port unter /projekt/",
-               W.vorschau_adresse(), "http://127.0.0.1:5678/projekt/index.html")
+        pruefe("die Vorschau liegt auf dem eigenen Port unter /<geheim>/projekt/",
+               W.vorschau_adresse(), "http://127.0.0.1:5678/g3h31m/projekt/index.html")
         pruefe("kern/ ist kein Vortrag", "kern" in W.vortraege(), False)
         pruefe("werkstatt/ ist kein Vortrag", "werkstatt" in W.vortraege(), False)
         pruefe("die Vorlage ist einer", "vorlage" in W.vortraege(), True)

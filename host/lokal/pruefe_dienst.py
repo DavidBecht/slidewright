@@ -71,7 +71,8 @@ class Dienst:
                 v = re.search(r"[?&]v=([^&\s]+)", zeile)
                 ziel = urllib.parse.unquote(v.group(1)) if v else ""
                 self.vorschau = ziel
-                self.vorschau_basis = (re.match(r"http://127\.0\.0\.1:\d+", ziel) or [None])[0]
+                # Mit dem geheimen ersten Pfadteil der Vorschau
+                self.vorschau_basis = ziel.split("/projekt/")[0] if "/projekt/" in ziel else None
                 break
         if not self.basis:
             self.prozess.kill()
@@ -504,6 +505,13 @@ def main():
         pruefe("die Vorschau hat einen eigenen Port",
                bool(vb) and vb != d.basis, True)
 
+        def vor_port(basis, pfad):
+            try:
+                with urllib.request.urlopen(basis + pfad, timeout=10) as a:
+                    return a.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
         def vor(pfad, kopf=None, daten=None):
             try:
                 anfrage = urllib.request.Request(vb + pfad, headers=kopf or {},
@@ -515,6 +523,17 @@ def main():
             except (urllib.error.URLError, OSError) as e:
                 return "abgebrochen (%s)" % type(e).__name__
         pruefe("liefert den Vortrag aus", vor(d.vorschau[len(vb):]), 200)
+        # Wer nur den Port erraet, bekommt nichts (offen seit 5a, geschlossen mit 6d)
+        nur_port = re.match(r"http://127\.0\.0\.1:\d+", vb).group(0)
+        geheim = vb[len(nur_port) + 1:]
+        pruefe("die Vorschau hat einen geheimen ersten Pfadteil", len(geheim) >= 20, True)
+        for ohne in ("/projekt/index.html", "/projekt/folien.js", "/kern/vortrag.js",
+                     "/" + geheim[:-1] + "/projekt/folien.js", "/" + geheim + "x/projekt/folien.js",
+                     "/" + geheim.upper() + "/projekt/folien.js", "/x/" + geheim + "/projekt/folien.js",
+                     "/" + geheim, "/" + geheim + "/"):
+            pruefe("ohne das richtige Geheimnis: nichts (%s)" % ohne.replace(geheim, "<g>").replace(
+                geheim[:-1], "<g ohne letztes>").replace(geheim.upper(), "<G>")[:40],
+                   vor_port(nur_port, ohne), 404)
         pruefe("und kern/", vor("/kern/vortrag.js"), 200)
         pruefe("aber keine API", vor("/api/folien?t=" + d.token + "&vortrag=" + d.kennung), 404)
         pruefe("keine Werkstatt", vor("/werkstatt/ui/index.html"), 404)
