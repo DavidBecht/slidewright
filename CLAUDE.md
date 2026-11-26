@@ -1208,7 +1208,17 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   Bauteil-Befund als `<bisher>` in einen zweiten Versuch. Größe: die
   Bibliothek 36 KB, die exportierte Vorlage 127 KB (vorher etwa 90).
   Geprüft in `pruefe_bauteile.py`, `test.html`, `pruefe_ki_oberflaeche.py`,
-  `pruefe_werkstatt.py`, `pruefe_dienst.py`.
+  `pruefe_werkstatt.py`, `pruefe_dienst.py`. Vom `sicherheits-pruefer`
+  geprüft (kein hoher, kein mittlerer Befund) und nachgebessert: Der
+  Bauteil-Stand liest wie jedes andere Lesen (kein Verweis, ein Name, kein
+  OneDrive-Platzhalter), Kommentare und doppelte Einträge täuschen kein
+  „aktuell“ mehr vor, Zustandsnamen wie `toString` gelten nicht als
+  vorhanden, und ein Test beweist, dass der Text einer manipulierten
+  Projekt-Kopie nie in der Anfrage steht. Der Stand ist eine Anzeige, ob
+  die Fassung passt, keine Sicherheitsgrenze — eine `bilder.js` kann
+  `window.BAUTEIL` überschreiben; in den Prompt kommt trotzdem nur Text der
+  Werkstatt. `pruefe_dienst.py` arbeitet ohne Argument jetzt auf einer
+  Kopie der Vorlage statt auf `vorlage/`.
 - **7b** Zeitstrahl; „Neue Folie mit Bauteil …“ im Folienbaum (ohne Modell).
 - **7c** „kern/ aktualisieren“ für ältere Vorträge (erweitert den
   Schreibweg um die Ladezeile der `index.html` — vorher zum

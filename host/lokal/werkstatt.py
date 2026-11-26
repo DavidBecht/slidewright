@@ -657,19 +657,41 @@ def projekt_wechseln(ordner, vortrag=None):
 BAUTEILE = os.path.join(WURZEL, "kern", "bauteile.js")
 
 
-def _bauteile_summe(datei):
+def _summe(roh):
     """SHA-256 einer bauteile.js - Zeilenenden und BOM zaehlen nicht (git
     kann beim Auschecken CRLF daraus machen)."""
-    try:
-        if os.path.getsize(datei) > 2_000_000:
-            return None
-        with open(datei, "rb") as f:
-            roh = f.read()
-    except OSError:
+    if roh is None:
         return None
     if roh.startswith(codecs.BOM_UTF8):
         roh = roh[3:]
     return hashlib.sha256(roh.replace(b"\r\n", b"\n")).hexdigest()
+
+
+# Dateiattribute, unter denen Windows den Inhalt erst aus dem Netz holt
+NUR_ONLINE = 0x1000 | 0x40000 | 0x400000   # OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS
+
+
+def _projektdatei(ablage, rel, hoechstens):
+    """Eine Datei aus einem Vortrag als Bytes - oder None. Mit denselben
+    Vorsichten wie jedes andere Lesen: kein Verweis auf dem Weg, ein
+    einziger Name, keine Datei, die OneDrive erst aus dem Netz holen
+    muesste, eine Groessengrenze (sicherheits-pruefer, 7a)."""
+    pfad = ablage
+    if A.ist_verweis(pfad):
+        return None
+    for teil in rel.split("/"):
+        pfad = os.path.join(pfad, teil)
+        if A.ist_verweis(pfad):
+            return None
+    try:
+        st = os.lstat(pfad)
+        if not os.path.isfile(pfad) or st.st_nlink > 1 or st.st_size > hoechstens or \
+                getattr(st, "st_file_attributes", 0) & NUR_ONLINE:
+            return None
+        with open(pfad, "rb") as f:
+            return f.read(hoechstens)
+    except OSError:
+        return None
 
 
 SKRIPT_QUELLE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
@@ -683,31 +705,41 @@ def bauteile_stand(ablage):
     "fehlt": die index.html laedt keine (aelterer Vortrag, kern/ ohne sie).
     "abweichend": sie laedt eine andere Fassung - deren Beschreibungen
     kennt die Werkstatt nicht, und Text aus einem Projekt kommt nie in den
-    Prompt. Gelesen wird nur fuer die Pruefsumme; nichts davon geht hinaus."""
-    try:
-        index = os.path.join(ablage, "index.html")
-        if os.path.getsize(index) > 1_000_000:
-            return "fehlt"
-        with open(index, encoding="utf-8", errors="replace") as f:
-            seite = f.read()
-    except OSError:
+    Prompt. Gelesen wird nur fuer die Pruefsumme; nichts davon geht hinaus.
+
+    Eine Anzeige, ob die Fassung passt - keine Sicherheitsgrenze: Eine
+    bilder.js kann window.BAUTEIL in der Vorschau ueberschreiben. Dann
+    beschreibt der Prompt etwas, das dort nicht laeuft; Text aus dem
+    Projekt kommt trotzdem nie hinein."""
+    roh = _projektdatei(ablage, "index.html", 1_000_000)
+    if roh is None:
         return "fehlt"
+    # Kommentare zuerst weg: ein auskommentiertes <script src="../kern/…">
+    # taeuschte sonst "aktuell" vor (sicherheits-pruefer, 7a)
+    seite = re.sub(r"<!--.*?-->", "", roh.decode("utf-8", "replace"), flags=re.S)
     m = EZ.LADER.search(seite)
     liste = re.findall(r"""['"]([^'"]+)['"]""", m.group("liste")) if m else []
     liste += SKRIPT_QUELLE.findall(seite)
     namen = [x.split("?")[0].replace("\\", "/") for x in liste]
-    rel = next((x for x in namen if x.split("/")[-1] == "bauteile.js"), None)
-    if not rel:
+    treffer = [x for x in namen if x.split("/")[-1] == "bauteile.js"]
+    if not treffer:
         return "fehlt"
+    if len(treffer) > 1:
+        return "abweichend"       # zwei Fassungen auf einer Seite - welche gilt, weiss niemand
+    rel = treffer[0]
     if rel == "../kern/bauteile.js":
         return "aktuell"          # die Vorschau liefert ../kern/ aus dem kern/ der Werkstatt
     if rel != "kern/bauteile.js":
         return "abweichend"
-    eigene = _bauteile_summe(BAUTEILE)
-    kopie = os.path.join(ablage, "kern", "bauteile.js")
-    if not os.path.isfile(kopie):
+    kopie = _projektdatei(ablage, "kern/bauteile.js", 2_000_000)
+    if kopie is None:
         return "fehlt"
-    return "aktuell" if eigene and _bauteile_summe(kopie) == eigene else "abweichend"
+    try:
+        with open(BAUTEILE, "rb") as f:
+            eigene = _summe(f.read())
+    except OSError:
+        return "fehlt"
+    return "aktuell" if _summe(kopie) == eigene else "abweichend"
 
 
 def platten_summe(datei):

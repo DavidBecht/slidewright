@@ -936,6 +936,16 @@
     pruefe('Uebergang ins Nichts: Befund', /„C“ – den Zustand gibt es nicht/.test(P(o).join()), P(o).join());
     o = gut(); o.uebergaenge.push({ von: 'A', zeichen: 'x', nach: 'A' });
     pruefe('nicht deterministisch: Befund', /deterministisch/.test(P(o).join()), P(o).join());
+    // sicherheits-pruefer, 7a: geerbte Namen gab es „schon“
+    o = gut(); o.uebergaenge.push({ von: 'A', zeichen: 'y', nach: 'toString' });
+    pruefe('Uebergang nach toString: Befund', P(o).length > 0, P(o).join());
+    o = gut(); o.uebergaenge.push({ von: 'constructor', zeichen: 'y', nach: 'A' });
+    pruefe('Uebergang von constructor: Befund', P(o).length > 0, P(o).join());
+    o = gut(); o.uebergaenge.push({ von: 'A', zeichen: 'y', nach: 'ABCDEFG' });
+    pruefe('nach mit 7 Zeichen: Befund', /höchstens 6 Zeichen/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[1].id = '__pro';
+    o.uebergaenge[0].nach = '__pro'; o.uebergaenge[1].von = '__pro';
+    pruefe('seltsamer, aber gueltiger Name: geht', P(o).length === 0, P(o).join());
     o = gut(); o.farbe = '#ff0000';
     pruefe('freie Farbe: unbekannte Option', /unbekannte Option „farbe“/.test(P(o).join()), P(o).join());
     o = gut(); o.zustaende[0].x = 120;

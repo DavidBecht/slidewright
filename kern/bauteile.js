@@ -420,7 +420,7 @@ window.BAUTEIL = (function () {
 
   function lagen(o) {
     var n = o.zustaende.length;
-    var pos = {};
+    var pos = Object.create(null);
     if (o.anordnung === 'kreis' && n > 2) {
       // Eine flache Ellipse - die Buehne ist breit, nicht hoch. Bei gerader
       // Zahl um einen halben Platz gedreht, sonst saesse einer ganz unten
@@ -452,7 +452,7 @@ window.BAUTEIL = (function () {
   /** Kanten mit gleichem Paar (von, nach) werden eine Linie mit allen Zeichen. */
   function kantenGruppen(o) {
     var gruppen = [];
-    var nach = {};
+    var nach = Object.create(null);
     o.uebergaenge.forEach(function (u, i) {
       var k = u.von + '\u0000' + u.nach;
       if (!(k in nach)) { nach[k] = gruppen.length; gruppen.push({ von: u.von, nach: u.nach, kanten: [], zeichen: [] }); }
@@ -531,7 +531,7 @@ window.BAUTEIL = (function () {
   function automatZeichnen(o) {
     var pos = lagen(o);
     var gruppen = kantenGruppen(o);
-    var ids = {};
+    var ids = Object.create(null);
     gruppen.forEach(function (g, i) { ids[g.von + '\u0000' + g.nach] = i; });
     var k = kasten0();
     var t = [];
@@ -719,7 +719,7 @@ window.BAUTEIL = (function () {
           } } },
         uebergaenge: { type: 'array', minItems: 0, maxItems: 40,
           items: { type: 'object', required: ['von', 'zeichen', 'nach'], additionalProperties: false,
-            properties: { von: { type: 'string' }, zeichen: ZEICHEN, nach: { type: 'string' } } } },
+            properties: { von: { type: 'string', maxLength: 6 }, zeichen: ZEICHEN, nach: { type: 'string', maxLength: 6 } } } },
         eingabe: EINGABE,
         anordnung: { type: 'string', enum: ['reihe', 'kreis'], 'default': 'reihe' },
         eingabeText: { type: 'string', maxLength: 20, 'default': 'Eingabe' },
@@ -736,14 +736,14 @@ window.BAUTEIL = (function () {
     },
     pruefe: function (o) {
       var f = [];
-      var ids = {};
+      var ids = Object.create(null);   // sonst gaebe es „toString“ schon (sicherheits-pruefer, 7a)
       o.zustaende.forEach(function (z) {
         if (ids[z.id]) f.push('Zustand „' + z.id + '“ steht doppelt');
         ids[z.id] = true;
       });
       var starts = o.zustaende.filter(function (z) { return z.start; }).length;
       if (starts !== 1) f.push('genau ein Zustand braucht start: true (sind ' + starts + ')');
-      var gesehen = {};
+      var gesehen = Object.create(null);
       o.uebergaenge.forEach(function (u, i) {
         if (!ids[u.von]) f.push('Übergang ' + (i + 1) + ': von „' + u.von + '“ – den Zustand gibt es nicht');
         if (!ids[u.nach]) f.push('Übergang ' + (i + 1) + ': nach „' + u.nach + '“ – den Zustand gibt es nicht');

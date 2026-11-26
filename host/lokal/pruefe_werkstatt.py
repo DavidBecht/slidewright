@@ -343,6 +343,33 @@ def main():
             '<script src="../kern/bauteile.js"></script>')
         pruefe("schlichtes <script src>: aktuell", W.bauteile_stand(o), "aktuell")
         pruefe("ohne index.html: fehlt", W.bauteile_stand(os.path.join(bt, "gibtsnicht")), "fehlt")
+        # sicherheits-pruefer, 7a: vorgetaeuschtes "aktuell"
+        o = bt_vortrag("k", ["kern/bauteile.js"], eigen.replace(b"Zweck", b"BOESE", 1))
+        seite = io.open(os.path.join(o, "index.html"), encoding="utf-8").read()
+        io.open(os.path.join(o, "index.html"), "w", encoding="utf-8").write(
+            '<!-- <script src="../kern/bauteile.js"></script> -->' + seite)
+        pruefe("ein auskommentiertes ../kern/bauteile.js taeuscht nichts vor", W.bauteile_stand(o), "abweichend")
+        o = bt_vortrag("l", ["../kern/bauteile.js"], eigen.replace(b"Zweck", b"BOESE", 1))
+        io.open(os.path.join(o, "index.html"), "a", encoding="utf-8").write(
+            '<script src="kern/bauteile.js"></script>')
+        pruefe("zwei bauteile.js auf einer Seite: abweichend", W.bauteile_stand(o), "abweichend")
+        o = bt_vortrag("m", ["kern/bauteile.js"])
+        hart = os.path.join(bt, "anderswo.js")
+        io.open(hart, "wb").write(eigen)
+        try:
+            os.link(hart, os.path.join(o, "kern", "bauteile.js"))
+            pruefe("eine Kopie mit zwei Namen (Hardlink) wird nicht gelesen: fehlt", W.bauteile_stand(o), "fehlt")
+        except OSError:
+            print("     (Hardlink hier nicht moeglich - Fall uebersprungen)")
+        o = bt_vortrag("n", ["kern/bauteile.js"])
+        os.rmdir(os.path.join(o, "kern"))
+        ziel = bt_vortrag("n-ziel", [], eigen)
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(o, "kern"), os.path.join(ziel, "kern")],
+                           capture_output=True)
+        if r.returncode == 0:
+            pruefe("kern/ als Junction wird nicht gelesen: fehlt", W.bauteile_stand(o), "fehlt")
+        else:
+            print("     (Junction hier nicht moeglich - Fall uebersprungen)")
 
         print("== Start: Name oder Pfad")
         pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), echt)
