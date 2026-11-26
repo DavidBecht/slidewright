@@ -769,6 +769,54 @@ def main():
                    io.open(quelle, encoding="utf-8", newline="").read() == text0)
             b.ruhe(1)
 
+            print("== kern/ aktualisieren (7c)")
+            # Ein Altbestand: die index.html laedt ../kern/, aber ohne bauteile.js
+            index = os.path.join(welt.vortrag, "index.html")
+            index_neu = io.open(index, "rb").read()
+            index_alt = index_neu.replace(b"'../kern/bauteile.js', ", b"")
+            io.open(index, "wb").write(index_alt)
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("!document.getElementById('kernhinweis').hidden", 20)
+            pruefe("ein aelterer Vortrag: der Hinweis steht da und ist zu sehen",
+                   b.js("document.getElementById('kernhinweis').offsetHeight > 0") and
+                   "älter als die Werkstatt" in b.js("document.getElementById('kernhinweis').textContent"))
+            kk = "document.querySelector('#kernhinweis button')"
+            b.js(kk + ".click()")
+            b.ruhe(0.3)
+            frage = b.js(kk + ".textContent")
+            pruefe("der erste Klick fragt und nennt, was ersetzt wird - geschrieben ist nichts",
+                   "die Ladezeile der index.html" in frage and io.open(index, "rb").read() == index_alt, frage)
+            b.bild(os.path.join(welt.ordner, "kernhinweis.png"))
+            if os.environ.get("SW_PRUEF_BILD"):     # zum Ansehen, sonst geht es mit dem Ordner weg
+                shutil.copyfile(os.path.join(welt.ordner, "kernhinweis.png"), os.environ["SW_PRUEF_BILD"])
+            b.js(kk + ".click()")
+            b.warte("document.getElementById('kernhinweis').hidden", 15)
+            pruefe("der zweite schreibt: die index.html laedt bauteile.js wieder, Byte fuer Byte",
+                   io.open(index, "rb").read() == index_neu)
+            pruefe("... und der Hinweis ist weg", b.js("document.getElementById('kernhinweis').offsetHeight") == 0)
+            b.ruhe(1)
+            b.js("document.getElementById('b-verlauf').click()")
+            b.warte("document.querySelectorAll('#verlaufliste li').length > 0", 15)
+            zeilen = b.js("Array.prototype.map.call(document.querySelectorAll('#verlaufliste li'),"
+                          "function (li) { return li.textContent; })")
+            pruefe("der Verlauf zeigt den Stand von kern/ ganz oben", "kern/" in zeilen[0], zeilen[:3])
+            b.js("document.querySelector('#verlaufliste li').click()")
+            b.warte("document.getElementById('verlaufdiff').textContent.indexOf('index.html') >= 0", 15)
+            pruefe("... gewaehlt: er nennt je Datei, was zurueckginge",
+                   "index.html: wird zurueckgesetzt" in b.js("document.getElementById('verlaufdiff').textContent"))
+            b.js("document.getElementById('b-verlauf-zurueck').click()")
+            b.warte("!document.getElementById('kernhinweis').hidden", 15)
+            pruefe("zurueckgenommen: die index.html wie vorher, der Hinweis wieder da",
+                   io.open(index, "rb").read() == index_alt)
+            b.js(kk + ".click()")
+            b.ruhe(0.3)
+            b.js(kk + ".click()")
+            b.warte("document.getElementById('kernhinweis').hidden", 15)
+            pruefe("... und wieder aktualisiert", io.open(index, "rb").read() == index_neu)
+            pruefe("folien.js blieb dabei unberuehrt", io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.ruhe(1)
+
             print("== Eine untergeschobene chat.json (sicherheits-pruefer, 6c)")
             roh = json.load(io.open(chatdatei, encoding="utf-8"))
             roh["chat"].append({"folie": 5, "ergebnis": 7, "wunsch": {"x": 1}, "antwort": ["a"],

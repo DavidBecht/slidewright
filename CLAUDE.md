@@ -493,7 +493,9 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 - **Der Schreibwächter** (`host/lokal/ablage.py`): erlaubt sind nur
   `folien.js`, `README.md`, `.slidewright/chat.json`,
   `.slidewright/verlauf/<marke>.js`, `.slidewright/bau/<nr>.json` — und
-  `neuer_vortrag()`. Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  `neuer_vortrag()`, dazu (7c) `kern_aktualisieren()`/`kern_zurueck()`
+  mit festen Zielen: die vier Dateien in `kern/` und die `index.html`,
+  vorher `.slidewright/verlauf/<marke>-kern.json`. Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
   daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
@@ -641,8 +643,8 @@ werden nur `/projekt/` (der Ordner des Projekts) und `/kern/` (das `kern/`
 der Werkstatt, für Vorträge, die `../kern/` laden). `/extern/` und der
 Elternordner sind weg. Ohne Projekt zeigt die Werkstatt die Startseite.
 
-**Was 5a noch nicht hat:** den Hinweis „kern/ älter als die Werkstatt —
-aktualisieren“; das Abbrechen laufender Runden beim Wechsel (eine Antwort
+**Was 5a noch nicht hat:** ~~den Hinweis „kern/ älter als die Werkstatt —
+aktualisieren“~~ (steht seit 7c); das Abbrechen laufender Runden beim Wechsel (eine Antwort
 kommt an, aber sie schreibt mit der alten Kennung nicht mehr). Die
 Webschriften der Vorlage (Google Fonts) stehen auch in jedem neuen Projekt
 — siehe *Was im Weg steht*. Gesperrt sind: Laufwerkswurzel,
@@ -1247,9 +1249,34 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   (Grenzen), `pruefe_ki_oberflaeche.py` (der Knopf bis auf die Platte;
   das Beispiel besteht dieselbe Prüfung wie ein Vorschlag des Modells).
   Größe danach: die Bibliothek 50 KB, die exportierte Vorlage 141 KB.
-- **7c** „kern/ aktualisieren“ für ältere Vorträge (erweitert den
-  Schreibweg um die Ladezeile der `index.html` — vorher zum
-  `sicherheits-pruefer`); Netzanfrage mit simulierter Latenz (Werte nur mit
+- **7c** „kern/ aktualisieren“ für ältere Vorträge — **steht** (26.
+  November 2026), vom `sicherheits-pruefer` geprüft (kein hoher Befund)
+  und nachgebessert. `lage()` nennt `kern` (`aktuell`, `veraltet`,
+  `unbekannt`) und `kernDateien`; links über den Folien steht dann ein
+  Hinweis, der zweite Klick nennt, was ersetzt wird, und schreibt über
+  `POST /api/kern`. Hat der Vortrag ein eigenes `kern/`, werden die vier
+  Dateien durch die der Werkstatt ersetzt; die `index.html` bekommt nur
+  `'kern/bauteile.js', ` hinter `helfer.js`. Lädt er `../kern/`, wird nur
+  die Ladezeile ergänzt — und nur, wenn daneben eine `bauteile.js` liegt
+  (sonst zeigte sie beim Doppelklick und im Export ins Leere). Abgelehnt
+  mit Satz: ein zweiter Lader (auch im Kommentar), ein Lader in
+  `textarea`/`template`/`noscript` als Attrappe, jedes weitere Skript,
+  `bauteile.js` von woanders. Die Selbstprüfung rechnet auf dem Ergebnis:
+  derselbe eine Lader an derselben Stelle, alles andere byte-gleich.
+  Geschrieben wird als **Satz** (`_satz_ersetzen`): alle Nebendateien
+  zuerst, dann geprüft, dass auf der Platte noch steht, was geplant war,
+  dann umbenannt; scheitert eins, wird das schon Ersetzte zurückgeschrieben.
+  Der alte Stand liegt byte-genau (base64) im Verlauf, erscheint dort als
+  „kern/“, zeigt je Datei, was zurückginge, und lässt sich zurücknehmen
+  (`kern_zurueck`, selbst wieder mit Schnappschuss). Rechte der alten
+  Datei bleiben (vorher 0600 aus `mkstemp`, auch für `folien.js`).
+  Geprüft in `pruefe_ablage.py` (Abbruch mittendrin, Änderung zwischen
+  Planen und Schreiben, Hardlinks, Junction, BOM und CRLF, Laufzeit bei
+  1 MB, untergeschobene Stände), `pruefe_dienst.py` (einmal echt über
+  HTTP, Verlauf, zwei zugleich) und `pruefe_ki_oberflaeche.py` (beide
+  Klicks, Verlauf, zurück). **Offen:** kein Probelauf nach dem Ersetzen —
+  wird ein alter Vortrag mit neuer `vortrag.js` weiß, hilft nur der
+  Verlauf. Danach: Netzanfrage mit simulierter Latenz (Werte nur mit
   Quelle).
 - **7d** Indexvergleich, Bitfeld.
 
@@ -1331,6 +1358,19 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Jetzt löst ein Überstand den zweiten Versuch mit dem Maß als `<bisher>`
   aus; scheitert der, bleibt der erste mit Befund, und die Summenzeile
   zählt die Folien mit Befund.
+- **Ein Ausdruck, der bei jedem Laden läuft, braucht eine Grenze**
+  (sicherheits-pruefer, 7c). `\[([^\]]*)\]` lief von jedem Anfang des
+  Laders bis ans Dateiende: Eine `index.html` mit 900 KB brauchte 75 s
+  — bei jedem `GET /api/lage`, also bei jedem Öffnen eines weitergegebenen
+  Projekts. Ebenso `<!--.*?-->` mit offenen Kommentaren und
+  `<script[^>]*src`. Jetzt begrenzte Längen, Kommentare per `str.find`,
+  und ein Test mit fast 1 MB und Zeitgrenze.
+- **Vier atomare Dateien sind kein atomarer Satz.** Scheiterte beim
+  Ersetzen von `kern/` die dritte Datei (geöffnet, Virenscanner), lag eine
+  neue `vortrag.js` neben einer alten `helfer.js`. Und die Nebendatei der
+  gescheiterten blieb liegen, weil sie vor dem Umbenennen schon aus der
+  Liste genommen war — gefunden vom Test für den Abbruch. Jetzt erst alle
+  Nebendateien, dann umbenennen, bei einem Fehler zurückschreiben.
 - **Ein Text aus dem Projekt ist keine Anleitung.** Die Beschreibungen der
   Bauteile gehen in den System-Prompt — also kommen sie aus der Datei der
   Werkstatt, nie aus der Vorschau oder einer Kopie im Projekt. Eine

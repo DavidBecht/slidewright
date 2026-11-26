@@ -35,7 +35,9 @@ Vortragsordner, wie vorlage/, der direkt geoeffnet wird).
 Reines Python.
 """
 
+import base64
 import io
+import json
 import os
 import re
 import shutil
@@ -50,7 +52,60 @@ ERLAUBT = (
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-readme\.md$"),
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-kern\.json$"),
 )
+
+# „kern/ aktualisieren“ (Fahrplan 7c): nur diese Dateien, nur ueber
+# kern_aktualisieren() - nie ueber schreiben(), ERLAUBT nennt sie nicht
+KERN_DATEIEN = ("stil.css", "vortrag.js", "helfer.js", "bauteile.js")
+KERN_GROESSE = 2_000_000
+# OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS: OneDrive holte sie erst
+_NUR_ONLINE = 0x1000 | 0x40000 | 0x400000
+# Der Lader der Vorlage, wie einzeldatei.py ihn kennt - dasselbe Muster.
+# Liste und write-Argument sind begrenzt und die Liste endet vor jedem "<":
+# ohne Grenze lief [^\]]* von jedem Anfang bis ans Dateiende, 900 KB
+# brauchten 75 s - bei jedem GET /api/lage (sicherheits-pruefer, 7c).
+_LADER = re.compile(
+    r"<script>\s*\(function\s*\(\)\s*\{\s*var\s+q\s*=\s*location\.search;\s*"
+    r"\[(?P<liste>[^\]<]{0,4000})\]\s*\.forEach\(function\s*\(d\)\s*\{\s*"
+    r"document\.write\([^;]{0,400}\);\s*\}\);\s*\}\)\(\);\s*</script>",
+    re.S)
+# Elemente, deren Inhalt kein Skript ist - ein Lader darin ist eine Attrappe
+_KEIN_SKRIPT = re.compile(r"<(textarea|template|noscript|xmp|noembed|noframes|iframe|title|style)\b", re.I)
+
+
+def ohne_kommentare(seite):
+    """Die Seite ohne <!-- … -->. Mit str.find statt <!--.*?-->: Tausend
+    offene <!-- ohne Ende liessen den Ausdruck je bis ans Dateiende laufen."""
+    aus, i = [], 0
+    while True:
+        a = seite.find("<!--", i)
+        if a < 0:
+            aus.append(seite[i:])
+            break
+        aus.append(seite[i:a])
+        e = seite.find("-->", a + 4)
+        if e < 0:
+            break
+        i = e + 3
+    return "".join(aus)
+
+
+def _ohne_fremde_elemente(seite):
+    """Ohne den Inhalt von textarea, template, noscript und Verwandten -
+    ein Lader dort wird nie ausgefuehrt (sicherheits-pruefer, 7c)."""
+    aus, i = [], 0
+    while True:
+        m = _KEIN_SKRIPT.search(seite, i)
+        if not m:
+            aus.append(seite[i:])
+            break
+        aus.append(seite[i:m.start()])
+        e = re.compile(r"</%s\s*>" % m.group(1), re.I).search(seite, m.end())
+        if not e:
+            break
+        i = e.end()
+    return "".join(aus)
 
 # Was aus der Vorlage in einen neuen Vortrag kommt (dazu kern/)
 VORLAGE_DATEIEN = ("index.html", "folien.js", "bilder.js", "eigen.css")
@@ -204,21 +259,48 @@ def schreiben(ablage, rel, text):
         # Nur .slidewright/ und darin verlauf/, bau/ werden angelegt
         os.makedirs(ordner, exist_ok=True)
         _kein_verweis_bis(ablage, ziel)
-    # Die Nebendatei entsteht neu und exklusiv (mkstemp: O_EXCL) - eine
-    # vorhandene "folien.js.neu" als Hardlink oder Symlink auf eine fremde
-    # Datei wuerde sonst durchgeschrieben (sicherheits-pruefer, 6a)
-    fd, vorlaeufig = tempfile.mkstemp(dir=ordner, prefix=os.path.basename(ziel) + ".", suffix=".neu")
+    _ersetzen(ziel, text.encode("utf-8"))
+    return ziel
+
+
+def _ersetzen(ziel, roh):
+    """Schreibt daneben und benennt um. Die Nebendatei entsteht neu und
+    exklusiv (mkstemp: O_EXCL) - eine vorhandene "folien.js.neu" als
+    Hardlink oder Symlink auf eine fremde Datei wuerde sonst
+    durchgeschrieben (sicherheits-pruefer, 6a)."""
+    vorlaeufig = _nebendatei(ziel, roh)
     try:
-        with io.open(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
         os.replace(vorlaeufig, ziel)
     except BaseException:
-        try:
-            os.remove(vorlaeufig)
-        except OSError:
-            pass
+        _weg(vorlaeufig)
         raise
-    return ziel
+
+
+def _nebendatei(ziel, roh):
+    """Die Nebendatei zu ziel, fertig geschrieben, mit den Rechten der
+    alten Datei (sonst 0644): mkstemp legt 0600 an, und ein Vortrag, der
+    so auf einen Schulserver kopiert wird, ist dort nicht lesbar."""
+    fd, vorlaeufig = tempfile.mkstemp(dir=os.path.dirname(ziel), prefix=os.path.basename(ziel) + ".",
+                                      suffix=".neu")
+    try:
+        with io.open(fd, "wb") as f:
+            f.write(roh)
+        try:
+            modus = stat.S_IMODE(os.stat(ziel).st_mode)
+        except OSError:
+            modus = 0o644
+        os.chmod(vorlaeufig, modus | stat.S_IWRITE)
+    except BaseException:
+        _weg(vorlaeufig)
+        raise
+    return vorlaeufig
+
+
+def _weg(pfad):
+    try:
+        os.remove(pfad)
+    except OSError:
+        pass
 
 
 def lesen(ablage, rel, hoechstens):
@@ -252,6 +334,299 @@ def entfernen(ablage, rel):
         os.remove(ziel)
     except FileNotFoundError:
         pass
+
+
+def _roh_lesen(ablage, rel, hoechstens):
+    """Eine Datei des Vortrags als Bytes, None wenn es sie nicht gibt - mit
+    denselben Vorsichten wie lesen(): kein Verweis, ein Name, Groesse, und
+    nichts, was OneDrive erst herunterladen muesste."""
+    ziel = os.path.join(ablage, *rel.split("/"))
+    _kein_verweis_bis(ablage, ziel)
+    if not os.path.lexists(ziel):
+        return None
+    if ist_verweis(ziel) or not os.path.isfile(ziel):
+        raise AblageFehler("%s ist keine gewoehnliche Datei." % rel)
+    s = os.stat(ziel)
+    if s.st_nlink > 1:
+        raise AblageFehler("%s hat mehrere Namen (Hardlink) - dort wird nicht geschrieben." % rel)
+    if getattr(s, "st_file_attributes", 0) & _NUR_ONLINE:
+        raise AblageFehler("%s liegt nur in OneDrive - erst herunterladen lassen." % rel)
+    if s.st_size > hoechstens:
+        raise AblageFehler("%s ist zu gross." % rel)
+    with open(ziel, "rb") as f:
+        return f.read()
+
+
+def _summe(roh):
+    """Zum Vergleichen: ohne BOM, Zeilenenden egal (git macht CRLF daraus)."""
+    if roh is None:
+        return None
+    if roh.startswith(b"\xef\xbb\xbf"):
+        roh = roh[3:]
+    return roh.replace(b"\r\n", b"\n")
+
+
+def kern_plan(ablage, ressourcen):
+    """Was „kern/ aktualisieren“ taete, ohne zu schreiben.
+
+    Liefert {"art": "eigen"|"werkstatt", "dateien": [Namen in kern/, die
+    fehlen oder anders sind], "index": neuer Text der index.html oder None,
+    "alt": {rel: Bytes, wie sie jetzt auf der Platte stehen, oder None},
+    "neu": {rel: Bytes, die geschrieben wuerden}}. Wirft AblageFehler mit
+    Satz, wenn die index.html ihre Skripte auf eine unbekannte Art laedt.
+
+    "eigen": der Vortrag laedt kern/ aus seinem Ordner - dann werden die
+    vier Dateien ersetzt. "werkstatt": er laedt ../kern/ (Altbestand) -
+    das ist das kern/ der Werkstatt, ausserhalb der Ablage; dann wird nur
+    die Ladezeile ergaenzt, nie ../kern/ beschrieben."""
+    ablage = _ablage_pruefen(ablage)
+    roh = _roh_lesen(ablage, "index.html", 1_000_000)
+    if roh is None:
+        raise AblageFehler("index.html fehlt.")
+    try:
+        seite = roh.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AblageFehler("index.html ist kein UTF-8.")
+    ohne = _ohne_fremde_elemente(ohne_kommentare(seite))
+    treffer = list(_LADER.finditer(seite))
+    if len(treffer) != 1 or len(_LADER.findall(ohne)) != 1:
+        raise AblageFehler("index.html laedt ihre Skripte nicht wie die Vorlage - von Hand aktualisieren.")
+    m = treffer[0]
+    liste = m.group("liste")
+    helfer = re.findall(r"""(['"])((?:\.\./)?kern/)helfer\.js\1""", liste)
+    if len(helfer) != 1:
+        raise AblageFehler("index.html laedt kern/helfer.js nicht genau einmal - von Hand aktualisieren.")
+    anf, vor = helfer[0]
+    art = "eigen" if vor == "kern/" else "werkstatt"
+    # Ausser dem Lader kein Skript - weder per src noch eines, das selbst
+    # nachlaedt: was die Seite sonst laedt, kennt der Plan nicht
+    if re.search(r"<script\b", _LADER.sub("", ohne), re.I):
+        raise AblageFehler("index.html hat ausser dem Lader weitere Skripte - von Hand aktualisieren.")
+    namen = [x[1] for x in re.findall(r"""(['"])([^'"]*)\1""", liste)]
+    bt = [x for x in namen if x.split("?")[0].split("/")[-1] == "bauteile.js"]
+    if len(bt) > 1 or (bt and bt[0] != vor + "bauteile.js"):
+        raise AblageFehler("index.html laedt bauteile.js von woanders - von Hand aktualisieren.")
+    if art == "werkstatt" and not bt and \
+            not os.path.isfile(os.path.join(os.path.dirname(ablage), "kern", "bauteile.js")):
+        # Die Vorschau bildet ../kern/ auf die Werkstatt ab, Doppelklick und
+        # Export lesen aber das echte daneben (sicherheits-pruefer, 7c)
+        raise AblageFehler("index.html laedt ../kern/, und das kern/ daneben hat keine bauteile.js "
+                           "- von Hand aktualisieren.")
+    neu = {}
+    neu_index = None
+    if not bt:
+        # Genau eine Stelle: hinter helfer.js, in derselben Schreibweise
+        einschub = "%s%sbauteile.js%s, " % (anf, vor, anf)
+        stelle = re.search(r"""(['"])(?:\.\./)?kern/helfer\.js\1\s*,\s*""", liste)
+        if not stelle:
+            raise AblageFehler("Hinter kern/helfer.js steht nichts - von Hand aktualisieren.")
+        pos = m.start("liste") + stelle.end()
+        neu_index = seite[:pos] + einschub + seite[pos:]
+        # Selbstpruefung auf dem Ergebnis: derselbe eine Lader an derselben
+        # Stelle, seine Liste mit genau dem Einschub, alles andere byte-gleich
+        m2 = list(_LADER.finditer(neu_index))
+        if (len(m2) != 1 or m2[0].start() != m.start()
+                or m2[0].group("liste") != liste[:stelle.end()] + einschub + liste[stelle.end():]
+                or neu_index[:m.start()] != seite[:m.start()]
+                or neu_index[m2[0].end():] != seite[m.end():]
+                or len(_LADER.findall(_ohne_fremde_elemente(ohne_kommentare(neu_index)))) != 1):
+            raise AblageFehler("Die Ladezeile liesse sich nicht sauber ergaenzen - von Hand aktualisieren.")
+        neu["index.html"] = neu_index.encode("utf-8")
+    alt = {"index.html": roh}
+    dateien = []
+    if art == "eigen":
+        if ist_verweis(os.path.join(ablage, "kern")) or not os.path.isdir(os.path.join(ablage, "kern")):
+            raise AblageFehler("kern/ fehlt oder ist kein gewoehnlicher Ordner.")
+        for name in KERN_DATEIEN:
+            with open(os.path.join(ressourcen, "kern", name), "rb") as f:
+                von_werkstatt = f.read()
+            vorher = _roh_lesen(ablage, "kern/" + name, KERN_GROESSE)
+            alt["kern/" + name] = vorher
+            if _summe(vorher) != _summe(von_werkstatt):
+                dateien.append(name)
+                neu["kern/" + name] = von_werkstatt
+    return {"art": art, "dateien": dateien, "index": neu_index, "alt": alt, "neu": neu}
+
+
+def kern_lage(ablage, ressourcen):
+    """("aktuell"|"veraltet"|"unbekannt", [was ersetzt wuerde]) - die
+    Liste nennt die Oberflaeche vor dem zweiten Klick."""
+    try:
+        p = kern_plan(ablage, ressourcen)
+    except (AblageFehler, OSError):
+        return "unbekannt", []
+    return ("veraltet" if p["neu"] else "aktuell"), _reihe(p["neu"])
+
+
+def kern_stand(ablage, ressourcen):
+    """"aktuell", "veraltet" oder "unbekannt" (laedt anders als die Vorlage)."""
+    return kern_lage(ablage, ressourcen)[0]
+
+
+_MARKE = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9]{3}$")
+_KERN_ZIELE = ("index.html",) + tuple("kern/" + n for n in KERN_DATEIEN)
+
+
+def _reihe(rels):
+    """kern/ zuerst, die index.html zuletzt: Bricht es dazwischen ab, laedt
+    die Seite nichts, was es nicht gibt."""
+    return sorted(rels, key=lambda r: (r == "index.html", r))
+
+
+def _kern_schnappschuss(ablage, marke, art, alt):
+    """Der Stand vor dem Schreiben, Byte fuer Byte (base64): Mit Text und
+    errors="replace" kam eine Datei mit Latin-1-Bytes nicht gleich zurueck."""
+    schreiben(ablage, ".slidewright/verlauf/%s-kern.json" % marke, json.dumps({
+        "fassung": 2, "art": art,
+        "alt": {rel: None if b is None else base64.b64encode(b).decode("ascii")
+                for rel, b in alt.items()}}, indent=1))
+
+
+def _schreibbar(pfad):
+    """Nur das Schreibschutz-Bit weg (OneDrive-Kopien aus 5a) - die
+    uebrigen Rechte bleiben, wie sie sind."""
+    os.chmod(pfad, os.stat(pfad).st_mode | stat.S_IWRITE)
+
+
+def _satz_ersetzen(ablage, neu, alt):
+    """Mehrere Dateien als ein Satz: neu {rel: Bytes oder None (entfernen)},
+    alt {rel: Bytes oder None, wie sie beim Planen auf der Platte standen}.
+
+    Erst alle Nebendateien, dann pruefen, dass auf der Platte noch steht,
+    was geplant war, und kein Verweis auf dem Weg liegt, dann umbenennen.
+    Scheitert ein Umbenennen (Datei geoeffnet, Virenscanner), werden die
+    schon ersetzten aus alt zurueckgeschrieben - ein halb neues kern/ ist
+    ein ungeprueftes (sicherheits-pruefer, 7c)."""
+    reihe = _reihe(neu)
+    ziel = {rel: os.path.join(ablage, *rel.split("/")) for rel in reihe}
+    vorlaeufig = {}
+    try:
+        for rel in reihe:
+            _kein_verweis_bis(ablage, ziel[rel])
+            _schreibbar(os.path.dirname(ziel[rel]))
+            if os.path.lexists(ziel[rel]):
+                _schreibbar(ziel[rel])
+            if neu[rel] is not None:
+                vorlaeufig[rel] = _nebendatei(ziel[rel], neu[rel])
+        for rel in reihe:
+            if _roh_lesen(ablage, rel, KERN_GROESSE) != alt.get(rel):
+                raise AblageFehler("%s hat sich seit eben geaendert - nichts geschrieben." % rel)
+    except BaseException:
+        for v in vorlaeufig.values():
+            _weg(v)
+        raise
+    erledigt = []
+    try:
+        for rel in reihe:
+            _kein_verweis_bis(ablage, ziel[rel])
+            if neu[rel] is None:
+                if os.path.lexists(ziel[rel]):
+                    os.remove(ziel[rel])
+            else:
+                os.replace(vorlaeufig[rel], ziel[rel])
+                del vorlaeufig[rel]       # erst danach - scheitert es, wird sie weggeraeumt
+            erledigt.append(rel)
+    except (OSError, AblageFehler):
+        for v in vorlaeufig.values():
+            _weg(v)
+        heil = True
+        for rel in reversed(erledigt):
+            try:
+                if alt.get(rel) is None:
+                    if os.path.lexists(ziel[rel]):
+                        os.remove(ziel[rel])
+                else:
+                    _ersetzen(ziel[rel], alt[rel])
+            except OSError:
+                heil = False
+        raise AblageFehler("kern/ liess sich nicht ersetzen (eine Datei ist geoeffnet?) - " +
+                           ("es ist nichts geaendert." if heil else
+                            "es ist teilweise ersetzt; der alte Stand liegt im Verlauf."))
+    return reihe
+
+
+def kern_aktualisieren(ablage, ressourcen, marke):
+    """kern/ des Vortrags auf den Stand der Werkstatt bringen (Fahrplan 7c).
+
+    Erst geplant und geprueft (kern_plan), dann der alte Stand als
+    Schnappschuss nach .slidewright/verlauf/<marke>-kern.json, dann als
+    ein Satz geschrieben (_satz_ersetzen): die geaenderten Dateien aus
+    KERN_DATEIEN Byte fuer Byte aus dem kern/ der Werkstatt, und die
+    index.html nur um die eine Ladezeile fuer bauteile.js. Liefert die
+    geschriebenen Pfade."""
+    ablage = _ablage_pruefen(ablage)
+    if not _MARKE.match(str(marke)):
+        raise AblageFehler("Keine Marke.")
+    plan = kern_plan(ablage, ressourcen)
+    if not plan["neu"]:
+        return []
+    _kern_schnappschuss(ablage, marke, plan["art"], plan["alt"])
+    return _satz_ersetzen(ablage, plan["neu"], plan["alt"])
+
+
+def _kern_stand_lesen(ablage, marke):
+    """Ein Schnappschuss aus kern_aktualisieren: {rel: Bytes oder None}.
+    Er liegt im Projekt und reist beim Weitergeben mit - also Material:
+    nur die festen Ziele, nur base64, nur bis zur Groesse von kern/."""
+    if not _MARKE.match(str(marke)):
+        raise AblageFehler("Keine Marke.")
+    text = lesen(ablage, ".slidewright/verlauf/%s-kern.json" % marke, 4 * KERN_GROESSE)
+    if not text:
+        raise AblageFehler("Diesen Stand gibt es nicht.")
+    try:
+        d = json.loads(text)
+        roh = d["alt"]
+        if d.get("fassung") != 2 or not isinstance(roh, dict) or not roh or \
+                set(roh) - set(_KERN_ZIELE) or not isinstance(roh.get("index.html"), str):
+            raise ValueError
+        stand = {}
+        for rel, w in roh.items():
+            if w is None:
+                stand[rel] = None
+            elif isinstance(w, str) and len(w) <= 2 * KERN_GROESSE:
+                stand[rel] = base64.b64decode(w, validate=True)
+            else:
+                raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise AblageFehler("Der Schnappschuss von kern/ ist nicht lesbar.")
+    return stand
+
+
+def kern_vergleich(ablage, marke):
+    """Fuer die Verlaufsliste: [(rel, "gleich"|"anders"|"fehlte"|"fehlt")],
+    was ein Zuruecknehmen dieses Stands aendern wuerde."""
+    ablage = _ablage_pruefen(ablage)
+    aus = []
+    for rel, damals in sorted(_kern_stand_lesen(ablage, marke).items()):
+        jetzt = _roh_lesen(ablage, rel, KERN_GROESSE)
+        if damals == jetzt:
+            aus.append((rel, "gleich"))
+        elif damals is None:
+            aus.append((rel, "fehlte"))
+        elif jetzt is None:
+            aus.append((rel, "fehlt"))
+        else:
+            aus.append((rel, "anders"))
+    return aus
+
+
+def kern_zurueck(ablage, marke, neue_marke):
+    """Einen Stand aus kern_aktualisieren wiederherstellen - als Satz, mit
+    eigenem Schnappschuss davor, also selbst wieder umkehrbar. Was damals
+    fehlte (bauteile.js), wird entfernt. Liefert die geaenderten Pfade."""
+    ablage = _ablage_pruefen(ablage)
+    if not _MARKE.match(str(neue_marke)):
+        raise AblageFehler("Keine Marke.")
+    damals = _kern_stand_lesen(ablage, marke)
+    if any(r.startswith("kern/") for r in damals) and \
+            (ist_verweis(os.path.join(ablage, "kern")) or not os.path.isdir(os.path.join(ablage, "kern"))):
+        raise AblageFehler("kern/ fehlt oder ist kein gewoehnlicher Ordner.")
+    jetzt = {rel: _roh_lesen(ablage, rel, KERN_GROESSE) for rel in damals}
+    neu = {rel: b for rel, b in damals.items() if b != jetzt[rel]}
+    if not neu:
+        return []
+    _kern_schnappschuss(ablage, neue_marke, "zurueck", jetzt)
+    return _satz_ersetzen(ablage, neu, jetzt)
 
 
 def neuer_vortrag(rel, ressourcen, projekt_ordner=None):

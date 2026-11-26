@@ -667,6 +667,54 @@ def main():
         pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
                lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
         pruefe("die Vorlage hat die Bauteile der Werkstatt (Fahrplan 7)", lage.get("bauteile"), "aktuell")
+        pruefe("... und ihr kern/ ist aktuell (7c)", lage.get("kern"), "aktuell")
+        code, roh_k = d.ruf("/api/kern", daten="")
+        pruefe("kern/ aktualisieren bei aktuellem Stand: schreibt nichts",
+               (code, json.loads(roh_k or "{}").get("geschrieben")), (200, []))
+        pruefe("... ohne Token: abgelehnt", d.ruf("/api/kern", token="falsch", daten="")[0], 403)
+        pruefe("... mit fremder Kennung: 409", d.ruf("/api/kern", daten="", vortrag="fremd")[0], 409)
+        if KOPIE:
+            # Ein Altbestand mit ../kern/ ohne die Ladezeile: einmal echt ueber
+            # HTTP aktualisieren, im Verlauf sehen, zuruecknehmen
+            os.makedirs(os.path.join(ORT, "kern"), exist_ok=True)
+            shutil.copyfile(os.path.join(WURZEL, "kern", "bauteile.js"), os.path.join(ORT, "kern", "bauteile.js"))
+            index = os.path.join(ORT, VORTRAG, "index.html")
+            with open(index, "rb") as f:
+                index_vorher = f.read()
+            index_alt = index_vorher.replace(b"'../kern/bauteile.js', ", b"")
+            with open(index, "wb") as f:
+                f.write(index_alt)
+            lage_k = json.loads(d.ruf("/api/lage")[1])
+            pruefe("ohne Ladezeile: veraltet, und die Lage nennt, was ersetzt wuerde",
+                   (lage_k.get("kern"), lage_k.get("kernDateien")), ("veraltet", ["index.html"]))
+            code, roh_k = d.ruf("/api/kern", daten="")
+            antwort = json.loads(roh_k or "{}")
+            with open(index, "rb") as f:
+                pruefe("POST /api/kern schreibt die Ladezeile, danach aktuell",
+                       (antwort.get("geschrieben"), antwort.get("kern"), f.read() == index_vorher),
+                       (["index.html"], "aktuell", True))
+            kern_marken = [e["marke"] for e in antwort.get("verlauf", []) if e.get("art") == "kern"]
+            pruefe("... und der alte Stand steht im Verlauf", len(kern_marken), 1)
+            if kern_marken:
+                code, roh_v = d.ruf("/api/verlauf", extra={"marke": kern_marken[0]})
+                pruefe("der Verlauf zeigt je Datei, was zurueckginge",
+                       (code, json.loads(roh_v).get("unterschied")),
+                       (200, ["~ index.html: wird zurueckgesetzt"]))
+                code, _ = d.ruf("/api/verlauf", daten=json.dumps({"marke": kern_marken[0]}))
+                with open(index, "rb") as f:
+                    pruefe("zuruecknehmen ueber den Verlauf: die index.html wie vorher",
+                           (code, f.read() == index_alt), (200, True))
+            # Zwei zugleich: einer schreibt, der andere findet nichts mehr zu tun
+            import threading
+            ergebnisse = []
+            faeden = [threading.Thread(target=lambda: ergebnisse.append(
+                json.loads(d.ruf("/api/kern", daten="")[1] or "{}").get("geschrieben"))) for _ in range(2)]
+            for t in faeden:
+                t.start()
+            for t in faeden:
+                t.join()
+            pruefe("zwei POST /api/kern zugleich: genau einer schreibt",
+                   sorted(map(len, [e or [] for e in ergebnisse])), [0, 1])
         code, roh_bt = d.roh("/kern/bauteile.js")
         pruefe("der Hauptport liefert die eigene bauteile.js - die Beschreibungen kommen nur daher",
                (code, b"window.BAUTEIL" in roh_bt), (200, True))

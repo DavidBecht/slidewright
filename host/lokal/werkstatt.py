@@ -655,6 +655,7 @@ def projekt_wechseln(ordner, vortrag=None):
 
 
 BAUTEILE = os.path.join(WURZEL, "kern", "bauteile.js")
+KERN_SPERRE = threading.Lock()      # nie zwei „kern/ aktualisieren“ zugleich
 
 
 def _summe(roh):
@@ -694,7 +695,9 @@ def _projektdatei(ablage, rel, hoechstens):
         return None
 
 
-SKRIPT_QUELLE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+# Begrenzt: laeuft bei jedem GET /api/lage, und [^>]* lief sonst von jedem
+# "<script" ohne ">" bis ans Dateiende (sicherheits-pruefer, 7c)
+SKRIPT_QUELLE = re.compile(r"""<script\b[^>]{0,500}?\bsrc\s*=\s*["']([^"'<>]{1,500})["']""", re.I)
 
 
 def bauteile_lage(ablage):
@@ -726,7 +729,7 @@ def bauteile_stand(ablage):
         return "fehlt"
     # Kommentare zuerst weg: ein auskommentiertes <script src="../kern/…">
     # taeuschte sonst "aktuell" vor (sicherheits-pruefer, 7a)
-    seite = re.sub(r"<!--.*?-->", "", roh.decode("utf-8", "replace"), flags=re.S)
+    seite = A.ohne_kommentare(roh.decode("utf-8", "replace"))
     m = EZ.LADER.search(seite)
     liste = re.findall(r"""['"]([^'"]+)['"]""", m.group("liste")) if m else []
     liste += SKRIPT_QUELLE.findall(seite)
@@ -1148,7 +1151,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # Was ein offenes Projekt braucht - mit der passenden Kennung
     BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
-                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme")
+                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -1412,6 +1415,41 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def _kern_aktualisieren(self):
+        """kern/ des Vortrags auf den Stand der Werkstatt (7c) - nur ueber
+        ablage.kern_aktualisieren, mit Schnappschuss davor."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        self._kern_tun(ordner, lambda marke: A.kern_aktualisieren(ordner, WURZEL, marke))
+
+    def _kern_zurueck(self, ordner, marke):
+        """Einen Stand von kern/ aus dem Verlauf wiederherstellen (7c)."""
+        self._kern_tun(ordner, lambda neue: A.kern_zurueck(ordner, marke, neue))
+
+    def _kern_tun(self, ordner, tun):
+        """Gemeinsam fuer Aktualisieren und Zuruecknehmen: unter der Sperre,
+        mit frischer Marke; Fehler als JSON ohne Pfad - str(OSError) nennt
+        Nebendatei und Ordner, und in der Statuszeile warf ein Zeichen
+        ausserhalb von Latin-1 (sicherheits-pruefer, 7c)."""
+        try:
+            with KERN_SPERRE:
+                jetzt = time.localtime()
+                marke = "%s-%03d" % (time.strftime("%Y%m%d-%H%M%S", jetzt), int((time.time() % 1) * 1000))
+                geschrieben = tun(marke)
+        except A.AblageFehler as e:
+            self._json({"fehler": str(e)})
+            return
+        except Exception as e:
+            sys.stderr.write("kern/: %r\n" % (e,))
+            self._json({"fehler": "kern/ liess sich nicht ersetzen."})
+            return
+        kern, kern_dateien = A.kern_lage(ordner, WURZEL)
+        self._json({"geschrieben": geschrieben, "kern": kern, "kernDateien": kern_dateien,
+                    "bauteile": bauteile_lage(ordner), "verlauf": V.liste(ordner)})
+
     def _chat_lesen(self):
         try:
             ordner = vortragsordner(self._vortrag())
@@ -1444,6 +1482,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             ordner = vortragsordner(self._vortrag())
             frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             marke = (frage.get("marke") or [""])[0]
+            if marke.endswith("-kern"):
+                # Ein Stand von kern/ (7c): kein Diff, sondern was ein
+                # Zuruecknehmen je Datei aendern wuerde
+                worte = {"gleich": "wie jetzt", "anders": "wird zurueckgesetzt",
+                         "fehlte": "fehlte damals - wird entfernt", "fehlt": "fehlt jetzt - kommt zurueck"}
+                return self._json({"marke": marke, "art": "kern", "unterschied": [
+                    ("  " if z == "gleich" else "~ ") + rel + ": " + worte[z]
+                    for rel, z in A.kern_vergleich(ordner, marke[:-5])]})
             if marke:
                 return self._json({"marke": marke,
                                    "unterschied": V.unterschied(ordner, marke)})
@@ -1462,7 +1508,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             ordner = vortragsordner(self._vortrag())
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(laenge).decode("utf-8"))
-            text = V.lesen(ordner, (daten or {}).get("marke", ""))
+            marke = str((daten or {}).get("marke", ""))
+            if marke.endswith("-kern"):
+                return self._kern_zurueck(ordner, marke[:-5])
+            text = V.lesen(ordner, marke)
             if not text.strip():
                 raise ValueError("Der Schnappschuss ist leer.")
             if not bilanz_stimmt(text):
@@ -1488,6 +1537,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, str(e))
             return
         v = OFFEN.get(vortrag) or {}
+        kern, kern_dateien = A.kern_lage(ordner, WURZEL)
         self._json({
             "vortrag": vortrag,
             "name": v.get("name") or PROJEKT["name"],
@@ -1498,6 +1548,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # dem Hauptport gibt es dafuer mit Absicht nicht
             "vorschau": vorschau_adresse(vortrag),
             "bauteile": bauteile_lage(ordner),
+            # Ist kern/ des Vortrags aelter als das der Werkstatt? (7c)
+            "kern": kern,
+            "kernDateien": kern_dateien,
         })
 
     def _schluessel_setzen(self):
@@ -1826,6 +1879,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._bau_schreiben()
         if pfad == "/api/readme":
             return self._readme_schreiben()
+        if pfad == "/api/kern":
+            return self._kern_aktualisieren()
         if pfad != "/api/folien":
             self.send_error(404)
             return

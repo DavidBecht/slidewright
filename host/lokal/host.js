@@ -116,7 +116,11 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ marke: marke })
-      }).then(alsJson).then(function (d) { return d.verlauf; });
+      }).then(alsJson).then(function (d) {
+        // Ein Stand von kern/ (7c) antwortet mit {fehler} statt 400
+        if (d.fehler) throw new Error(d.fehler);
+        return d.verlauf;
+      });
     },
 
     dunkel: function () {
@@ -167,6 +171,12 @@
         if (d.fehler) throw new Error(d.fehler);
         return d.text;
       });
+    },
+
+    /** kern/ des Vortrags auf den Stand der Werkstatt (7c):
+        {geschrieben, kern, bauteile} | {fehler} */
+    kernAktualisieren: function () {
+      return api('kern', '', { method: 'POST' }).then(alsJson);
     },
 
     readmeSchreiben: function (text) {
