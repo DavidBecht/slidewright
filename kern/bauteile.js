@@ -78,6 +78,12 @@ window.BAUTEIL = (function () {
     '.bauteil svg [role="button"] { cursor: pointer; outline: none; }',
     '.bauteil svg [role="button"]:focus-visible [data-bt-punkt] { stroke-width: 4; }',
     '.bt-zs-text { font-size: 17px; line-height: 1.4; color: var(--tinte); max-width: 70%; }',
+    '.bt-lz-annahme { font-family: var(--fest); font-size: 13px; color: var(--leise); margin-top: 2px; }',
+    '.bt-bedienung label { display: inline-flex; align-items: center; gap: 8px; font-size: 15px;',
+    '  margin-right: 14px; cursor: pointer; }',
+    '.bt-bedienung input { accent-color: var(--primaer); cursor: pointer; }',
+    '.bt-bedienung input[type="range"] { width: 260px; }',
+    '.bt-lz-wert { font-family: var(--fest); font-size: 15px; min-width: 72px; }',
     '.bt-befund { width: 100%; box-sizing: border-box; border: 2px dashed var(--schlecht);',
     '  border-radius: 14px; padding: 16px 20px; background: var(--schlecht-weich); color: var(--tinte);',
     '  font-family: var(--fest); font-size: 15px; text-align: left; }',
@@ -233,6 +239,12 @@ window.BAUTEIL = (function () {
       }).join(', ') + '}';
     } else if (s.items) {
       t += ' von ' + schemaText(s.items).split(' — ')[0];
+    } else if (s.properties) {
+      // Ein Objekt als Option (latenz.regler): seine Felder gehoeren in die Zeile
+      t += ' {' + Object.keys(s.properties).map(function (k) {
+        var pflicht = (s.required || []).indexOf(k) >= 0;
+        return k + (pflicht ? '' : '?') + ': ' + schemaText(s.properties[k]).split(' — ')[0];
+      }).join(', ') + '}';
     }
     return t + (grenzen.length ? ' (' + grenzen.join(', ') + ')' : '') +
       (s.description ? ' — ' + s.description : '');
@@ -986,8 +998,10 @@ window.BAUTEIL = (function () {
         'leuchtet und nennt den Abstand zum vorigen. Lage und Abstände rechnet das Bauteil aus ' +
         'den Zeitpunkten - eine Zahl steht nur einmal da, nie vom Modell ausgerechnet.',
       passt: 'Geschichte eines Fachs (Sprachversionen, Standards), Abläufe mit Zeitmarken ' +
-        '(Zeitleiste einer Anfrage in ms, Takte), Projektphasen.',
-      passtNicht: 'mehr als 12 Ereignisse, Zeiträume mit Dauer (Balken/Gantt), Abläufe ohne ' +
+        '(Takte, Messpunkte), Projektphasen.',
+      passtNicht: 'Wartezeiten aus Nachrichten zwischen Beteiligten (Anfrage, Handshake, ' +
+        'Datenbankaufruf - dafür BAUTEIL.latenz), mehr als 12 Ereignisse, Zeiträume mit Dauer ' +
+        '(Balken/Gantt), Abläufe ohne ' +
         'Zeitwerte (dafür Karten), Daten mit Tag und Monat (dafür die Zeit als Zahl umrechnen ' +
         'oder Karten).',
       schritte: 'ein Klick je Ereignis; die Engine zählt sie selbst - setze kein `schritte:`. ' +
@@ -1073,6 +1087,464 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:zeitstrahl */
+
+  /* ============================================================== latenz */
+  /* bauteil:latenz */
+
+  /* Wofuer eine Wartezeit draufgeht: Beteiligte als Bahnen, die Zeit
+     waagrecht, jede Nachricht ein schraeger Pfeil (die Schraege ist ihre
+     Dauer), Arbeit ein Balken auf einer Bahn. Ein Regler (meist die RTT)
+     macht die absolute Latenz zum Parameter - die Folie behauptet Struktur,
+     keinen Messwert. Feste Dauern nur mit quelle (Regel 5). Kein
+     Protokollwissen: was ein Handshake ist, steht auf der Folie. */
+
+  var LZ = { breite: 1000, links: 130, rechts: 960, oben: 34 };
+
+  function lzDauer(s, wert) { return s.faktor !== undefined ? s.faktor * wert : s.dauer; }
+
+  function lzRund(x) { return Math.round(x * 1e6) / 1e6; }
+
+  function lzAnVorgabe(o) {
+    var an = Object.create(null);
+    o.phasen.forEach(function (p) { an[p.id] = p.an; });
+    return an;
+  }
+
+  function lzAlleAn(o) {
+    var an = Object.create(null);
+    o.phasen.forEach(function (p) { an[p.id] = true; });
+    return an;
+  }
+
+  /** Die Schritte, die bei diesen Phasen laufen, mit Anfang und Ende -
+      streng nacheinander, jeder beginnt, wenn der vorige endet. */
+  function lzAblauf(o, wert, an) {
+    var t = 0, aus = [];
+    o.schritte.forEach(function (s, i) {
+      if (s.phase !== undefined && !an[s.phase]) return;
+      var dauer = lzDauer(s, wert);
+      aus.push({ i: i, s: s, von: t, bis: t + dauer, dauer: dauer });
+      t += dauer;
+    });
+    return { schritte: aus, summe: lzRund(t) };
+  }
+
+  /** Die Summe beim groessten Reglerwert, alle Phasen an. */
+  function lzMax(o) { return lzAblauf(o, o.regler ? o.regler.max : 0, lzAlleAn(o)).summe; }
+
+  /** Der Massstab: der Ablauf, wie die Folie ihn zeigt (Reglerwert der
+      Folie, alle Phasen an), fuellt die Breite. Herunterdrehen schrumpft
+      sichtbar; was darueber hinausgeht, laesst die Achse mitwachsen - die
+      Marken sagen dann, wie gross. (Ein fester Massstab bis regler.max
+      drueckte 20 von 300 ms ins linke Vierzehntel, ohne Beschriftung.) */
+  function lzMassstab(o, summe) {
+    return Math.max(lzAblauf(o, o.regler ? o.regler.wert : 0, lzAlleAn(o)).summe, summe);
+  }
+
+  /** Runde Abstaende fuer die Marken der Achse: 1, 2 oder 5 mal 10^k. */
+  function lzMarken(massstab) {
+    if (!(massstab > 0)) return [];
+    var roh = massstab / 5, mag = Math.pow(10, Math.floor(Math.log(roh) / Math.LN10));
+    var q = roh / mag, schritt = mag * (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10);
+    var aus = [];
+    for (var k = 1; k * schritt <= massstab * (1 + 1e-9) && k < 12; k++) aus.push(lzRund(k * schritt));
+    return aus;
+  }
+
+  function lzMasse(o) {
+    var abstand = o.beteiligte.length <= 3 ? 74 : 56;
+    var y = Object.create(null);     // eine id „__proto__“ darf nichts verbiegen
+    o.beteiligte.forEach(function (b, k) { y[b.id] = LZ.oben + k * abstand; });
+    var achse = LZ.oben + (o.beteiligte.length - 1) * abstand + 40;
+    return { y: y, achse: achse, hoehe: achse + 30 };
+  }
+
+  function lzZeit(o, x) { return zahlText(lzRund(x)) + (o.einheit ? ' ' + o.einheit : ''); }
+
+  function lzName(o, id) {
+    for (var k = 0; k < o.beteiligte.length; k++) if (o.beteiligte[k].id === id) return o.beteiligte[k].text;
+    return id;
+  }
+
+  function latenzZeichnen(o) {
+    var M = lzMasse(o);
+    var t = ['<svg viewBox="0 0 ' + LZ.breite + ' ' + M.hoehe + '" role="img" aria-label="' +
+             esc('Ablauf mit ' + o.schritte.length + ' Schritten zwischen ' +
+                 o.beteiligte.map(function (b) { return b.text; }).join(', ')) + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    o.beteiligte.forEach(function (b) {
+      var y = M.y[b.id];
+      t.push('<text x="' + (LZ.links - 16) + '" y="' + (y + 5) + '" text-anchor="end" font-size="16" ' +
+             'font-weight="600" fill="' + farbe('tinte') + '">' + esc(b.text) + '</text>' +
+             '<line x1="' + LZ.links + '" y1="' + y + '" x2="' + LZ.rechts + '" y2="' + y + '" stroke="' +
+             farbe('linie') + '" stroke-width="1.5" stroke-dasharray="4 5"/>');
+    });
+    t.push('<line x1="' + LZ.links + '" y1="' + M.achse + '" x2="' + (LZ.rechts + 12) + '" y2="' + M.achse +
+           '" stroke="' + farbe('leise') + '" stroke-width="2" marker-end="url(#spitze-s)"/>' +
+           '<text x="' + LZ.links + '" y="' + (M.achse + 22) + '" text-anchor="middle" font-size="14" ' +
+           'font-family="var(--fest)" fill="' + farbe('leise') + '">0</text>');
+    t.push('<g data-bt-teil="pfeile"></g><g data-bt-teil="jetzt"></g></svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="summe"></div></div>' +
+           '<div class="bt-lz-annahme" data-bt-teil="annahme"></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function latenzStand(w, o, n, spiel) {
+    var M = lzMasse(o);
+    var A = lzAblauf(o, spiel.wert, spiel.an);
+    var alle = !!spiel.geaendert;
+    var k = alle ? A.schritte.length : Math.min(n, A.schritte.length);
+    var maxS = lzMassstab(o, A.summe);
+    var X = function (z) { return LZ.links + (maxS > 0 ? Math.min(1, z / maxS) : 0) * (LZ.rechts - LZ.links); };
+
+    // Jedes Mal neu gebaut: die Lage aendert sich mit dem Regler
+    var h = [];
+    A.schritte.slice(0, k).forEach(function (a, j) {
+      var heiss = !alle && j === k - 1;
+      var ton = heiss ? farbe('primaer') : farbe('tinte');
+      var x0 = r1(X(a.von)), x1 = r1(X(a.bis)), y0 = M.y[a.s.von];
+      var platz = x1 - x0;
+      var passt = platz > textBreite(a.s.text, 13) + 8;
+      if (a.s.nach === undefined) {
+        h.push('<rect x="' + x0 + '" y="' + (y0 - 8) + '" width="' + Math.max(2, platz) + '" height="16" rx="3" ' +
+               'fill="' + (heiss ? farbe('primaer') : farbe('leise')) + '"/>');
+        if (passt) {
+          h.push('<text x="' + r1((x0 + x1) / 2) + '" y="' + (y0 - 14) + '" text-anchor="middle" font-size="13" ' +
+                 'fill="' + ton + '">' + esc(a.s.text) + '</text>');
+        }
+      } else {
+        var y1 = M.y[a.s.nach];
+        var ende = y1 > y0 ? y1 - 4 : y1 + 4;
+        h.push('<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + ende + '" stroke="' + ton +
+               '" stroke-width="' + (heiss ? '3' : '2') + '" marker-end="url(#' + (heiss ? 'spitze-p' : 'spitze-s') + ')"/>');
+        if (passt) {
+          h.push('<text x="' + r1((x0 + x1) / 2) + '" y="' + r1((y0 + y1) / 2 - 7) + '" text-anchor="middle" ' +
+                 'font-size="13" fill="' + ton + '" stroke="' + farbe('karte') + '" stroke-width="4" ' +
+                 'paint-order="stroke">' + esc(a.s.text) + '</text>');
+        }
+      }
+    });
+    teil(w, 'pfeile').innerHTML = h.join('');
+
+    var bis = k ? A.schritte[k - 1].bis : 0;
+    var marken = lzMarken(maxS).map(function (z) {
+      return '<line x1="' + r1(X(z)) + '" y1="' + (M.achse - 4) + '" x2="' + r1(X(z)) + '" y2="' + (M.achse + 4) +
+        '" stroke="' + farbe('leise') + '" stroke-width="1.5"/><text x="' + r1(X(z)) + '" y="' + (M.achse + 22) +
+        '" text-anchor="middle" font-size="13" font-family="var(--fest)" fill="' + farbe('leise') + '">' +
+        esc(lzZeit(o, z)) + '</text>';
+    }).join('');
+    var lx = Math.min(LZ.rechts - 30, Math.max(LZ.links + 40, X(bis)));
+    teil(w, 'jetzt').innerHTML = marken + (!k ? '' :
+      '<line x1="' + r1(X(bis)) + '" y1="' + (LZ.oben - 12) + '" x2="' + r1(X(bis)) + '" y2="' + (M.achse + 4) +
+      '" stroke="' + farbe('primaer') + '" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.7"/>' +
+      '<text x="' + r1(lx) + '" y="' + (LZ.oben - 18) + '" text-anchor="middle" ' +
+      'font-size="14" font-weight="700" font-family="var(--fest)" fill="' + farbe('primaer') + '">' +
+      esc(lzZeit(o, bis)) + '</text>');
+
+    // Unten: der aktuelle Schritt bzw. der ganze Ablauf, die Summe - gerechnet
+    var text = teil(w, 'text');
+    if (!k) {
+      text.innerHTML = '';
+    } else if (alle) {
+      var aus = o.phasen.filter(function (p) { return !spiel.an[p.id]; }).map(function (p) { return p.text; });
+      text.innerHTML = '<b>ganzer Ablauf</b>' + (aus.length ? ' · ohne ' + esc(aus.join(', ')) : '');
+    } else {
+      var a = A.schritte[k - 1];
+      text.innerHTML = '<b>' + esc(a.s.text) + '</b> · ' +
+        esc(a.s.nach === undefined ? lzName(o, a.s.von) : lzName(o, a.s.von) + ' → ' + lzName(o, a.s.nach)) +
+        ' · ' + esc(lzZeit(o, a.dauer)) +
+        (a.s.faktor !== undefined ? ' (' + esc(zahlText(a.s.faktor) + ' × ' + o.regler.name) + ')' : '');
+    }
+    var summe = teil(w, 'summe');
+    summe.className = 'bt-urteil';
+    if (!k) {
+      summe.textContent = '';
+    } else {
+      var f = 0, d = 0;
+      A.schritte.slice(0, k).forEach(function (x) {
+        if (x.s.faktor !== undefined) f += x.s.faktor; else d += x.s.dauer;
+      });
+      var teile = [];
+      if (f > 0) teile.push(zahlText(lzRund(f)) + ' × ' + o.regler.name);
+      if (d > 0) teile.push(lzZeit(o, d));
+      summe.textContent = (k === A.schritte.length ? 'gesamt ' : 'bis hier ') + lzZeit(o, bis) +
+        (f > 0 ? ' = ' + teile.join(' + ') : '');
+    }
+
+    // Was angenommen ist, steht im Bild - auch im Druck
+    var annahme = [];
+    if (o.regler) {
+      var eingestellt = spiel.wert !== o.regler.wert;
+      annahme.push(o.regler.name + ' ' + lzZeit(o, spiel.wert) + ' · ' +
+                   (eingestellt ? 'eingestellt' : (o.regler.quelle || 'angenommen')));
+    }
+    if (o.quelle) annahme.push('Quelle: ' + o.quelle);
+    teil(w, 'annahme').textContent = annahme.join(' — ');
+
+    // Die Bedienelemente zeigen denselben Stand (nach ↺, nach Weg und zurueck)
+    var regler = teil(w, 'regler');
+    if (regler && Number(regler.value) !== spiel.wert) regler.value = String(spiel.wert);
+    var wert = teil(w, 'reglerwert');
+    if (wert) wert.textContent = lzZeit(o, spiel.wert);
+    Array.prototype.forEach.call(w.querySelectorAll('[data-bt-phase]'), function (c) {
+      c.checked = !!spiel.an[c.getAttribute('data-bt-phase')];
+    });
+  }
+
+  function latenzBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    box.innerHTML = '';
+    if (o.regler) {
+      var l = document.createElement('label');
+      var n = document.createElement('span');
+      n.className = 'bt-bandtext';
+      n.textContent = o.regler.name;
+      var r = document.createElement('input');
+      r.type = 'range';
+      r.min = String(o.regler.min);
+      r.max = String(o.regler.max);
+      r.step = String(o.regler.schritt);
+      r.value = String(spiel.wert);
+      r.setAttribute('data-bt-teil', 'regler');
+      var z = document.createElement('span');
+      z.className = 'bt-lz-wert';
+      z.setAttribute('data-bt-teil', 'reglerwert');
+      l.appendChild(n);
+      l.appendChild(r);
+      l.appendChild(z);
+      box.appendChild(l);
+      hoeren(r, 'input', function () {
+        spiel.wert = Number(r.value);
+        spiel.geaendert = true;
+        neu();
+      });
+    }
+    o.phasen.forEach(function (p) {
+      var l = document.createElement('label');
+      var c = document.createElement('input');
+      c.type = 'checkbox';
+      c.setAttribute('data-bt-phase', p.id);
+      l.appendChild(c);
+      l.appendChild(document.createTextNode(p.text));
+      box.appendChild(l);
+      hoeren(c, 'change', function () {
+        spiel.an[p.id] = c.checked;
+        spiel.geaendert = true;
+        neu();
+      });
+    });
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Stand der Folie';
+    hoeren(b, 'click', function (ev) {
+      ev.stopPropagation();
+      var frisch = latenzSpielNeu(o);
+      spiel.wert = frisch.wert;
+      spiel.an = frisch.an;
+      spiel.geaendert = false;
+      neu();
+    });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  function latenzSpielNeu(o) {
+    return { wert: o.regler ? o.regler.wert : 0, an: lzAnVorgabe(o), geaendert: false };
+  }
+
+  var LZ_ID = { type: 'string', minLength: 1, maxLength: 8 };
+
+  definiere('latenz', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Wofür eine Wartezeit draufgeht: Beteiligte als Bahnen, die Zeit waagrecht, jede ' +
+        'Nachricht ein schräger Pfeil (die Schräge ist ihre Dauer), Arbeit ein Balken. Klick für ' +
+        'Klick kommt ein Schritt dazu, die Summe rechnet das Bauteil. Ein Regler (meist die RTT) ' +
+        'macht die Latenz zum Parameter - das Publikum dreht und sieht, was dominiert.',
+      passt: 'Netzwerkanfragen und Handshakes (TCP, TLS, HTTP), Datenbankaufrufe und N+1, ' +
+        'Cache-Treffer gegen Fehlgriff, Ketten von Diensten - immer, wenn Warten das Thema ist.',
+      passtNicht: 'Abläufe ohne Dauern (UML-Sequenzen - dafür eine Zeichnung oder Karten), ' +
+        'Zeitpunkte von Ereignissen (dafür BAUTEIL.zeitstrahl), Paketverlust, Jitter, Bandbreite, ' +
+        'parallele Schritte.',
+      schritte: 'ein Klick je Schritt, der von Haus aus läuft; die Engine zählt sie selbst - ' +
+        'setze kein `schritte:`. Hat die Folie schon eigene data-ab-Stufen, verschiebt `ab` den ' +
+        'ersten Schritt. ZAHLEN: das Bauteil kennt kein Protokoll - Struktur und Dauern stehen auf ' +
+        'der Folie. Eine Dauer, die von der RTT abhängt, ist `faktor` (Vielfaches des Reglers, ' +
+        'z. B. 0.5 für eine Strecke). `dauer` in ms nur mit einem Wert aus dem Material, und dann ' +
+        'ist `quelle` Pflicht. Ein Reglerwert ohne `regler.quelle` wird als „angenommen“ ' +
+        'beschriftet. Nie eine Messung erfinden.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) dreht das Publikum am Regler und schaltet ' +
+        'Phasen ab (etwa „neue Verbindung“); dann steht der ganze Ablauf mit Summe da.'
+    },
+    optionen: {
+      required: ['beteiligte', 'schritte'],
+      properties: {
+        beteiligte: { type: 'array', minItems: 2, maxItems: 5,
+          description: 'von oben nach unten, z. B. Browser, Server, Datenbank',
+          items: { type: 'object', required: ['id', 'text'], additionalProperties: false, properties: {
+            id: LZ_ID,
+            text: { type: 'string', minLength: 1, maxLength: 16 }
+          } } },
+        schritte: { type: 'array', minItems: 1, maxItems: 16,
+          description: 'streng nacheinander; mit nach eine Nachricht, ohne nach Arbeit auf der Bahn von ' +
+            '`von`; genau eines von dauer oder faktor',
+          items: { type: 'object', required: ['von', 'text'], additionalProperties: false, properties: {
+            von: LZ_ID,
+            nach: LZ_ID,
+            text: { type: 'string', minLength: 1, maxLength: 28 },
+            dauer: { type: 'number', minimum: 0, maximum: 1e6, description: 'fest, in einheit - nur aus dem Material' },
+            faktor: { type: 'number', minimum: 0, maximum: 10, description: 'Vielfaches des Reglers' },
+            phase: { type: 'string', maxLength: 12, description: 'id einer Phase, die sich abschalten lässt' }
+          } } },
+        regler: { type: 'object', required: ['wert', 'min', 'max'], additionalProperties: false,
+          description: 'Pflicht, sobald ein Schritt faktor hat',
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 12, 'default': 'RTT' },
+            wert: { type: 'number', minimum: 0, maximum: 1e6 },
+            min: { type: 'number', minimum: 0, maximum: 1e6 },
+            max: { type: 'number', minimum: 0, maximum: 1e6 },
+            schritt: { type: 'number', minimum: 0, maximum: 1e6, 'default': 1 },
+            quelle: { type: 'string', maxLength: 80, description: 'woher wert stammt; fehlt sie: „angenommen“' }
+          } },
+        einheit: { type: 'string', maxLength: 8, 'default': 'ms' },
+        phasen: { type: 'array', maxItems: 3, 'default': [],
+          description: 'Abschnitte, die das Publikum abschalten kann',
+          items: { type: 'object', required: ['id', 'text'], additionalProperties: false, properties: {
+            id: { type: 'string', minLength: 1, maxLength: 12 },
+            text: { type: 'string', minLength: 1, maxLength: 32 },
+            an: { type: 'boolean', 'default': true }
+          } } },
+        quelle: { type: 'string', maxLength: 80,
+          description: 'woher Ablauf und feste Dauern stammen; Pflicht, sobald ein Schritt dauer hat' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 8,
+          description: 'Summen aus dem Material: das Bauteil rechnet jede nach. wert: Reglerwert ' +
+            '(Vorgabe regler.wert); ohne: Phasen, die dabei aus sind (alle anderen an); bis: text eines ' +
+            'Schritts - Summe bis einschliesslich dorthin',
+          items: { type: 'object', required: ['summe'], additionalProperties: false, properties: {
+            wert: { type: 'number', minimum: 0, maximum: 1e6 },
+            ohne: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 12 } },
+            bis: { type: 'string', maxLength: 28 },
+            summe: { type: 'number' }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      var ids = Object.create(null);
+      o.beteiligte.forEach(function (b) {
+        if (ids[b.id]) f.push('Beteiligter „' + b.id + '“ steht doppelt');
+        ids[b.id] = true;
+      });
+      var ph = Object.create(null);
+      o.phasen.forEach(function (p) {
+        if (ph[p.id]) f.push('Phase „' + p.id + '“ steht doppelt');
+        ph[p.id] = true;
+      });
+      var mitDauer = false, mitFaktor = false;
+      o.schritte.forEach(function (s, i) {
+        var wo = 'Schritt ' + (i + 1) + ' („' + s.text + '“)';
+        if (!ids[s.von]) f.push(wo + ': von „' + s.von + '“ – den Beteiligten gibt es nicht');
+        if (s.nach !== undefined) {
+          if (!ids[s.nach]) f.push(wo + ': nach „' + s.nach + '“ – den Beteiligten gibt es nicht');
+          else if (s.nach === s.von) f.push(wo + ': von und nach sind derselbe – Arbeit ohne nach angeben');
+        }
+        var hatD = s.dauer !== undefined, hatF = s.faktor !== undefined;
+        if (hatD === hatF) {
+          f.push(wo + ': genau eines von dauer (fest, aus dem Material) oder faktor (Vielfaches des Reglers)');
+        }
+        if (hatD) mitDauer = true;
+        if (hatF) mitFaktor = true;
+        if (s.phase !== undefined && !ph[s.phase]) f.push(wo + ': Phase „' + s.phase + '“ gibt es nicht');
+      });
+      if (mitFaktor && !o.regler) f.push('faktor braucht einen regler, z. B. { name: "RTT", wert: 20, min: 1, max: 300 }');
+      if (mitDauer && !o.quelle) {
+        f.push('eine feste dauer braucht quelle (Messung, Datenblatt, Skriptum) – sonst faktor mit regler');
+      }
+      if (o.regler) {
+        var r = o.regler;
+        if (!(r.min < r.max)) f.push('regler: min muss kleiner als max sein');
+        else if (r.wert < r.min || r.wert > r.max) f.push('regler: wert liegt nicht zwischen min und max');
+        if (!(r.schritt > 0)) f.push('regler: schritt muss größer als 0 sein');
+      }
+      if (f.length) return f;
+      if (!lzAblauf(o, 0, lzAnVorgabe(o)).schritte.length) {
+        f.push('von Haus aus läuft kein Schritt – mindestens eine Phase mit an: true');
+      }
+      if (!(lzMax(o) > 0)) f.push('der ganze Ablauf dauert 0 – es gibt nichts zu zeigen');
+      if (f.length) return f;
+      (o.belege || []).forEach(function (b) {
+        var wert = b.wert !== undefined ? b.wert : (o.regler ? o.regler.wert : 0);
+        var an = lzAlleAn(o);
+        var fehlt = (b.ohne || []).filter(function (id) { return !ph[id]; });
+        if (fehlt.length) { f.push('Beleg: ohne „' + fehlt[0] + '“ – die Phase gibt es nicht'); return; }
+        (b.ohne || []).forEach(function (id) { an[id] = false; });
+        var A = lzAblauf(o, wert, an);
+        var ist = A.summe;
+        if (b.bis !== undefined) {
+          var treffer = o.schritte.filter(function (s) { return s.text === b.bis; });
+          if (treffer.length !== 1) {
+            f.push('Beleg: bis „' + b.bis + '“ – ' + (treffer.length ? 'den Text haben mehrere Schritte' :
+                   'den Schritt gibt es nicht'));
+            return;
+          }
+          var a = A.schritte.filter(function (x) { return x.s === treffer[0]; })[0];
+          if (!a) { f.push('Beleg: bis „' + b.bis + '“ – der Schritt ist bei diesen Phasen aus'); return; }
+          ist = lzRund(a.bis);
+        }
+        if (Math.abs(ist - b.summe) > 1e-9 * Math.max(1, Math.abs(ist))) {
+          f.push('Beleg' + (o.regler ? ' bei ' + o.regler.name + ' ' + lzZeit(o, wert) : '') +
+                 ((b.ohne || []).length ? ' ohne ' + b.ohne.join(', ') : '') +
+                 (b.bis !== undefined ? ' bis „' + b.bis + '“' : '') + ': erwartet ' + lzZeit(o, b.summe) +
+                 ', gerechnet sind es ' + lzZeit(o, ist));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return lzAblauf(o, 0, lzAnVorgabe(o)).schritte.length; },
+    zeichne: latenzZeichnen,
+    spielNeu: latenzSpielNeu,
+    stand: latenzStand,
+    bedienen: latenzBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Warum die erste Anfrage dreimal so lange dauert\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.latenz({',
+      '      beteiligte: [{ id: \'c\', text: \'Browser\' }, { id: \'s\', text: \'Server\' }],',
+      '      regler: { name: \'RTT\', wert: 20, min: 1, max: 300 },',
+      '      phasen: [{ id: \'aufbau\', text: \'neue Verbindung (TCP + TLS 1.3)\' }],',
+      '      schritte: [',
+      '        { von: \'c\', nach: \'s\', text: \'SYN\', faktor: 0.5, phase: \'aufbau\' },',
+      '        { von: \'s\', nach: \'c\', text: \'SYN-ACK\', faktor: 0.5, phase: \'aufbau\' },',
+      '        { von: \'c\', nach: \'s\', text: \'ACK, dann ClientHello\', faktor: 0.5, phase: \'aufbau\' },',
+      '        { von: \'s\', nach: \'c\', text: \'ServerHello … Finished\', faktor: 0.5, phase: \'aufbau\' },',
+      '        { von: \'c\', nach: \'s\', text: \'Finished + GET\', faktor: 0.5 },',
+      '        { von: \'s\', nach: \'c\', text: \'Antwort\', faktor: 0.5 }',
+      '      ],',
+      '      quelle: \'Ablauf: RFC 9293 §3.5, RFC 9846 §2 (TLS 1.3)\',',
+      '      belege: [{ summe: 60 }, { ohne: [\'aufbau\'], summe: 20 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Neue Verbindung: TCP 1 RTT, TLS 1.3 1 RTT, erst dann die Anfrage – 3 RTT. \' +',
+      '    \'Haken weg heißt Verbindung wiederverwenden: 1 RTT. Dreht man die RTT hoch, wächst alles mit.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:latenz */
 
   return api;
 })();

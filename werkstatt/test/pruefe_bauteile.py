@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -217,10 +217,10 @@ def galerie(b):
     b.ruhe(0.5)
     pruefe("kein prueffehler", prueffehler(b) == "", prueffehler(b))
     befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
-    pruefe("fuenf Folien, keine laeuft unten heraus",
-           len(befund) == 5 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
-    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte)",
-           [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6], [x["schritte"] for x in befund])
+    pruefe("sechs Folien, keine laeuft unten heraus",
+           len(befund) == 6 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
+    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte, 6 Nachrichten)",
+           [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6, 6], [x["schritte"] for x in befund])
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
     fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))
              and "fonts.googleapis.com" not in a and "fonts.gstatic.com" not in a]
@@ -228,7 +228,7 @@ def galerie(b):
 
     print("")
     print("== Schritte sind rein: frisch wie nach Vorlauf und zurueck")
-    for folie, n in ((2, 3), (3, 5), (4, 4), (5, 6)):
+    for folie, n in ((2, 3), (3, 5), (4, 4), (5, 6), (6, 6)):
         for k in range(n + 1):
             laden(b, url(os.path.join(GALERIE, "index.html"), "", "#%d.%d" % (folie, k)))
             b.ruhe(0.6)
@@ -262,6 +262,69 @@ def galerie(b):
            abstaende == ["seit „Python 3.0“: 12 Jahre", "seit „Reiter“: 1 Tag"], abstaende)
     unsichtbar = b.js("document.querySelectorAll('.bauteil-zeitstrahl g[opacity=\"0\"]').length")
     pruefe("... kein Ereignis verborgen", unsichtbar == 0, unsichtbar)
+    f6 = "document.querySelectorAll('.folie')[5]"
+    pruefe("Latenz im Druck: alle Schritte, die Summe gerechnet",
+           b.js(f6 + ".querySelector('[data-bt-teil=summe]').textContent") == "gesamt 60 ms = 3 × RTT" and
+           b.js(f6 + ".querySelectorAll('[data-bt-teil=pfeile] line').length") == 6,
+           b.js(f6 + ".querySelector('[data-bt-teil=summe]').textContent"))
+    pruefe("... und sagt, was angenommen ist - im Bild, nicht in der Bedienung",
+           b.js(f6 + ".querySelector('[data-bt-teil=annahme]').textContent") ==
+           "RTT 20 ms · angenommen — Quelle: Ablauf: RFC 9293 §3.5, RFC 9846 §2 (TLS 1.3)" and
+           b.js("getComputedStyle(%s.querySelector('[data-bt-teil=annahme]')).visibility" % f6) == "visible",
+           b.js(f6 + ".querySelector('[data-bt-teil=annahme]').textContent"))
+
+    print("")
+    print("== Latenz: Schritte, Regler, Haken, Tastatur")
+    laden(b, url(os.path.join(GALERIE, "index.html"), "", "#6.0"))
+    summe = lambda: b.js(f6 + ".querySelector('[data-bt-teil=summe]').textContent")
+    regler = f6 + ".querySelector('input[type=range]')"
+    pruefe("Schritt 0: noch keine Nachricht", summe() == "" and
+           b.js(f6 + ".querySelectorAll('[data-bt-teil=pfeile] line').length") == 0, summe())
+    gehe(b, 6, 2)
+    pruefe("Schritt 2: bis hier 1 RTT, gerechnet", summe() == "bis hier 20 ms = 1 × RTT", summe())
+    pruefe("... der Text nennt den Schritt und seine Dauer",
+           b.js(f6 + ".querySelector('[data-bt-teil=text]').textContent") ==
+           "SYN-ACK · Server → Browser · 10 ms (0,5 × RTT)",
+           b.js(f6 + ".querySelector('[data-bt-teil=text]').textContent"))
+    vorher = b.js("location.hash")
+    # Echte Maus auf den Regler: ein Druck auf eine Stelle der Leiste setzt den Wert
+    r = b.js("(function(){var e=%s.getBoundingClientRect();return [e.left,e.top+e.height/2,e.width];})()" % regler)
+    x, y = r[0] + r[2] * 0.5, r[1]
+    b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+    b.ruf("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="left", buttons=1, clickCount=1)
+    b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=x + r[2] * 0.1, y=y, button="left", buttons=1)
+    b.ruf("Input.dispatchMouseEvent", type="mouseReleased", x=x + r[2] * 0.1, y=y, button="left", buttons=0, clickCount=1)
+    b.ruhe(0.4)
+    wert = int(b.js(regler + ".value"))
+    pruefe("gezogen: der Wert steht irgendwo in der Mitte", 120 < wert < 240, wert)
+    pruefe("... der ganze Ablauf, Summe = 3 × Wert", summe() == "gesamt %d ms = 3 × RTT" % (3 * wert), (wert, summe()))
+    pruefe("... beschriftet als eingestellt",
+           b.js(f6 + ".querySelector('[data-bt-teil=annahme]').textContent").startswith("RTT %d ms · eingestellt" % wert))
+    pruefe("... und es wurde nicht weitergeblaettert", b.js("location.hash") == vorher, b.js("location.hash"))
+    for art in ("keyDown", "keyUp"):
+        b.ruf("Input.dispatchKeyEvent", type=art, key="ArrowRight", code="ArrowRight", windowsVirtualKeyCode=39)
+    b.ruhe(0.3)
+    pruefe("Pfeiltaste auf dem Regler: ein Schritt mehr, die Folie bleibt",
+           int(b.js(regler + ".value")) == wert + 1 and b.js("location.hash") == vorher,
+           (b.js(regler + ".value"), b.js("location.hash")))
+    x, y = mitte(b, f6 + ".querySelector('input[type=checkbox]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Haken weg: Verbindung wiederverwenden, 1 RTT", summe() == "gesamt %d ms = 1 × RTT" % (wert + 1), summe())
+    pruefe("... nur noch zwei Pfeile", b.js(f6 + ".querySelectorAll('[data-bt-teil=pfeile] line').length") == 2)
+    gehe(b, 5, 0)
+    gehe(b, 6, 2)
+    pruefe("weg und zurueck: wieder der Stand der Folie",
+           int(b.js(regler + ".value")) == 20 and b.js(f6 + ".querySelector('input[type=checkbox]').checked") and
+           summe() == "bis hier 20 ms = 1 × RTT", (b.js(regler + ".value"), summe()))
+    x, y = mitte(b, f6 + ".querySelector('input[type=checkbox]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    x, y = mitte(b, f6 + ".querySelector('.bt-bedienung button')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("zuruecksetzen: Haken wieder da, Schritt 2", summe() == "bis hier 20 ms = 1 × RTT" and
+           b.js(f6 + ".querySelector('input[type=checkbox]').checked"), summe())
 
     print("")
     print("== Zeitstrahl: Schritte und Bedienung")
