@@ -319,6 +319,18 @@ def main():
                 io.open(os.path.join(o, "kern", "bauteile.js"), "wb").write(kopie)
             return o
         eigen = io.open(W.BAUTEILE, "rb").read()
+        # Der Schalter fuer den Vergleichslauf wirkt nur im Pruefmodus
+        bt_a = bt_vortrag("lage", ["../kern/helfer.js", "../kern/bauteile.js", "folien.js"])
+        os.environ["SW_PRUEF_OHNE_BAUTEILE"] = "1"
+        try:
+            W.PRUEFMODUS = False
+            pruefe("SW_PRUEF_OHNE_BAUTEILE ohne --pruefmodus: nicht beachtet", W.bauteile_lage(bt_a), "aktuell")
+            W.PRUEFMODUS = True
+            pruefe("... mit --pruefmodus: fehlt", W.bauteile_lage(bt_a), "fehlt")
+        finally:
+            W.PRUEFMODUS = False
+            del os.environ["SW_PRUEF_OHNE_BAUTEILE"]
+        pruefe("ohne die Variable: der echte Stand", W.bauteile_lage(bt_a), "aktuell")
         pruefe("laedt ../kern/bauteile.js: aktuell",
                W.bauteile_stand(bt_vortrag("a", ["../kern/helfer.js", "../kern/bauteile.js", "folien.js"])), "aktuell")
         pruefe("eigene Kopie, gleich: aktuell",

@@ -697,6 +697,16 @@ def _projektdatei(ablage, rel, hoechstens):
 SKRIPT_QUELLE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
 
 
+def bauteile_lage(ablage):
+    """Was lage() ueber die Bauteile sagt. Nur fuer Messlaeufe: Mit
+    --pruefmodus und SW_PRUEF_OHNE_BAUTEILE=1 heisst es "fehlt" - dann
+    kennt das Modell keine Bauteile (der Vergleichslauf ohne, Fahrplan 7a).
+    Ohne den Schalter wird die Variable nicht beachtet."""
+    if PRUEFMODUS and os.environ.get("SW_PRUEF_OHNE_BAUTEILE") == "1":
+        return "fehlt"
+    return bauteile_stand(ablage)
+
+
 def bauteile_stand(ablage):
     """Hat dieser Vortrag die Bauteile der Werkstatt (Fahrplan 7)?
 
@@ -1487,7 +1497,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Die Vorschau liegt auf ihrem eigenen Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
             "vorschau": vorschau_adresse(vortrag),
-            "bauteile": bauteile_stand(ordner),
+            "bauteile": bauteile_lage(ordner),
         })
 
     def _schluessel_setzen(self):
@@ -1959,6 +1969,8 @@ def main():
     if PRUEFMODUS:
         print("[werkstatt] PRUEFMODUS - der Dateidialog kommt aus SW_PRUEF_WAEHLER. "
               "Nur fuer automatische Pruefungen.")
+        if os.environ.get("SW_PRUEF_OHNE_BAUTEILE") == "1":
+            print("[werkstatt] PRUEFMODUS - ohne Bauteile: das Modell bekommt keine.")
     elif os.environ.get("SW_PRUEF_WAEHLER"):
         print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
               "nicht beachtet.")
