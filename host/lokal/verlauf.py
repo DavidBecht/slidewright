@@ -66,12 +66,17 @@ def liste(vortragsordner):
     except OSError:
         return aus
     for name in namen:
-        if not name.endswith(".js"):
+        # Daneben die Staende von kern/ (7c): <marke>-kern.json, zurueck
+        # ueber ablage.kern_zurueck, nicht ueber folien.js
+        if name.endswith("-kern.json"):
+            marke, art = name[:-5], "kern"
+        elif name.endswith(".js"):
+            marke, art = name[:-3], "folien"
+        else:
             continue
-        marke = name[:-3]
         if not MARKE.match(marke):
             continue
-        voll = os.path.join(ordner, marke + ".js")
+        voll = os.path.join(ordner, name)
         try:
             groesse = os.path.getsize(voll)
         except OSError:
@@ -84,6 +89,8 @@ def liste(vortragsordner):
                 teile[1][0:2], teile[1][2:4], teile[1][4:6]),
             "grund": teile[3] if len(teile) > 3 else "",
             "bytes": groesse,
+            "art": art,
+            "datei": name,
         })
     aus.sort(key=lambda e: e["marke"], reverse=True)
     return aus
@@ -100,7 +107,7 @@ def schnappschuss(vortragsordner, grund="hand"):
     if not text:
         return None
 
-    vorhandene = liste(vortragsordner)
+    vorhandene = [e for e in liste(vortragsordner) if e["art"] == "folien"]
     if vorhandene:
         try:
             if lesen(vortragsordner, vorhandene[0]["marke"]) == text:
@@ -109,6 +116,8 @@ def schnappschuss(vortragsordner, grund="hand"):
             pass
 
     grund = (re.sub(r"[^a-z]", "", (grund or "hand").lower()) or "hand")[:20]
+    if grund == "kern":
+        grund = "hand"            # "-kern" heisst: ein Stand von kern/ (7c)
     jetzt = time.localtime()
     marke = "%s-%03d-%s" % (time.strftime("%Y%m%d-%H%M%S", jetzt),
                             int((time.time() % 1) * 1000), grund)
@@ -140,7 +149,7 @@ def aufraeumen(vortragsordner, behalten=MAX):
     alle = liste(vortragsordner)
     for e in alle[behalten:]:
         try:
-            A.entfernen(vortragsordner, ORDNER.replace(os.sep, "/") + "/" + e["marke"] + ".js")
+            A.entfernen(vortragsordner, ORDNER.replace(os.sep, "/") + "/" + e["datei"])
         except (OSError, A.AblageFehler):
             pass
     return len(alle) - len(alle[behalten:])

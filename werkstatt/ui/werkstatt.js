@@ -918,7 +918,23 @@
      schreibt - im Gehaeuse, mit Schnappschuss des alten Stands. */
 
   var kernStand = '';
+  var kernDateien = [];
   var kernUhr = null;
+
+  function kernLageSetzen(l) {
+    kernStand = typeof l.kern === 'string' ? l.kern : '';
+    kernDateien = Array.isArray(l.kernDateien) ? l.kernDateien : [];
+    if (typeof l.bauteile === 'string') bauteileStand = l.bauteile;
+  }
+
+  /** Was der zweite Klick ersetzt, in Worten: die Dateien in kern/ und die
+      eine Zeile der index.html (sicherheits-pruefer, 7c). */
+  function kernWas() {
+    var teile = kernDateien.filter(function (r) { return r !== 'index.html'; });
+    var s = teile.join(', ');
+    if (kernDateien.indexOf('index.html') >= 0) s += (s ? ' und ' : '') + 'die Ladezeile der index.html';
+    return s || 'kern/';
+  }
 
   function kernHinweisZeigen() {
     var box = E('kernhinweis');
@@ -931,7 +947,7 @@
     var k = box.appendChild(knopf('kern/ aktualisieren', 'klein', function () {
       if (!k.dataset.sicher) {
         k.dataset.sicher = '1';
-        k.textContent = 'Ersetzen? Der alte Stand kommt in den Verlauf';
+        k.textContent = 'Ersetzen: ' + kernWas() + '? Der alte Stand kommt in den Verlauf';
         k.classList.add('sicher');
         kernUhr = setTimeout(kernHinweisZeigen, 4000);
         return;
@@ -940,9 +956,10 @@
       k.disabled = true;
       HOST.kernAktualisieren().then(function (d) {
         if (d.fehler) { melden(d.fehler, 'schlecht'); kernHinweisZeigen(); return; }
-        kernStand = d.kern || '';
-        bauteileStand = typeof d.bauteile === 'string' ? d.bauteile : bauteileStand;
-        melden('kern/ aktualisiert (' + (d.geschrieben || []).join(', ') + ') - der alte Stand liegt im Verlauf.', 'gut');
+        kernLageSetzen(d);
+        if (Array.isArray(d.verlauf)) letzterVerlauf = d.verlauf;
+        melden('kern/ aktualisiert (' + (d.geschrieben || []).join(', ') +
+          '). Zurück geht es über den Verlauf.', 'gut');
         kernHinweisZeigen();
         sendezeileSetzen();
         vorschauLaden();
@@ -1875,7 +1892,7 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = e.grund || '—';
+      grund.textContent = e.art === 'kern' ? 'kern/' : (e.grund || '—');
       li.appendChild(zeit);
       li.appendChild(grund);
       li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
@@ -1922,13 +1939,21 @@
 
   function verlaufZurueck() {
     if (!verlaufWahl) return;
+    var kern = /-kern$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
       verlauffeld(false);
-      melden('Stand wiederhergestellt. Auch das lässt sich zurücknehmen.', 'gut');
-      neuLesen().then(vorschauLaden);
-    }).catch(function (e) { melden('Nicht wiederhergestellt: ' + e, 'schlecht'); });
+      melden((kern ? 'kern/ wiederhergestellt.' : 'Stand wiederhergestellt.') +
+        ' Auch das lässt sich zurücknehmen.', 'gut');
+      if (!kern) return neuLesen().then(vorschauLaden);
+      // kern/ und index.html geaendert: Stand neu fragen, Vorschau neu laden
+      return (HOST.lage ? HOST.lage().then(function (l) {
+        kernLageSetzen(l);
+        kernHinweisZeigen();
+        sendezeileSetzen();
+      }) : Promise.resolve()).then(vorschauLaden);
+    }).catch(function (e) { melden('Nicht wiederhergestellt: ' + (e.message || e), 'schlecht'); });
   }
 
   /* ------------------------------------------------------------ Schluessel */
@@ -3322,7 +3347,7 @@
     HOST.lage().then(function (l) {
       projektName = l.projekt || l.name || '';
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
-      kernStand = typeof l.kern === 'string' ? l.kern : '';
+      kernLageSetzen(l);
       kernHinweisZeigen();
       sendezeileSetzen();
       E('vortragname').textContent = l.name || l.vortrag;

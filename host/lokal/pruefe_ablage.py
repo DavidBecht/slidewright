@@ -278,11 +278,12 @@ def main():
         pruefe("die index.html hat genau die eine Ladezeile mehr",
                neu_index.replace(b"'kern/bauteile.js', ", b"", 1) == index_alt, neu_index[-400:])
         schnapp = os.path.join(alt1, ".slidewright", "verlauf", "20261126-120000-000-kern.json")
+        import base64
         alt_stand = json.load(io.open(schnapp, encoding="utf-8"))
-        pruefe("der alte Stand liegt im Verlauf (alte helfer.js, keine bauteile.js, alte index.html)",
-               alt_stand["alt"]["kern/helfer.js"].endswith("// alte Fassung\n") and
+        pruefe("der alte Stand liegt im Verlauf, Byte fuer Byte (alte helfer.js, keine bauteile.js, alte index.html)",
+               base64.b64decode(alt_stand["alt"]["kern/helfer.js"]).endswith(b"// alte Fassung\n") and
                alt_stand["alt"]["kern/bauteile.js"] is None and
-               alt_stand["alt"]["index.html"].encode("utf-8") == index_alt)
+               base64.b64decode(alt_stand["alt"]["index.html"]) == index_alt)
         pruefe("danach aktuell, ein zweites Mal schreibt nichts",
                A.kern_stand(alt1, WURZEL) == "aktuell" and
                A.kern_aktualisieren(alt1, WURZEL, "20261126-120001-000") == [] and
@@ -312,10 +313,19 @@ def main():
             f.write(b"folien.push({});\n")
         A.projekt_setzen(None)
         try:
-            vor = sorted(os.listdir(os.path.join(wurzel_alt, "kern")))
+            # Ein fremdes ../kern/ ohne bauteile.js: die Ladezeile zeigte
+            # beim Doppelklick und im Export ins Leere (sicherheits-pruefer, 7c)
+            pruefe("../kern/ ohne bauteile.js daneben: unbekannt", A.kern_stand(v_alt, WURZEL) == "unbekannt")
+            abgelehnt("... und abgelehnt", lambda: A.kern_aktualisieren(v_alt, WURZEL, "20261126-120002-000"),
+                      "keine bauteile.js")
+            pruefe("... die index.html unberuehrt", lies(os.path.join(v_alt, "index.html")) == i_alt)
+            shutil.copyfile(os.path.join(WURZEL, "kern", "bauteile.js"),
+                            os.path.join(wurzel_alt, "kern", "bauteile.js"))
+            vor = {n: lies(os.path.join(wurzel_alt, "kern", n)) for n in os.listdir(os.path.join(wurzel_alt, "kern"))}
             pruefe("../kern/: nur die Ladezeile", A.kern_aktualisieren(v_alt, WURZEL, "20261126-120002-000") ==
                    ["index.html"] and b"'../kern/helfer.js', '../kern/bauteile.js', " in lies(os.path.join(v_alt, "index.html")))
-            pruefe("... ../kern/ wird nie beschrieben", sorted(os.listdir(os.path.join(wurzel_alt, "kern"))) == vor)
+            pruefe("... ../kern/ wird nie beschrieben",
+                   {n: lies(os.path.join(wurzel_alt, "kern", n)) for n in os.listdir(os.path.join(wurzel_alt, "kern"))} == vor)
         finally:
             A.projekt_setzen(projekt)
 
@@ -335,7 +345,23 @@ def main():
                   lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120004-000"), "nicht wie die Vorlage")
         o = mit_index("vortraege/src", lambda i: i.replace(b"</body>", b"<script src=\"x.js\"></script></body>"))
         abgelehnt("ein weiteres <script src>: abgelehnt",
-                  lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120005-000"), "per src")
+                  lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120005-000"), "weitere Skripte")
+        o = mit_index("vortraege/inline", lambda i: i.replace(
+            b"</body>", b"<script>document.write('<scr'+'ipt src=x.js></scr'+'ipt>')</script></body>"))
+        abgelehnt("ein weiteres Skript, das selbst nachlaedt: abgelehnt",
+                  lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120005-001"), "weitere Skripte")
+        # Attrappe: der Lader der Vorlage in einer textarea, der echte laedt anders
+        for huelle in (b"textarea hidden", b"template", b"noscript"):
+            name = huelle.split()[0].decode()
+
+            def attrappe(i, huelle=huelle, name=name):
+                echt = re.search(rb"<script>\s*\(function.*?</script>", i, re.S).group(0)
+                return i.replace(echt, b"<" + huelle + b">" + echt.replace(b"'kern/bauteile.js', ", b"") +
+                                 b"</" + name.encode() + b"><script>['kern/helfer.js','folien.js'].forEach("
+                                 b"function(d){document.write('<script src=\"'+d+'\"><\\/script>')})</script>")
+            o = mit_index("vortraege/attrappe-" + name, attrappe)
+            pruefe("ein Lader in <%s> als Attrappe: unbekannt, nicht aktuell" % name,
+                   A.kern_stand(o, WURZEL) == "unbekannt", A.kern_stand(o, WURZEL))
         o = mit_index("vortraege/fremd-bt", lambda i: i.replace(b"'kern/bauteile.js'", b"'lib/bauteile.js'"))
         abgelehnt("bauteile.js von woanders: abgelehnt",
                   lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120006-000"), "von woanders")
@@ -377,6 +403,103 @@ def main():
         abgelehnt("ein Ordner, der kein Vortrag ist: abgelehnt",
                   lambda: A.kern_aktualisieren(os.path.join(projekt, "skript"), WURZEL, "20261126-120011-000"),
                   "kein Vortrag")
+
+        # index.html als Hardlink: abgelehnt, die andere Datei bleibt
+        o, _ = altern("vortraege/hart-index")
+        fremd = os.path.join(tmp, "fremd.html")
+        shutil.copyfile(os.path.join(o, "index.html"), fremd)
+        os.remove(os.path.join(o, "index.html"))
+        os.link(fremd, os.path.join(o, "index.html"))
+        abgelehnt("index.html als Hardlink: abgelehnt",
+                  lambda: A.kern_aktualisieren(o, WURZEL, "20261126-120012-000"), "Hardlink")
+
+        # BOM und CRLF in der index.html: bleiben, nur der Einschub kommt dazu
+        o, i = altern("vortraege/bom")
+        i_bom = b"\xef\xbb\xbf" + i.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        with open(os.path.join(o, "index.html"), "wb") as f:
+            f.write(i_bom)
+        A.kern_aktualisieren(o, WURZEL, "20261126-120013-000")
+        pruefe("BOM und CRLF: genau der Einschub, sonst byte-gleich",
+               lies(os.path.join(o, "index.html")).replace(b"'kern/bauteile.js', ", b"", 1) == i_bom)
+
+        # Laufzeit: der Lader-Ausdruck lief quadratisch (900 KB: 75 s)
+        import time as _zeit
+        for name, fuell in (("lader", b"<script>(function(){var q=location.search;["),
+                            ("kommentar", b"<!--"), ("script", b"<script ")):
+            o = mit_index("vortraege/lang-" + name, lambda i, fuell=fuell: i.replace(
+                b"</body>", fuell * (950_000 // len(fuell)) + b"</body>"))
+            t0 = _zeit.time()
+            stand = A.kern_stand(o, WURZEL)
+            dauer = _zeit.time() - t0
+            pruefe("fast 1 MB voller „%s“ ohne Ende: unter 3 s (%.2f s)" % (fuell.decode()[:12], dauer),
+                   dauer < 3 and stand != "veraltet", stand)
+
+        # Abbruch mittendrin: alles zurueck, keine Nebendatei, Satz ohne Pfad
+        o, i = altern("vortraege/abbruch")
+        vorher = {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))}
+        echt_replace = A.os.replace
+
+        def scheitert(von, nach):
+            if nach.endswith("helfer.js"):
+                raise PermissionError(13, "Zugriff verweigert", nach)
+            return echt_replace(von, nach)
+        A.os.replace = scheitert
+        try:
+            abgelehnt("helfer.js ist geoeffnet: abgelehnt, mit Satz", lambda: A.kern_aktualisieren(
+                o, WURZEL, "20261126-120014-000"), "nichts geaendert")
+        finally:
+            A.os.replace = echt_replace
+        pruefe("... kern/ und index.html wie vorher, keine Nebendatei",
+               {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))} == vorher
+               and lies(os.path.join(o, "index.html")) == i, sorted(os.listdir(os.path.join(o, "kern"))))
+        pruefe("... und weiter veraltet", A.kern_stand(o, WURZEL) == "veraltet")
+
+        # Zwischen Planen und Schreiben geaendert: nichts geschrieben
+        plan = A.kern_plan(o, WURZEL)
+        with open(os.path.join(o, "index.html"), "ab") as f:
+            f.write(b"<!-- eben von Hand -->")
+        abgelehnt("index.html seit dem Planen geaendert: abgelehnt",
+                  lambda: A._satz_ersetzen(o, plan["neu"], plan["alt"]), "seit eben")
+        pruefe("... kern/ unberuehrt, keine Nebendatei",
+               {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))} == vorher)
+
+        # Zuruecknehmen: Byte fuer Byte, auch Bytes, die kein UTF-8 sind
+        o, i = altern("vortraege/zurueck")
+        with open(os.path.join(o, "kern", "stil.css"), "ab") as f:
+            f.write(b"/* Gr\xfc\xdfe in Latin-1 */\n")
+        vorher = {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))}
+        A.kern_aktualisieren(o, WURZEL, "20261126-120015-000")
+        import verlauf as V
+        eintraege = [e for e in V.liste(o) if e["art"] == "kern"]
+        pruefe("der Stand von kern/ steht in der Verlaufsliste",
+               [e["marke"] for e in eintraege] == ["20261126-120015-000-kern"], V.liste(o))
+        vergleich = dict(A.kern_vergleich(o, "20261126-120015-000"))
+        pruefe("der Vergleich nennt, was ein Zuruecknehmen aendert",
+               vergleich == {"index.html": "anders", "kern/stil.css": "anders", "kern/helfer.js": "anders",
+                             "kern/bauteile.js": "fehlte", "kern/vortrag.js": "gleich"}, vergleich)
+        geaendert = A.kern_zurueck(o, "20261126-120015-000", "20261126-120016-000")
+        pruefe("zurueckgenommen: kern/ und index.html Byte fuer Byte wie vorher, bauteile.js wieder weg",
+               {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))} == vorher
+               and lies(os.path.join(o, "index.html")) == i
+               and sorted(geaendert) == ["index.html", "kern/bauteile.js", "kern/helfer.js", "kern/stil.css"],
+               geaendert)
+        pruefe("... das Zuruecknehmen ist selbst wieder ein Stand im Verlauf",
+               os.path.isfile(os.path.join(o, ".slidewright", "verlauf", "20261126-120016-000-kern.json"))
+               and A.kern_zurueck(o, "20261126-120016-000", "20261126-120017-000") != []
+               and A.kern_stand(o, WURZEL) == "aktuell")
+        # Ein untergeschobener Stand (.slidewright reist mit): nur die festen Ziele
+        for name, alt in (("fremdes Ziel", {"index.html": "", "../x.js": None}),
+                          ("kein base64", {"index.html": "!!"}),
+                          ("ohne index.html", {"kern/helfer.js": None})):
+            A.schreiben(o, ".slidewright/verlauf/20261126-120018-000-kern.json",
+                        json.dumps({"fassung": 2, "art": "eigen", "alt": alt}))
+            abgelehnt("untergeschobener Stand (%s): abgelehnt" % name,
+                      lambda: A.kern_zurueck(o, "20261126-120018-000", "20261126-120019-000"), "nicht lesbar")
+        pruefe("... nichts ausserhalb geschrieben", not os.path.exists(os.path.join(os.path.dirname(o), "x.js")))
+        abgelehnt("eine Marke mit Pfad beim Zuruecknehmen: abgelehnt",
+                  lambda: A.kern_zurueck(o, "../../x", "20261126-120020-000"), "Marke")
+        pruefe("ein Grund „kern“ macht keinen Stand von kern/ vor",
+               not (V.schnappschuss(o, "kern") or "").endswith("-kern"))
 
         print("== Kein anderes Modul schreibt in ein Projekt")
         # Ueber den Syntaxbaum, nicht ueber ein Muster: "open(os.path.join(a, b), "w")"

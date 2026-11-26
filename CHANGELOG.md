@@ -5,6 +5,16 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Ältere Vorträge bekommen die Bauteile
+
+Ist das `kern/` eines Vortrags älter als das der Werkstatt, steht links
+über den Folien ein Hinweis. Ein Klick fragt und nennt, was ersetzt wird,
+der zweite bringt `kern/` auf den neuen Stand und trägt die Bauteile in
+die `index.html` ein. `folien.js` bleibt, wie sie ist. Der alte Stand
+liegt im Verlauf und lässt sich dort mit einem Klick zurückholen. Bricht
+das Ersetzen mittendrin ab, weil eine Datei geöffnet ist, bleibt alles
+beim alten Stand.
+
 ### Neu: Zeitstrahl, und Folien mit Bauteil ohne Chat
 
 `BAUTEIL.zeitstrahl` legt Ereignisse auf eine Zeitachse und deckt sie

@@ -93,8 +93,8 @@ def _als_stil(css):
 # wird genau dieses Muster: eine Liste von Pfaden, dann forEach + write.
 LADER = re.compile(
     r"<script>\s*\(function\s*\(\)\s*\{\s*var\s+q\s*=\s*location\.search;\s*"
-    r"\[(?P<liste>[^\]]*)\]\s*\.forEach\(function\s*\(d\)\s*\{\s*"
-    r"document\.write\([^;]*\);\s*\}\);\s*\}\)\(\);\s*</script>",
+    r"\[(?P<liste>[^\]<]{0,4000})\]\s*\.forEach\(function\s*\(d\)\s*\{\s*"
+    r"document\.write\([^;]{0,400}\);\s*\}\);\s*\}\)\(\);\s*</script>",
     re.S)
 SKRIPT_SRC = re.compile(r"<script\b[^>]*\bsrc\s*=\s*([\"'])(?P<src>[^\"']+)\1[^>]*>\s*</script>", re.I)
 LINK = re.compile(r"<link\b[^>]*>", re.I)
