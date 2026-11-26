@@ -12,6 +12,9 @@ Mit eigenem Material statt des eingebauten Skripts:
 ohne bin/, obj/ und Punktordner in das Wegwerf-Projekt - das Original
 bleibt unberuehrt, OneDrive laedt keine PDFs und Bilder herunter.
 --folien N kuerzt die Gliederung auf N Folien (Vorgabe 5), 0 laesst sie.
+--ohne-bauteile startet den Dienst mit --pruefmodus und
+SW_PRUEF_OHNE_BAUTEILE=1: Das Modell kennt keine Bauteile - der
+Vergleichslauf fuer Fahrplan 7a.
 
 Ohne --wirklich passiert nichts. Mit: ein Wegwerf-Projekt in %TEMP% mit
 einem kurzen Skript (hier geschrieben, keine echten Unterlagen), ein
@@ -170,9 +173,14 @@ def main():
     profil = os.path.join(tmp, "profil")
     os.makedirs(profil)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", APPDATA=profil)
+    ohne_bauteile = "--ohne-bauteile" in sys.argv
+    umgebung.pop("SW_PRUEF_OHNE_BAUTEILE", None)
+    if ohne_bauteile:
+        umgebung["SW_PRUEF_OHNE_BAUTEILE"] = "1"
     dienst = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-         projekt, "--kein-fenster"] + (["--abo"] if abo else []),
+         projekt, "--kein-fenster"] + (["--abo"] if abo else []) +
+        (["--pruefmodus"] if ohne_bauteile else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=umgebung)
     adresse = None
@@ -266,6 +274,10 @@ def main():
                                                     summe_anf, time.time() - t_start))
     print("")
     print("[mess] Material: %d Dateien, %d Zeichen" % (n_dateien, n_zeichen))
+    geschrieben = io.open(os.path.join(vortrag, "folien.js"), encoding="utf-8").read()
+    print("[mess] Bauteile: %s; BAUTEIL im Vortrag %d-mal" % (
+        "ausgeblendet (--ohne-bauteile)" if ohne_bauteile else "angeboten",
+        len(re.findall(r"BAUTEIL\.\w+\(", geschrieben))))
     print("[mess] Projekt zum Ansehen: " + projekt)
     print("[mess] Bild der Karte: " + bild)
     return 0

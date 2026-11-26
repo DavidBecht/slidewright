@@ -1187,8 +1187,21 @@ vom Nutzer: Bibliothek in `kern/bauteile.js` (Ausnahme zu Regel 1), zuerst
 der Zustandsautomat, *Bitfeld* statt Speicherlayout, keine Bauteil-Folie
 in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
 
-- **7a · Rahmen und Automat.** **Gebaut** (26. November 2026), der
-  Messlauf steht aus. `window.BAUTEIL`: `BAUTEIL.automat({…})` liefert
+- **7a · Rahmen und Automat.** **Gebaut** (26. November 2026).
+  **Messlauf** (26. November 2026, Abo, je ein Lauf, echtes Skriptum
+  „Formale Sprachen“ der 3AHIF, Abschnitt 4): Mit Bauteilen (A) nahm das
+  Modell `BAUTEIL.automat` von selbst, im ersten Versuch richtig, mit
+  `belege` genau für den Fall, an dem eine falsche Behauptung des
+  Skriptums scheitert („abab“). Ohne (B) zeichnete es ein sauberes,
+  richtiges, aber starres SVG — sogar einen zweiten Automaten dazu.
+  Beide bemerkten den Fehler im Skriptum. Ergebnis: Das Bauteil bringt
+  Bedienbarkeit (das Publikum tippt eigene Wörter, das Urteil ist
+  gerechnet), nicht Fehlerfreiheit — das Modell zeichnete auch ohne es
+  richtig. A: 12 Folien, 14 min, 1,53 Mio. Token hin; B: 11 Folien,
+  9 min, 0,97 Mio. — der Unterschied kommt vor allem aus fünf zweiten
+  Versuchen wegen Überstand in A, nicht aus dem Bauteil-Abschnitt
+  (3 400 Zeichen je Anfrage). Je Folie wurden 20 000–56 000 Zeichen
+  gelesen: Jede Folie liest das ganze Skriptum (30 000) neu. `window.BAUTEIL`: `BAUTEIL.automat({…})` liefert
   HTML, `start: BAUTEIL.start, schritt: BAUTEIL.schritt` verdrahten es.
   Keine id, eigene `data-ab`-Marken (die Engine zählt die Schritte), jeder
   Stand rein aus n, kein Timer, kein Netz, kein Zufall. Optionen als
