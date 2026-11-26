@@ -403,9 +403,15 @@ Standardbibliothek.
   schreibt die Prüfsummen nach `werkzeug/zip_bauen.sperre` (eingecheckt).
 - Ohne Schalter wird gebaut, ohne Netz: Python und Pakete müssen zur
   Sperre passen; die Dateien des Programms kommen aus dem **eingecheckten**
-  Stand (`git show HEAD:…`), nie aus der Arbeitskopie. Wheels werden direkt
-  nach `python/Lib/site-packages` entpackt, die `._pth` bekommt diese
-  Zeile dazu. `DRITTE-LIZENZEN.txt` sammelt die Lizenz von Python und die
+  Stand (`git show HEAD:…`), nie aus der Arbeitskopie. Reine
+  Python-Pakete kommen gebündelt nach `python/pakete.zip` (zipimport, seit
+  0.5.0); nur Wheels mit `.pyd` (`pydantic_core`, `jiter`) werden nach
+  `python/Lib/site-packages` entpackt. Die `._pth` bekommt beide Zeilen.
+  Grund: `anthropic` allein brachte über 3 000 Dateien mit Pfaden bis 160
+  Zeichen — der Explorer scheiterte beim Auspacken in einen tiefen Ordner
+  (260 Zeichen), und der erste Start dauerte 38 s statt 4 s, weil der
+  Virenscanner jede Datei prüfte. `--pruefen` lässt höchstens 120 Zeichen
+  je Pfad und 300 Dateien zu (heute 99, längster 102). `DRITTE-LIZENZEN.txt` sammelt die Lizenz von Python und die
   jedes Pakets. Das Zip ist reproduzierbar (sortiert, feste Zeitstempel).
   Ergebnis: `dist/Slidewright-<version>-win64.zip`, etwa 20 MB.
 - `--pruefen` packt es aus und startet es mit leerem `PATH`, ohne
