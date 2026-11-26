@@ -26,7 +26,7 @@ import sys
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(HIER)
 KERN = os.path.join(WURZEL, "kern")
-DATEIEN = ("stil.css", "vortrag.js", "helfer.js")
+DATEIEN = ("stil.css", "vortrag.js", "helfer.js", "bauteile.js")
 
 
 def main():

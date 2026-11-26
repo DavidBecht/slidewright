@@ -16,6 +16,8 @@ host/tauri/gen/
 .env
 *.schluessel
 werkstatt-lokal.json
+# Alte Unterlagen-Liste eines Vortrags (faellt weg) - enthaelt Pfade dieses Rechners
+werkstatt.json
 
 # Schnappschuesse und Chatverlauf (.slidewright/chat.json) - gehoeren dem
 # Arbeitsplatz, nicht der Versionsgeschichte.

@@ -15,9 +15,11 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +27,18 @@ import urllib.request
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 VORTRAG = sys.argv[1] if len(sys.argv) > 1 else "vorlage"
+# Ohne Angabe nie die echte vorlage/: eine Kopie in einem Wegwerfordner
+# (sicherheits-pruefer, 7a). Mit Angabe ein Vortrag neben kern/, wie bisher.
+KOPIE = len(sys.argv) <= 1
+ORT = tempfile.mkdtemp(prefix="slidewright-dienst-") if KOPIE else WURZEL
+if KOPIE:
+    shutil.copytree(os.path.join(WURZEL, "vorlage"), os.path.join(ORT, VORTRAG),
+                    ignore=shutil.ignore_patterns(".slidewright", "werkstatt.json"))
+    # OneDrive markiert Ordner als schreibgeschuetzt, copytree uebertraegt es -
+    # die Kopie liesse sich danach nicht mehr loeschen
+    for w, ordner, _ in os.walk(ORT):
+        for o in [w] + [os.path.join(w, x) for x in ordner]:
+            os.chmod(o, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
 
 fehler = 0
 
@@ -53,7 +67,7 @@ class Dienst:
 
         self.prozess = subprocess.Popen(
             [sys.executable, "-u", os.path.join(HIER, "werkstatt.py"),
-             pfad or VORTRAG, "--kein-fenster"],
+             pfad or (os.path.join(ORT, VORTRAG) if KOPIE else VORTRAG), "--kein-fenster"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", env=umgebung)
         self.basis = None
@@ -129,13 +143,13 @@ def ki_neu(d):
 def main():
     profil = tempfile.mkdtemp(prefix="slidewright-profil-")
     d = Dienst(profil)
-    datei = os.path.join(WURZEL, VORTRAG, "folien.js")
+    datei = os.path.join(ORT, VORTRAG, "folien.js")
     vorher = io.open(datei, encoding="utf-8", newline="").read()
     # Der Verlaufstest legt .slidewright/ an. Gab es den Ordner vorher
     # nicht, raeumt der Prueflauf ihn hinterher wieder weg.
-    spur = os.path.join(WURZEL, VORTRAG, ".slidewright")
+    spur = os.path.join(ORT, VORTRAG, ".slidewright")
     spur_vorher = os.path.isdir(spur)
-    einstellungen = os.path.join(WURZEL, VORTRAG, "werkstatt.json")
+    einstellungen = os.path.join(ORT, VORTRAG, "werkstatt.json")
     einst_vorher = (io.open(einstellungen, encoding="utf-8").read()
                     if os.path.isfile(einstellungen) else None)
     # Der Chat liegt seit 5b in .slidewright/chat.json - auch der wird
@@ -237,7 +251,7 @@ def main():
         if os.path.isfile(einst_datei):
             pruefe("steht im Benutzerordner, nicht im Vortrag",
                    "lesen_anfrage" in io.open(einst_datei, encoding="utf-8").read() and
-                   not os.path.exists(os.path.join(WURZEL, VORTRAG, "einstellungen.json")), True)
+                   not os.path.exists(os.path.join(ORT, VORTRAG, "einstellungen.json")), True)
 
         print("")
         print("== Schluessel")
@@ -300,7 +314,7 @@ def main():
         pruefe("Chat laden", json.loads(roh)["chat"] if code == 200 else code, [runde])
         code, roh = d.ruf("/api/chat", daten=json.dumps({"chat": []}))
         pruefe("der Chat steht in .slidewright/, nicht in werkstatt.json",
-               os.path.isfile(os.path.join(WURZEL, VORTRAG, ".slidewright", "chat.json")), True)
+               os.path.isfile(os.path.join(ORT, VORTRAG, ".slidewright", "chat.json")), True)
         pruefe("Chat-Unsinn wird abgelehnt", d.ruf("/api/chat", daten="[]")[0], 400)
         pruefe("Chat speichern ohne Token",
                d.ruf("/api/chat", token=False, daten=json.dumps({"chat": []}))[0], 403)
@@ -355,7 +369,7 @@ def main():
         pruefe("Stopp ohne Token", d.ruf("/api/ki/stopp", token=False, daten=json.dumps({"runde": runde}))[0], 403)
 
         # Ganzer Vortrag (6b): Zwischenstand und README - Befunde des sicherheits-pruefer
-        ablage = os.path.join(WURZEL, VORTRAG)
+        ablage = os.path.join(ORT, VORTRAG)
         readme = os.path.join(ablage, "README.md")
         readme_vorher = io.open(readme, encoding="utf-8", newline="").read() if os.path.isfile(readme) else None
         try:
@@ -552,17 +566,17 @@ def main():
         pruefe("Wurzel-Ablage: eine .js direkt darin geht", vor("/projekt/bilder.js"), 200)
         pruefe("Wurzel-Ablage: eigen.css geht", vor("/projekt/eigen.css"), 200)
         pruefe("Wurzel-Ablage: eine .json nicht", vor("/projekt/werkstatt.json"), 404)
-        unterlage = os.path.join(WURZEL, VORTRAG, "skript-pruefe-dienst")
+        unterlage = os.path.join(ORT, VORTRAG, "skript-pruefe-dienst")
         os.makedirs(unterlage, exist_ok=True)
         try:
             io.open(os.path.join(unterlage, "kapitel.md"), "w").write("GEHEIM")
             io.open(os.path.join(unterlage, "code.js"), "w").write("GEHEIM")
-            io.open(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"), "w").write("GEHEIM")
+            io.open(os.path.join(ORT, VORTRAG, "notiz-pruefe-dienst.md"), "w").write("GEHEIM")
             pruefe("Wurzel-Ablage: eine Unterlage .md daneben nicht", vor("/projekt/notiz-pruefe-dienst.md"), 404)
             # Befund 6a: Web-Endung heisst nicht Vortrag
-            io.open(os.path.join(WURZEL, VORTRAG, "loesung-pruefe-dienst.html"), "w").write("GEHEIM")
-            os.makedirs(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), exist_ok=True)
-            io.open(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html", "index.html"), "w").write("GEHEIM")
+            io.open(os.path.join(ORT, VORTRAG, "loesung-pruefe-dienst.html"), "w").write("GEHEIM")
+            os.makedirs(os.path.join(ORT, VORTRAG, "abgabe-pruefe-dienst.html"), exist_ok=True)
+            io.open(os.path.join(ORT, VORTRAG, "abgabe-pruefe-dienst.html", "index.html"), "w").write("GEHEIM")
             pruefe("Wurzel-Ablage: eine Unterlage .html daneben nicht", vor("/projekt/loesung-pruefe-dienst.html"), 404)
             pruefe("... auch nicht in anderer Schreibweise", vor("/projekt/LOESUNG-PRUEFE-DIENST.HTML"), 404)
             pruefe("... und kein Ordner mit Web-Endung", vor("/projekt/abgabe-pruefe-dienst.html/"), 404)
@@ -571,11 +585,11 @@ def main():
             pruefe("... und keine Ordnerliste", vor("/projekt/skript-pruefe-dienst/"), 404)
         finally:
             shutil.rmtree(unterlage, ignore_errors=True)
-            os.remove(os.path.join(WURZEL, VORTRAG, "notiz-pruefe-dienst.md"))
+            os.remove(os.path.join(ORT, VORTRAG, "notiz-pruefe-dienst.md"))
             for rest in ("loesung-pruefe-dienst.html",):
-                if os.path.exists(os.path.join(WURZEL, VORTRAG, rest)):
-                    os.remove(os.path.join(WURZEL, VORTRAG, rest))
-            shutil.rmtree(os.path.join(WURZEL, VORTRAG, "abgabe-pruefe-dienst.html"), ignore_errors=True)
+                if os.path.exists(os.path.join(ORT, VORTRAG, rest)):
+                    os.remove(os.path.join(ORT, VORTRAG, rest))
+            shutil.rmtree(os.path.join(ORT, VORTRAG, "abgabe-pruefe-dienst.html"), ignore_errors=True)
         pruefe("fremder Host auch hier", vor("/kern/vortrag.js", kopf={"Host": "boese.invalid"}), 403)
 
         # Der Probelauf: eigener Chrome ohne Netz, Befund und Bild zurueck
@@ -652,6 +666,12 @@ def main():
         pruefe("und seinen Namen", lage["name"], VORTRAG)
         pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
                lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
+        pruefe("die Vorlage hat die Bauteile der Werkstatt (Fahrplan 7)", lage.get("bauteile"), "aktuell")
+        code, roh_bt = d.roh("/kern/bauteile.js")
+        pruefe("der Hauptport liefert die eigene bauteile.js - die Beschreibungen kommen nur daher",
+               (code, b"window.BAUTEIL" in roh_bt), (200, True))
+        pruefe("... aber weiter kein anderes kern/", (d.roh("/kern/vortrag.js")[0], d.roh("/kern/helfer.js")[0],
+                                                     d.roh("/kern/stil.css")[0]), (404, 404, 404))
 
         print("")
         print("== Schreibweg")
@@ -867,4 +887,15 @@ def extern_pruefen():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        # Der Dienst haelt Dateien darin noch kurz offen - ein paar Versuche,
+        # und was bleibt, wird genannt statt verschwiegen
+        for _ in range(20 if KOPIE else 0):
+            shutil.rmtree(ORT, ignore_errors=True)
+            if not os.path.exists(ORT):
+                break
+            time.sleep(0.25)
+        if KOPIE and os.path.exists(ORT):
+            print("[pruefe] Rest nicht geloescht: " + ORT)

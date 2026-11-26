@@ -54,6 +54,8 @@ JS_DATEIEN = {
     "host/lokal/host.js": 70,
     "kern/vortrag.js": 60,
     "kern/helfer.js": 60,
+    # Bibliothekscode, die Bedienung loest die Pruefung per CDP aus (Fahrplan 7)
+    "kern/bauteile.js": 85,
 }
 PY_ZIEL = 85
 
@@ -73,6 +75,7 @@ PRUEFUNGEN_OBERFLAECHE = [
     "werkstatt/test/pruefe_leiste.py",
     "werkstatt/test/pruefe_export.py",
     "werkstatt/test/pruefe_projekte_oberflaeche.py",
+    "werkstatt/test/pruefe_bauteile.py",
 ]
 
 SITECUSTOMIZE = '''import os, threading
