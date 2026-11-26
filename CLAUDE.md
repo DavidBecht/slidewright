@@ -1276,8 +1276,40 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   HTTP, Verlauf, zwei zugleich) und `pruefe_ki_oberflaeche.py` (beide
   Klicks, Verlauf, zurück). **Offen:** kein Probelauf nach dem Ersetzen —
   wird ein alter Vortrag mit neuer `vortrag.js` weiß, hilft nur der
-  Verlauf. Danach: Netzanfrage mit simulierter Latenz (Werte nur mit
-  Quelle).
+  Verlauf.
+  **Latenz** — **gebaut** (26. November 2026). Entworfen vom `architekt`,
+  entschieden vom Nutzer: Name `latenz` (nicht `netzanfrage`: zu eng für
+  Datenbank und Cache; nicht `sequenz`: lädt zu UML-Abläufen ohne Zeiten
+  ein, und dann erfände das Modell Dauern). Beteiligte (2–5) als Bahnen,
+  Zeit waagrecht (die Bühne ist breit, das SVG höchstens 330 px hoch),
+  Schritte (1–16) streng nacheinander: mit `nach` ein schräger Pfeil, ohne
+  Arbeit als Balken; genau eines von `dauer` (fest) und `faktor`
+  (Vielfaches des Reglers). Ein Regler (`regler`, meist die RTT), bis zu
+  drei abschaltbare Phasen, `belege` (Summe bei einem Reglerwert, `ohne`
+  Phasen, `bis` zu einem Schritt). **Regel 5 im Schema:** kein
+  Protokollwissen in `kern/`; eine feste `dauer` ohne `quelle` ist ein
+  harter Befund (entschieden vom Nutzer); ein Reglerwert ohne
+  `regler.quelle` steht als „angenommen“ im Bild, nach dem Drehen als
+  „eingestellt“ — in `.bt-lz-annahme`, nicht in der Bedienung, also auch
+  im Druck. Bedienung mit `<input type="range">` und Checkboxen —
+  `vortrag.js` lässt Klicks und Pfeiltasten auf `input` schon in Ruhe.
+  Sobald gedreht oder geschaltet ist, steht der ganze Ablauf da.
+  **Abweichung vom Plan:** Der `architekt` wollte einen festen Maßstab bis
+  `regler.max`; im Bild lagen dann 60 von 900 ms im linken Vierzehntel,
+  ohne eine Beschriftung. Jetzt füllt der Ablauf der Folie die Breite,
+  Herunterdrehen schrumpft sichtbar, Hinaufdrehen lässt die Achse
+  mitwachsen (Marken 1-2-5). `schemaText` nennt jetzt auch die Felder
+  einer Objekt-Option (`regler`). Galerie Folie 6 (HTTPS mit TLS 1.3,
+  3 RTT, Haken weg 1 RTT, RTT angenommen) — vom `faktenpruefer` an den
+  RFCs geprüft: RFC 8446 ist seit Juli 2026 durch RFC 9846 ersetzt,
+  „ACK + ClientHello“ hieß fälschlich ein Segment, „GET“ verschwieg das
+  Finished; beides nachgebessert. Geprüft in `test.html` (43 Fälle:
+  Grenzen, Regel 5, Belege mit Kommazahlen, geerbte Namen) und
+  `pruefe_bauteile.py` (Schritte rein, Druck, echte Maus am Regler,
+  Pfeiltaste, Haken, weg und zurück). Größe: die Bibliothek 74 KB (vorher
+  50, geschätzt waren 65–68), die exportierte Vorlage 165 KB. Ab hier
+  lohnt es sich, dass der Export unbenutzte Bauteile weglässt (die Marken
+  `/* bauteil:name */` sind da).
 - **7d** Indexvergleich, Bitfeld.
 
 **Zurückgestellt:** Referentenansicht, Zeichnen während des Vortrags,

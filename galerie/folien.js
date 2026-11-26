@@ -169,5 +169,46 @@
     material: 'CLAUDE.md (Fahrplan und Entscheidungen), siehe README.md'
   });
 
+  /* ------------------------------------------------------------- Folie 6 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.latenz · Regler und Phase',
+    titel: 'Warum die erste Anfrage dreimal so lange dauert',
+    lead: 'Die RTT ist angenommen – dreh daran. TCP und TLS laufen wie in den RFCs.',
+    inhalt: function () {
+      return '<div class="buehnenbild">' + BAUTEIL.latenz({
+        beteiligte: [{ id: 'c', text: 'Browser' }, { id: 's', text: 'Server' }],
+        regler: { name: 'RTT', wert: 20, min: 1, max: 300 },
+        phasen: [{ id: 'aufbau', text: 'neue Verbindung (TCP + TLS 1.3)' }],
+        schritte: [
+          { von: 'c', nach: 's', text: 'SYN', faktor: 0.5, phase: 'aufbau' },
+          { von: 's', nach: 'c', text: 'SYN-ACK', faktor: 0.5, phase: 'aufbau' },
+          { von: 'c', nach: 's', text: 'ACK, dann ClientHello', faktor: 0.5, phase: 'aufbau' },
+          { von: 's', nach: 'c', text: 'ServerHello … Finished', faktor: 0.5, phase: 'aufbau' },
+          { von: 'c', nach: 's', text: 'Finished + GET', faktor: 0.5 },
+          { von: 's', nach: 'c', text: 'Antwort', faktor: 0.5 }
+        ],
+        quelle: 'Ablauf: RFC 9293 §3.5, RFC 9846 §2 (TLS 1.3)',
+        belege: [
+          { summe: 60 },
+          { ohne: ['aufbau'], summe: 20 },
+          { bis: 'SYN-ACK', summe: 20 },
+          { wert: 150, summe: 450 }
+        ]
+      }) + '</div>';
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Klick für Klick eine Nachricht. Eine neue Verbindung braucht 1 RTT für TCP und ' +
+      '1 RTT für den vollständigen TLS-1.3-Handshake, erst dann geht die Anfrage hinaus: 3 RTT bis ' +
+      'zur Antwort – ohne DNS-Abfrage und ohne Rechenzeit am Server. Haken weg heißt Verbindung ' +
+      'wiederverwenden – 1 RTT.\n\n' +
+      'Die 20 ms sind angenommen, nicht gemessen. Den Regler hochdrehen: Bei 150 ms dauert der ' +
+      'erste Aufruf fast eine halbe Sekunde – nur fürs Warten auf Pakete.\n\n' +
+      'Ausnahmen, die die Zahl ändern: HelloRetryRequest (+1 RTT), TLS 1.2 (+1), TCP Fast Open (−1).',
+    material: 'RFC 9293, RFC 9846 (ersetzt RFC 8446), siehe README.md'
+  });
+
   window.FOLIEN = folien;
 })();

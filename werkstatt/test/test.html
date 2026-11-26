@@ -874,7 +874,7 @@
     zeilen.push('== Bauteile: Schema, Optionen, KI-Pruefung');
     var S = BAUTEIL._schema;
     var fehlt = function (w, s) { return S(w, s, 'x'); };
-    pruefe('Namen: automat und zeitstrahl', BAUTEIL.namen().join() === 'automat,zeitstrahl', BAUTEIL.namen().join());
+    pruefe('Namen: automat, latenz und zeitstrahl', BAUTEIL.namen().join() === 'automat,latenz,zeitstrahl', BAUTEIL.namen().join());
     pruefe('start und schritt sind keine Bauteile', BAUTEIL.namen().indexOf('start') < 0);
 
     // Schema an den Raendern
@@ -1032,13 +1032,121 @@
     html = BAUTEIL.zeitstrahl(o);
     pruefe('Zeitstrahl ohne Bedienung: kein Knopf, nicht anklickbar', !/bt-bedienung/.test(html) && !/role="button"/.test(html));
 
+    // Latenz (7c): Struktur auf der Folie, Zahlen nur mit Quelle oder als Faktor des Reglers
+    var lgut = function () {
+      return { beteiligte: [{ id: 'c', text: 'Browser' }, { id: 's', text: 'Server' }],
+               regler: { wert: 20, min: 1, max: 300 },
+               phasen: [{ id: 'aufbau', text: 'neue Verbindung' }],
+               schritte: [{ von: 'c', nach: 's', text: 'SYN', faktor: 0.5, phase: 'aufbau' },
+                          { von: 's', nach: 'c', text: 'SYN-ACK', faktor: 0.5, phase: 'aufbau' },
+                          { von: 'c', nach: 's', text: 'GET', faktor: 0.5 },
+                          { von: 's', text: 'rechnet', faktor: 0 },
+                          { von: 's', nach: 'c', text: 'Antwort', faktor: 0.5 }] };
+    };
+    var L = function (o) { return BAUTEIL.pruefen('latenz', o); };
+    var lf = function (o) { return L(o).join(' | '); };
+    pruefe('Latenz: gute Optionen', L(lgut()).length === 0, lf(lgut()));
+    o = lgut(); o.beteiligte.pop(); o.schritte = [{ von: 'c', text: 'x', faktor: 1 }];
+    pruefe('Latenz: ein Beteiligter ist zu wenig', /mindestens 2/.test(lf(o)), lf(o));
+    o = lgut(); o.beteiligte = [1, 2, 3, 4, 5].map(function (k) { return { id: 'b' + k, text: 'B' + k }; });
+    o.schritte = [{ von: 'b1', nach: 'b5', text: 'weit', faktor: 1 }];
+    pruefe('Latenz: genau 5 Beteiligte gehen', L(o).length === 0, lf(o));
+    o.beteiligte.push({ id: 'b6', text: 'B6' });
+    pruefe('Latenz: 6 sind zu viel', /höchstens 5/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte = [];
+    for (i = 0; i < 16; i++) o.schritte.push({ von: 'c', nach: 's', text: 'S' + i, faktor: 0.5 });
+    pruefe('Latenz: genau 16 Schritte gehen', L(o).length === 0, lf(o));
+    o.schritte.push({ von: 'c', nach: 's', text: 'S16', faktor: 0.5 });
+    pruefe('Latenz: 17 sind zu viel', /höchstens 16/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[2].text = new Array(29).join('ä');
+    pruefe('Latenz: Text mit 28 Zeichen (Umlaut) geht', L(o).length === 0, lf(o));
+    o.schritte[2].text += 'x';
+    pruefe('Latenz: 29 Zeichen sind zu viel', /höchstens 28/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[2].text = 'GET 🚀';
+    pruefe('Latenz: Emoji im Text geht', L(o).length === 0, lf(o));
+    o = lgut(); o.schritte[2].dauer = 5;
+    pruefe('Latenz: dauer und faktor zugleich: abgelehnt', /genau eines von dauer/.test(lf(o)), lf(o));
+    o = lgut(); delete o.schritte[2].faktor;
+    pruefe('Latenz: weder dauer noch faktor: abgelehnt', /genau eines von dauer/.test(lf(o)), lf(o));
+    o = lgut(); delete o.regler;
+    pruefe('Latenz: faktor ohne regler: abgelehnt', /faktor braucht einen regler/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[3] = { von: 's', text: 'rechnet', dauer: 12 };
+    pruefe('Latenz: feste dauer ohne quelle: abgelehnt (Regel 5)', /braucht quelle/.test(lf(o)), lf(o));
+    o.quelle = 'Messung curl -w, 26.11.2026';
+    pruefe('Latenz: ... mit quelle geht', L(o).length === 0, lf(o));
+    o = lgut(); o.schritte[2].nach = 'c';
+    pruefe('Latenz: von gleich nach: abgelehnt', /derselbe/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[2].von = 'x';
+    pruefe('Latenz: unbekannter Beteiligter', /„x“ – den Beteiligten gibt es nicht/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[2].nach = 'toString';
+    pruefe('Latenz: geerbter Name als Beteiligter', /gibt es nicht/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[2].phase = 'neu';
+    pruefe('Latenz: unbekannte Phase', /Phase „neu“ gibt es nicht/.test(lf(o)), lf(o));
+    o = lgut(); o.phasen.push({ id: 'aufbau', text: 'nochmal' });
+    pruefe('Latenz: doppelte Phase', /doppelt/.test(lf(o)), lf(o));
+    o = lgut(); o.beteiligte[1].id = 'c';
+    pruefe('Latenz: doppelter Beteiligter', /doppelt/.test(lf(o)), lf(o));
+    o = lgut(); o.phasen = [1, 2, 3, 4].map(function (k) { return { id: 'p' + k, text: 'P' }; });
+    pruefe('Latenz: 4 Phasen sind zu viel', /höchstens 3/.test(lf(o)), lf(o));
+    o = lgut(); o.regler.wert = 0;
+    pruefe('Latenz: wert unter min', /zwischen min und max/.test(lf(o)), lf(o));
+    o = lgut(); o.regler.min = 300;
+    pruefe('Latenz: min gleich max', /min muss kleiner/.test(lf(o)), lf(o));
+    o = lgut(); o.regler.schritt = 0;
+    pruefe('Latenz: schritt 0', /schritt muss größer/.test(lf(o)), lf(o));
+    o = lgut(); o.regler.x = 1;
+    pruefe('Latenz: unbekannte Option im regler', /unbekannte Option „x“/.test(lf(o)), lf(o));
+    o = lgut(); o.phasen[0].an = false; o.schritte = o.schritte.slice(0, 2);
+    pruefe('Latenz: von Haus aus kein Schritt', /kein Schritt/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte.forEach(function (s) { s.faktor = 0; });
+    pruefe('Latenz: Ablauf dauert 0', /dauert 0/.test(lf(o)), lf(o));
+    o = lgut();
+    o.belege = [{ summe: 40 }, { ohne: ['aufbau'], summe: 20 }, { bis: 'SYN-ACK', summe: 20 },
+                { wert: 150, summe: 300 }, { wert: 0.1, ohne: ['aufbau'], summe: 0.1 }];
+    pruefe('Latenz: stimmende Belege, auch Kommazahlen ohne Rundungsfehler', L(o).length === 0, lf(o));
+    o.belege = [{ wert: 150, summe: 450 }];
+    pruefe('Latenz: falscher Beleg nennt beide Zahlen', /bei RTT 150 ms: erwartet 450 ms, gerechnet sind es 300 ms/.test(lf(o)), lf(o));
+    o.belege = [{ ohne: ['neu'], summe: 1 }];
+    pruefe('Latenz: Beleg ohne unbekannte Phase', /die Phase gibt es nicht/.test(lf(o)), lf(o));
+    o.belege = [{ bis: 'nix', summe: 1 }];
+    pruefe('Latenz: Beleg bis unbekanntem Schritt', /den Schritt gibt es nicht/.test(lf(o)), lf(o));
+    o = lgut(); o.schritte[4].text = 'GET'; o.belege = [{ bis: 'GET', summe: 1 }];
+    pruefe('Latenz: Beleg bis mehrdeutigem Schritt', /mehrere Schritte/.test(lf(o)), lf(o));
+    o = lgut(); o.belege = [{ bis: 'SYN', ohne: ['aufbau'], summe: 1 }];
+    pruefe('Latenz: Beleg bis abgeschaltetem Schritt', /bei diesen Phasen aus/.test(lf(o)), lf(o));
+    html = BAUTEIL.latenz(lgut());
+    pruefe('Latenz: keine id, eine Marke je Schritt', !/\sid="/.test(html) &&
+           (html.match(/data-ab="/g) || []).length === 5, html.slice(0, 200));
+    o = lgut(); o.phasen[0].an = false;
+    html = BAUTEIL.latenz(o);
+    pruefe('Latenz: abgeschaltete Phase zaehlt keine Schritte', (html.match(/data-ab="/g) || []).length === 3);
+    o = lgut(); o.beteiligte[0].text = '<img src=x>';
+    html = BAUTEIL.latenz(o);
+    pruefe('Latenz: Text wird maskiert', html.indexOf('&lt;img') >= 0 && html.indexOf('<img') < 0);
+    o = lgut(); o.bedienung = false;
+    html = BAUTEIL.latenz(o);
+    pruefe('Latenz ohne Bedienung: kein Regler', !/bt-bedienung/.test(html) && !/kein-klick/.test(html));
+    o = lgut(); o.schritte[2].faktor = '0.5';
+    html = BAUTEIL.latenz(o);
+    pruefe('Latenz: falsche Optionen zeichnen einen Befund', /data-bauteil-fehler="latenz"/.test(html) &&
+           /erwartet number/.test(html), html);
+    try { html = BAUTEIL.latenz(); } catch (e) { html = 'WARF ' + e; }
+    pruefe('Latenz: ohne Optionen ein Befund, kein Wurf', /data-bauteil-fehler/.test(html), html);
+
     // Beschreibung fuer das Modell
     var b = BAUTEIL.beschreibungen();
-    pruefe('Beschreibung: eine je Bauteil', b.length === 2 && b[0].name === 'automat' && b[1].name === 'zeitstrahl');
-    pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(b[1].text) &&
-           /skala\?: "linear"\|"gleichmaessig"/.test(b[1].text), b[1].text);
+    pruefe('Beschreibung: eine je Bauteil', b.length === 3 && b[0].name === 'automat' && b[1].name === 'latenz' &&
+           b[2].name === 'zeitstrahl');
+    pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(b[2].text) &&
+           /skala\?: "linear"\|"gleichmaessig"/.test(b[2].text), b[2].text);
     pruefe('Beispiel als Folienobjekt fuer den Folienbaum', /^\{\n  titel: /.test(BAUTEIL.beispiel('zeitstrahl')) &&
            /schritt: BAUTEIL\.schritt/.test(BAUTEIL.beispiel('automat')));
+    pruefe('Latenz-Beschreibung: regler mit seinen Feldern, Regel 5, Abgrenzung zum Zeitstrahl',
+           /regler\?: object \{name\?: string.*wert: number.*quelle\?: string/.test(b[1].text) &&
+           /Nie eine Messung erfinden/.test(b[1].text) && /BAUTEIL\.latenz/.test(b[2].text), b[1].text);
+    pruefe('Latenz: das Beispiel besteht die eigene Pruefung',
+           /BAUTEIL\.latenz\(\{/.test(BAUTEIL.beispiel('latenz')) &&
+           KI.inhaltPruefen(BAUTEIL.beispiel('latenz'), '', { helfer: [], bilder: [], bauteile: b }) === null);
     pruefe('Beispiel: unbekannt und geerbt geben null',
            BAUTEIL.beispiel('kreisel') === null && BAUTEIL.beispiel('toString') === null);
     pruefe('Beschreibung nennt Optionen und Grenzen', /zustaende: .*1–8 Einträge/.test(b[0].text) &&

@@ -284,7 +284,8 @@ def main():
                    "## Bauteile" in system and "### BAUTEIL.automat" in system and
                    "window.BAUTEIL" in system, system[:300])
             pruefe("die Sendezeile nennt die Bauteile als eigenen Teil",
-                   "Bauteile (2)" in b.js("document.getElementById('sendezeile').textContent"),
+                   "Bauteile (%d)" % b.js("BAUTEIL.namen().length") in
+                   b.js("document.getElementById('sendezeile').textContent"),
                    b.js("document.getElementById('sendezeile').textContent"))
             b.js(k + ".querySelector('.knoepfe .verwerfen') && " + k + ".querySelector('.knoepfe .verwerfen').click()")
 
@@ -733,7 +734,7 @@ def main():
             b.ruhe(0.3)
             wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#bauteilwahl button'),"
                         "function (k) { return k.dataset.bauteil; })")
-            pruefe("die Wahl nennt jedes Bauteil der Bibliothek", wahl == ["automat", "zeitstrahl"], wahl)
+            pruefe("die Wahl nennt jedes Bauteil der Bibliothek", wahl == ["automat", "latenz", "zeitstrahl"], wahl)
             pruefe("... mit Zweck, und der Fokus steht auf dem ersten",
                    "Zustandsautomat" in b.js("document.querySelector('#bauteilwahl .bt-zweck').textContent") and
                    b.js("document.activeElement === document.querySelector('#bauteilwahl button')"))
@@ -797,8 +798,10 @@ def main():
             pruefe("... und der Hinweis ist weg", b.js("document.getElementById('kernhinweis').offsetHeight") == 0)
             b.ruhe(1)
             b.js("document.getElementById('b-verlauf').click()")
-            b.warte("document.querySelectorAll('#verlaufliste li').length > 0", 15)
-            zeilen = b.js("Array.prototype.map.call(document.querySelectorAll('#verlaufliste li'),"
+            # Die Liste steht seit dem Start schon da - warten, bis die neue gezeichnet ist
+            b.warte("(document.querySelector('#verlaufliste li') || {textContent: ''}).textContent"
+                    ".indexOf('kern/') >= 0", 15)
+            zeilen =b.js("Array.prototype.map.call(document.querySelectorAll('#verlaufliste li'),"
                           "function (li) { return li.textContent; })")
             pruefe("der Verlauf zeigt den Stand von kern/ ganz oben", "kern/" in zeilen[0], zeilen[:3])
             b.js("document.querySelector('#verlaufliste li').click()")

@@ -5,6 +5,14 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Latenz zum Drehen
+
+`BAUTEIL.latenz` zeigt, wofür eine Wartezeit draufgeht: Nachrichten
+zwischen Browser, Server oder Datenbank als schräge Pfeile, Klick für
+Klick, die Summe gerechnet. Das Publikum dreht an der RTT und sieht, wie
+alles mitwächst, oder schaltet den Verbindungsaufbau ab. Eine Zahl, die
+nicht aus dem Material stammt, steht als „angenommen“ auf der Folie.
+
 ### Neu: Ältere Vorträge bekommen die Bauteile
 
 Ist das `kern/` eines Vortrags älter als das der Werkstatt, steht links

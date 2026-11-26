@@ -161,8 +161,14 @@ zu verschieben
 
 Geprüfte Erklärstücke, an denen das Publikum drehen kann:
 `BAUTEIL.automat` (ein endlicher Automat, das Publikum tippt eigene
-Eingaben) und `BAUTEIL.zeitstrahl` (Ereignisse auf einer Zeitachse; ein
-Klick auf zwei zeigt den Abstand). Eine Folie setzt eines mit `inhalt:
+Eingaben), `BAUTEIL.zeitstrahl` (Ereignisse auf einer Zeitachse; ein
+Klick auf zwei zeigt den Abstand) und `BAUTEIL.latenz` (wofür eine
+Wartezeit draufgeht: Nachrichten zwischen Beteiligten, ein Regler für die
+RTT, Phasen zum Abschalten). Bei `latenz` stehen Ablauf und Dauern auf
+der Folie, das Bauteil kennt kein Protokoll: eine Dauer, die von der RTT
+abhängt, ist `faktor`; eine feste `dauer` braucht `quelle`, sonst zeigt
+die Folie einen Befund. Ein Reglerwert ohne Quelle steht als „angenommen“
+auf der Folie. Eine Folie setzt eines mit `inhalt:
 function () { return BAUTEIL.automat({…}); }` ein und verdrahtet es mit
 `start: BAUTEIL.start` und `schritt: BAUTEIL.schritt`; die Schritte zählt
 das Bauteil selbst. Was jedes kann, steht in seiner Definition, Beispiele
@@ -177,7 +183,7 @@ dem Beispiel eines Bauteils an — ohne Modell, zum Anpassen.
 - **Deutsch**, auch in Bezeichnern und Kommentaren. Das passt zum übrigen
   Code der HTL und liest sich im Unterricht besser.
 - **Keine einzige Bilddatei.** Alles SVG im Code. Dann bleibt es am Beamer
-  scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 140 KB.
+  scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 165 KB.
 - **Der Sprechzettel ist Teil der Arbeit**, nicht Beiwerk. Dort steht, was
   gesagt wird, inklusive der Stellen, an denen die Quelle ungenau ist. Auf der
   Folie stehen Stichworte, im Sprechzettel die Sätze.
