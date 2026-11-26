@@ -1,9 +1,18 @@
 # Änderungen
 
-## Unveröffentlicht — Zweig `werkstatt-oberflaeche`
+## 0.5.0 — 26. November 2026
 
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
+
+### Behoben: Das Zip ließ sich nicht überall auspacken
+
+Das Zip hatte über 3 500 Dateien, fast alle aus dem Paket `anthropic`,
+mit Pfaden bis 160 Zeichen. Der Explorer brach beim Auspacken in einen
+tiefen Ordner ab, und der erste Start dauerte bis zu 40 Sekunden, weil
+der Virenscanner jede Datei einzeln prüfte. Jetzt liegen die Pakete
+gebündelt in einer Datei: unter 100 Dateien, kein Pfad über 120 Zeichen,
+der erste Start in wenigen Sekunden.
 
 ### Neu: Latenz zum Drehen
 
