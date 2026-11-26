@@ -526,6 +526,9 @@ def main():
             vorher_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
             f = lambda t, extra="": ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>',\n"
                                      "    notizen: 'Sprechzettel %s'%s\n  }" % (t, t, t, extra))
+            # Eine Folie, die unten (und mittig gesetzt auch oben) aus der Buehne laeuft
+            hoch = lambda t: ("{\n    titel: '%s',\n    inhalt: '%s',\n    notizen: 'Sprechzettel %s'\n  }"
+                              % (t, "".join("<p class=\"lead\">%s, Zeile %d</p>" % (t, k) for k in range(30)), t))
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
                 "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining", "folien": [
                     {"titel": "Pipelining", "kernaussage": "Worum es geht.", "quellen": []},
@@ -534,9 +537,14 @@ def main():
                     {"titel": "Schluss", "kernaussage": "Merken.", "quellen": []}]},
                 "folien": {
                     "1": {"antwort": "Titel.", "folie": f("Pipelining"), "quellen": []},
-                    "2": {"antwort": "Stufen.", "folie": f("Fuenf Stufen: IF ID EX MEM WB"), "quellen": ["skript/kapitel.md"]},
+                    # zu hoch, und der zweite Versuch scheitert: der erste bleibt, mit Befund
+                    "2": {"antwort": "Stufen.", "folie": hoch("Fuenf Stufen: IF ID EX MEM WB"),
+                          "quellen": ["skript/kapitel.md"]},
+                    "2+": {"antwort": "Stufen.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
                     "3": {"antwort": "Kaputt.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
-                    "4": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
+                    # zu hoch, der zweite Versuch passt
+                    "4": {"antwort": "Schluss.", "folie": hoch("Schluss"), "quellen": []},
+                    "4+": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
             welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
                                {"name": "lesen", "eingabe": {"pfad": "folien.js"}}])
             pruefe("der Knopf Ganzer Vortrag ist da", b.js("!document.getElementById('b-bau').hidden"))
@@ -589,6 +597,16 @@ def main():
             pruefe("gebaut: drei fertig, die mit erfundenem Helfer gescheitert (nach zweitem Versuch)",
                    stati == ["bau-fertig", "bau-fertig", "bau-fehler", "bau-fertig"], stati)
             pruefe("... mit Grund", "H.erfunden" in b.js("document.querySelector('.karte-bau .bau-fehler .befund').textContent"))
+            befunde = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .bauliste li .befund'),"
+                           "function (l) { return [l.className, l.textContent]; })")
+            pruefe("zu hoch, zweiter Versuch passt: fertig ohne Befund",
+                   "gut" in befunde[3][0] and "passt auf die Bühne" in befunde[3][1], befunde[3])
+            pruefe("zu hoch, zweiter Versuch scheitert: der erste bleibt, mit beiden Gruenden",
+                   "warn" in befunde[1][0] and "aus der Bühne" in befunde[1][1] and
+                   "zweiter Versuch" in befunde[1][1] and "H.erfunden" in befunde[1][1], befunde[1])
+            stand_zeile = b.js("document.querySelector('.karte-bau .baustand').textContent")
+            pruefe("die Summenzeile nennt die Folie mit Befund",
+                   "3 von 4 Folien fertig, 1 davon mit Befund" in stand_zeile, stand_zeile)
             pruefe("ein Bild aus dem Probelauf", b.js("!!document.querySelector('.karte-bau .baubild img')"))
             pruefe("Uebernehmen ist gesperrt, solange eine gescheitert ist",
                    b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"

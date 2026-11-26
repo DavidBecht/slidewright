@@ -5,6 +5,14 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Behoben: Gebaute Folien, die aus der Bühne laufen
+
+Beim Bauen eines ganzen Vortrags galt eine Folie, die zu hoch war, als
+fertig — der Befund stand klein daneben, und „Alle übernehmen“ schrieb
+sie so. Jetzt fragt die Werkstatt in diesem Fall von selbst ein zweites
+Mal, mit dem Maß. Klappt das nicht, bleibt der erste Versuch mit Befund
+stehen, und die Summenzeile sagt, wie viele Folien einen haben.
+
 ### Neu: Bauteile, die schon funktionieren
 
 Die erste geprüfte Bauteilbibliothek: `BAUTEIL.automat` zeichnet einen
