@@ -159,19 +159,25 @@ zu verschieben
 
 ## Bauteile (`kern/bauteile.js`)
 
-Geprüfte Erklärstücke, an denen das Publikum drehen kann — zuerst
-`BAUTEIL.automat`. Eine Folie setzt eines mit `inhalt: function () {
-return BAUTEIL.automat({…}); }` ein und verdrahtet es mit `start:
-BAUTEIL.start` und `schritt: BAUTEIL.schritt`; die Schritte zählt das
-Bauteil selbst. Was jedes kann, steht in seiner Definition, Beispiele in
-`galerie/`.
+Geprüfte Erklärstücke, an denen das Publikum drehen kann:
+`BAUTEIL.automat` (ein endlicher Automat, das Publikum tippt eigene
+Eingaben) und `BAUTEIL.zeitstrahl` (Ereignisse auf einer Zeitachse; ein
+Klick auf zwei zeigt den Abstand). Eine Folie setzt eines mit `inhalt:
+function () { return BAUTEIL.automat({…}); }` ein und verdrahtet es mit
+`start: BAUTEIL.start` und `schritt: BAUTEIL.schritt`; die Schritte zählt
+das Bauteil selbst. Was jedes kann, steht in seiner Definition, Beispiele
+in `galerie/`. Zahlen rechnet das Bauteil aus (Urteil, Abstände); mit
+`belege` prüft es Angaben aus dem Material nach.
+
+In der Werkstatt legt der Knopf neben „+“ im Folienbaum eine Folie mit
+dem Beispiel eines Bauteils an — ohne Modell, zum Anpassen.
 
 ## Konventionen
 
 - **Deutsch**, auch in Bezeichnern und Kommentaren. Das passt zum übrigen
   Code der HTL und liest sich im Unterricht besser.
 - **Keine einzige Bilddatei.** Alles SVG im Code. Dann bleibt es am Beamer
-  scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 130 KB.
+  scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 140 KB.
 - **Der Sprechzettel ist Teil der Arbeit**, nicht Beiwerk. Dort steht, was
   gesagt wird, inklusive der Stellen, an denen die Quelle ungenau ist. Auf der
   Folie stehen Stichworte, im Sprechzettel die Sätze.

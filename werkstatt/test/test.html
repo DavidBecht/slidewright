@@ -874,7 +874,7 @@
     zeilen.push('== Bauteile: Schema, Optionen, KI-Pruefung');
     var S = BAUTEIL._schema;
     var fehlt = function (w, s) { return S(w, s, 'x'); };
-    pruefe('Namen: genau automat', BAUTEIL.namen().join() === 'automat', BAUTEIL.namen().join());
+    pruefe('Namen: automat und zeitstrahl', BAUTEIL.namen().join() === 'automat,zeitstrahl', BAUTEIL.namen().join());
     pruefe('start und schritt sind keine Bauteile', BAUTEIL.namen().indexOf('start') < 0);
 
     // Schema an den Raendern
@@ -985,9 +985,62 @@
     html = BAUTEIL.automat(o);
     pruefe('ab verschiebt die Marken', /data-ab="3"/.test(html) && /data-ab="4"/.test(html) && !/data-ab="2"/.test(html));
 
+    // Die Optionen des Zeitstrahls
+    var zgut = function () {
+      return { ereignisse: [{ zeit: 1994, titel: 'A' }, { zeit: 2000, titel: 'B', text: 'zwei' }], einheit: 'Jahre' };
+    };
+    var Z = function (o) { return BAUTEIL.pruefen('zeitstrahl', o); };
+    pruefe('Zeitstrahl: gute Optionen', Z(zgut()).length === 0, Z(zgut()).join());
+    o = zgut(); o.ereignisse.pop();
+    pruefe('Zeitstrahl: ein Ereignis ist zu wenig', /mindestens 2/.test(Z(o).join()), Z(o).join());
+    o = { ereignisse: [] };
+    for (i = 0; i < 12; i++) o.ereignisse.push({ zeit: i, titel: 'E' + i });
+    pruefe('Zeitstrahl: genau 12 geht', Z(o).length === 0, Z(o).join());
+    o.ereignisse.push({ zeit: 12, titel: 'E12' });
+    pruefe('Zeitstrahl: 13 sind zu viel', /höchstens 12/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[1].zeit = 1990;
+    pruefe('Zeitstrahl: falsche Reihenfolge', /aufsteigend/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[1].zeit = 1994;
+    pruefe('Zeitstrahl: gleiche Zeit geht', Z(o).length === 0, Z(o).join());
+    o = zgut(); o.ereignisse[1].titel = 'A';
+    pruefe('Zeitstrahl: doppelter Titel', /doppelt/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[1].zeit = Infinity;
+    pruefe('Zeitstrahl: unendliche Zeit', /endliche Zahl/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[1].zeit = '2000';
+    pruefe('Zeitstrahl: Zeit als Text', /erwartet number/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[0].titel = new Array(30).join('x');
+    pruefe('Zeitstrahl: Titel 29 Zeichen', /höchstens 28/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.ereignisse[0].x = 100;
+    pruefe('Zeitstrahl: Koordinate ist unbekannt', /unbekannte Option „x“/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.belege = [{ von: 'A', bis: 'B', abstand: 6 }, { von: 'B', bis: 'A', abstand: 6 }];
+    pruefe('Zeitstrahl: stimmende Belege, auch rueckwaerts', Z(o).length === 0, Z(o).join());
+    o.belege.push({ von: 'A', bis: 'B', abstand: 7 });
+    pruefe('Zeitstrahl: falscher Beleg mit beiden Zahlen', /erwartet 7, aus den Zeitpunkten sind es 6/.test(Z(o).join()), Z(o).join());
+    o = zgut(); o.belege = [{ von: 'toString', bis: 'B', abstand: 1 }];
+    pruefe('Zeitstrahl: Beleg auf geerbten Namen', /gibt es nicht/.test(Z(o).join()), Z(o).join());
+    o = { ereignisse: [{ zeit: 0.1, titel: 'a' }, { zeit: 0.3, titel: 'b' }], belege: [{ von: 'a', bis: 'b', abstand: 0.2 }] };
+    pruefe('Zeitstrahl: Kommazahlen ohne Rundungsfehler', Z(o).length === 0, Z(o).join());
+    o = { ereignisse: [{ zeit: -500, titel: 'a' }, { zeit: 1.5, titel: 'b' }] };
+    html = BAUTEIL.zeitstrahl(o);
+    pruefe('Zeitstrahl: echtes Minus und Komma', html.indexOf('−500') >= 0 && html.indexOf('1,5') >= 0);
+    o = zgut(); o.ereignisse[0].titel = '<img src=x>';
+    html = BAUTEIL.zeitstrahl(o);
+    pruefe('Zeitstrahl: Text wird maskiert', html.indexOf('&lt;img') >= 0 && html.indexOf('<img') < 0);
+    pruefe('Zeitstrahl: keine id, eine Marke je Ereignis', !/\sid="/.test(html) &&
+           (html.match(/data-ab="/g) || []).length === 2);
+    o = zgut(); o.bedienung = false;
+    html = BAUTEIL.zeitstrahl(o);
+    pruefe('Zeitstrahl ohne Bedienung: kein Knopf, nicht anklickbar', !/bt-bedienung/.test(html) && !/role="button"/.test(html));
+
     // Beschreibung fuer das Modell
     var b = BAUTEIL.beschreibungen();
-    pruefe('Beschreibung: eine je Bauteil', b.length === 1 && b[0].name === 'automat');
+    pruefe('Beschreibung: eine je Bauteil', b.length === 2 && b[0].name === 'automat' && b[1].name === 'zeitstrahl');
+    pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(b[1].text) &&
+           /skala\?: "linear"\|"gleichmaessig"/.test(b[1].text), b[1].text);
+    pruefe('Beispiel als Folienobjekt fuer den Folienbaum', /^\{\n  titel: /.test(BAUTEIL.beispiel('zeitstrahl')) &&
+           /schritt: BAUTEIL\.schritt/.test(BAUTEIL.beispiel('automat')));
+    pruefe('Beispiel: unbekannt und geerbt geben null',
+           BAUTEIL.beispiel('kreisel') === null && BAUTEIL.beispiel('toString') === null);
     pruefe('Beschreibung nennt Optionen und Grenzen', /zustaende: .*1–8 Einträge/.test(b[0].text) &&
            /anordnung\?: "reihe"\|"kreis"/.test(b[0].text), b[0].text);
     pruefe('Beschreibung hat das Beispiel', b[0].text.indexOf('start: BAUTEIL.start') >= 0);
@@ -1006,7 +1059,7 @@
     pruefe('Anfrage: System hat den Abschnitt Bauteile', a.system.indexOf('## Bauteile') >= 0 &&
            a.system.indexOf('### BAUTEIL.automat') >= 0);
     var namen = a.teile.map(function (x) { return x.was; });
-    pruefe('Anfrage: Bauteile als eigener Teil', namen[0] === 'Anleitung' && namen[1] === 'Bauteile (1)', namen.join());
+    pruefe('Anfrage: Bauteile als eigener Teil', namen[0] === 'Anleitung' && namen[1] === 'Bauteile (' + bt.length + ')', namen.join());
     pruefe('Anfrage: Anleitung und Bauteile ergeben den System-Prompt',
            a.teile[0].zeichen + a.teile[1].zeichen === a.system.length, JSON.stringify(a.teile));
     var ohne = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Automat', anleitung: '', helfer: ['F'],
@@ -1022,8 +1075,10 @@
     var verdrahtet = "{ titel: 'A', inhalt: function () { return BAUTEIL.automat({}); }, " +
       "start: BAUTEIL.start, schritt: BAUTEIL.schritt }";
     pruefe('verdrahtetes Bauteil: geht', IP(verdrahtet, bt) === null, IP(verdrahtet, bt));
-    pruefe('erfundenes Bauteil: abgelehnt', /BAUTEIL\.zeitstrahl/.test(
-      IP(verdrahtet.replace('automat', 'zeitstrahl'), bt) || ''), IP(verdrahtet.replace('automat', 'zeitstrahl'), bt));
+    pruefe('erfundenes Bauteil: abgelehnt', /BAUTEIL\.gantt/.test(
+      IP(verdrahtet.replace('automat', 'gantt'), bt) || ''), IP(verdrahtet.replace('automat', 'gantt'), bt));
+    pruefe('der Zeitstrahl ist kein erfundenes mehr', IP(verdrahtet.replace('automat', 'zeitstrahl'), bt) === null,
+           IP(verdrahtet.replace('automat', 'zeitstrahl'), bt));
     pruefe('ohne schritt: nicht verdrahtet', /nicht verdrahtet/.test(
       IP(verdrahtet.replace(', schritt: BAUTEIL.schritt', ''), bt) || ''));
     pruefe('ohne start: nicht verdrahtet', /nicht verdrahtet/.test(

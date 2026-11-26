@@ -5,6 +5,14 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Zeitstrahl, und Folien mit Bauteil ohne Chat
+
+`BAUTEIL.zeitstrahl` legt Ereignisse auf eine Zeitachse und deckt sie
+Klick für Klick auf, jedes mit dem Abstand zum vorigen. Das Publikum
+klickt zwei Ereignisse an und sieht den Abstand dazwischen — gerechnet,
+nicht abgeschrieben. Im Folienbaum legt ein neuer Knopf neben „+“ eine
+Folie mit einem Bauteil an, fertig zum Anpassen, ganz ohne Modell.
+
 ### Behoben: Gebaute Folien, die aus der Bühne laufen
 
 Beim Bauen eines ganzen Vortrags galt eine Folie, die zu hoch war, als
