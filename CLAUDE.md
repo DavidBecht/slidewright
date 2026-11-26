@@ -1295,6 +1295,15 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Ein gemessener Befund, der nichts auslöst, ist keiner.** Beim ersten
+  Bau aus echtem Unterrichtsmaterial (POS, OOP-Konzepte, 26. November
+  2026, Abo: 10 Folien, 85 000 Zeichen gelesen, 410 000 Token hin, sechs
+  Minuten) liefen drei Folien bis zu 98 px aus der Bühne — mittig gesetzt
+  auch oben über den Titel. Der Probelauf hatte es gemessen, aber nur als
+  Warnung neben die Folie geschrieben; die Karte sagte „10 von 10 fertig“.
+  Jetzt löst ein Überstand den zweiten Versuch mit dem Maß als `<bisher>`
+  aus; scheitert der, bleibt der erste mit Befund, und die Summenzeile
+  zählt die Folien mit Befund.
 - **Ein Text aus dem Projekt ist keine Anleitung.** Die Beschreibungen der
   Bauteile gehen in den System-Prompt — also kommen sie aus der Datei der
   Werkstatt, nie aus der Vorschau oder einer Kopie im Projekt. Eine

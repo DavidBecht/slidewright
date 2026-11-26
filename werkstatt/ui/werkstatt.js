@@ -2894,26 +2894,59 @@
         // einmal mit dem Grund noch einmal fragen (Fahrplan 7)
         var btFehler = (pr.fehler || []).map(String).filter(function (z) { return /^Bauteil /.test(z); });
         if (btFehler.length && versuch === 0) return fehlschlag('Probelauf: ' + btFehler.join(' · '));
-        f.status = 'fertig';
-        f.objekt = p.objekt;
-        f.antwort = p.antwort;
-        f.hinweise = p.hinweise;
-        f.quellen = p.quellen.length ? p.quellen.map(function (q) {
-          return { pfad: q, gelesen: (r.gelesen || []).some(function (e) { return e.art === 'lesen' && e.pfad === q; }) };
-        }) : f.quellen;
-        f.befund = befund.text;
-        f.befundArt = befund.art;
-        f.bild = pr.bild || '';
-        bau.zeige = i;
+        var ergebnis = {
+          objekt: p.objekt,
+          antwort: p.antwort,
+          hinweise: p.hinweise,
+          quellen: p.quellen.length ? p.quellen.map(function (q) {
+            return { pfad: q, gelesen: (r.gelesen || []).some(function (e) { return e.art === 'lesen' && e.pfad === q; }) };
+          }) : f.quellen,
+          befund: befund.text,
+          befundArt: befund.art,
+          bild: pr.bild || ''
+        };
+        // Zu hoch: Der Probelauf misst es, aber bleibt die Folie so, laeuft
+        // sie im Vortrag unten hinaus (und mittig gesetzt auch oben ueber
+        // den Titel). Einmal mit dem Mass noch einmal fragen; der erste
+        // Versuch bleibt als Rueckfall, falls der zweite gar nichts bringt.
+        var zuHoch = ((pr.befunde || [])[0] || {}).ueberstand || 0;
+        if (zuHoch > 0 && versuch === 0) {
+          f.rueckfall = ergebnis;
+          return fehlschlag('Probelauf: Die Folie ist ' + zuHoch + ' px höher als die Bühne (720 px) - ' +
+            'auch mit allen Schritten sichtbar muss sie passen. Weniger Inhalt, kürzere Texte, ' +
+            'kleinere Codeblöcke oder zwei Spalten statt einer langen.');
+        }
+        annehmen(ergebnis);
       });
     }).catch(function (e) {
       warte.remove();
       return fehlschlag('Das Gehäuse antwortet nicht: ' + e);
     });
 
+    function annehmen(e) {
+      delete f.rueckfall;
+      f.status = 'fertig';
+      f.objekt = e.objekt;
+      f.antwort = e.antwort;
+      f.hinweise = e.hinweise;
+      f.quellen = e.quellen;
+      f.befund = e.befund;
+      f.befundArt = e.befundArt;
+      f.bild = e.bild;
+      bau.zeige = i;
+    }
+
     function fehlschlag(grund) {
       // Einmal von selbst noch einmal - mit dem Grund als <bisher>
       if (versuch === 0 && !bau.stopp && !/Angehalten/.test(grund)) return folieBauen(i, 1, grund);
+      // Der zweite Versuch scheitert, der erste lief nur zu hoch: lieber die
+      // Folie mit Befund als keine
+      if (f.rueckfall) {
+        var e = f.rueckfall;
+        e.befund += ' · zweiter Versuch: ' + grund;
+        annehmen(e);
+        return null;
+      }
       f.status = 'fehler';
       f.befund = grund;
       f.befundArt = 'schlecht';
@@ -2944,7 +2977,9 @@
     box.innerHTML = '';
     var fertig = bau.folien.filter(function (f) { return f.status === 'fertig'; }).length;
     var mit = bau.folien.filter(function (f) { return f.status !== 'weg'; }).length;
-    box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig'));
+    var befundZahl = bau.folien.filter(function (f) { return f.status === 'fertig' && f.befundArt === 'warn'; }).length;
+    box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig' +
+      (befundZahl ? ', ' + befundZahl + ' davon mit Befund' : '')));
 
     // Das Bild der gewaehlten Folie - aus dem Probelauf, nicht live:
     // Ungepruefter Code laeuft nie in der Werkstatt

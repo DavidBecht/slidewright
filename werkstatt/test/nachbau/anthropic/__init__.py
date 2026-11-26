@@ -15,7 +15,9 @@ jeden davon - einen je Aufruf der API, mit `pause` Sekunden davor.
 Ganzer Vortrag (6b): Steht in SW_NACHBAU_BAU eine Datei
 {gliederung: {...}, folien: {"1": {...}, ...}}, antwortet das Modell auf
 eine Anfrage nach Gliederung mit `gliederung` und auf "Zu bauen ist
-Folie N" mit `folien[N]` - erkannt am Schema der Anfrage.
+Folie N" mit `folien[N]` - erkannt am Schema der Anfrage. Ein zweiter
+Versuch (die Anfrage hat einen Block <bisher-...>) bekommt `folien["N+"]`,
+falls es den gibt.
 """
 import re
 import json
@@ -115,8 +117,10 @@ class _Strom:
                 text = json.dumps(plan["gliederung"], ensure_ascii=False)
             elif '"quellen"' in schema:
                 m = re.search(r"Zu bauen ist Folie (\d+)", letzte)
-                text = json.dumps(plan["folien"].get(m.group(1) if m else "", {"antwort": "?", "folie": "",
-                                                                                 "quellen": []}),
+                nr = m.group(1) if m else ""
+                if "<bisher-" in letzte and nr + "+" in plan["folien"]:
+                    nr += "+"
+                text = json.dumps(plan["folien"].get(nr, {"antwort": "?", "folie": "", "quellen": []}),
                                   ensure_ascii=False)
         if text is None:
             with open(os.environ["SW_NACHBAU_ANTWORT"], encoding="utf-8") as f:

@@ -3,6 +3,16 @@
     python werkstatt/test/messlauf_bau.py --wirklich --abo   # ueber Claude Code
     python werkstatt/test/messlauf_bau.py --wirklich         # ueber den API-Schluessel
 
+Mit eigenem Material statt des eingebauten Skripts:
+
+    python werkstatt/test/messlauf_bau.py --wirklich --abo --material <ordner>
+        --wunsch "Ein Vortrag zu ..." [--name Projektname] [--folien 0]
+
+--material kopiert nur Textdateien (.md, .cs, .txt, .py, .java, .xaml)
+ohne bin/, obj/ und Punktordner in das Wegwerf-Projekt - das Original
+bleibt unberuehrt, OneDrive laedt keine PDFs und Bilder herunter.
+--folien N kuerzt die Gliederung auf N Folien (Vorgabe 5), 0 laesst sie.
+
 Ohne --wirklich passiert nichts. Mit: ein Wegwerf-Projekt in %TEMP% mit
 einem kurzen Skript (hier geschrieben, keine echten Unterlagen), ein
 leerer Vortrag darin, und durch die echte Oberflaeche: Wunsch, Gliederung,
@@ -99,22 +109,64 @@ UEBUNG = """# Uebung 4
 """
 
 
+TEXT_ENDUNGEN = (".md", ".cs", ".txt", ".py", ".java", ".xaml")
+
+
+def wert(schalter):
+    """Der Wert hinter einem Schalter, sonst None."""
+    if schalter in sys.argv:
+        i = sys.argv.index(schalter)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return None
+
+
+def material_kopieren(quelle, ziel):
+    """Nur Textdateien, ohne bin/, obj/ und Punktordner. (Dateien, Zeichen)."""
+    n, zeichen = 0, 0
+    for wurzel, ordner, dateien in os.walk(quelle):
+        ordner[:] = [o for o in ordner if not o.startswith(".") and o.lower() not in ("bin", "obj", "node_modules")]
+        for d in dateien:
+            if d.startswith(".") or not d.lower().endswith(TEXT_ENDUNGEN):
+                continue
+            rel = os.path.relpath(os.path.join(wurzel, d), quelle)
+            text = io.open(os.path.join(wurzel, d), encoding="utf-8", errors="replace").read()
+            os.makedirs(os.path.dirname(os.path.join(ziel, rel)) or ziel, exist_ok=True)
+            io.open(os.path.join(ziel, rel), "w", encoding="utf-8", newline="").write(text)
+            n += 1
+            zeichen += len(text)
+    return n, zeichen
+
+
 def main():
     if "--wirklich" not in sys.argv:
         print(__doc__)
         print("Nichts gesendet. Mit --wirklich laeuft der Messlauf und zaehlt gegen Abo bzw. Konto.")
         return 0
     abo = "--abo" in sys.argv
+    material = wert("--material")
+    folien_max = int(wert("--folien") or 5)
     import ablage as A
 
     tmp = tempfile.mkdtemp(prefix="slidewright-messlauf-")
-    projekt = os.path.join(tmp, "Rechnerarchitektur")
-    os.makedirs(os.path.join(projekt, "skript"))
-    os.makedirs(os.path.join(projekt, "uebungen"))
-    io.open(os.path.join(projekt, "skript", "pipelining.md"), "w", encoding="utf-8").write(SKRIPT)
-    io.open(os.path.join(projekt, "uebungen", "uebung4.md"), "w", encoding="utf-8").write(UEBUNG)
+    if material:
+        projekt = os.path.join(tmp, wert("--name") or os.path.basename(os.path.normpath(material)))
+        n_dateien, n_zeichen = material_kopieren(material, projekt)
+        wunsch = wert("--wunsch")
+        if not wunsch:
+            print("[mess] Mit --material gehoert ein --wunsch dazu.")
+            return 1
+    else:
+        projekt = os.path.join(tmp, "Rechnerarchitektur")
+        os.makedirs(os.path.join(projekt, "skript"))
+        os.makedirs(os.path.join(projekt, "uebungen"))
+        io.open(os.path.join(projekt, "skript", "pipelining.md"), "w", encoding="utf-8").write(SKRIPT)
+        io.open(os.path.join(projekt, "uebungen", "uebung4.md"), "w", encoding="utf-8").write(UEBUNG)
+        wunsch = ("Ein Vortrag zu skript/pipelining.md für eine dritte Klasse HTL, 15 Minuten, "
+                  "mit einer Folie zur Übung aus uebungen/.")
+        n_dateien, n_zeichen = 2, len(SKRIPT) + len(UEBUNG)
     A.projekt_setzen(projekt)
-    vortrag = A.neuer_vortrag("vortraege/Pipelining", WURZEL)
+    vortrag = A.neuer_vortrag("vortraege/" + (wert("--vortrag") or ("Vortrag" if material else "Pipelining")), WURZEL)
     profil = os.path.join(tmp, "profil")
     os.makedirs(profil)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", APPDATA=profil)
@@ -143,8 +195,6 @@ def main():
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 30)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
             b.warte("/claude-opus/.test(document.getElementById('sendezeile').textContent)", 60)
-            wunsch = ("Ein Vortrag zu skript/pipelining.md für eine dritte Klasse HTL, 15 Minuten, "
-                      "mit einer Folie zur Übung aus uebungen/.")
             b.js("var e=document.getElementById('chateingabe'); e.value=%s;"
                  "document.getElementById('b-bau').click()" % json.dumps(wunsch))
             print("[mess] Gliederung …")
@@ -159,11 +209,13 @@ def main():
                           "function (l) { return l.querySelector('.gtitel').value + ' | ' +"
                           " l.querySelector('.gquellen').textContent; })"):
                 print("         " + z)
-            while b.js("document.querySelectorAll('.karte-bau .gliederung li').length") > 5:
+            while folien_max and b.js("document.querySelectorAll('.karte-bau .gliederung li').length") > folien_max:
                 b.js("var l=document.querySelectorAll('.karte-bau .gliederung li');"
                      "l[l.length-2].querySelector('.gtasten button:last-child').click()")
                 b.ruhe(0.2)
-            print("[mess] auf 5 Folien gekuerzt (die vorletzten gestrichen, Schluss bleibt); bauen …")
+            if folien_max and n > folien_max:
+                print("[mess] auf %d Folien gekuerzt (die vorletzten gestrichen, Schluss bleibt)" % folien_max)
+            print("[mess] bauen …")
             t_bau = time.time()
             b.js(knopf % "/^Folien bauen/" + ".click()")
             b.warte("!document.querySelector('.karte-bau .bau-laeuft, .karte-bau .bau-offen') && "
@@ -213,7 +265,7 @@ def main():
     print("  %-34s %8d %4s %8d %6d %8s %4d %6.0f" % ("zusammen", summe_z, "", summe_ein, summe_aus, "",
                                                     summe_anf, time.time() - t_start))
     print("")
-    print("[mess] Skript: %d Zeichen, Uebung: %d Zeichen" % (len(SKRIPT), len(UEBUNG)))
+    print("[mess] Material: %d Dateien, %d Zeichen" % (n_dateien, n_zeichen))
     print("[mess] Projekt zum Ansehen: " + projekt)
     print("[mess] Bild der Karte: " + bild)
     return 0
