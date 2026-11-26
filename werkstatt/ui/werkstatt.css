@@ -258,6 +258,14 @@ body.linkszu #liste, body.rechtszu #felder { display: none; }
 #felder > .spaltenkopf { padding: 0 12px 8px 16px; margin: 0; border-bottom: 1px solid var(--linie); }
 #felder { padding-bottom: 16px; }
 
+/* „kern/ aktualisieren“ (7c): ein Hinweis unter dem Kopf der Folien */
+#kernhinweis { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--linie);
+  border-left: 3px solid var(--warn); border-radius: 8px; background: var(--feld);
+  font-size: 12px; color: var(--tinte-weich); }
+#kernhinweis[hidden] { display: none; }
+#kernhinweis button { margin-top: 6px; }
+#kernhinweis button.sicher { border-color: var(--warn); color: var(--warn); }
+
 /* „Neue Folie mit Bauteil …“ (7b): eine Liste unter dem Kopf der Folien */
 #bauteilwahl { margin: 0 0 10px; padding: 4px; border: 1px solid var(--linie);
   border-radius: 8px; background: var(--feld); }

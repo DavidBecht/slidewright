@@ -169,6 +169,12 @@
       });
     },
 
+    /** kern/ des Vortrags auf den Stand der Werkstatt (7c):
+        {geschrieben, kern, bauteile} | {fehler} */
+    kernAktualisieren: function () {
+      return api('kern', '', { method: 'POST' }).then(alsJson);
+    },
+
     readmeSchreiben: function (text) {
       return api('readme', '', {
         method: 'POST',

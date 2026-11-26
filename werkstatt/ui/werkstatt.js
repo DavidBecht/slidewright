@@ -913,6 +913,45 @@
     });
   }
 
+  /* „kern/ aktualisieren“ (7c): Ist kern/ des Vortrags aelter als das der
+     Werkstatt, steht ein Hinweis da. Der erste Klick fragt, der zweite
+     schreibt - im Gehaeuse, mit Schnappschuss des alten Stands. */
+
+  var kernStand = '';
+  var kernUhr = null;
+
+  function kernHinweisZeigen() {
+    var box = E('kernhinweis');
+    if (!box) return;
+    box.innerHTML = '';
+    box.hidden = !(kernStand === 'veraltet' && HOST.kernAktualisieren);
+    if (box.hidden) return;
+    box.appendChild(el('div', '', 'kern/ dieses Vortrags ist älter als die Werkstatt' +
+      (bauteileStand === 'aktuell' ? '.' : ' - Bauteile gibt es darin noch nicht.')));
+    var k = box.appendChild(knopf('kern/ aktualisieren', 'klein', function () {
+      if (!k.dataset.sicher) {
+        k.dataset.sicher = '1';
+        k.textContent = 'Ersetzen? Der alte Stand kommt in den Verlauf';
+        k.classList.add('sicher');
+        kernUhr = setTimeout(kernHinweisZeigen, 4000);
+        return;
+      }
+      clearTimeout(kernUhr);
+      k.disabled = true;
+      HOST.kernAktualisieren().then(function (d) {
+        if (d.fehler) { melden(d.fehler, 'schlecht'); kernHinweisZeigen(); return; }
+        kernStand = d.kern || '';
+        bauteileStand = typeof d.bauteile === 'string' ? d.bauteile : bauteileStand;
+        melden('kern/ aktualisiert (' + (d.geschrieben || []).join(', ') + ') - der alte Stand liegt im Verlauf.', 'gut');
+        kernHinweisZeigen();
+        sendezeileSetzen();
+        vorschauLaden();
+      }).catch(function (e) { melden(String(e.message || e), 'schlecht'); kernHinweisZeigen(); });
+    }));
+    k.title = 'Ersetzt stil.css, vortrag.js, helfer.js und bauteile.js in kern/ durch die der Werkstatt ' +
+      'und trägt bauteile.js in die index.html ein. folien.js bleibt, wie sie ist.';
+  }
+
   var wegUhr = null;
   /** Zweimal klicken: Der erste Klick fragt, der zweite loescht. */
   function folieLoeschenFragen(knopf, i) {
@@ -3283,6 +3322,8 @@
     HOST.lage().then(function (l) {
       projektName = l.projekt || l.name || '';
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
+      kernStand = typeof l.kern === 'string' ? l.kern : '';
+      kernHinweisZeigen();
       sendezeileSetzen();
       E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;

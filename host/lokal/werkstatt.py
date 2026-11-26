@@ -655,6 +655,7 @@ def projekt_wechseln(ordner, vortrag=None):
 
 
 BAUTEILE = os.path.join(WURZEL, "kern", "bauteile.js")
+KERN_SPERRE = threading.Lock()      # nie zwei „kern/ aktualisieren“ zugleich
 
 
 def _summe(roh):
@@ -1148,7 +1149,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # Was ein offenes Projekt braucht - mit der passenden Kennung
     BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
-                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme")
+                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -1412,6 +1413,27 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def _kern_aktualisieren(self):
+        """kern/ des Vortrags auf den Stand der Werkstatt (7c) - nur ueber
+        ablage.kern_aktualisieren, mit Schnappschuss davor."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            jetzt = time.localtime()
+            marke = "%s-%03d" % (time.strftime("%Y%m%d-%H%M%S", jetzt), int((time.time() % 1) * 1000))
+            with KERN_SPERRE:
+                geschrieben = A.kern_aktualisieren(ordner, WURZEL, marke)
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except A.AblageFehler as e:
+            self._json({"fehler": str(e)})
+            return
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        self._json({"geschrieben": geschrieben, "kern": A.kern_stand(ordner, WURZEL),
+                    "bauteile": bauteile_lage(ordner)})
+
     def _chat_lesen(self):
         try:
             ordner = vortragsordner(self._vortrag())
@@ -1498,6 +1520,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # dem Hauptport gibt es dafuer mit Absicht nicht
             "vorschau": vorschau_adresse(vortrag),
             "bauteile": bauteile_lage(ordner),
+            # Ist kern/ des Vortrags aelter als das der Werkstatt? (7c)
+            "kern": A.kern_stand(ordner, WURZEL),
         })
 
     def _schluessel_setzen(self):
@@ -1826,6 +1850,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._bau_schreiben()
         if pfad == "/api/readme":
             return self._readme_schreiben()
+        if pfad == "/api/kern":
+            return self._kern_aktualisieren()
         if pfad != "/api/folien":
             self.send_error(404)
             return

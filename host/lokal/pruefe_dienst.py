@@ -667,6 +667,12 @@ def main():
         pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
                lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
         pruefe("die Vorlage hat die Bauteile der Werkstatt (Fahrplan 7)", lage.get("bauteile"), "aktuell")
+        pruefe("... und ihr kern/ ist aktuell (7c)", lage.get("kern"), "aktuell")
+        code, roh_k = d.ruf("/api/kern", daten="")
+        pruefe("kern/ aktualisieren bei aktuellem Stand: schreibt nichts",
+               (code, json.loads(roh_k or "{}").get("geschrieben")), (200, []))
+        pruefe("... ohne Token: abgelehnt", d.ruf("/api/kern", token="falsch", daten="")[0], 403)
+        pruefe("... mit fremder Kennung: 409", d.ruf("/api/kern", daten="", vortrag="fremd")[0], 409)
         code, roh_bt = d.roh("/kern/bauteile.js")
         pruefe("der Hauptport liefert die eigene bauteile.js - die Beschreibungen kommen nur daher",
                (code, b"window.BAUTEIL" in roh_bt), (200, True))

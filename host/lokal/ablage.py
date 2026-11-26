@@ -36,6 +36,7 @@ Reines Python.
 """
 
 import io
+import json
 import os
 import re
 import shutil
@@ -50,7 +51,21 @@ ERLAUBT = (
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-readme\.md$"),
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-kern\.json$"),
 )
+
+# „kern/ aktualisieren“ (Fahrplan 7c): nur diese Dateien, nur ueber
+# kern_aktualisieren() - nie ueber schreiben(), ERLAUBT nennt sie nicht
+KERN_DATEIEN = ("stil.css", "vortrag.js", "helfer.js", "bauteile.js")
+KERN_GROESSE = 2_000_000
+# OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS: OneDrive holte sie erst
+_NUR_ONLINE = 0x1000 | 0x40000 | 0x400000
+# Der Lader der Vorlage, wie einzeldatei.py ihn kennt
+_LADER = re.compile(
+    r"<script>\s*\(function\s*\(\)\s*\{\s*var\s+q\s*=\s*location\.search;\s*"
+    r"\[(?P<liste>[^\]]*)\]\s*\.forEach\(function\s*\(d\)\s*\{\s*"
+    r"document\.write\([^;]*\);\s*\}\);\s*\}\)\(\);\s*</script>",
+    re.S)
 
 # Was aus der Vorlage in einen neuen Vortrag kommt (dazu kern/)
 VORLAGE_DATEIEN = ("index.html", "folien.js", "bilder.js", "eigen.css")
@@ -204,13 +219,20 @@ def schreiben(ablage, rel, text):
         # Nur .slidewright/ und darin verlauf/, bau/ werden angelegt
         os.makedirs(ordner, exist_ok=True)
         _kein_verweis_bis(ablage, ziel)
-    # Die Nebendatei entsteht neu und exklusiv (mkstemp: O_EXCL) - eine
-    # vorhandene "folien.js.neu" als Hardlink oder Symlink auf eine fremde
-    # Datei wuerde sonst durchgeschrieben (sicherheits-pruefer, 6a)
-    fd, vorlaeufig = tempfile.mkstemp(dir=ordner, prefix=os.path.basename(ziel) + ".", suffix=".neu")
+    _ersetzen(ziel, text.encode("utf-8"))
+    return ziel
+
+
+def _ersetzen(ziel, roh):
+    """Schreibt daneben und benennt um. Die Nebendatei entsteht neu und
+    exklusiv (mkstemp: O_EXCL) - eine vorhandene "folien.js.neu" als
+    Hardlink oder Symlink auf eine fremde Datei wuerde sonst
+    durchgeschrieben (sicherheits-pruefer, 6a)."""
+    fd, vorlaeufig = tempfile.mkstemp(dir=os.path.dirname(ziel), prefix=os.path.basename(ziel) + ".",
+                                      suffix=".neu")
     try:
-        with io.open(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
+        with io.open(fd, "wb") as f:
+            f.write(roh)
         os.replace(vorlaeufig, ziel)
     except BaseException:
         try:
@@ -218,7 +240,6 @@ def schreiben(ablage, rel, text):
         except OSError:
             pass
         raise
-    return ziel
 
 
 def lesen(ablage, rel, hoechstens):
@@ -252,6 +273,148 @@ def entfernen(ablage, rel):
         os.remove(ziel)
     except FileNotFoundError:
         pass
+
+
+def _roh_lesen(ablage, rel, hoechstens):
+    """Eine Datei des Vortrags als Bytes, None wenn es sie nicht gibt - mit
+    denselben Vorsichten wie lesen(): kein Verweis, ein Name, Groesse, und
+    nichts, was OneDrive erst herunterladen muesste."""
+    ziel = os.path.join(ablage, *rel.split("/"))
+    _kein_verweis_bis(ablage, ziel)
+    if not os.path.lexists(ziel):
+        return None
+    if ist_verweis(ziel) or not os.path.isfile(ziel):
+        raise AblageFehler("%s ist keine gewoehnliche Datei." % rel)
+    s = os.stat(ziel)
+    if s.st_nlink > 1:
+        raise AblageFehler("%s hat mehrere Namen (Hardlink) - dort wird nicht geschrieben." % rel)
+    if getattr(s, "st_file_attributes", 0) & _NUR_ONLINE:
+        raise AblageFehler("%s liegt nur in OneDrive - erst herunterladen lassen." % rel)
+    if s.st_size > hoechstens:
+        raise AblageFehler("%s ist zu gross." % rel)
+    with open(ziel, "rb") as f:
+        return f.read()
+
+
+def _summe(roh):
+    """Zum Vergleichen: ohne BOM, Zeilenenden egal (git macht CRLF daraus)."""
+    if roh is None:
+        return None
+    if roh.startswith(b"\xef\xbb\xbf"):
+        roh = roh[3:]
+    return roh.replace(b"\r\n", b"\n")
+
+
+def kern_plan(ablage, ressourcen):
+    """Was „kern/ aktualisieren“ taete, ohne zu schreiben.
+
+    Liefert {"art": "eigen"|"werkstatt", "dateien": [Namen in kern/, die
+    fehlen oder anders sind], "index": neuer Text der index.html oder None,
+    "alt": {rel: alter Text oder None}}. Wirft AblageFehler mit Satz, wenn
+    die index.html ihre Skripte auf eine unbekannte Art laedt.
+
+    "eigen": der Vortrag laedt kern/ aus seinem Ordner - dann werden die
+    vier Dateien ersetzt. "werkstatt": er laedt ../kern/ (Altbestand) -
+    das ist das kern/ der Werkstatt, ausserhalb der Ablage; dann wird nur
+    die Ladezeile ergaenzt, nie ../kern/ beschrieben."""
+    ablage = _ablage_pruefen(ablage)
+    roh = _roh_lesen(ablage, "index.html", 1_000_000)
+    if roh is None:
+        raise AblageFehler("index.html fehlt.")
+    try:
+        seite = roh.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AblageFehler("index.html ist kein UTF-8.")
+    ohne = re.sub(r"<!--.*?-->", "", seite, flags=re.S)
+    treffer = list(_LADER.finditer(seite))
+    if len(treffer) != 1 or len(_LADER.findall(ohne)) != 1:
+        raise AblageFehler("index.html laedt ihre Skripte nicht wie die Vorlage - von Hand aktualisieren.")
+    m = treffer[0]
+    liste = m.group("liste")
+    helfer = re.findall(r"""(['"])((?:\.\./)?kern/)helfer\.js\1""", liste)
+    if len(helfer) != 1:
+        raise AblageFehler("index.html laedt kern/helfer.js nicht genau einmal - von Hand aktualisieren.")
+    anf, vor = helfer[0]
+    art = "eigen" if vor == "kern/" else "werkstatt"
+    # Andere Skripte auf der Seite (ausser dem Lader) - die kennt der Plan nicht
+    if re.search(r"<script\b[^>]*\bsrc\s*=", _LADER.sub("", ohne), re.I):
+        raise AblageFehler("index.html laedt zusaetzlich Skripte per src - von Hand aktualisieren.")
+    namen = [x[1] for x in re.findall(r"""(['"])([^'"]*)\1""", liste)]
+    bt = [x for x in namen if x.split("?")[0].split("/")[-1] == "bauteile.js"]
+    if len(bt) > 1 or (bt and bt[0] != vor + "bauteile.js"):
+        raise AblageFehler("index.html laedt bauteile.js von woanders - von Hand aktualisieren.")
+    neu_index = None
+    if not bt:
+        # Genau eine Stelle: hinter helfer.js, in derselben Schreibweise
+        einschub = "%s%sbauteile.js%s, " % (anf, vor, anf)
+        stelle = re.search(r"""(['"])(?:\.\./)?kern/helfer\.js\1\s*,\s*""", liste)
+        if not stelle:
+            raise AblageFehler("Hinter kern/helfer.js steht nichts - von Hand aktualisieren.")
+        pos = m.start("liste") + stelle.end()
+        neu_index = seite[:pos] + einschub + seite[pos:]
+        # Selbstpruefung: genau der Einschub, sonst nichts
+        if neu_index[:pos] + neu_index[pos + len(einschub):] != seite:
+            raise AblageFehler("Die Ladezeile liesse sich nicht sauber ergaenzen.")
+    alt = {"index.html": seite}
+    dateien = []
+    if art == "eigen":
+        if ist_verweis(os.path.join(ablage, "kern")) or not os.path.isdir(os.path.join(ablage, "kern")):
+            raise AblageFehler("kern/ fehlt oder ist kein gewoehnlicher Ordner.")
+        for name in KERN_DATEIEN:
+            mit = os.path.join(ressourcen, "kern", name)
+            with open(mit, "rb") as f:
+                neu = f.read()
+            vorher = _roh_lesen(ablage, "kern/" + name, KERN_GROESSE)
+            if _summe(vorher) != _summe(neu):
+                dateien.append(name)
+            alt["kern/" + name] = None if vorher is None else vorher.decode("utf-8", "replace")
+    return {"art": art, "dateien": dateien, "index": neu_index, "alt": alt}
+
+
+def kern_stand(ablage, ressourcen):
+    """"aktuell", "veraltet" oder "unbekannt" (laedt anders als die Vorlage)."""
+    try:
+        p = kern_plan(ablage, ressourcen)
+    except (AblageFehler, OSError):
+        return "unbekannt"
+    return "veraltet" if p["dateien"] or p["index"] else "aktuell"
+
+
+def kern_aktualisieren(ablage, ressourcen, marke):
+    """kern/ des Vortrags auf den Stand der Werkstatt bringen (Fahrplan 7c).
+
+    Erst geplant und geprueft (kern_plan), dann der alte Stand als
+    Schnappschuss nach .slidewright/verlauf/<marke>-kern.json, dann
+    geschrieben: die geaenderten Dateien aus KERN_DATEIEN Byte fuer Byte
+    aus dem kern/ der Werkstatt, und die index.html nur um die eine
+    Ladezeile fuer bauteile.js. Liefert die geschriebenen Pfade."""
+    ablage = _ablage_pruefen(ablage)
+    if not re.match(r"^[0-9]{8}-[0-9]{6}-[0-9]{3}$", str(marke)):
+        raise AblageFehler("Keine Marke.")
+    plan = kern_plan(ablage, ressourcen)
+    if not plan["dateien"] and not plan["index"]:
+        return []
+    schreiben(ablage, ".slidewright/verlauf/%s-kern.json" % marke,
+              json.dumps({"art": plan["art"], "alt": plan["alt"]}, ensure_ascii=False, indent=1))
+    geschrieben = []
+    for name in plan["dateien"]:
+        ziel = os.path.join(ablage, "kern", name)
+        _kein_verweis_bis(ablage, ziel)
+        # OneDrive-Kopien aus 5a tragen den Schreibschutz - erst weg damit
+        os.chmod(os.path.join(ablage, "kern"), stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
+        if os.path.lexists(ziel):
+            os.chmod(ziel, stat.S_IREAD | stat.S_IWRITE)
+        with open(os.path.join(ressourcen, "kern", name), "rb") as f:
+            _ersetzen(ziel, f.read())
+        geschrieben.append("kern/" + name)
+    if plan["index"]:
+        ziel = os.path.join(ablage, "index.html")
+        _kein_verweis_bis(ablage, ziel)
+        if os.path.lexists(ziel):
+            os.chmod(ziel, stat.S_IREAD | stat.S_IWRITE)
+        _ersetzen(ziel, plan["index"].encode("utf-8"))
+        geschrieben.append("index.html")
+    return geschrieben
 
 
 def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
