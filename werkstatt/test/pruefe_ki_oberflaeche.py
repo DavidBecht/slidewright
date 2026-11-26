@@ -284,15 +284,15 @@ def main():
                    "## Bauteile" in system and "### BAUTEIL.automat" in system and
                    "window.BAUTEIL" in system, system[:300])
             pruefe("die Sendezeile nennt die Bauteile als eigenen Teil",
-                   "Bauteile (1)" in b.js("document.getElementById('sendezeile').textContent"),
+                   "Bauteile (2)" in b.js("document.getElementById('sendezeile').textContent"),
                    b.js("document.getElementById('sendezeile').textContent"))
             b.js(k + ".querySelector('.knoepfe .verwerfen') && " + k + ".querySelector('.knoepfe .verwerfen').click()")
 
-            welt.antworten("Mit Zeitstrahl.", automat.replace("BAUTEIL.automat(", "BAUTEIL.zeitstrahl(", 1))
-            k = fragen(b, "Zeitstrahl", karten)
+            welt.antworten("Mit Gantt.", automat.replace("BAUTEIL.automat(", "BAUTEIL.gantt(", 1))
+            k = fragen(b, "Gantt", karten)
             karten += 1
             pruefe("ein erfundenes Bauteil: abgelehnt, ohne Knoepfe",
-                   "BAUTEIL.zeitstrahl" in b.js(k + ".textContent") and
+                   "BAUTEIL.gantt" in b.js(k + ".textContent") and
                    b.js(k + ".querySelector('.speichern') === null"), b.js(k + ".textContent")[:300])
 
             welt.antworten("Lose.", automat.replace(", start: BAUTEIL.start, schritt: BAUTEIL.schritt", "", 1))
@@ -726,6 +726,48 @@ def main():
             pruefe("... und die Nummern im Chat stimmen wieder", nummern2 == nummern0, (nummern0, nummern2))
             verlauf = os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))
             pruefe("beides mit Schnappschuss", sum(1 for x in verlauf if x.endswith("-hand.js")) >= 2, verlauf)
+
+            print("== Neue Folie mit Bauteil (7b)")
+            pruefe("der Knopf ist da", b.js("!document.getElementById('b-folie-bauteil').hidden"))
+            b.js("document.getElementById('b-folie-bauteil').click()")
+            b.ruhe(0.3)
+            wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#bauteilwahl button'),"
+                        "function (k) { return k.dataset.bauteil; })")
+            pruefe("die Wahl nennt jedes Bauteil der Bibliothek", wahl == ["automat", "zeitstrahl"], wahl)
+            pruefe("... mit Zweck, und der Fokus steht auf dem ersten",
+                   "Zustandsautomat" in b.js("document.querySelector('#bauteilwahl .bt-zweck').textContent") and
+                   b.js("document.activeElement === document.querySelector('#bauteilwahl button')"))
+            b.js("document.querySelector('#bauteilwahl button').dispatchEvent("
+                 "new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+            pruefe("Escape schliesst, nichts geschrieben",
+                   b.js("document.getElementById('bauteilwahl').hidden") and
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            pruefe("das Beispiel besteht die Pruefung, die auch ein Vorschlag des Modells besteht",
+                   b.js("KI.inhaltPruefen(BAUTEIL.beispiel('zeitstrahl'), '', {helfer: [], bilder: [],"
+                        " bauteile: BAUTEIL.beschreibungen()})") is None)
+            b.js("document.querySelectorAll('#folienliste li')[0].click()")
+            b.ruhe(0.5)
+            b.js("document.getElementById('b-folie-bauteil').click()")
+            b.ruhe(0.3)
+            b.js("document.querySelector('#bauteilwahl button[data-bauteil=zeitstrahl]').click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
+            text_bt = io.open(quelle, encoding="utf-8", newline="").read()
+            pruefe("eingefuegt nach Folie 1: das Beispiel der Bibliothek",
+                   text_bt.count("folien.push(") == text0.count("folien.push(") + 1 and
+                   "BAUTEIL.zeitstrahl({" in text_bt and "Wie Python erwachsen wurde" in text_bt)
+            pruefe("... eingerueckt wie eine neue Folie", "\n    titel: 'Wie Python erwachsen wurde'," in text_bt)
+            pruefe("... und sie ist die aktuelle, die Wahl wieder zu",
+                   b.js("document.querySelector('#folienliste li.hier b').textContent") == "2" and
+                   b.js("document.getElementById('bauteilwahl').hidden"))
+            b.ruhe(1)
+            weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
+            b.js(weg + ".click()")
+            b.ruhe(0.3)
+            b.js(weg + ".click()")
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
+            pruefe("... wieder geloescht, Byte fuer Byte wie vorher",
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.ruhe(1)
 
             print("== Eine untergeschobene chat.json (sicherheits-pruefer, 6c)")
             roh = json.load(io.open(chatdatei, encoding="utf-8"))

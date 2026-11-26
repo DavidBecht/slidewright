@@ -75,6 +75,9 @@ window.BAUTEIL = (function () {
     '  border: 1px solid var(--linie); border-radius: 8px; background: var(--papier); color: var(--tinte);',
     '  cursor: pointer; }',
     '.bt-bedienung button:hover { border-color: var(--primaer); color: var(--primaer); }',
+    '.bauteil svg [role="button"] { cursor: pointer; outline: none; }',
+    '.bauteil svg [role="button"]:focus-visible [data-bt-punkt] { stroke-width: 4; }',
+    '.bt-zs-text { font-size: 17px; line-height: 1.4; color: var(--tinte); max-width: 70%; }',
     '.bt-befund { width: 100%; box-sizing: border-box; border: 2px dashed var(--schlecht);',
     '  border-radius: 14px; padding: 16px 20px; background: var(--schlecht-weich); color: var(--tinte);',
     '  font-family: var(--fest); font-size: 15px; text-align: left; }',
@@ -375,6 +378,12 @@ window.BAUTEIL = (function () {
                    required: d.optionen.required, additionalProperties: false };
     var f = schemaPruefen(o, schema, name);
     return f.length ? f : (d.pruefe(mitVorgaben(o, schema)) || []);
+  };
+
+  /** Das Beispiel eines Bauteils - ein ganzes Folienobjekt als Text, fuer
+      „Neue Folie mit Bauteil“ im Folienbaum (7b). */
+  api.beispiel = function (name) {
+    return Object.prototype.hasOwnProperty.call(DEF, name) ? DEF[name].beispiel : null;
   };
 
   api._schema = schemaPruefen;   // fuer test.html
@@ -795,6 +804,275 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:automat */
+
+  /* ========================================================== zeitstrahl */
+  /* bauteil:zeitstrahl */
+
+  /** Eine Zahl, wie sie auf der Folie steht: Komma, echtes Minus, keine
+      Tausenderpunkte (1969 ist ein Jahr, nicht „1.969“). */
+  function zahlText(x) {
+    var r = Math.round(x * 1e6) / 1e6;
+    return String(r).replace('.', ',').replace('-', '−');
+  }
+
+  function abstandWert(a, b) { return Math.round(Math.abs(b - a) * 1e6) / 1e6; }
+
+  function abstandText(o, d) {
+    var e = d === 1 && o.einheitEins ? o.einheitEins : o.einheit;
+    return zahlText(d) + (e ? ' ' + e : '');
+  }
+
+  // Masse der Zeichnung (viewBox)
+  var ZS = { breite: 1000, links: 70, rechts: 930, bahn: 30, bahnUnten: 20, r: 8 };
+
+  /** Wo jedes Ereignis liegt und in welcher Bahn seine Beschriftungen stehen. */
+  function zsLagen(o) {
+    var e = o.ereignisse, n = e.length;
+    var min = e[0].zeit, max = e[n - 1].zeit;
+    var xs = e.map(function (z, i) {
+      if (o.skala === 'gleichmaessig') {
+        return n === 1 ? ZS.breite / 2 : ZS.links + i * (ZS.rechts - ZS.links) / (n - 1);
+      }
+      return max === min ? ZS.breite / 2 : ZS.links + (z.zeit - min) / (max - min) * (ZS.rechts - ZS.links);
+    });
+    // Beschriftungen in Bahnen, damit nichts uebereinander steht: jede in
+    // die erste Bahn, in der links von ihr Platz ist
+    function bahnen(breiten, hoechstens) {
+      var rechts = [];
+      return breiten.map(function (b, i) {
+        var lx = Math.max(b / 2, Math.min(ZS.breite - b / 2, xs[i]));
+        var l = 0;
+        while (l < rechts.length && rechts[l] > lx - b / 2 - 10) l++;
+        if (l >= hoechstens) {
+          l = 0;
+          for (var k = 1; k < rechts.length; k++) if (rechts[k] < rechts[l]) l = k;
+        }
+        rechts[l] = lx + b / 2;
+        return { x: lx, bahn: l };
+      });
+    }
+    var oben = bahnen(e.map(function (z) { return textBreite(z.titel, 16) + 8; }), 4);
+    var unten = bahnen(e.map(function (z) { return textBreite(zahlText(z.zeit), 14) + 6; }), 2);
+    var nOben = 1 + Math.max.apply(null, oben.map(function (b) { return b.bahn; }));
+    var nUnten = 1 + Math.max.apply(null, unten.map(function (b) { return b.bahn; }));
+    var achse = 14 + nOben * ZS.bahn + 14;
+    return { xs: xs, oben: oben, unten: unten, achse: achse,
+             spanne: achse + 26 + nUnten * ZS.bahnUnten + 6 };
+  }
+
+  function zeitstrahlZeichnen(o) {
+    var L = zsLagen(o);
+    var y = L.achse;
+    var hoehe = L.spanne + 34;
+    var t = ['<svg viewBox="0 0 ' + ZS.breite + ' ' + hoehe + '" role="img" aria-label="' +
+             esc('Zeitstrahl mit ' + o.ereignisse.length + ' Ereignissen') + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    t.push('<line x1="30" y1="' + y + '" x2="968" y2="' + y + '" stroke="' + farbe('leise') +
+           '" stroke-width="2" marker-end="url(#spitze-s)"/>');
+    o.ereignisse.forEach(function (z, i) {
+      var x = r1(L.xs[i]);
+      var ty = y - 22 - L.oben[i].bahn * ZS.bahn;
+      var zy = y + 26 + L.unten[i].bahn * ZS.bahnUnten;
+      t.push('<g data-bt-teil="e' + i + '"' + (o.bedienung ? ' tabindex="0" role="button" ' +
+             'aria-label="' + esc(z.titel + ', ' + zahlText(z.zeit)) + '"' : '') + '>' +
+        '<line x1="' + x + '" y1="' + (y - ZS.r) + '" x2="' + x + '" y2="' + (ty + 6) + '" stroke="' +
+        farbe('linie') + '" stroke-width="1.5" data-bt-stiel="1"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="20" fill="transparent"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="' + ZS.r + '" stroke-width="2.4" data-bt-punkt="1"/>' +
+        '<text x="' + r1(L.oben[i].x) + '" y="' + ty + '" text-anchor="middle" font-size="16" ' +
+        'font-weight="600" data-bt-titel="1">' + esc(z.titel) + '</text>' +
+        '<text x="' + r1(L.unten[i].x) + '" y="' + zy + '" text-anchor="middle" font-size="14" ' +
+        'font-family="var(--fest)" fill="' + farbe('leise') + '">' + esc(zahlText(z.zeit)) + '</text></g>');
+    });
+    t.push('<g data-bt-teil="spanne"></g></svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="abstand"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function zeitstrahlStand(w, o, n, spiel) {
+    var e = o.ereignisse;
+    var wahl = (spiel.wahl || []).filter(function (i) { return i >= 0 && i < e.length; });
+    var frei = wahl.length > 0;
+    var hervor = frei ? wahl : (n > 0 ? [n - 1] : []);
+    var L = zsLagen(o);
+
+    // Erst alles zuruecksetzen, dann den Stand aufbauen
+    e.forEach(function (z, i) {
+      var g = teil(w, 'e' + i);
+      if (!g) return;
+      var da = frei || i < n;
+      var heiss = hervor.indexOf(i) >= 0;
+      g.setAttribute('opacity', da ? '1' : '0');
+      var p = g.querySelector('[data-bt-punkt]');
+      p.setAttribute('fill', heiss ? farbe('primaer') : farbe('karte'));
+      p.setAttribute('stroke', heiss ? farbe('primaer') : farbe('tinte'));
+      p.setAttribute('r', heiss ? String(ZS.r + 2) : String(ZS.r));
+      var tt = g.querySelector('[data-bt-titel]');
+      tt.setAttribute('fill', heiss ? farbe('primaer') : farbe('tinte'));
+    });
+
+    var text = teil(w, 'text');
+    var zeige = hervor.length ? hervor[hervor.length - 1] : -1;
+    text.innerHTML = zeige < 0 ? '' :
+      '<b>' + esc(e[zeige].titel) + '</b> · ' + esc(zahlText(e[zeige].zeit)) +
+      (e[zeige].text ? '<br>' + esc(e[zeige].text) : '');
+
+    var abstand = teil(w, 'abstand');
+    var spanne = teil(w, 'spanne');
+    abstand.className = 'bt-urteil';
+    abstand.textContent = '';
+    spanne.innerHTML = '';
+    var a = -1, b = -1;
+    if (frei && wahl.length === 2) { a = Math.min(wahl[0], wahl[1]); b = Math.max(wahl[0], wahl[1]); }
+    else if (!frei && n >= 2) { a = n - 2; b = n - 1; }
+    if (a >= 0) {
+      var d = abstandWert(e[a].zeit, e[b].zeit);
+      abstand.textContent = (frei ? 'Abstand: ' : 'seit „' + e[a].titel + '“: ') + abstandText(o, d);
+      if (frei) {
+        // Eine Klammer unter den beiden - gerechnet vom Bauteil, nie vom Modell
+        var y = L.spanne, x1 = r1(L.xs[a]), x2 = r1(L.xs[b]);
+        spanne.innerHTML = '<path d="M ' + x1 + ' ' + (y - 8) + ' L ' + x1 + ' ' + y + ' L ' + x2 + ' ' + y +
+          ' L ' + x2 + ' ' + (y - 8) + '" fill="none" stroke="' + farbe('primaer') + '" stroke-width="2"/>' +
+          '<text x="' + r1((L.xs[a] + L.xs[b]) / 2) + '" y="' + (y + 22) + '" text-anchor="middle" ' +
+          'font-size="16" font-weight="700" fill="' + farbe('primaer') + '">' + esc(abstandText(o, d)) + '</text>';
+      }
+    }
+  }
+
+  function zeitstrahlBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    o.ereignisse.forEach(function (z, i) {
+      var g = teil(w, 'e' + i);
+      if (!g) return;
+      var waehlen = function (ev) {
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        var wahl = (spiel.wahl || []).slice();
+        var k = wahl.indexOf(i);
+        if (k >= 0) wahl.splice(k, 1);
+        else { wahl.push(i); if (wahl.length > 2) wahl.shift(); }
+        spiel.wahl = wahl;
+        neu();
+      };
+      g.addEventListener('click', waehlen);
+      g.addEventListener('keydown', waehlen);
+      weg.push(function () { g.removeEventListener('click', waehlen); g.removeEventListener('keydown', waehlen); });
+    });
+    box.innerHTML = '';
+    var t = document.createElement('span');
+    t.className = 'bt-bandtext';
+    t.textContent = 'Ereignis anklicken: Einzelheiten · zwei anklicken: Abstand';
+    box.appendChild(t);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Schritt der Folie';
+    b.addEventListener('click', function (ev) { ev.stopPropagation(); spiel.wahl = []; neu(); });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  var ZEIT = { type: 'number', description: 'Zeitpunkt als Zahl: Jahr, Sekunde, Takt - aus dem Material' };
+
+  definiere('zeitstrahl', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ereignisse auf einer Zeitachse, Klick für Klick aufgedeckt; das jeweils neue ' +
+        'leuchtet und nennt den Abstand zum vorigen. Lage und Abstände rechnet das Bauteil aus ' +
+        'den Zeitpunkten - eine Zahl steht nur einmal da, nie vom Modell ausgerechnet.',
+      passt: 'Geschichte eines Fachs (Sprachversionen, Standards), Abläufe mit Zeitmarken ' +
+        '(Zeitleiste einer Anfrage in ms, Takte), Projektphasen.',
+      passtNicht: 'mehr als 12 Ereignisse, Zeiträume mit Dauer (Balken/Gantt), Abläufe ohne ' +
+        'Zeitwerte (dafür Karten), Daten mit Tag und Monat (dafür die Zeit als Zahl umrechnen ' +
+        'oder Karten).',
+      schritte: 'ein Klick je Ereignis; die Engine zählt sie selbst - setze kein `schritte:`. ' +
+        'Hat die Folie schon eigene data-ab-Stufen, verschiebt `ab` den ersten Schritt.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Ereignis an und sieht ' +
+        'seinen Text, bei zwei den Abstand dazwischen.'
+    },
+    optionen: {
+      required: ['ereignisse'],
+      properties: {
+        ereignisse: { type: 'array', minItems: 2, maxItems: 12,
+          description: 'zeitlich aufsteigend; jeder titel nur einmal',
+          items: { type: 'object', required: ['zeit', 'titel'], additionalProperties: false, properties: {
+            zeit: ZEIT,
+            titel: { type: 'string', minLength: 1, maxLength: 28, description: 'kurz, über der Achse' },
+            text: { type: 'string', maxLength: 140, description: 'erscheint, wenn das Ereignis dran ist' }
+          } } },
+        einheit: { type: 'string', maxLength: 12, 'default': '',
+          description: 'für Abstände, z. B. "Jahre", "ms", "Takte"' },
+        einheitEins: { type: 'string', maxLength: 12, description: 'für einen Abstand von genau 1, z. B. "Jahr"' },
+        skala: { type: 'string', enum: ['linear', 'gleichmaessig'], 'default': 'linear',
+          description: 'linear zeigt die echten Abstände; gleichmaessig, wenn Ereignisse dicht gedrängt liegen' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 12,
+          description: 'Abstände aus dem Material: das Bauteil rechnet jeden nach und meldet, wenn er nicht stimmt',
+          items: { type: 'object', required: ['von', 'bis', 'abstand'], additionalProperties: false,
+            properties: { von: { type: 'string', maxLength: 28, description: 'titel eines Ereignisses' },
+                          bis: { type: 'string', maxLength: 28, description: 'titel eines Ereignisses' },
+                          abstand: { type: 'number' } } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      var titel = Object.create(null);
+      o.ereignisse.forEach(function (z, i) {
+        if (!isFinite(z.zeit)) f.push('Ereignis ' + (i + 1) + ': zeit ist keine endliche Zahl');
+        if (titel[z.titel] !== undefined) f.push('Ereignis „' + z.titel + '“ steht doppelt');
+        titel[z.titel] = i;
+        if (i > 0 && z.zeit < o.ereignisse[i - 1].zeit) {
+          f.push('Ereignis ' + (i + 1) + ' („' + z.titel + '“) liegt vor dem davor - zeitlich aufsteigend ordnen');
+        }
+      });
+      if (f.length) return f;
+      (o.belege || []).forEach(function (b) {
+        var a = titel[b.von], z = titel[b.bis];
+        if (a === undefined) { f.push('Beleg: von „' + b.von + '“ – das Ereignis gibt es nicht'); return; }
+        if (z === undefined) { f.push('Beleg: bis „' + b.bis + '“ – das Ereignis gibt es nicht'); return; }
+        var ist = abstandWert(o.ereignisse[a].zeit, o.ereignisse[z].zeit);
+        if (Math.abs(ist - b.abstand) > 1e-9 * Math.max(1, Math.abs(ist))) {
+          f.push('Beleg „' + b.von + '“ bis „' + b.bis + '“: erwartet ' + zahlText(b.abstand) +
+                 ', aus den Zeitpunkten sind es ' + zahlText(ist));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.ereignisse.length; },
+    zeichne: zeitstrahlZeichnen,
+    spielNeu: function () { return { wahl: [] }; },
+    stand: zeitstrahlStand,
+    bedienen: zeitstrahlBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Wie Python erwachsen wurde\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.zeitstrahl({',
+      '      ereignisse: [',
+      '        { zeit: 1994, titel: \'Python 1.0\' },',
+      '        { zeit: 2000, titel: \'Python 2.0\', text: \'List Comprehensions, Garbage Collector für Zyklen\' },',
+      '        { zeit: 2008, titel: \'Python 3.0\', text: \'bricht bewusst mit 2.x: print() als Funktion, Text als Unicode\' },',
+      '        { zeit: 2020, titel: \'Ende von Python 2\', text: \'keine Fehlerbehebungen mehr für 2.7\' }',
+      '      ],',
+      '      einheit: \'Jahre\',',
+      '      einheitEins: \'Jahr\',',
+      '      belege: [{ von: \'Python 3.0\', bis: \'Ende von Python 2\', abstand: 12 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Zwölf Jahre liefen 2 und 3 nebeneinander - so lange dauert ein Bruch.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:zeitstrahl */
 
   return api;
 })();

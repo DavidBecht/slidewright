@@ -80,6 +80,8 @@
     zeiger: '<path d="M5 4l13 6.5-5.5 1.8L10.7 18z"/>',
     verlauf: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    bauteil: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' +
+             '<path d="M16.5 4v6M13.5 7h6"/>',
     ordner: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     export: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
     neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
@@ -843,6 +845,68 @@
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     var nach = jetzt;
     anwenden(neu, 'hand', 'Neue Folie ' + (nach + 2) + ' angelegt', folien.length + 1).then(function (ok) {
+      if (!ok) return;
+      chatNummern(function (n) { return n > nach ? n + 1 : n; });
+      gehe(nach + 1, 0);
+    });
+  }
+
+  /* Neue Folie mit Bauteil (7b): das Beispiel aus der kern/bauteile.js der
+     Werkstatt, ohne Modell - derselbe Schreibweg wie „+“. Angeboten nur,
+     wenn der Vortrag dieselbe Bibliothek laedt; sonst liefe die Folie dort
+     nicht oder anders. */
+
+  function bauteilBeispiel(name) {
+    var text = window.BAUTEIL && typeof BAUTEIL.beispiel === 'function' ? BAUTEIL.beispiel(name) : null;
+    if (typeof text !== 'string' || !/^\{[\s\S]*\}$/.test(text)) return null;
+    // Eingerueckt wie NEUE_FOLIE: der Block steht zwei Leerzeichen tiefer
+    return text.split('\n').map(function (z, i) { return i && z ? '  ' + z : z; }).join('\n');
+  }
+
+  function bauteilWahlZu() {
+    var box = E('bauteilwahl');
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    E('b-folie-bauteil').setAttribute('aria-expanded', 'false');
+  }
+
+  function bauteilWahlAuf() {
+    var box = E('bauteilwahl');
+    box.innerHTML = '';
+    if (bauteileStand !== 'aktuell') {
+      box.appendChild(el('p', 'hinweis', bauteileStand === 'abweichend'
+        ? 'Dieser Vortrag lädt eine andere Fassung von bauteile.js - Bauteile gibt es hier nicht.'
+        : 'Dieser Vortrag lädt keine Bauteile (älteres kern/).'));
+    } else {
+      bauteileFuerKi().forEach(function (b) {
+        var zweck = ((b.text.split('\n').filter(function (z) { return z.indexOf('Zweck: ') === 0; })[0] || '')
+          .slice(7)).replace(/\s+/g, ' ');
+        if (zweck.length > 90) zweck = zweck.slice(0, 88).replace(/\s\S*$/, '') + ' …';
+        var k = box.appendChild(el('button'));
+        k.type = 'button';
+        k.dataset.bauteil = b.name;
+        k.appendChild(el('span', 'bt-name', 'BAUTEIL.' + b.name));
+        k.appendChild(el('span', 'bt-zweck', zweck));
+        k.addEventListener('click', function () { folieMitBauteil(b.name); });
+      });
+    }
+    box.hidden = false;
+    E('b-folie-bauteil').setAttribute('aria-expanded', 'true');
+    var erster = box.querySelector('button');
+    if (erster) erster.focus();
+  }
+
+  function folieMitBauteil(name) {
+    bauteilWahlZu();
+    if (!folien.length || bauteileStand !== 'aktuell') return;
+    var text = bauteilBeispiel(name);
+    if (!text) { melden('Zu „' + name + '“ gibt es kein Beispiel.', 'schlecht'); return; }
+    var neu;
+    try { neu = FQ.einfuegen(quelltext, jetzt, text); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    var nach = jetzt;
+    anwenden(neu, 'hand', 'Neue Folie ' + (nach + 2) + ' mit BAUTEIL.' + name + ' - das Beispiel der Bibliothek, ' +
+             'Inhalt noch anpassen', folien.length + 1).then(function (ok) {
       if (!ok) return;
       chatNummern(function (n) { return n > nach ? n + 1 : n; });
       gehe(nach + 1, 0);
@@ -2289,6 +2353,19 @@
   E('b-chat').addEventListener('click', chatSenden);
   E('b-bau').addEventListener('click', bauStarten);
   E('b-folie-neu').addEventListener('click', folieNeu);
+  if (E('b-folie-bauteil') && E('bauteilwahl') && window.BAUTEIL && typeof BAUTEIL.beispiel === 'function') {
+    E('b-folie-bauteil').hidden = false;
+    E('b-folie-bauteil').addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (E('bauteilwahl').hidden) bauteilWahlAuf(); else bauteilWahlZu();
+    });
+    document.addEventListener('click', function (e) {
+      if (!E('bauteilwahl').contains(e.target)) bauteilWahlZu();
+    });
+    E('bauteilwahl').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { bauteilWahlZu(); E('b-folie-bauteil').focus(); }
+    });
+  }
   E('chateingabe').addEventListener('input', sendezeileSetzen);
   E('chateingabe').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }

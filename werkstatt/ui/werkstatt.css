@@ -258,6 +258,17 @@ body.linkszu #liste, body.rechtszu #felder { display: none; }
 #felder > .spaltenkopf { padding: 0 12px 8px 16px; margin: 0; border-bottom: 1px solid var(--linie); }
 #felder { padding-bottom: 16px; }
 
+/* „Neue Folie mit Bauteil …“ (7b): eine Liste unter dem Kopf der Folien */
+#bauteilwahl { margin: 0 0 10px; padding: 4px; border: 1px solid var(--linie);
+  border-radius: 8px; background: var(--feld); }
+#bauteilwahl[hidden] { display: none; }
+#bauteilwahl button { display: block; width: 100%; text-align: left; padding: 6px 8px;
+  background: none; border: 0; border-radius: 4px; color: var(--tinte); cursor: pointer; }
+#bauteilwahl button:hover, #bauteilwahl button:focus-visible { background: var(--hebung); }
+#bauteilwahl .bt-name { font-family: var(--fest); font-size: 12px; color: var(--primaer); }
+#bauteilwahl .bt-zweck { display: block; font-size: 12px; color: var(--tinte-weich); margin-top: 2px; }
+#bauteilwahl .hinweis { margin: 4px 6px; font-size: 12px; color: var(--leise); }
+
 aside {
   background: var(--karte);
   overflow-y: auto;

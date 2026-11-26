@@ -107,5 +107,67 @@
     material: 'Beispiel ohne Zahlen, frei gewählt'
   });
 
+  /* ------------------------------------------------------------- Folie 4 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.zeitstrahl · linear',
+    titel: 'Wie Python erwachsen wurde',
+    lead: 'Die Abstände auf der Achse sind die echten.',
+    inhalt: function () {
+      return '<div class="buehnenbild">' + BAUTEIL.zeitstrahl({
+        ereignisse: [
+          { zeit: 1994, titel: 'Python 1.0' },
+          { zeit: 2000, titel: 'Python 2.0', text: 'List Comprehensions, Garbage Collector für Zyklen' },
+          { zeit: 2008, titel: 'Python 3.0', text: 'bricht bewusst mit 2.x: print() als Funktion, Text als Unicode' },
+          { zeit: 2020, titel: 'Ende von Python 2', text: 'keine Fehlerbehebungen mehr für 2.7' }
+        ],
+        einheit: 'Jahre',
+        einheitEins: 'Jahr',
+        belege: [
+          { von: 'Python 3.0', bis: 'Ende von Python 2', abstand: 12 },
+          { von: 'Python 1.0', bis: 'Python 2.0', abstand: 6 }
+        ]
+      }) + '</div>';
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Klick für Klick ein Ereignis; das neue nennt den Abstand zum vorigen. Zwei ' +
+      'Ereignisse anklicken zeigt den Abstand dazwischen - gerechnet vom Bauteil.\n\n' +
+      'Zwölf Jahre liefen 2 und 3 nebeneinander.',
+    material: 'Python-Versionen, siehe README.md'
+  });
+
+  /* ------------------------------------------------------------- Folie 5 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.zeitstrahl · gleichmäßig',
+    titel: 'Slidewright im November 2026',
+    lead: 'Dicht gedrängte Ereignisse: gleichmäßig verteilt, die Tage stehen darunter.',
+    inhalt: function () {
+      return '<div class="buehnenbild">' + BAUTEIL.zeitstrahl({
+        ereignisse: [
+          { zeit: 5, titel: 'Alles frei', text: 'MIT für das ganze Projekt' },
+          { zeit: 15, titel: 'Kupfer und Violett', text: 'Oberfläche orange, Folien bleiben violett' },
+          { zeit: 23, titel: 'Erstes echtes Modell', text: 'die KI-Schleife über das Abo' },
+          { zeit: 24, titel: 'Lesen im Projekt', text: 'Fahrplan 5b' },
+          { zeit: 25, titel: 'Reiter', text: 'Fahrplan 6d' },
+          { zeit: 26, titel: 'Bauteile', text: 'Fahrplan 7a' }
+        ],
+        einheit: 'Tage',
+        einheitEins: 'Tag',
+        skala: 'gleichmaessig',
+        bedienung: false,
+        belege: [{ von: 'Erstes echtes Modell', bis: 'Bauteile', abstand: 3 }]
+      }) + '</div>';
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Mit `skala: "gleichmaessig"` stehen die Ereignisse in gleichem Abstand, auch wenn ' +
+      'die letzten vier an aufeinanderfolgenden Tagen liegen. Die Zeit ist hier der Tag im November.',
+    material: 'CLAUDE.md (Fahrplan und Entscheidungen), siehe README.md'
+  });
+
   window.FOLIEN = folien;
 })();

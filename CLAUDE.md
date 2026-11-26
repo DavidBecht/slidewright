@@ -1232,7 +1232,21 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   `window.BAUTEIL` überschreiben; in den Prompt kommt trotzdem nur Text der
   Werkstatt. `pruefe_dienst.py` arbeitet ohne Argument jetzt auf einer
   Kopie der Vorlage statt auf `vorlage/`.
-- **7b** Zeitstrahl; „Neue Folie mit Bauteil …“ im Folienbaum (ohne Modell).
+- **7b · Zeitstrahl, Folie mit Bauteil.** **Gebaut** (26. November
+  2026). `BAUTEIL.zeitstrahl`: 2–12 Ereignisse mit Zeit als Zahl,
+  aufsteigend, `skala: linear|gleichmaessig`; Klick für Klick ein
+  Ereignis samt Abstand zum vorigen. Weil der Messlauf zeigte, dass ein
+  Bauteil vor allem durch Bedienbarkeit trägt, ist er bedienbar: ein
+  Ereignis anklicken zeigt seinen Text, zwei den Abstand mit Klammer —
+  gerechnet vom Bauteil; `belege` prüft Abstände aus dem Material.
+  Im Folienbaum legt der Knopf neben „+“ eine Folie mit dem Beispiel
+  eines Bauteils an (`BAUTEIL.beispiel(name)`), nur wenn der Vortrag die
+  Bibliothek der Werkstatt lädt; derselbe Schreibweg wie „+“. Galerie
+  Folie 4 und 5. Geprüft in `pruefe_bauteile.py` (Schritte rein,
+  Druck, echte Mausklicks, Tastatur, falscher Beleg), `test.html`
+  (Grenzen), `pruefe_ki_oberflaeche.py` (der Knopf bis auf die Platte;
+  das Beispiel besteht dieselbe Prüfung wie ein Vorschlag des Modells).
+  Größe danach: die Bibliothek 50 KB, die exportierte Vorlage 141 KB.
 - **7c** „kern/ aktualisieren“ für ältere Vorträge (erweitert den
   Schreibweg um die Ladezeile der `index.html` — vorher zum
   `sicherheits-pruefer`); Netzanfrage mit simulierter Latenz (Werte nur mit

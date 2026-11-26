@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -174,6 +174,11 @@ TEST_FOLIEN = """(function () {
   // 5: als Zeichenkette schon beim Laden von folien.js gebaut
   folien.push({ titel: 'Frueh', inhalt: BAUTEIL.automat(%(a)s),
     start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  // 6: Zeitstrahl mit falschem Beleg
+  folien.push({ titel: 'Beleg',
+    inhalt: function () { return BAUTEIL.zeitstrahl({ ereignisse: [{ zeit: 1, titel: 'a' }, { zeit: 4, titel: 'b' }],
+      belege: [{ von: 'a', bis: 'b', abstand: 2 }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
   window.FOLIEN = folien;
 })();
 """ % {"a": AUTOMAT}
@@ -212,10 +217,10 @@ def galerie(b):
     b.ruhe(0.5)
     pruefe("kein prueffehler", prueffehler(b) == "", prueffehler(b))
     befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
-    pruefe("drei Folien, keine laeuft unten heraus",
-           len(befund) == 3 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
-    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse)",
-           [x["schritte"] for x in befund[1:]] == [3, 5], [x["schritte"] for x in befund])
+    pruefe("fuenf Folien, keine laeuft unten heraus",
+           len(befund) == 5 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
+    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte)",
+           [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6], [x["schritte"] for x in befund])
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
     fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))
              and "fonts.googleapis.com" not in a and "fonts.gstatic.com" not in a]
@@ -223,7 +228,7 @@ def galerie(b):
 
     print("")
     print("== Schritte sind rein: frisch wie nach Vorlauf und zurueck")
-    for folie, n in ((2, 3), (3, 5)):
+    for folie, n in ((2, 3), (3, 5), (4, 4), (5, 6)):
         for k in range(n + 1):
             laden(b, url(os.path.join(GALERIE, "index.html"), "", "#%d.%d" % (folie, k)))
             b.ruhe(0.6)
@@ -251,6 +256,52 @@ def galerie(b):
     urteile = b.js("Array.prototype.map.call(document.querySelectorAll('[data-bt-teil=urteil]'),"
                    "function(u){return u.textContent;})")
     pruefe("jede Folie im Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
+    abstaende = b.js("Array.prototype.map.call(document.querySelectorAll('[data-bt-teil=abstand]'),"
+                     "function(u){return u.textContent;})")
+    pruefe("Zeitstrahl im Druck: alle Ereignisse, Abstand zum vorigen (Einzahl bei 1)",
+           abstaende == ["seit „Python 3.0“: 12 Jahre", "seit „Reiter“: 1 Tag"], abstaende)
+    unsichtbar = b.js("document.querySelectorAll('.bauteil-zeitstrahl g[opacity=\"0\"]').length")
+    pruefe("... kein Ereignis verborgen", unsichtbar == 0, unsichtbar)
+
+    print("")
+    print("== Zeitstrahl: Schritte und Bedienung")
+    laden(b, url(os.path.join(GALERIE, "index.html"), "", "#4.0"))
+    f4 = "document.querySelectorAll('.folie')[3]"
+    sichtbar = lambda: b.js("Array.prototype.filter.call(%s.querySelectorAll('[data-bt-teil^=e]'),"
+                            "function(g){return g.getAttribute('opacity')==='1';}).length" % f4)
+    abstand = lambda: b.js(f4 + ".querySelector('[data-bt-teil=abstand]').textContent")
+    pruefe("Schritt 0: nur die Achse", sichtbar() == 0 and abstand() == "", (sichtbar(), abstand()))
+    gehe(b, 4, 1)
+    pruefe("Schritt 1: ein Ereignis, noch kein Abstand", sichtbar() == 1 and abstand() == "", (sichtbar(), abstand()))
+    gehe(b, 4, 2)
+    pruefe("Schritt 2: Abstand zum vorigen, gerechnet (2000 - 1994)",
+           abstand() == "seit „Python 1.0“: 6 Jahre", abstand())
+    pruefe("... und der Text des neuen Ereignisses",
+           "List Comprehensions" in b.js(f4 + ".querySelector('[data-bt-teil=text]').textContent"))
+    vorher = b.js("location.hash")
+    for i in (0, 2):
+        x, y = mitte(b, f4 + ".querySelector('[data-bt-teil=e%d] [data-bt-punkt]')" % i)
+        klick(b, x, y)
+        b.ruhe(0.3)
+    pruefe("zwei angeklickt: Abstand 1994 bis 2008", abstand() == "Abstand: 14 Jahre", abstand())
+    pruefe("... mit Klammer und Zahl in der Zeichnung",
+           b.js(f4 + ".querySelector('[data-bt-teil=spanne] text').textContent") == "14 Jahre")
+    pruefe("... alle Ereignisse sichtbar", sichtbar() == 4, sichtbar())
+    pruefe("... und es wurde nicht weitergeblaettert", b.js("location.hash") == vorher, b.js("location.hash"))
+    x, y = mitte(b, f4 + ".querySelector('[data-bt-teil=e3] [data-bt-punkt]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("ein drittes: das erste faellt heraus (2008 bis 2020)", abstand() == "Abstand: 12 Jahre", abstand())
+    b.js(f4 + ".querySelector('[data-bt-teil=e2]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))")
+    b.ruhe(0.2)
+    pruefe("mit der Tastatur abwaehlen: ein Ereignis, kein Abstand",
+           abstand() == "" and "Ende von Python 2" in b.js(f4 + ".querySelector('[data-bt-teil=text]').textContent"),
+           abstand())
+    x, y = mitte(b, f4 + ".querySelector('.bt-bedienung button')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("zuruecksetzen: wieder Schritt 2", sichtbar() == 2 and abstand() == "seit „Python 1.0“: 6 Jahre",
+           (sichtbar(), abstand()))
 
 
 def testfolien(b, tmp):
@@ -266,7 +317,9 @@ def testfolien(b, tmp):
            "Bauteil automat: automat: unbekannte Option „farbe“" in fehlerliste, fehlerliste)
     pruefe("ohne start/schritt: als nicht verdrahtet gemeldet, mit Folie",
            "auf Folie 4: nicht verdrahtet" in fehlerliste, fehlerliste)
-    pruefe("genau diese zwei Meldungen", len([z for z in fehlerliste.splitlines() if z.strip()]) == 2,
+    pruefe("ein falscher Beleg im Zeitstrahl wird nachgerechnet und gemeldet",
+           "Beleg „a“ bis „b“: erwartet 2, aus den Zeitpunkten sind es 3" in fehlerliste, fehlerliste)
+    pruefe("genau diese drei Meldungen", len([z for z in fehlerliste.splitlines() if z.strip()]) == 3,
            fehlerliste)
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
     fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))]
