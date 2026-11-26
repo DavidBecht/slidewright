@@ -267,6 +267,49 @@ def main():
                    "H.zeitstrahl" in b.js(k + ".textContent") and
                    b.js(k + ".querySelector('.speichern') === null"))
 
+            print("== Bauteile (Fahrplan 7)")
+            automat = ("{ titel: 'Ein Automat', inhalt: function () { return '<div class=\"buehnenbild\">' + "
+                       "BAUTEIL.automat({ zustaende: [{ id: 'A', start: true, ende: true }, { id: 'B' }], "
+                       "uebergaenge: [{ von: 'A', zeichen: '1', nach: 'B' }, { von: 'B', zeichen: '1', nach: 'A' }], "
+                       "eingabe: '11' }) + '</div>'; }, start: BAUTEIL.start, schritt: BAUTEIL.schritt, "
+                       "notizen: 'Zwei Zustaende.' }")
+            welt.antworten("Ein Automat.", automat)
+            k = fragen(b, "Zeig das als Automat", karten)
+            karten += 1
+            befund = b.js(k + ".querySelector('.befund').textContent")
+            pruefe("ein verdrahtetes Bauteil laeuft im Probelauf", "ohne Fehler" in befund, befund)
+            mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            system = mit["system"][0]["text"]
+            pruefe("der System-Prompt hat den Abschnitt Bauteile, aus der Werkstatt",
+                   "## Bauteile" in system and "### BAUTEIL.automat" in system and
+                   "window.BAUTEIL" in system, system[:300])
+            pruefe("die Sendezeile nennt die Bauteile als eigenen Teil",
+                   "Bauteile (1)" in b.js("document.getElementById('sendezeile').textContent"),
+                   b.js("document.getElementById('sendezeile').textContent"))
+            b.js(k + ".querySelector('.knoepfe .verwerfen') && " + k + ".querySelector('.knoepfe .verwerfen').click()")
+
+            welt.antworten("Mit Zeitstrahl.", automat.replace("BAUTEIL.automat(", "BAUTEIL.zeitstrahl(", 1))
+            k = fragen(b, "Zeitstrahl", karten)
+            karten += 1
+            pruefe("ein erfundenes Bauteil: abgelehnt, ohne Knoepfe",
+                   "BAUTEIL.zeitstrahl" in b.js(k + ".textContent") and
+                   b.js(k + ".querySelector('.speichern') === null"), b.js(k + ".textContent")[:300])
+
+            welt.antworten("Lose.", automat.replace(", start: BAUTEIL.start, schritt: BAUTEIL.schritt", "", 1))
+            k = fragen(b, "ohne Verdrahtung", karten)
+            karten += 1
+            pruefe("ein Bauteil ohne start/schritt: abgelehnt",
+                   "nicht verdrahtet" in b.js(k + ".textContent") and
+                   b.js(k + ".querySelector('.speichern') === null"), b.js(k + ".textContent")[:300])
+
+            welt.antworten("Falsch.", automat.replace("eingabe: '11'", "eingabe: '11', farbe: '#ff0000'", 1))
+            k = fragen(b, "falsche Optionen", karten)
+            karten += 1
+            befund = b.js(k + ".querySelector('.befund').textContent")
+            pruefe("falsche Optionen: Befund aus dem Bauteil statt weisser Seite",
+                   "Bauteil automat" in befund and "farbe" in befund, befund)
+            pruefe("... mit Bild", b.js(k + ".querySelector('.probebild img') !== null"))
+
             print("== Ein Laufzeitfehler")
             welt.antworten("Kaputt.", stand_obj().replace(
                 "inhalt: function () {", "inhalt: function () { gibtsNicht();", 1))

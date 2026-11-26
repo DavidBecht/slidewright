@@ -14,6 +14,7 @@
 <script src="../ki/ki.js"></script>
 <script src="../ki/bau.js"></script>
 <script src="../../kern/helfer.js"></script>
+<script src="../../kern/bauteile.js"></script>
 <script>
 (function () {
   'use strict';
@@ -710,37 +711,19 @@
     wirft('loeschen: die letzte Folie bleibt', function () { FQ.loeschen(ohneUmbruch, 0); });
     // sicherheits-pruefer, 6c: geloescht werden ganze Zeilen
     wirft('loeschen: Code dahinter auf derselben Zeile', function () {
-      FQ.loeschen("folien.push({ titel: 'A' }); var geheim = 1;
-folien.push({ titel: 'B' });
-", 0); });
+      FQ.loeschen("folien.push({ titel: 'A' }); var geheim = 1;\nfolien.push({ titel: 'B' });\n", 0); });
     wirft('loeschen: Code davor auf derselben Zeile', function () {
-      FQ.loeschen("var x = 1; folien.push({ titel: 'A' });
-folien.push({ titel: 'B' });
-", 0); });
+      FQ.loeschen("var x = 1; folien.push({ titel: 'A' });\nfolien.push({ titel: 'B' });\n", 0); });
     wirft('loeschen: unter einem if ohne Klammern', function () {
-      FQ.loeschen("if (false)
-  folien.push({ titel: 'A' });
-folien.push({ titel: 'B' });
-", 0); });
+      FQ.loeschen("if (false)\n  folien.push({ titel: 'A' });\nfolien.push({ titel: 'B' });\n", 0); });
     wirft('loeschen: nach else', function () {
-      FQ.loeschen("if (x) {} else
-folien.push({ titel: 'A' });
-folien.push({ titel: 'B' });
-", 0); });
+      FQ.loeschen("if (x) {} else\nfolien.push({ titel: 'A' });\nfolien.push({ titel: 'B' });\n", 0); });
     pruefe('loeschen: Kommentar dahinter ist erlaubt',
-           titel(FQ.loeschen("folien.push({ titel: 'A' }); // weg
-folien.push({ titel: 'B' });
-", 0)) === 'B');
+           titel(FQ.loeschen("folien.push({ titel: 'A' }); // weg\nfolien.push({ titel: 'B' });\n", 0)) === 'B');
     pruefe('loeschen: nach einem Block mit } davor erlaubt',
-           titel(FQ.loeschen("if (x) { y(); }
-folien.push({ titel: 'A' });
-folien.push({ titel: 'B' });
-", 0)) === 'B');
+           titel(FQ.loeschen("if (x) { y(); }\nfolien.push({ titel: 'A' });\nfolien.push({ titel: 'B' });\n", 0)) === 'B');
     wirft('loeschen: Kommentar auf, der weitergeht', function () {
-      FQ.loeschen("folien.push({ titel: 'A' }); /* x
-*/
-folien.push({ titel: 'B' });
-", 0); });
+      FQ.loeschen("folien.push({ titel: 'A' }); /* x\n*/\nfolien.push({ titel: 'B' });\n", 0); });
   }
 
   function kiFaelle() {
@@ -810,13 +793,9 @@ folien.push({ titel: 'B' });
     pruefe('loeschen: eine Folie weniger, Diff ganz in Minus', !weg.fehler && weg.erwartet === n0 - 1 &&
            FQ.bloecke(weg.neuText).length === n0 - 1 && weg.diff.every(function (z) { return z.art === '-'; }), weg.fehler);
     pruefe('loeschen: der Diff zeigt, was wirklich wegfaellt (samt Leerzeile)',
-           weg.diff.map(function (z) { return z.text; }).join('
-') ===
-           KI.antwortPruefen({ antwort: '', art: 'loeschen', folie: '' }, o).diff.map(function (z) { return z.text; }).join('
-') &&
-           o.quelltext.replace(weg.diff.map(function (z) { return z.text; }).join('
-') + '
-', '') === weg.neuText, weg.diff);
+           weg.diff.map(function (z) { return z.text; }).join('\n') ===
+           KI.antwortPruefen({ antwort: '', art: 'loeschen', folie: '' }, o).diff.map(function (z) { return z.text; }).join('\n') &&
+           o.quelltext.replace(weg.diff.map(function (z) { return z.text; }).join('\n') + '\n', '') === weg.neuText, weg.diff);
     pruefe('loeschen mit Objekt: widerspruechlich', /widersprüchlich/.test(KI.antwortPruefen({ antwort: '',
            art: 'loeschen', folie: "{ titel: 'x' }" }, o).fehler || ''));
     pruefe('einfuegen: folien.push im Objekt faellt durch (zweite Folie)', /Liste der Folien/.test(
@@ -887,6 +866,168 @@ folien.push({ titel: 'B' });
     pruefe('Zahl im Code ist kein Hinweis', !f.fehler && f.hinweise.length === 0, JSON.stringify(f.hinweise));
   }
 
+  /* Fahrplan 7: der Schema-Pruefer, die Optionen des Automaten, und was
+     die KI-Pruefung mit BAUTEIL.* macht. Laufen, Schritte und Druck prueft
+     pruefe_bauteile.py im Browser. */
+  function bauteilFaelle() {
+    zeilen.push('');
+    zeilen.push('== Bauteile: Schema, Optionen, KI-Pruefung');
+    var S = BAUTEIL._schema;
+    var fehlt = function (w, s) { return S(w, s, 'x'); };
+    pruefe('Namen: genau automat', BAUTEIL.namen().join() === 'automat', BAUTEIL.namen().join());
+    pruefe('start und schritt sind keine Bauteile', BAUTEIL.namen().indexOf('start') < 0);
+
+    // Schema an den Raendern
+    pruefe('Typ passt', fehlt('a', { type: 'string' }).length === 0);
+    pruefe('Typ falsch', fehlt(1, { type: 'string' }).length === 1);
+    pruefe('Typliste: Zeichenkette', fehlt('a', { type: ['string', 'array'] }).length === 0);
+    pruefe('Typliste: Liste', fehlt([], { type: ['string', 'array'] }).length === 0);
+    pruefe('Typliste: Zahl nicht', fehlt(3, { type: ['string', 'array'] }).length === 1);
+    pruefe('integer ist eine number', fehlt(3, { type: 'number' }).length === 0);
+    pruefe('1.5 ist kein integer', fehlt(1.5, { type: 'integer' }).length === 1);
+    pruefe('null ist kein object', fehlt(null, { type: 'object' }).length === 1);
+    pruefe('enum: drin', fehlt('kreis', { enum: ['reihe', 'kreis'] }).length === 0);
+    pruefe('enum: Hex-Farbe nicht', fehlt('#ff0000', { enum: ['primaer', 'gut'] }).length === 1);
+    pruefe('minimum genau', fehlt(1, { type: 'integer', minimum: 1 }).length === 0);
+    pruefe('minimum eins darunter', fehlt(0, { type: 'integer', minimum: 1 }).length === 1);
+    pruefe('maximum genau', fehlt(30, { type: 'integer', maximum: 30 }).length === 0);
+    pruefe('maximum eins darueber', fehlt(31, { type: 'integer', maximum: 30 }).length === 1);
+    pruefe('maxLength genau', fehlt('abcdef', { type: 'string', maxLength: 6 }).length === 0);
+    pruefe('maxLength eins darueber', fehlt('abcdefg', { type: 'string', maxLength: 6 }).length === 1);
+    pruefe('minLength: leer', fehlt('', { type: 'string', minLength: 1 }).length === 1);
+    pruefe('maxItems genau', fehlt([1, 2], { type: 'array', maxItems: 2 }).length === 0);
+    pruefe('maxItems eins darueber', fehlt([1, 2, 3], { type: 'array', maxItems: 2 }).length === 1);
+    pruefe('minItems: leer', fehlt([], { type: 'array', minItems: 1 }).length === 1);
+    pruefe('items werden geprueft', fehlt([1, 'a'], { type: 'array', items: { type: 'string' } }).length === 1);
+    pruefe('Pflicht fehlt', fehlt({}, { type: 'object', required: ['id'] }).length === 1);
+    pruefe('unbekannte Option', /unbekannte Option „farbe“/.test(
+      fehlt({ farbe: 'x' }, { type: 'object', properties: {}, additionalProperties: false }).join()));
+    pruefe('verschachtelt: Pfad im Satz', /x\.a\[1\]\.b/.test(fehlt({ a: [{ b: 1 }, { b: 'z' }] },
+      { type: 'object', properties: { a: { type: 'array', items: { type: 'object',
+        properties: { b: { type: 'integer' } } } } } }).join()));
+
+    // Die Optionen des Automaten
+    var gut = function () {
+      return {
+        zustaende: [{ id: 'A', start: true, ende: true }, { id: 'B' }],
+        uebergaenge: [{ von: 'A', zeichen: 'x', nach: 'B' }, { von: 'B', zeichen: 'x', nach: 'A' }],
+        eingabe: 'xx'
+      };
+    };
+    var P = function (o) { return BAUTEIL.pruefen('automat', o); };
+    pruefe('gute Optionen: kein Befund', P(gut()).length === 0, P(gut()).join());
+    var o = gut(); o.zustaende = [];
+    pruefe('kein Zustand: Befund', P(o).length > 0);
+    o = gut(); o.zustaende = [{ id: 'A', start: true }];
+    o.uebergaenge = []; o.eingabe = '';
+    pruefe('ein Zustand, leere Eingabe: geht', P(o).length === 0, P(o).join());
+    o = gut();
+    for (var i = 2; i < 8; i++) o.zustaende.push({ id: 'Z' + i });
+    pruefe('genau 8 Zustaende: geht', P(o).length === 0, P(o).join());
+    o.zustaende.push({ id: 'Z9' });
+    pruefe('9 Zustaende: Befund', /höchstens 8/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[1].start = true;
+    pruefe('zwei Starts: Befund', /genau ein Zustand/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[0].start = false;
+    pruefe('kein Start: Befund', /genau ein Zustand/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[1].id = 'A';
+    pruefe('doppelte id: Befund', /doppelt/.test(P(o).join()), P(o).join());
+    o = gut(); o.uebergaenge.push({ von: 'A', zeichen: 'y', nach: 'C' });
+    pruefe('Uebergang ins Nichts: Befund', /„C“ – den Zustand gibt es nicht/.test(P(o).join()), P(o).join());
+    o = gut(); o.uebergaenge.push({ von: 'A', zeichen: 'x', nach: 'A' });
+    pruefe('nicht deterministisch: Befund', /deterministisch/.test(P(o).join()), P(o).join());
+    o = gut(); o.farbe = '#ff0000';
+    pruefe('freie Farbe: unbekannte Option', /unbekannte Option „farbe“/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[0].x = 120;
+    pruefe('Koordinate: unbekannte Option', /unbekannte Option „x“/.test(P(o).join()), P(o).join());
+    o = gut(); o.zustaende[0].id = 'Anfangs';
+    pruefe('id zu lang (7): Befund', /höchstens 6 Zeichen/.test(P(o).join()), P(o).join());
+    o = gut(); o.eingabe = new Array(25).join('x');
+    pruefe('Eingabe genau 24 Zeichen: geht', P(o).length === 0, P(o).join());
+    o.eingabe += 'x';
+    pruefe('Eingabe 25 Zeichen: Befund', P(o).length > 0);
+    o = gut(); o.eingabe = ['x', 'x'];
+    pruefe('Ereignisliste: geht', P(o).length === 0, P(o).join());
+    o = gut(); o.anordnung = 'raster';
+    pruefe('unbekannte Anordnung: Befund', P(o).length > 0);
+    o = gut(); o.zustaende[0].id = 'ä😀';
+    o.uebergaenge[0].von = 'ä😀'; o.uebergaenge[1].nach = 'ä😀';
+    pruefe('Umlaut und Emoji als id: geht', P(o).length === 0, P(o).join());
+    o = gut(); o.belege = [{ eingabe: 'xx', erwartet: true }, { eingabe: 'x', erwartet: false }];
+    pruefe('stimmende Belege: kein Befund', P(o).length === 0, P(o).join());
+    o.belege.push({ eingabe: 'x', erwartet: true });
+    pruefe('falscher Beleg: Befund mit Eingabe', /Beleg „x“: erwartet angenommen/.test(P(o).join()), P(o).join());
+    o = gut(); o.belege = [{ eingabe: 'xy', erwartet: false }];
+    pruefe('Beleg, der haengen bleibt: abgelehnt', P(o).length === 0, P(o).join());
+
+    // Falsche Optionen werfen nicht - sie zeichnen einen Befund
+    var html = '';
+    try { html = BAUTEIL.automat({ zustaende: [] }); } catch (e) { html = 'WARF ' + e; }
+    pruefe('falsche Optionen: Befund statt Wurf', /bt-befund/.test(html) && /falsche Optionen/.test(html), html);
+    try { html = BAUTEIL.automat(); } catch (e) { html = 'WARF ' + e; }
+    pruefe('ohne Optionen: Befund', /keine Optionen/.test(html), html);
+    html = BAUTEIL.automat({ zustaende: [{ id: '<b>', start: true }], uebergaenge: [], eingabe: '' });
+    pruefe('Text wird maskiert', html.indexOf('&lt;b&gt;') >= 0 && html.indexOf('<b>') < 0);
+    html = BAUTEIL.automat(gut());
+    pruefe('keine id im Bauteil', !/\sid="/.test(html));
+    pruefe('Schrittmarken: zwei fuer zwei Zeichen', (html.match(/data-ab="/g) || []).length === 2);
+    o = gut(); o.ab = 3;
+    html = BAUTEIL.automat(o);
+    pruefe('ab verschiebt die Marken', /data-ab="3"/.test(html) && /data-ab="4"/.test(html) && !/data-ab="2"/.test(html));
+
+    // Beschreibung fuer das Modell
+    var b = BAUTEIL.beschreibungen();
+    pruefe('Beschreibung: eine je Bauteil', b.length === 1 && b[0].name === 'automat');
+    pruefe('Beschreibung nennt Optionen und Grenzen', /zustaende: .*1–8 Einträge/.test(b[0].text) &&
+           /anordnung\?: "reihe"\|"kreis"/.test(b[0].text), b[0].text);
+    pruefe('Beschreibung hat das Beispiel', b[0].text.indexOf('start: BAUTEIL.start') >= 0);
+
+    // KI: Prompt und Pruefung
+    var bt = BAUTEIL.beschreibungen();
+    var regeln = KI.regelnFormat(['F'], [], bt);
+    pruefe('Regeln nennen BAUTEIL.automat', /window\.BAUTEIL .* hat genau: automat/.test(regeln), regeln);
+    pruefe('ohne Bauteile: gibt es nicht', /window\.BAUTEIL gibt es in diesem Vortrag nicht/.test(KI.regelnFormat(['F'], [], [])));
+    pruefe('Namen: nur Bezeichner', KI.bauteileNamen([{ name: 'automat' }, { name: 'Böse Name' }, { name: '<x>' }, null]).join() === 'automat');
+    pruefe('Abschnitt leer ohne Bauteile', KI.bauteileAbschnitt([]) === '');
+    var quelle = "(function () {\n  var folien = [];\n\n  folien.push({\n    titel: 'Eins'\n  });\n\n" +
+      "  window.FOLIEN = folien;\n})();\n";
+    var a = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Automat', anleitung: '',
+                              helfer: ['F'], bilder: [], bauteile: bt, kennung: 'kk' });
+    pruefe('Anfrage: System hat den Abschnitt Bauteile', a.system.indexOf('## Bauteile') >= 0 &&
+           a.system.indexOf('### BAUTEIL.automat') >= 0);
+    var namen = a.teile.map(function (x) { return x.was; });
+    pruefe('Anfrage: Bauteile als eigener Teil', namen[0] === 'Anleitung' && namen[1] === 'Bauteile (1)', namen.join());
+    pruefe('Anfrage: Anleitung und Bauteile ergeben den System-Prompt',
+           a.teile[0].zeichen + a.teile[1].zeichen === a.system.length, JSON.stringify(a.teile));
+    var ohne = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Automat', anleitung: '', helfer: ['F'],
+                                 bilder: [], kennung: 'kk' });
+    pruefe('Anfrage ohne Bauteile: kein Abschnitt, kein Teil', ohne.system.indexOf('## Bauteile') < 0 &&
+           ohne.teile.every(function (x) { return !/^Bauteile/.test(x.was); }));
+    pruefe('Bauteile kosten genau ihren Abschnitt', a.zeichen - ohne.zeichen ===
+           a.teile.filter(function (x) { return /^Bauteile/.test(x.was); })[0].zeichen +
+           (KI.regelnFormat(['F'], [], bt).length - KI.regelnFormat(['F'], [], []).length),
+           (a.zeichen - ohne.zeichen) + ' / ' + JSON.stringify(a.teile));
+
+    var IP = function (f, liste) { return KI.inhaltPruefen(f, '', { helfer: ['F'], bilder: [], bauteile: liste }); };
+    var verdrahtet = "{ titel: 'A', inhalt: function () { return BAUTEIL.automat({}); }, " +
+      "start: BAUTEIL.start, schritt: BAUTEIL.schritt }";
+    pruefe('verdrahtetes Bauteil: geht', IP(verdrahtet, bt) === null, IP(verdrahtet, bt));
+    pruefe('erfundenes Bauteil: abgelehnt', /BAUTEIL\.zeitstrahl/.test(
+      IP(verdrahtet.replace('automat', 'zeitstrahl'), bt) || ''), IP(verdrahtet.replace('automat', 'zeitstrahl'), bt));
+    pruefe('ohne schritt: nicht verdrahtet', /nicht verdrahtet/.test(
+      IP(verdrahtet.replace(', schritt: BAUTEIL.schritt', ''), bt) || ''));
+    pruefe('ohne start: nicht verdrahtet', /nicht verdrahtet/.test(
+      IP(verdrahtet.replace('start: BAUTEIL.start, ', ''), bt) || ''));
+    pruefe('eigene Funktionen, die beide rufen: geht', IP("{ inhalt: function () { return BAUTEIL.automat({}); }, " +
+      "start: function (el) { return BAUTEIL.start(el); }, schritt: function (el, n) { BAUTEIL.schritt(el, n); } }", bt) === null);
+    pruefe('Vortrag ohne Bauteile: abgelehnt mit Grund', /keine Bauteile/.test(IP(verdrahtet, []) || ''));
+    pruefe('Vortrag ohne Bauteile, Liste fehlt: abgelehnt', /keine Bauteile/.test(IP(verdrahtet, undefined) || ''));
+    pruefe('BAUTEIL nur im Sprechzettel: kein Aufruf', IP("{ titel: 'A', notizen: 'Siehe BAUTEIL.automat' }", []) === null);
+    pruefe('nur start und schritt, kein Bauteil: geht', IP("{ start: BAUTEIL.start, schritt: BAUTEIL.schritt }", bt) === null);
+    var bsp = bt[0].text.split('Beispiel:\n')[1];
+    pruefe('das Beispiel der Beschreibung besteht die Pruefung', IP(bsp, bt) === null, IP(bsp, bt));
+  }
+
   function fertig() {
     zeilen.unshift(fehler === 0
       ? 'ERGEBNIS: alle Pruefungen bestanden'
@@ -918,6 +1059,11 @@ folien.push({ titel: 'B' });
     kiFaelle();
     bauFaelle();
     einfuegenFaelle();
+    // Eine Ausnahme in einer Gruppe darf die Seite nicht auf „laeuft“ stehen lassen
+    try { bauteilFaelle(); } catch (e) {
+      fehler++;
+      zeilen.push('FEHL Bauteile: Ausnahme ' + (e && e.stack || e));
+    }
     fertig();
   });
 })();

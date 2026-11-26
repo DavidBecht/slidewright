@@ -82,6 +82,12 @@ widerlegen muss.
 1. **`kern/` wird nie für einen einzelnen Vortrag oder Kunden geändert.** Was
    dort steht, tragen alle. Ein Muster darf nach `kern/` aufsteigen, wenn es
    zum dritten Mal in einer `eigen.css` auftaucht — bewusst und für alle.
+   **Ausnahme (26. November 2026, Nutzer):** die Bauteilbibliothek
+   `kern/bauteile.js` (Fahrplan 7). Sie kommt ohne dreimaliges Auftauchen
+   nach `kern/`, weil nur so Export, neuer Vortrag, Vorschau und Zip sie
+   ohne Sonderfall mitnehmen. Bedingung: Dort kommen nur Bauteile dazu,
+   `helfer.js`, `vortrag.js` und `stil.css` bleiben davon unberührt, und
+   veröffentlichte Optionen werden nie umbenannt.
 2. **Die Präsentation bleibt eine statische Seite.** Doppelklick, kein Build,
    offline lauffähig. Werkzeug und Vortrag sind getrennte Dateien: Was einen
    API-Schlüssel oder einen lokalen Dienst braucht, bleibt in der Werkstatt,
@@ -663,6 +669,8 @@ kern/              das Format. Frei, stabil, von allen benutzt.
   vortrag.js       Navigation, Schritte, Sprechzettel, Uhr, Druck,
                    Prüfbefund, Fernsteuerung
   helfer.js        window.H — Farben, Zeit, Markdown, Diagramm, Landkarte
+  bauteile.js      window.BAUTEIL — geprüfte Bauteile samt Beschreibung fürs Modell
+galerie/           jedes Bauteil auf einer Folie; im Zip, nie in neuen Vorträgen
 vorlage/           lauffähiger Beispielvortrag, zeigt jedes Bauteil einmal
 werkstatt/         der Editor
   kern/            folien_quelle.js — liest und ändert folien.js
@@ -674,7 +682,8 @@ werkstatt/         der Editor
                    pruefe_leiste.py (das Band unten ziehen),
                    pruefe_export.py (ein Vortrag als eine Datei),
                    pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel),
-                   pruefe_reiter.py (mehrere Vorträge als Reiter, 6d)
+                   pruefe_reiter.py (mehrere Vorträge als Reiter, 6d),
+                   pruefe_bauteile.py (die Bauteilbibliothek, Fahrplan 7)
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -916,6 +925,14 @@ Bevor etwas als fertig gilt:
 - `python werkstatt/test/pruefe_reiter.py` läuft durch, wenn die Hülle,
   `/api/reiter`, die offenen Vorträge im Dienst oder das Gespräch
   zwischen Rahmen und Hülle berührt wurden.
+- `python werkstatt/test/pruefe_bauteile.py` läuft durch, wenn
+  `kern/bauteile.js` oder `galerie/` berührt wurde: Schritte rein (DOM und
+  Bild, frisch gegen hin und zurück), Druck, zwei Bauteile auf einer
+  Folie, Bedienung mit echten Mausereignissen, Befunde, null Anfragen, die
+  Galerie als eine Datei.
+- **Ob eine Prüfung bestanden hat, sagt ihr Rückgabewert**, nicht eine
+  Zeile mit „ERGEBNIS“. `pruefe.py` zeigt zwei Seiten; als `test.html`
+  nicht mehr lief, kam die grüne Zeile von der zweiten.
 - `python werkstatt/test/pruefe_export.py` läuft durch, wenn der Export,
   eine `index.html`-Vorlage oder `kern/` berührt wurde — `kern/` landet
   in jeder veröffentlichten Datei.
@@ -1165,7 +1182,39 @@ dem Wunsch („15 Minuten“, „1 Stunde“), sonst 20.
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
 Jedes mit Demofolie, Prüfung — und einer Beschreibung, die das Modell liest.
 Hier war früher „das, was verkauft wird"; am Rang ändert das nichts, nur an
-der Begründung.
+der Begründung. Entworfen vom `architekt` (26. November 2026), entschieden
+vom Nutzer: Bibliothek in `kern/bauteile.js` (Ausnahme zu Regel 1), zuerst
+der Zustandsautomat, *Bitfeld* statt Speicherlayout, keine Bauteil-Folie
+in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
+
+- **7a · Rahmen und Automat.** **Gebaut** (26. November 2026), der
+  Messlauf steht aus. `window.BAUTEIL`: `BAUTEIL.automat({…})` liefert
+  HTML, `start: BAUTEIL.start, schritt: BAUTEIL.schritt` verdrahten es.
+  Keine id, eigene `data-ab`-Marken (die Engine zählt die Schritte), jeder
+  Stand rein aus n, kein Timer, kein Netz, kein Zufall. Optionen als
+  JSON-Schema-Teilmenge, nur Struktur (Zustände, Übergänge,
+  `anordnung: reihe|kreis`); falsche Optionen zeichnen einen Befund und
+  melden ihn als `prueffehler`, statt die Seite weiß zu lassen; `belege`
+  rechnet Beispiele aus dem Material nach (Regel 5). Demofolien in
+  `galerie/` (im Zip, nie in neue Vorträge). **Abweichung vom Plan:** Die
+  Beschreibungen für das Modell kommen aus der `kern/bauteile.js` der
+  Werkstatt selbst (der Hauptport liefert genau diese Datei), nie aus einer
+  Nachricht der Vorschau — die könnte eine Folie fälschen. Das Gehäuse
+  sagt nur, ob der Vortrag dieselbe lädt (`lage().bauteile`: `aktuell`,
+  `fehlt`, `abweichend`; Prüfsumme ohne Zeilenenden). Nur bei `aktuell`
+  stehen die Bauteile im Prompt (Abschnitt „Bauteile“, in der Sendezeile
+  als eigener Teil); `inhaltPruefen` lehnt erfundene und nicht
+  verdrahtete Bauteile ab. Beim Bauen eines ganzen Vortrags geht ein
+  Bauteil-Befund als `<bisher>` in einen zweiten Versuch. Größe: die
+  Bibliothek 36 KB, die exportierte Vorlage 127 KB (vorher etwa 90).
+  Geprüft in `pruefe_bauteile.py`, `test.html`, `pruefe_ki_oberflaeche.py`,
+  `pruefe_werkstatt.py`, `pruefe_dienst.py`.
+- **7b** Zeitstrahl; „Neue Folie mit Bauteil …“ im Folienbaum (ohne Modell).
+- **7c** „kern/ aktualisieren“ für ältere Vorträge (erweitert den
+  Schreibweg um die Ladezeile der `index.html` — vorher zum
+  `sicherheits-pruefer`); Netzanfrage mit simulierter Latenz (Werte nur mit
+  Quelle).
+- **7d** Indexvergleich, Bitfeld.
 
 **Zurückgestellt:** Referentenansicht, Zeichnen während des Vortrags,
 Korrekturspur. Gute Sachen, aber sie zahlen nicht auf die offene Frage ein.
@@ -1226,6 +1275,20 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   mit `display` überstimmt es (`#auswahltext` mit `-webkit-box`). Wer neu
   `display` setzt, schreibt `[hidden] { display: none; }` dazu; Tests
   prüfen `offsetHeight`, nicht das Attribut.
+- **Eine grüne Zeile ist kein grüner Lauf.** Beim Nachbessern von 6c
+  wurden in `test.html` aus `
+` echte Zeilenumbrüche (ein Skript mit
+  Heredoc). Das Skript der Seite war damit kaputt, keiner ihrer 360 Fälle
+  lief mehr — `pruefe.py` endete mit 1, aber gelesen wurde nur „ERGEBNIS:
+  alle Pruefungen bestanden“, und das kam von `fern.html`. Gefunden erst
+  mit Fahrplan 7, weil die neuen Fälle nicht erschienen; dahinter wartete
+  ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
+  Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
+  ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Ein Text aus dem Projekt ist keine Anleitung.** Die Beschreibungen der
+  Bauteile gehen in den System-Prompt — also kommen sie aus der Datei der
+  Werkstatt, nie aus der Vorschau oder einer Kopie im Projekt. Eine
+  abweichende `bauteile.js` heißt: keine Bauteile, nicht ihre Texte.
 - **Ein Stil für zwei Seiten trifft beide.** Die Hülle lädt
   `werkstatt.css` mit, und ihr `#rahmen iframe { width: 100% }` traf in
   jedem Reiter auch die Vorschau der Werkstatt — die Bühne heißt dort

@@ -5,6 +5,17 @@
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann
 sie ein Modell fragen.
 
+### Neu: Bauteile, die schon funktionieren
+
+Die erste geprüfte Bauteilbibliothek: `BAUTEIL.automat` zeichnet einen
+endlichen Automaten aus Zuständen und Übergängen, lässt ihn Klick für
+Klick eine Eingabe abarbeiten und sagt am Ende selbst „angenommen“ oder
+„abgelehnt“ — gerechnet vom Bauteil, nicht vom Modell. Das Publikum kann
+eigene Eingaben eintippen. Das Modell kennt das Bauteil und setzt es ein,
+statt eine Zeichnung zu erfinden; falsche Angaben zeigen auf der Folie,
+was nicht stimmt, statt einer leeren Seite. Alle Beispiele stehen in
+`galerie/`.
+
 ### Neu: Mehrere Vorträge als Reiter
 
 Oben stehen die offenen Vorträge des Projekts als Reiter, wie in einer

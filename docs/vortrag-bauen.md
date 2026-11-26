@@ -157,12 +157,21 @@ zu verschieben
 | `H.landkarte(teile, aktiv)` | die kleine Karte oben rechts |
 | `H.videokarte({id, titel, quelle})` | YouTube, öffnet einen neuen Tab |
 
+## Bauteile (`kern/bauteile.js`)
+
+Geprüfte Erklärstücke, an denen das Publikum drehen kann — zuerst
+`BAUTEIL.automat`. Eine Folie setzt eines mit `inhalt: function () {
+return BAUTEIL.automat({…}); }` ein und verdrahtet es mit `start:
+BAUTEIL.start` und `schritt: BAUTEIL.schritt`; die Schritte zählt das
+Bauteil selbst. Was jedes kann, steht in seiner Definition, Beispiele in
+`galerie/`.
+
 ## Konventionen
 
 - **Deutsch**, auch in Bezeichnern und Kommentaren. Das passt zum übrigen
   Code der HTL und liest sich im Unterricht besser.
 - **Keine einzige Bilddatei.** Alles SVG im Code. Dann bleibt es am Beamer
-  scharf und ein Vortrag ist unter 100 KB.
+  scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 130 KB.
 - **Der Sprechzettel ist Teil der Arbeit**, nicht Beiwerk. Dort steht, was
   gesagt wird, inklusive der Stellen, an denen die Quelle ungenau ist. Auf der
   Folie stehen Stichworte, im Sprechzettel die Sätze.

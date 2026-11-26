@@ -49,7 +49,7 @@ ZEIT = (2026, 1, 1, 0, 0, 0)           # fester Zeitstempel im Zip
 
 # Was aus dem Repository mitgeht - und was nie
 MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "kern/", "vorlage/",
-       "docs/vortrag-bauen.md", "LICENSE", "README.md")
+       "galerie/", "docs/vortrag-bauen.md", "LICENSE", "README.md")
 NIE = re.compile(r"(^|/)(pruefe_[^/]*|\.[^/]*|werkstatt\.json|__pycache__)(/|$)")
 
 

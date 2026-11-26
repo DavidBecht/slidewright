@@ -34,8 +34,23 @@ lege die Regler so, dass man ihn findet.
 
 ## 3 · Wohin es gehört
 
+**In die Bibliothek `kern/bauteile.js`** (Fahrplan 7), wenn es fachübergreifend
+taugt und das Modell es benutzen soll — wie `BAUTEIL.automat`. Dann gilt
+zusätzlich:
+
+- eine Definition mit `definiere(name, {…})` zwischen den Markern
+  `/* bauteil:name */ … /* /bauteil:name */`: `beschreibung` (Zweck, passt,
+  passt nicht, Schritte, Bedienung), `optionen` als JSON Schema (nur Struktur
+  — keine Koordinaten, keine freien Farben), `pruefe(o)` für Querbezüge,
+  `stufen`, `zeichne`, `stand(wurzel, o, n, spiel)` als reine Funktion von n,
+  `bedienen` mit Stoppfunktion, und ein `beispiel` als ganzes Folienobjekt;
+- keine id, kein `document.`, keine Timer, kein Netz, kein Zufall;
+- eine Demofolie in `galerie/` mit Quelle in deren README;
+- `werkstatt/test/pruefe_bauteile.py` und die Fälle in `test.html` erweitern;
+- veröffentlichte Optionen nie umbenennen — ein Bruch ist ein neuer Name.
+
 **In die `bilder.js` des Vortrags**, wenn es zum Thema gehört — Gitterwelt,
-Registerdatei, Zustandsautomat.
+Registerdatei.
 
 **Nach `kern/helfer.js`** nur, wenn es in jedem Fach vorkommt und es dort
 zum dritten Mal gebraucht wird. Harte Regel 1 aus `CLAUDE.md`: Was in `kern/`

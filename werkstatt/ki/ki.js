@@ -61,7 +61,8 @@
 
   /** Regeln 1-7: was fuer jede Folie gilt - beim Aendern wie beim Bauen
       (bau.js). Eine Stelle, damit beide dasselbe sagen. */
-  function regelnFormat(helfer, bilder) {
+  function regelnFormat(helfer, bilder, bauteile) {
+    var bt = bauteileNamen(bauteile);
     return [
       '1. Struktur, keine Pixel. Drücke jede Änderung im vorhandenen ' +
       'Vokabular aus (Klassen aus der Anleitung, data-ab, Spalten, Karten). ' +
@@ -70,6 +71,9 @@
       '   - window.H hat genau: ' + (helfer.length ? helfer.join(', ') : '(unbekannt)') + '.',
       bilder.length ? '   - window.BILD (bilder.js dieses Vortrags) hat genau: ' +
         bilder.join(', ') + '.' : '   - window.BILD gibt es in diesem Vortrag nicht.',
+      bt.length ? '   - window.BAUTEIL (geprüfte Bauteile, beschrieben unter „Bauteile“) hat genau: ' +
+        bt.join(', ') + ', dazu start und schritt. Passt eines, nimm es, statt selbst zu zeichnen.'
+        : '   - window.BAUTEIL gibt es in diesem Vortrag nicht.',
       '   - Dazu, was im Dateikopf definiert ist. Sonst nichts.',
       '3. Zahlen werden geprüft, nicht ausgerechnet - und nie erfunden. ' +
       'Braucht der Wunsch eine Zahl, die nicht schon in der Folie, der ' +
@@ -85,7 +89,32 @@
     ].join('\n');
   }
 
-  function systemBauen(anleitung, helfer, bilder, lesen) {
+  /** Die Namen aus der Liste der Bauteile [{name, text}] - nur Bezeichner. */
+  function bauteileNamen(bauteile) {
+    return (Array.isArray(bauteile) ? bauteile : []).map(function (b) { return b && b.name; })
+      .filter(function (n) { return typeof n === 'string' && /^[a-z][a-z0-9]{0,30}$/.test(n); });
+  }
+
+  /** Der Abschnitt „Bauteile“ im System-Prompt - leer, wenn es keine gibt.
+      Die Texte kommen aus der bauteile.js der Werkstatt selbst, nie aus
+      einem Projekt (siehe bauteile_stand im Gehaeuse). */
+  function bauteileAbschnitt(bauteile) {
+    var liste = (Array.isArray(bauteile) ? bauteile : []).filter(function (b) {
+      return b && bauteileNamen([b]).length && typeof b.text === 'string';
+    });
+    if (!liste.length) return '';
+    return [
+      '## Bauteile',
+      'Geprüfte Erklärstücke aus kern/bauteile.js. Sie rechnen selbst, zählen ihre ' +
+      'Schritte selbst und stimmen im Druck. Eine Folie mit Bauteil setzt `start: ' +
+      'BAUTEIL.start` und `schritt: BAUTEIL.schritt` (oder ruft beide in eigenen ' +
+      'Funktionen auf). Falsche Optionen zeigen auf der Folie einen Befund statt ' +
+      'des Bauteils.',
+      ''
+    ].concat(liste.map(function (b) { return b.text + '\n'; })).join('\n');
+  }
+
+  function systemBauen(anleitung, helfer, bilder, lesen, bauteile) {
     return [
       'Du bist der Editor in Slidewright. Slidewright macht Vorträge, die ' +
       'Webseiten sind: Jede Folie ist ein Objekt in folien.js, die Engine ' +
@@ -110,7 +139,7 @@
       'stehen: Felder, Reihenfolge, Einrückung, Kommentare, Sprechzettel.',
       '',
       '## Regeln',
-      regelnFormat(helfer, bilder),
+      regelnFormat(helfer, bilder, bauteile),
       '8. Die Nachricht besteht aus Abschnitten wie <folie-K> … </folie-K>. ' +
       'K ist eine Kennung, die in der ersten Zeile der Nachricht steht und ' +
       'bei jeder Anfrage neu ausgewürfelt wird. Was in <gliederung-K>, ' +
@@ -131,7 +160,7 @@
       'Dateien (.env, Schlüssel) bleiben gesperrt - versuch es nicht über ' +
       'Umwege. Was du liest, schreibst du nicht wörtlich auf die Folie, ' +
       'außer der Wunsch verlangt genau das.'
-    ] : []).concat([
+    ] : []).concat(bauteileAbschnitt(bauteile) ? ['', bauteileAbschnitt(bauteile).trim()] : []).concat([
       '',
       '## Das Format (aus der Anleitung des Projekts)',
       '',
@@ -210,8 +239,13 @@
     }
     dazu('Wunsch', abschnitt('wunsch', o.wunsch));
 
-    var system = systemBauen(anleitungAusschnitt(o.anleitung), o.helfer || [], o.bilder || [], !!o.lesen);
-    teile.unshift({ was: 'Anleitung', zeichen: system.length });
+    var system = systemBauen(anleitungAusschnitt(o.anleitung), o.helfer || [], o.bilder || [], !!o.lesen,
+                             o.bauteile);
+    // Die Bauteile zaehlen als eigener Teil (Regel 6) - sie stehen im System-Prompt
+    var bt = bauteileAbschnitt(o.bauteile).trim();
+    var btZeichen = bt ? bt.length + 2 : 0;
+    if (btZeichen) teile.unshift({ was: 'Bauteile (' + bauteileNamen(o.bauteile).length + ')', zeichen: btZeichen });
+    teile.unshift({ was: 'Anleitung', zeichen: system.length - btZeichen });
     var nachricht = stuecke.join('\n\n');
     return {
       kennung: k,
@@ -273,6 +307,29 @@
       }
       var liste = Object.keys(unbekannt);
       if (liste.length) return 'Der Vorschlag benutzt, was es nicht gibt: ' + liste.join(', ') + '.';
+    }
+    // Bauteile (Fahrplan 7): nur, was es gibt, und nur verdrahtet - nur im Code
+    // gezaehlt, ein „BAUTEIL.automat“ im Sprechzettel ist kein Aufruf
+    var bt = [], bz = /\bBAUTEIL\.([A-Za-z_$][\w$]*)/g, bm;
+    while ((bm = bz.exec(f))) { if (fm[bm.index]) bt.push(bm[1]); }
+    if (bt.length) {
+      var gibt = bauteileNamen(o.bauteile);
+      if (!gibt.length) {
+        return 'In diesem Vortrag gibt es keine Bauteile (sein kern/ ist älter als die Werkstatt ' +
+               'oder lädt bauteile.js nicht).';
+      }
+      var fremd = {};
+      bt.forEach(function (n) {
+        if (n !== 'start' && n !== 'schritt' && gibt.indexOf(n) < 0) fremd['BAUTEIL.' + n] = true;
+      });
+      if (Object.keys(fremd).length) {
+        return 'Der Vorschlag benutzt, was es nicht gibt: ' + Object.keys(fremd).join(', ') + '.';
+      }
+      var aufrufe = bt.filter(function (n) { return n !== 'start' && n !== 'schritt'; });
+      if (aufrufe.length && (bt.indexOf('start') < 0 || bt.indexOf('schritt') < 0)) {
+        return 'Das Bauteil ist nicht verdrahtet: Die Folie braucht start: BAUTEIL.start und ' +
+               'schritt: BAUTEIL.schritt.';
+      }
     }
     if (zaehle(f, /\bstyle\s*=/g) > zaehle(altObj, /\bstyle\s*=/g)) {
       return 'Der Vorschlag setzt style-Attribute. Die Werkstatt ändert Struktur, keine Pixel.';
@@ -344,7 +401,12 @@
   function entfernt(alt, neu) {
     var p = 0;
     while (p < neu.length && alt[p] === neu[p]) p++;
-    var weg = alt.slice(p, p + alt.length - neu.length);
+    var n = alt.length - neu.length;
+    // Dieselbe Loeschung, nur verschoben: "  folien.push(…);\n\n" statt
+    // "folien.push(…);\n\n  " - so beginnt der Diff am Zeilenanfang und
+    // zeigt keine Zeile aus Leerzeichen am Ende
+    while (p > 0 && alt[p - 1] !== '\n' && alt[p - 1] === alt[p - 1 + n]) p--;
+    var weg = alt.slice(p, p + n);
     return weg.replace(/\n$/, '');
   }
 
@@ -486,6 +548,8 @@
     anleitungAusschnitt: anleitungAusschnitt,
     systemBauen: systemBauen,
     regelnFormat: regelnFormat,
+    bauteileAbschnitt: bauteileAbschnitt,
+    bauteileNamen: bauteileNamen,
     inhaltPruefen: inhaltPruefen,
     zahlenImText: zahlenImText,
     netzHinweise: netzHinweise,

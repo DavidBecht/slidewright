@@ -652,6 +652,12 @@ def main():
         pruefe("und seinen Namen", lage["name"], VORTRAG)
         pruefe("nennt die Vorschauadresse - auf dem zweiten Port",
                lage["vorschau"], d.vorschau_basis + "/projekt/index.html")
+        pruefe("die Vorlage hat die Bauteile der Werkstatt (Fahrplan 7)", lage.get("bauteile"), "aktuell")
+        code, roh_bt = d.roh("/kern/bauteile.js")
+        pruefe("der Hauptport liefert die eigene bauteile.js - die Beschreibungen kommen nur daher",
+               (code, b"window.BAUTEIL" in roh_bt), (200, True))
+        pruefe("... aber weiter kein anderes kern/", (d.roh("/kern/vortrag.js")[0], d.roh("/kern/helfer.js")[0],
+                                                     d.roh("/kern/stil.css")[0]), (404, 404, 404))
 
         print("")
         print("== Schreibweg")

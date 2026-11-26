@@ -64,7 +64,7 @@
   <p style="color:#fff;padding:40px;font-family:sans-serif">Dieser Vortrag braucht JavaScript.</p>
 </noscript>
 
-<!-- Reihenfolge zählt: helfer, dann die eigenen Dateien, zuletzt vortrag.js.
+<!-- Reihenfolge zählt: helfer, bauteile, dann die eigenen Dateien, zuletzt vortrag.js.
 
      Geschrieben statt fest eingetragen, damit die Adresszeile mitwandert:
      Die Werkstatt lädt die Vorschau als index.html?w=<Zeitstempel>, und nur
@@ -77,7 +77,7 @@
 <script>
 (function () {
   var q = location.search;
-  ['../kern/helfer.js', 'bilder.js', 'folien.js', '../kern/vortrag.js']
+  ['../kern/helfer.js', '../kern/bauteile.js', 'bilder.js', 'folien.js', '../kern/vortrag.js']
     .forEach(function (d) { document.write('<script src="' + d + q + '"><\/script>'); });
 })();
 </script>

@@ -654,6 +654,62 @@ def projekt_wechseln(ordner, vortrag=None):
         return werkstatt_adresse()
 
 
+BAUTEILE = os.path.join(WURZEL, "kern", "bauteile.js")
+
+
+def _bauteile_summe(datei):
+    """SHA-256 einer bauteile.js - Zeilenenden und BOM zaehlen nicht (git
+    kann beim Auschecken CRLF daraus machen)."""
+    try:
+        if os.path.getsize(datei) > 2_000_000:
+            return None
+        with open(datei, "rb") as f:
+            roh = f.read()
+    except OSError:
+        return None
+    if roh.startswith(codecs.BOM_UTF8):
+        roh = roh[3:]
+    return hashlib.sha256(roh.replace(b"\r\n", b"\n")).hexdigest()
+
+
+SKRIPT_QUELLE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+
+
+def bauteile_stand(ablage):
+    """Hat dieser Vortrag die Bauteile der Werkstatt (Fahrplan 7)?
+
+    "aktuell": seine index.html laedt bauteile.js, und es ist dieselbe wie
+    die der Werkstatt - dann sagt die Oberflaeche dem Modell, was es gibt.
+    "fehlt": die index.html laedt keine (aelterer Vortrag, kern/ ohne sie).
+    "abweichend": sie laedt eine andere Fassung - deren Beschreibungen
+    kennt die Werkstatt nicht, und Text aus einem Projekt kommt nie in den
+    Prompt. Gelesen wird nur fuer die Pruefsumme; nichts davon geht hinaus."""
+    try:
+        index = os.path.join(ablage, "index.html")
+        if os.path.getsize(index) > 1_000_000:
+            return "fehlt"
+        with open(index, encoding="utf-8", errors="replace") as f:
+            seite = f.read()
+    except OSError:
+        return "fehlt"
+    m = EZ.LADER.search(seite)
+    liste = re.findall(r"""['"]([^'"]+)['"]""", m.group("liste")) if m else []
+    liste += SKRIPT_QUELLE.findall(seite)
+    namen = [x.split("?")[0].replace("\\", "/") for x in liste]
+    rel = next((x for x in namen if x.split("/")[-1] == "bauteile.js"), None)
+    if not rel:
+        return "fehlt"
+    if rel == "../kern/bauteile.js":
+        return "aktuell"          # die Vorschau liefert ../kern/ aus dem kern/ der Werkstatt
+    if rel != "kern/bauteile.js":
+        return "abweichend"
+    eigene = _bauteile_summe(BAUTEILE)
+    kopie = os.path.join(ablage, "kern", "bauteile.js")
+    if not os.path.isfile(kopie):
+        return "fehlt"
+    return "aktuell" if eigene and _bauteile_summe(kopie) == eigene else "abweichend"
+
+
 def platten_summe(datei):
     """SHA-256 der Datei, wie die Oberflaeche sie liest (ohne BOM)."""
     try:
@@ -878,6 +934,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         voll = os.path.normcase(os.path.realpath(ab[1]))
         if unterhalb(voll, os.path.join(WURZEL, "werkstatt")) or \
                 voll == os.path.normcase(os.path.realpath(os.path.join(WURZEL, "docs", "vortrag-bauen.md"))):
+            return True
+        # Die Bauteile der Werkstatt selbst: Aus ihnen liest die Oberflaeche,
+        # was sie dem Modell ueber jedes Bauteil sagt (Fahrplan 7) - aus der
+        # eigenen Datei, nie aus einer, die ein Projekt mitbringt. Ein
+        # Vortrag laedt sich daraus nicht.
+        if voll == os.path.normcase(os.path.realpath(BAUTEILE)):
             return True
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) and
@@ -1393,6 +1455,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Die Vorschau liegt auf ihrem eigenen Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
             "vorschau": vorschau_adresse(vortrag),
+            "bauteile": bauteile_stand(ordner),
         })
 
     def _schluessel_setzen(self):

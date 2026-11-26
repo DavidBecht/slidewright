@@ -1,0 +1,351 @@
+"""pruefe_bauteile.py -- Die Bauteilbibliothek (kern/bauteile.js) im Browser.
+
+    python werkstatt/test/pruefe_bauteile.py
+
+Fahrplan 7. Geprueft wird, was ein Bauteil verspricht:
+
+- die Galerie laeuft unter ?pruefen ohne Befund und ohne Ausnahme;
+- jeder Schritt ist rein: frisch aufgeschlagen sieht er genauso aus
+  (DOM und Bild) wie nach Vorlauf bis zum Ende und zurueck;
+- der Druck (?druck) zeigt den letzten Stand;
+- zwei Bauteile auf einer Folie stoeren sich nicht, ein Klick auf die
+  Bedienung (echte Mausereignisse) blaettert nicht weiter;
+- falsche Optionen zeichnen einen Befund und melden ihn, statt die Seite
+  weiss zu lassen; ein Bauteil ohne start/schritt wird gemeldet;
+- keine einzige Anfrage ausser an die eigenen Dateien;
+- statisch: Lizenzzeile, keine id, kein document., kein Netz, kein Zufall.
+
+Die Optionen an ihren Raendern prueft werkstatt/test/test.html.
+Kein Netz, kein Modell. Rueckgabewert 0, wenn alles besteht.
+"""
+
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(os.path.dirname(HIER))
+sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
+from cdp import Browser                                       # noqa: E402
+sys.path.insert(0, HIER)
+import png_lesen as PNG                                       # noqa: E402
+
+BAUTEILE = os.path.join(WURZEL, "kern", "bauteile.js")
+GALERIE = os.path.join(WURZEL, "galerie")
+
+fehler = 0
+
+
+def pruefe(name, bedingung, zusatz=""):
+    global fehler
+    if bedingung:
+        print("OK   " + name)
+    else:
+        fehler += 1
+        print("FEHL %s  -> %s" % (name, str(zusatz)[:400]))
+
+
+ZAEHLER = [0]
+
+
+def url(pfad, frage="", anker=""):
+    # Ein Zaehler in der Adresse: Aendert sich nur der Anker, laedt Chrome
+    # die Seite nicht neu - und der Schritt kaeme aus dem alten Zustand
+    ZAEHLER[0] += 1
+    frage = (frage + "&" if frage else "?") + "n=%d" % ZAEHLER[0]
+    return urllib.parse.urljoin("file:", urllib.request.pathname2url(os.path.abspath(pfad))) + \
+        frage + anker
+
+
+def laden(b, adresse):
+    b.oeffnen(adresse)
+    b.warte("window.VORTRAG && document.querySelector('.folie.aktiv')", 15)
+    # Erst wenn die Schriften stehen - sonst vergleicht das Bild Ersatzschrift
+    # mit der richtigen (die Galerie laedt Webschriften, display=swap)
+    b.js("Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 5000); })])"
+         ".then(function () { return 1; })")
+    b.ruhe(0.3)
+
+
+def prueffehler(b):
+    return b.js("(document.getElementById('prueffehler') || {}).textContent || ''")
+
+
+def stand(b, folie):
+    """Was die Bauteile einer Folie zeigen - ohne die Uebergangsklassen."""
+    return b.js("""(function () {
+      var s = document.querySelectorAll('.folie')[%d];
+      return Array.prototype.map.call(s.querySelectorAll('[data-bauteil]'), function (w) {
+        return w.innerHTML;
+      }).join('\\n----\\n');
+    })()""" % (folie - 1))
+
+
+def bild(b, folie):
+    """Das Bild der Bauteile einer Folie - nur ihr Ausschnitt: Uhr, Balken
+    und Steuerung gehoeren nicht zum Versprechen „Schritte sind rein“."""
+    import base64
+    r = b.js("""(function () {
+      var w = document.querySelectorAll('.folie')[%d].querySelector('[data-bauteil]').getBoundingClientRect();
+      return { x: w.left, y: w.top, width: w.width, height: w.height, scale: 1 };
+    })()""" % (folie - 1))
+    return base64.b64decode(b.ruf("Page.captureScreenshot", format="png", clip=r)["data"])
+
+
+def gehe(b, folie, schritt):
+    b.js("window.VORTRAG.zeige(%d, %s)" % (folie - 1, json.dumps(schritt)))
+    b.ruhe(0.7)                       # data-ab blendet mit Uebergang ein
+
+
+# ------------------------------------------------------------- statisch
+
+def statisch():
+    print("== Statisch: kern/bauteile.js")
+    text = open(BAUTEILE, encoding="utf-8").read()
+    pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
+    teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat"],
+           [n for n, _ in teile])
+    for name, code in teile:
+        pruefe(name + ": vergibt keine id",
+               not re.search(r"""\bid\s*=\s*\\?['"]|\.id\s*=(?!=)|setAttribute\(\s*['"]id""", code))
+        pruefe(name + ": fragt nie document ab", not re.search(r"\bdocument\.(querySelector|getElement)", code))
+        pruefe(name + ": keine Zeitsteuerung (Schritte nur aus n)",
+               not re.search(r"\b(setTimeout|setInterval|requestAnimationFrame)\b", code))
+    ohne_kommentare = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    for verboten in ("fetch(", "XMLHttpRequest", "WebSocket", "Math.random", "eval(", "new Function",
+                     "sendBeacon", "localStorage", "import("):
+        pruefe("kein " + verboten, verboten not in ohne_kommentare)
+
+
+# ------------------------------------------------------- Testvortrag
+
+TEST_INDEX = """<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Bauteile-Pruefung</title>
+<link rel="stylesheet" href="../kern/stil.css"></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="spitze-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4b3fd4"/></marker>
+  <marker id="spitze-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#6a6680"/></marker>
+</defs></svg>
+<div id="rahmen"><div id="buehne"><div id="balken"></div>
+<div id="steuerung"><button id="b-uebersicht">O</button><button id="b-notizen">N</button>
+<button id="b-nochmal">R</button><button id="b-zurueck">Z</button><button id="b-weiter">W</button></div>
+<div id="minikarte"></div><div id="marke"></div></div></div>
+<div id="uhr"></div><div id="notizen"></div><div id="uebersicht"><div id="liste"></div></div>
+<script>
+(function () {
+  var q = location.search;
+  ['../kern/helfer.js', '../kern/bauteile.js', 'folien.js', '../kern/vortrag.js']
+    .forEach(function (d) { document.write('<script src="' + d + q + '"><\\/script>'); });
+})();
+</script></body></html>
+"""
+
+AUTOMAT = """{ zustaende: [{ id: 'A', start: true, ende: true }, { id: 'B' }],
+          uebergaenge: [{ von: 'A', zeichen: '1', nach: 'B' }, { von: 'B', zeichen: '1', nach: 'A' }],
+          eingabe: '11' }"""
+
+TEST_FOLIEN = """(function () {
+  var folien = [];
+  // 1: zwei Bauteile auf einer Folie
+  folien.push({ titel: 'Zwei',
+    inhalt: function () { return '<div class="spalten"><div>' + BAUTEIL.automat(%(a)s) +
+      '</div><div>' + BAUTEIL.automat(%(a)s) + '</div></div>'; },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  // 2: eigene Stufe davor, Bauteil ab Klick 2, eigene Funktionen
+  folien.push({ titel: 'Versetzt',
+    inhalt: function () { var o = %(a)s; o.ab = 2;
+      return '<p data-ab="1">vorher</p>' + BAUTEIL.automat(o); },
+    start: function (el) { return BAUTEIL.start(el); },
+    schritt: function (el, n) { BAUTEIL.schritt(el, n); } });
+  // 3: falsche Optionen
+  folien.push({ titel: 'Falsch',
+    inhalt: function () { return BAUTEIL.automat({ zustaende: [{ id: 'A' }], uebergaenge: [], eingabe: 'x',
+      farbe: '#ff0000' }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  // 4: nicht verdrahtet
+  folien.push({ titel: 'Lose', inhalt: function () { return BAUTEIL.automat(%(a)s); } });
+  // 5: als Zeichenkette schon beim Laden von folien.js gebaut
+  folien.push({ titel: 'Frueh', inhalt: BAUTEIL.automat(%(a)s),
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+""" % {"a": AUTOMAT}
+
+
+def testvortrag(tmp, folien=TEST_FOLIEN):
+    shutil.copytree(os.path.join(WURZEL, "kern"), os.path.join(tmp, "kern"))
+    v = os.path.join(tmp, "t")
+    os.makedirs(v)
+    with open(os.path.join(v, "index.html"), "w", encoding="utf-8") as f:
+        f.write(TEST_INDEX)
+    with open(os.path.join(v, "folien.js"), "w", encoding="utf-8") as f:
+        f.write(folien)
+    return os.path.join(v, "index.html")
+
+
+def mitte(b, ausdruck):
+    return b.js("(function(){var r=(%s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()"
+                % ausdruck)
+
+
+def klick(b, x, y):
+    for art in ("mouseMoved", "mousePressed", "mouseReleased"):
+        b.ruf("Input.dispatchMouseEvent", type=art, x=x, y=y, button="left",
+              buttons=0 if art == "mouseReleased" else 1, clickCount=1)
+
+
+# ------------------------------------------------------------- Galerie
+
+def galerie(b):
+    print("")
+    print("== Galerie unter ?pruefen")
+    b.netz_mitschreiben()
+    laden(b, url(os.path.join(GALERIE, "index.html"), "?pruefen"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.5)
+    pruefe("kein prueffehler", prueffehler(b) == "", prueffehler(b))
+    befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("drei Folien, keine laeuft unten heraus",
+           len(befund) == 3 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
+    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse)",
+           [x["schritte"] for x in befund[1:]] == [3, 5], [x["schritte"] for x in befund])
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+    fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))
+             and "fonts.googleapis.com" not in a and "fonts.gstatic.com" not in a]
+    pruefe("keine Anfrage ausser den eigenen Dateien (Webschriften stehen in der index.html)", not fremd, fremd)
+
+    print("")
+    print("== Schritte sind rein: frisch wie nach Vorlauf und zurueck")
+    for folie, n in ((2, 3), (3, 5)):
+        for k in range(n + 1):
+            laden(b, url(os.path.join(GALERIE, "index.html"), "", "#%d.%d" % (folie, k)))
+            b.ruhe(0.6)
+            frisch, frisch_bild = stand(b, folie), bild(b, folie)
+            gehe(b, folie, "ende")
+            gehe(b, folie, k)
+            pruefe("Folie %d, Schritt %d: DOM gleich" % (folie, k), stand(b, folie) == frisch)
+            # Kantenglaettung weicht zwischen zwei Aufnahmen leicht ab (gemessen:
+            # 0,06 % der Pixel, selten einer um mehr als 40). Erlaubt: hoechstens
+            # 0,05 % ueber 40 (rund 140 Pixel) - schon ein falsch leuchtender
+            # Zustandskreis aendert rund 900 Pixel um mehr als 100
+            weg = PNG.abweichung(frisch_bild, bild(b, folie), 40)
+            pruefe("Folie %d, Schritt %d: Bild gleich" % (folie, k), weg <= 0.0005, "%.4f %% der Pixel" % (weg * 100))
+    laden(b, url(os.path.join(GALERIE, "index.html"), "", "#2.0"))
+    pruefe("Schritt 0: noch kein Urteil, der Start leuchtet",
+           b.js("document.querySelectorAll('.folie')[1].querySelector('[data-bt-teil=urteil]').textContent") == "")
+    gehe(b, 2, 3)
+    pruefe("letzter Schritt: angenommen (110 = 6)",
+           b.js("document.querySelectorAll('.folie')[1].querySelector('[data-bt-teil=urteil]').textContent")
+           == "angenommen")
+
+    print("")
+    print("== Druck zeigt den letzten Stand")
+    laden(b, url(os.path.join(GALERIE, "index.html"), "?druck"))
+    urteile = b.js("Array.prototype.map.call(document.querySelectorAll('[data-bt-teil=urteil]'),"
+                   "function(u){return u.textContent;})")
+    pruefe("jede Folie im Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
+
+
+def testfolien(b, tmp):
+    adresse = testvortrag(tmp)
+    print("")
+    print("== Zwei Bauteile, Bedienung, Befunde")
+    b.anfragen[:] = []
+    laden(b, url(adresse, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    fehlerliste = prueffehler(b)
+    pruefe("falsche Optionen werden gemeldet",
+           "Bauteil automat: automat: unbekannte Option „farbe“" in fehlerliste, fehlerliste)
+    pruefe("ohne start/schritt: als nicht verdrahtet gemeldet, mit Folie",
+           "auf Folie 4: nicht verdrahtet" in fehlerliste, fehlerliste)
+    pruefe("genau diese zwei Meldungen", len([z for z in fehlerliste.splitlines() if z.strip()]) == 2,
+           fehlerliste)
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+    fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))]
+    pruefe("null Anfragen ausser den eigenen Dateien", not fremd, fremd)
+    befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Folie 2: eigene Stufe plus zwei Zeichen = 3 Schritte", befund[1]["schritte"] == 3, befund[1])
+    pruefe("Folie 3: Befund-Kasten statt leerer Folie",
+           not befund[2]["leer"] and b.js("!!document.querySelectorAll('.folie')[2].querySelector('.bt-befund')"))
+    pruefe("Folie 5: beim Laden gebaut, laeuft trotzdem", befund[4]["schritte"] == 2)
+    ids = b.js("Array.prototype.map.call(document.querySelectorAll('.bauteil [id]'), function(e){return e.id;})")
+    pruefe("kein Bauteil vergibt eine id", ids == [], ids)
+
+    laden(b, url(adresse, "", "#1.0"))
+    vorher = b.js("location.hash")
+    knopf = "document.querySelectorAll('.folie')[0].querySelectorAll('.bt-bedienung')[0].querySelectorAll('button')[0]"
+    x, y = mitte(b, knopf)
+    klick(b, x, y)
+    b.ruhe(0.4)
+    baender = b.js("Array.prototype.map.call(document.querySelectorAll('.folie')[0].querySelectorAll("
+                   "'[data-bt-teil=band]'), function(e){return e.querySelectorAll('.bt-zeichen').length;})")
+    pruefe("Klick haengt ein Zeichen an - nur im eigenen Bauteil", baender == [3, 2], baender)
+    pruefe("... und blaettert nicht weiter", b.js("location.hash") == vorher, b.js("location.hash"))
+    urteil = b.js("document.querySelectorAll('.folie')[0].querySelectorAll('[data-bt-teil=urteil]')[0].textContent")
+    pruefe("... und zeigt gleich den ganzen Lauf (111: abgelehnt)", urteil == "abgelehnt", urteil)
+    gehe(b, 2, 0)
+    gehe(b, 1, 0)
+    baender = b.js("Array.prototype.map.call(document.querySelectorAll('.folie')[0].querySelectorAll("
+                   "'[data-bt-teil=band]'), function(e){return e.querySelectorAll('.bt-zeichen').length;})")
+    pruefe("neu aufgeschlagen: wieder die Eingabe der Folie", baender == [2, 2], baender)
+    pruefe("verlassene Folie: Bedienung abgebaut",
+           b.js("document.querySelectorAll('.folie')[1].querySelector('.bt-bedienung').children.length") == 0)
+
+    print("")
+    print("== Versetzte Stufen (ab)")
+    for k, soll in ((0, 0), (1, 0), (2, 1), (3, 2)):
+        laden(b, url(adresse, "", "#2.%d" % k))
+        gelesen = b.js("document.querySelectorAll('.folie')[1].querySelectorAll('.bt-zeichen.gelesen').length")
+        pruefe("Klick %d: %d Zeichen gelesen" % (k, soll), gelesen == soll, gelesen)
+
+
+def export(b, tmp):
+    """Die Galerie als eine Datei (Veroeffentlichen): laeuft allein, ohne Netz."""
+    print("")
+    print("== Die Galerie als eine Datei")
+    sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+    import einzeldatei as E
+    erg = E.bauen(GALERIE)
+    pruefe("bauteile.js ist eingebettet", "../kern/bauteile.js" in erg["eingebettet"], erg["eingebettet"])
+    ziel = os.path.join(tmp, "allein")
+    os.makedirs(ziel)
+    datei = os.path.join(ziel, "galerie.html")
+    with open(datei, "w", encoding="utf-8", newline="") as f:
+        f.write(erg["html"])
+    b.anfragen[:] = []
+    laden(b, url(datei, "?pruefen"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    pruefe("laeuft allein ohne Befund", prueffehler(b) == "", prueffehler(b))
+    fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))]
+    pruefe("und fragt niemanden im Netz", not fremd, fremd)
+    laden(b, url(datei, "?druck"))
+    urteile = b.js("Array.prototype.map.call(document.querySelectorAll('[data-bt-teil=urteil]'),"
+                   "function(u){return u.textContent;})")
+    pruefe("im Druck der Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
+
+
+def main():
+    statisch()
+    tmp = tempfile.mkdtemp(prefix="slidewright-bauteile-")
+    try:
+        with Browser(breite=1280, hoehe=720) as b:
+            galerie(b)
+            testfolien(b, tmp)
+            export(b, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if fehler == 0 else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

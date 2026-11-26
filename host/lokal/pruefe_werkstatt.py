@@ -304,6 +304,46 @@ def main():
         W.nicht_im_programm(echt)
         pruefe("im Entwicklungsstand ist die Vorlage nicht gesperrt", True, True)
 
+        print("== Bauteile je Vortrag (Fahrplan 7)")
+        bt = os.path.join(profil, "bt")
+        lader = ("<script>\n(function () {\n  var q = location.search;\n  [%s]\n"
+                 "    .forEach(function (d) { document.write('<script src=\"' + d + q + '\"><\\/script>'); });\n"
+                 "})();\n</script>")
+
+        def bt_vortrag(name, liste, kopie=None):
+            o = os.path.join(bt, name)
+            os.makedirs(os.path.join(o, "kern"))
+            io.open(os.path.join(o, "index.html"), "w", encoding="utf-8").write(
+                "<html><body>" + lader % ", ".join("'%s'" % x for x in liste) + "</body></html>")
+            if kopie is not None:
+                io.open(os.path.join(o, "kern", "bauteile.js"), "wb").write(kopie)
+            return o
+        eigen = io.open(W.BAUTEILE, "rb").read()
+        pruefe("laedt ../kern/bauteile.js: aktuell",
+               W.bauteile_stand(bt_vortrag("a", ["../kern/helfer.js", "../kern/bauteile.js", "folien.js"])), "aktuell")
+        pruefe("eigene Kopie, gleich: aktuell",
+               W.bauteile_stand(bt_vortrag("b", ["kern/helfer.js", "kern/bauteile.js"], eigen)), "aktuell")
+        pruefe("eigene Kopie mit CRLF: aktuell (git darf Zeilenenden aendern)",
+               W.bauteile_stand(bt_vortrag("c", ["kern/bauteile.js"], eigen.replace(b"\n", b"\r\n"))), "aktuell")
+        pruefe("eigene Kopie mit BOM: aktuell",
+               W.bauteile_stand(bt_vortrag("d", ["kern/bauteile.js"], b"\xef\xbb\xbf" + eigen)), "aktuell")
+        pruefe("eigene Kopie, ein Zeichen anders: abweichend - ihr Text kommt nie in den Prompt",
+               W.bauteile_stand(bt_vortrag("e", ["kern/bauteile.js"], eigen.replace(b"Zweck", b"Zwecks", 1))),
+               "abweichend")
+        pruefe("laedt sie, aber die Datei fehlt: fehlt",
+               W.bauteile_stand(bt_vortrag("f", ["kern/bauteile.js"])), "fehlt")
+        pruefe("laedt keine: fehlt (aelterer Vortrag)",
+               W.bauteile_stand(bt_vortrag("g", ["../kern/helfer.js", "folien.js"])), "fehlt")
+        pruefe("laedt eine von anderswo: abweichend",
+               W.bauteile_stand(bt_vortrag("h", ["../gemeinsam/bauteile.js"])), "abweichend")
+        pruefe("mit ?w= dahinter: aktuell",
+               W.bauteile_stand(bt_vortrag("i", ["../kern/bauteile.js?w=1"])), "aktuell")
+        o = bt_vortrag("j", [])
+        io.open(os.path.join(o, "index.html"), "w", encoding="utf-8").write(
+            '<script src="../kern/bauteile.js"></script>')
+        pruefe("schlichtes <script src>: aktuell", W.bauteile_stand(o), "aktuell")
+        pruefe("ohne index.html: fehlt", W.bauteile_stand(os.path.join(bt, "gibtsnicht")), "fehlt")
+
         print("== Start: Name oder Pfad")
         pruefe("ein Name neben kern/", W.ordner_zum_start("vorlage"), echt)
         pruefe("ein Ordner ohne index.html ist ein Projekt", W.ordner_zum_start(leer), leer)

@@ -1130,6 +1130,16 @@
     return (vorschauNamenStand[name] || []).slice();
   }
 
+  /* Die Bauteile (Fahrplan 7): Was das Modell ueber sie erfaehrt, kommt aus
+     der bauteile.js der Werkstatt selbst - nie aus der Vorschau, deren
+     Nachrichten eine Folie faelschen koennte. Ob der Vortrag dieselbe laedt,
+     sagt das Gehaeuse (lage().bauteile: aktuell, fehlt, abweichend). */
+  var bauteileStand = '';
+  function bauteileFuerKi() {
+    if (bauteileStand !== 'aktuell' || !window.BAUTEIL || typeof BAUTEIL.beschreibungen !== 'function') return [];
+    try { return BAUTEIL.beschreibungen(); } catch (e) { return []; }
+  }
+
   function kiAnfrage(wunsch) {
     return KI.anfrageBauen({
       quelltext: quelltext,
@@ -1139,6 +1149,7 @@
       anleitung: anleitungMd,
       helfer: vorschauNamen('H'),
       bilder: vorschauNamen('BILD'),
+      bauteile: bauteileFuerKi(),
       bisher: kiBisher,
       // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
       // und sagt dem Modell nichts
@@ -1504,7 +1515,7 @@
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
     var lage = {
       quelltext: quelltext, folieNr: jetzt, wunsch: text,
-      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD')
+      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi()
     };
     var warte = chatSagen('es', kiStand.modell + ' denkt nach … (' + zahl(anfrage.zeichen) +
                           ' Zeichen gesendet)');
@@ -2694,7 +2705,7 @@
   function bauRollen() { E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight; }
 
   function bauOrt() {
-    return { helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD') };
+    return { helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi() };
   }
 
   /* ------------------------------------------------------ 1. Gliederung */
@@ -2859,6 +2870,7 @@
     var ort = bauOrt();
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
+                                     bauteile: ort.bauteile,
                                      lesen: lesenAn(), bisher: bisher || '' });
     sendezeileAus(anfrage, true);
     bau.lauf.innerHTML = '';
@@ -2871,12 +2883,17 @@
       f.nutzung = nutzungDazu(f.nutzung, r.nutzung);
       f.ms = (f.ms || 0) + (Date.now() - t0);
       if (!r.ok) return fehlschlag(r.fehler || 'Keine Antwort.');
-      var p = BAU.foliePruefen(r.antwort, { helfer: ort.helfer, bilder: ort.bilder, gliederung: bau, nr: i,
+      var p = BAU.foliePruefen(r.antwort, { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
+                                           gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });
       if (p.fehler) return fehlschlag(p.fehler);
       return HOST.probe(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1).then(function (pr) {
         var befund = probeBefund(pr, 0);
         if (befund.art === 'schlecht') return fehlschlag('Probelauf: ' + befund.text);
+        // Ein Bauteil mit falschen Optionen zeigt einen Befund statt sich selbst -
+        // einmal mit dem Grund noch einmal fragen (Fahrplan 7)
+        var btFehler = (pr.fehler || []).map(String).filter(function (z) { return /^Bauteil /.test(z); });
+        if (btFehler.length && versuch === 0) return fehlschlag('Probelauf: ' + btFehler.join(' · '));
         f.status = 'fertig';
         f.objekt = p.objekt;
         f.antwort = p.antwort;
@@ -3018,7 +3035,8 @@
     }
     var durchgefallen = gewaehlt.filter(function (f) {
       var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
-                               { helfer: ort.helfer, bilder: ort.bilder, gliederung: bau, nr: 0, wunsch: '' });
+                               { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
+                                 gliederung: bau, nr: 0, wunsch: '' });
       if (p.fehler || p.objekt !== f.objekt) {
         f.status = 'fehler';
         f.befund = p.fehler || 'Das Objekt hat nicht die geprüfte Form.';
@@ -3124,7 +3142,8 @@
           if (!f.warFertig) return;
           delete f.warFertig;
           var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
-                                   { helfer: ort.helfer, bilder: ort.bilder, gliederung: { folien: [] }, nr: 0 });
+                                   { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
+                                     gliederung: { folien: [] }, nr: 0 });
           if (!p.fehler && p.objekt === f.objekt) {
             f.status = 'fertig';
             f.befund = 'aus dem Zwischenstand - Bild neu erzeugen';
@@ -3151,6 +3170,7 @@
   if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
     HOST.lage().then(function (l) {
       projektName = l.projekt || l.name || '';
+      bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       sendezeileSetzen();
       E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;
