@@ -46,6 +46,8 @@ DIST = os.path.join(WURZEL, "dist")
 SPERRE = os.path.join(HIER, "zip_bauen.sperre")
 PAKETE = ["anthropic"]                 # pypdf kommt mit Fahrplan 5b dazu
 ZEIT = (2026, 1, 1, 0, 0, 0)           # fester Zeitstempel im Zip
+PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 samt Ziel)
+DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
 
 # Was aus dem Repository mitgeht - und was nie
 MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "kern/", "vorlage/",
@@ -179,12 +181,31 @@ def bauen():
     if len(pth) != 1:
         raise SystemExit("[zip] Keine ._pth-Datei im Embeddable-Python gefunden.")
     zeilen = dateien[pth[0]].decode("utf-8").splitlines()
-    dateien[pth[0]] = ("\r\n".join(zeilen + ["Lib\\site-packages"]) + "\r\n").encode("utf-8")
+    dateien[pth[0]] = ("\r\n".join(zeilen + ["pakete.zip", "Lib\\site-packages"]) + "\r\n").encode("utf-8")
+    # Reine Python-Pakete gebuendelt in python/pakete.zip (zipimport, Standard):
+    # anthropic allein bringt ueber 3000 Dateien mit, Pfade bis 160 Zeichen -
+    # der Explorer scheiterte am Auspacken (260 Zeichen), und der erste Start
+    # dauerte 38 s, weil der Virenscanner jede Datei prueft. Pakete mit
+    # Erweiterungsmodulen (.pyd: pydantic_core, jiter) laedt Python nicht aus
+    # einem Zip - die bleiben als Ordner in Lib/site-packages.
+    gebuendelt = {}
     for rad in sorted(os.listdir(raeder)):
         with zipfile.ZipFile(os.path.join(raeder, rad)) as z:
-            for n in z.namelist():
-                if not n.endswith("/") and "__pycache__" not in n:
+            namen = [n for n in z.namelist() if not n.endswith("/") and "__pycache__" not in n]
+            binaer = any(n.lower().endswith((".pyd", ".dll", ".so")) for n in namen)
+            for n in namen:
+                if binaer:
                     dateien["Slidewright/python/Lib/site-packages/" + n] = z.read(n)
+                else:
+                    gebuendelt[n] = z.read(n)
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name in sorted(gebuendelt):
+            info = zipfile.ZipInfo(name, ZEIT)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, gebuendelt[name])
+    dateien["Slidewright/python/pakete.zip"] = puffer.getvalue()
 
     dateien["Slidewright/Slidewright.cmd"] = (
         "@echo off\r\n"
@@ -220,7 +241,17 @@ def pruefen(zipdatei):
     fehler = []
     try:
         with zipfile.ZipFile(zipdatei) as z:
+            namen = [n for n in z.namelist() if not n.endswith("/")]
             z.extractall(tmp)
+        # Der Explorer packt nach …\Downloads\<Zipname>\ aus, Windows erlaubt
+        # 260 Zeichen: 120 im Zip lassen fuer den Ort davor genug Platz
+        laengster = max(namen, key=len)
+        melden("Dateien: %d, laengster Pfad: %d Zeichen (%s)" % (len(namen), len(laengster), laengster))
+        if len(laengster) > PFAD_MAX:
+            fehler.append("Pfad mit %d Zeichen im Zip (hoechstens %d): %s" % (len(laengster), PFAD_MAX, laengster))
+        if len(namen) > DATEIEN_MAX:
+            fehler.append("%d Dateien im Zip (hoechstens %d) - liegt ein Paket nicht in pakete.zip?"
+                          % (len(namen), DATEIEN_MAX))
         programm = os.path.join(tmp, "Slidewright")
         vorher = {p: sha256(os.path.join(d, p)) for d, _, fs in os.walk(programm) for p in fs}
         py = os.path.join(programm, "python", "python.exe")
