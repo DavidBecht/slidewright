@@ -375,9 +375,13 @@ danach fragt; ebenso eine Einzeldatei.
   Vorabend). Jetzt meldet sich die Hülle alle 20 s (`/api/leben`) und beim
   Schließen ab (`/api/tschuess`, `sendBeacon`); ein Neuladen meldet sich
   sofort wieder. Der Dienst endet 8 s nach dem Abschied ohne neues Zeichen,
-  nach 5 min ohne jedes Zeichen (ein verstecktes Fenster meldet sich nur
-  noch etwa 1/min), oder wenn sich nach 10 min nie ein Fenster gemeldet
-  hat. Nur, wenn er selbst ein Fenster geöffnet hat — `--kein-fenster`
+  nach 30 min ohne jedes Zeichen und ohne jede Anfrage der Oberfläche, oder
+  wenn sich nach 10 min nie ein Fenster gemeldet hat — **nie aus Stille,
+  solange eine Runde läuft**. Der Grund steht in `werkstatt.log` im
+  Benutzerordner. (0.6.2 hatte 5 min und zählte nur die Hülle: Ein Bau
+  brach mittendrin ab, „Zwischenstand nicht gesichert: failed to fetch“ —
+  vermutlich fror Edge das Fenster im Hintergrund ein. Ist der Dienst weg,
+  sagt die Oberfläche jetzt, was zu tun ist, statt „Failed to fetch“.) Nur, wenn er selbst ein Fenster geöffnet hat — `--kein-fenster`
   (alle Prüfungen) bleibt, wie es war. Geprüft in `pruefe_werkstatt.py`
   (`sollte_enden` an den Rändern) und `pruefe_reiter.py` (echte Hülle,
   Neuladen, Schließen).

@@ -24,6 +24,12 @@
     var frage = '?vortrag=' + encodeURIComponent(vortrag) +
                 '&t=' + encodeURIComponent(token) + (zusatz || '');
     return fetch('/api/' + pfad + frage, einstellungen)
+      // Nur ein Netzfehler landet hier (der Dienst ist weg) - statt
+      // „Failed to fetch“ ein Satz, was zu tun ist
+      .catch(function () {
+        throw new Error('Die Werkstatt im Hintergrund antwortet nicht mehr. Slidewright neu starten — ' +
+                        'was gesichert ist, bleibt, und ein unterbrochener Bau lässt sich fortsetzen.');
+      })
       .then(function (r) {
         if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.status); });
         return r;

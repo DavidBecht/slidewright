@@ -1,5 +1,16 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Behoben: Ein Bau brach mittendrin ab
+
+0.6.2 beendete die Werkstatt, wenn sich ihr Fenster 5 Minuten nicht
+meldete — auch mitten im Bau eines Vortrags („Zwischenstand nicht
+gesichert: failed to fetch“). Jetzt beendet sie sich nie, solange eine
+Anfrage ans Modell läuft, und wartet sonst 30 Minuten. Ist sie doch weg,
+steht da, was zu tun ist; ein unterbrochener Bau lässt sich nach dem
+Neustart fortsetzen.
+
 ## 0.6.2 — 27. November 2026
 
 ### Behoben: Die Werkstatt lief nach dem Schließen weiter

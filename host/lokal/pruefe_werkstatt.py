@@ -527,11 +527,28 @@ def main():
     pruefe("Abschied vor 8 s, kein neues Zeichen: endet", E(108, 90, 100, 0), "Fenster geschlossen")
     pruefe("Abschied, dann wieder ein Zeichen (Neuladen): bleibt", E(130, 101, 100, 0), None)
     pruefe("Abschied ohne je ein Zeichen: endet", E(108, None, 100, 0), "Fenster geschlossen")
-    pruefe("letztes Zeichen vor 299 s: bleibt (versteckt meldet sich das Fenster nur 1/min)",
-           E(399, 100, None, 0), None)
-    pruefe("letztes Zeichen vor 300 s: endet", E(400, 100, None, 0), "kein Lebenszeichen mehr")
+    pruefe("letztes Zeichen vor 1799 s: bleibt (eingefroren meldet sich ein Fenster lange nicht)",
+           E(1899, 100, None, 0), None)
+    pruefe("letztes Zeichen vor 1800 s: endet", E(1900, 100, None, 0), "kein Lebenszeichen mehr")
+    pruefe("Fenster still, aber die Oberflaeche arbeitet (Bau fragt nach): bleibt",
+           E(1900, 100, None, 0, arbeit=1800), None)
+    pruefe("eine Runde laeuft: endet nie aus Stille (0.6.2 brach so einen Bau ab)",
+           E(99999, 100, None, 0, arbeitet=True), None)
+    pruefe("... aber ein geschlossenes Fenster beendet auch eine laufende Runde",
+           E(108, 90, 100, 0, arbeitet=True), "Fenster geschlossen")
+    pruefe("eine Anfrage, die beim Schliessen noch unterwegs war, haelt nicht auf",
+           E(108, 90, 100, 0, arbeit=105), "Fenster geschlossen")
     pruefe("nie ein Zeichen, 600 s: endet", E(600, None, None, 0), "das Fenster hat sich nie gemeldet")
     pruefe("nie ein Zeichen, 599 s: bleibt", E(599, None, None, 0), None)
+    pruefe("... ausser die Oberflaeche hat schon gearbeitet", E(700, None, None, 0, arbeit=650), None)
+    W.ende_protokollieren("Probe")
+    logdatei = os.path.join(W.S.ordner(), "werkstatt.log")
+    pruefe("der Grund steht in werkstatt.log im Benutzerordner, mit Fassung",
+           os.path.isfile(logdatei) and ("Slidewright %s  beendet: Probe" % W.VERSION)
+           in io.open(logdatei, encoding="utf-8").read(), True)
+    io.open(logdatei, "w", encoding="utf-8").write("x" * 70_000)
+    W.ende_protokollieren("Probe 2")
+    pruefe("... und bleibt klein", os.path.getsize(logdatei) < 40_000, True)
 
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
