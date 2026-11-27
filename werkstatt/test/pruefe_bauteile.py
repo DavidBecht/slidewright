@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -450,6 +450,162 @@ def export(b, tmp):
     pruefe("im Druck der Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
 
 
+KLASSEN_FOLIEN = r"""(function () {
+  var folien = [];
+  var CHARAKTER = ['skinparam classAttributeIconSize 0', 'scale 0.8', '@startuml',
+    'abstract class Charakter {', '    + Name<+get>: string', '    + Gesundheit<+get>: int', '    - geheim: int',
+    '    + Angreifen(gegner: Charakter, schaden: int)', '    + Heilen(punkte: int)', '}',
+    'class Krieger {', '    - ruestungspunkte: int', '    + Decken()', '}',
+    'class Heiler {', '    - heilungspunkte: int', '    + Heilen(punkte: int)', '}',
+    'Charakter <|-- Krieger', 'Charakter <|-- Heiler', '@enduml'].join('\n');
+  var INTERFACES = ['abstract Character {', '  + Move()', '  + {abstract} SpecialAction()', '}',
+    'interface IFlyable {', '  + Fly()', '}',
+    'class Mage extends Character, IFlyable {', '  + SpecialAction()', '  + Fly()', '}',
+    'class Fisch implements IFlyable {', '  + Schwimmen()', '}'].join('\n');
+  // 1: die Charakter-Hierarchie aus dem Skriptum, Klick fuer Klick
+  folien.push({ titel: 'Charakter', inhalt: function () { return BAUTEIL.klassen({ plantuml: CHARAKTER,
+    belege: [{ klasse: 'Heiler', hat: 'Gesundheit', erwartet: true }, { klasse: 'Krieger', hat: 'geheim', erwartet: false },
+             { klasse: 'Krieger', erbtVon: 'Charakter', erwartet: true }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt, fuss: 'Quelle' });
+  // 2: Interfaces, alles auf einmal
+  folien.push({ titel: 'Interfaces', inhalt: function () { return BAUTEIL.klassen({ plantuml: INTERFACES, aufbau: false }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt, fuss: 'Quelle' });
+  // 3: falscher Beleg
+  folien.push({ titel: 'Beleg', inhalt: function () { return BAUTEIL.klassen({ plantuml: CHARAKTER,
+    belege: [{ klasse: 'Krieger', hat: 'Heilen()', erwartet: false }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def klassen(b, tmp):
+    print("")
+    print("== BAUTEIL.klassen (UML aus PlantUML, 27. November 2026)")
+    ort = os.path.join(tmp, "klassen")
+    os.makedirs(ort)
+    seite = testvortrag(ort, KLASSEN_FOLIEN)
+    laden(b, url(seite, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    fehlerliste = prueffehler(b)
+    pruefe("der falsche Beleg wird nachgerechnet: Krieger erbt Heilen() (oeffentlich)",
+           "Beleg „Krieger hat Heilen()“: erwartet nein, laut Diagramm ja" in fehlerliste, fehlerliste)
+    pruefe("... und sonst keine Meldung", len([z for z in fehlerliste.splitlines() if z.strip()]) == 1, fehlerliste)
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Schritte: eine Klasse je Klick, die erste steht schon (3 Klassen = 2 Klicks)", bf[0]["schritte"] == 2, bf[0])
+    pruefe("aufbau: false - keine Schritte", bf[1]["schritte"] == 0, bf[1])
+    pruefe("passt auf die Buehne und ragt nirgends hinein",
+           all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:2]), bf[:2])
+    pruefe("kein Bauteil vergibt eine id",
+           b.js("document.querySelectorAll('.bauteil-klassen [id]').length") == 0)
+
+    # Lesen und Pruefen ohne Zeichnen: was ist ein Befund, was nicht
+    def p(text, extra=""):
+        return b.js("BAUTEIL.pruefen('klassen', Object.assign({plantuml: %s}, %s))"
+                    % (json.dumps(text), extra or "{}"))
+    pruefe("ein Diagramm aus dem Skriptum geht durch",
+           p("@startuml\nclass A {\n  + x: int\n  --\n  + f()\n}\nclass B extends A\nnote right\n  Text\nend note\n@enduml") == [])
+    pruefe("Unbekanntes mit Zeilennummer", p("class A {\n}\npackage foo") == ["Zeile 3: „package foo“ wird nicht unterstützt"],
+           p("class A {\n}\npackage foo"))
+    pruefe("Beziehung zu einer Klasse, die es nicht gibt",
+           p("class A {\n}\nA <|-- B") == ["Zeile 3: Klasse „B“ ist nirgends als class/interface angelegt"],
+           p("class A {\n}\nA <|-- B"))
+    pruefe("Vererbung im Kreis",
+           p("class A extends B\nclass B extends A") == ["Vererbung im Kreis: A → B → A"],
+           p("class A extends B\nclass B extends A"))
+    pruefe("doppelte Klasse", "Zeile 2: Klasse „A“ steht doppelt" in p("class A\nclass A"), p("class A\nclass A"))
+    pruefe("offene Klammer", p("class A {\n  + x: int") == ["Klasse „A“: die schließende } fehlt"],
+           p("class A {\n  + x: int"))
+    neun = "\n".join("class K%d" % i for i in range(9))
+    pruefe("mehr als 8 Klassen", p(neun) == ["höchstens 8 Klassen (sind 9) - auf zwei Folien aufteilen"], p(neun))
+    acht = "\n".join("class K%d" % i for i in range(8))
+    pruefe("genau 8 Klassen gehen", p(acht) == [], p(acht))
+    pfeile = 'class A\nclass B\nA <|.. B\nB ..|> A\nA "1" *-- "0..*" B : hat\nA o-- B\nA --> B\nA ..> B\nA -- B'
+    pruefe("Pfeile: <|.. ..|> *-- o-- --> ..> -- mit Vielfachheit und Text", p(pfeile) == [], p(pfeile))
+    pruefe("ein unbekannter Pfeil ist ein Befund", p("class A\nclass B\nA <=> B") != [], p("class A\nclass B\nA <=> B"))
+    pruefe("Belege: hat ueber zwei Stufen, mit Klammern",
+           p("class A {\n + f()\n}\nclass B extends A\nclass C extends B",
+             "{belege: [{klasse: 'C', hat: 'f()', erwartet: true}, {klasse: 'C', erbtVon: 'A', erwartet: true}]}") == [])
+    pruefe("Belege: genau eines von hat und erbtVon",
+           p("class A", "{belege: [{klasse: 'A', erwartet: true}]}") == ["Beleg zu „A“: genau eines von hat und erbtVon"])
+    pruefe("Belege: privat geerbt heisst nicht hat",
+           p("class A {\n - x: int\n}\nclass B extends A", "{belege: [{klasse: 'B', hat: 'x', erwartet: false}]}") == [])
+    pruefe("Namen wie toString gelten nicht als Klasse",
+           p("class A\nA <|-- toString") == ["Zeile 2: Klasse „toString“ ist nirgends als class/interface angelegt"],
+           p("class A\nA <|-- toString"))
+
+    print("")
+    print("== klassen: Schritte rein, Bedienung")
+    sichtbar = ("Array.prototype.map.call(document.querySelectorAll('.folie')[0].querySelectorAll('[data-bt-teil^=c]'),"
+                " function (g) { return g.getAttribute('opacity'); }).join()")
+    laden(b, url(seite, "", "#1.0"))
+    pruefe("Schritt 0: nur die Basisklasse", b.js(sichtbar) == "1,0,0", b.js(sichtbar))
+    laden(b, url(seite, "", "#1.1"))
+    frisch = stand(b, 1)
+    pruefe("Schritt 1: dazu die erste Unterklasse", b.js(sichtbar) == "1,1,0", b.js(sichtbar))
+    gehe(b, 1, 2)
+    gehe(b, 1, 1)
+    pruefe("Schritt 1 nach vor und zurueck wie frisch", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.2"))
+    vorher = b.js("location.hash")
+    unterkante = "Math.round(document.querySelectorAll('.folie')[0].querySelector('.bauteil').getBoundingClientRect().bottom)"
+    unten0 = b.js(unterkante)
+    heiler = "document.querySelectorAll('.folie')[0].querySelector('[data-bt-teil=c2]')"
+    x, y = mitte(b, heiler)
+    klick(b, x, y)
+    b.ruhe(0.4)
+    textwahl = "document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=text]').textContent"
+    text = b.js(textwahl % 0)
+    pruefe("Heiler angeklickt: geerbt, ueberschrieben, privat - gerechnet aus dem Diagramm",
+           "geerbt: Name, Gesundheit, Angreifen()" in text and "überschreibt: Heilen() aus Charakter" in text and
+           "nicht zugreifbar: geheim" in text, text)
+    pruefe("... und blaettert nicht weiter", b.js("location.hash") == vorher, b.js("location.hash"))
+    # Der Text darunter wurde vier Zeilen laenger und schob die Bedienung aus
+    # der Buehne - jetzt hat er eine feste Hoehe
+    pruefe("... und nichts springt: das Bauteil bleibt gleich hoch", b.js(unterkante) == unten0, (unten0, b.js(unterkante)))
+    pruefe("... Krieger tritt zurueck",
+           b.js("document.querySelectorAll('.folie')[0].querySelector('[data-bt-teil=c1]').getAttribute('opacity')") == "0.3")
+    haken = "document.querySelectorAll('.folie')[0].querySelector('[data-bt-aussen]')"
+    x, y = mitte(b, haken)
+    klick(b, x, y)
+    b.ruhe(0.4)
+    text = b.js(textwahl % 0)
+    pruefe("von aussen: privat ist weg aus den Listen und wird genannt",
+           "von außen nicht sichtbar: heilungspunkte" in text and "eigen: heilungspunkte" not in text, text)
+    blass = b.js("document.querySelectorAll('.folie')[0].querySelector('[data-bt-teil=c2] [data-bt-glied=\"0\"]')"
+                 ".getAttribute('opacity')")
+    pruefe("... und das private Feld verblasst im Kasten", blass == "0.18", blass)
+    gehe(b, 2, 0)
+    gehe(b, 1, 2)
+    pruefe("neu aufgeschlagen: keine Wahl, kein Haken mehr",
+           b.js("document.querySelectorAll('.folie')[0].querySelector('[data-bt-teil=c1]').getAttribute('opacity')") == "1"
+           and not b.js(haken + ".checked"))
+    gehe(b, 2, 0)
+    mage = "document.querySelectorAll('.folie')[1].querySelector('[data-bt-teil=c2]')"
+    x, y = mitte(b, mage)
+    klick(b, x, y)
+    b.ruhe(0.4)
+    text = b.js(textwahl % 1)
+    pruefe("Mage: erbt, implementiert, ueberschreibt die abstrakte Methode, erfuellt Fly() aus dem Interface",
+           "erbt von Character" in text and "implementiert IFlyable" in text and
+           "überschreibt: SpecialAction() aus Character" in text and
+           "erfüllt das Interface: Fly() aus IFlyable" in text and "eigen:" not in text, text)
+    fisch = "document.querySelectorAll('.folie')[1].querySelector('[data-bt-teil=c3]')"
+    x, y = mitte(b, fisch)
+    klick(b, x, y)
+    b.ruhe(0.4)
+    text = b.js(textwahl % 1)
+    pruefe("Fisch erfuellt das Interface nicht: das wird gezeigt",
+           "fehlt - das Interface verlangt es: Fly() aus IFlyable" in text, text)
+    gestrichelt = b.js("Array.prototype.map.call(document.querySelectorAll('.folie')[1].querySelectorAll("
+                       "'[data-bt-teil^=r] [data-bt-linie]'), function (l) {"
+                       " return l.getAttribute('stroke-dasharray') || '-'; }).join()")
+    pruefe("Klasse extends Interface: gestrichelt (Realisierung), Klasse extends Klasse: durchgezogen",
+           gestrichelt == "-,7 5,7 5", gestrichelt)
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+
 UEBERLAPP_FOLIEN = r"""(function () {
   var folien = [];
   function kasten(h) { return '<div style="height:' + h + 'px;width:400px;background:#ccd"></div>'; }
@@ -497,6 +653,7 @@ def main():
         with Browser(breite=1280, hoehe=720) as b:
             galerie(b)
             ueberlappung(b, tmp)
+            klassen(b, tmp)
             testfolien(b, tmp)
             export(b, tmp)
     finally:

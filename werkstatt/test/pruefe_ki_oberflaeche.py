@@ -773,7 +773,7 @@ def main():
             b.warte("!document.getElementById('schaufenster').hidden", 5)
             wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#sf-liste button'),"
                         "function (k) { return k.dataset.bauteil; })")
-            pruefe("die Bibliothek nennt jedes Bauteil", wahl == ["automat", "latenz", "zeitstrahl"], wahl)
+            pruefe("die Bibliothek nennt jedes Bauteil", wahl == ["automat", "klassen", "latenz", "zeitstrahl"], wahl)
             pruefe("... mit Zweck, das erste gewaehlt und im Fokus",
                    "Zustandsautomat" in b.js("document.querySelector('#sf-liste .bt-zweck').textContent") and
                    b.js("document.activeElement === document.querySelector('#sf-liste button') && "
@@ -787,9 +787,9 @@ def main():
             pruefe("die Spielflaeche zeigt das Beispiel des Automaten", True)
             # Pfeil nach unten in der Liste: das naechste Bauteil
             b.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}))")
-            b.warte("__sf.some(function (d) { return d.sw === 'stand' && /erste Anfrage/.test(d.titel || ''); })", 15)
+            b.warte("__sf.some(function (d) { return d.sw === 'stand' && /Motorrad/.test(d.titel || ''); })", 15)
             pruefe("Pfeil runter: das naechste Bauteil, die Spielflaeche folgt",
-                   b.js("document.querySelector('#sf-liste button[data-bauteil=latenz]').getAttribute('aria-selected')") == "true")
+                   b.js("document.querySelector('#sf-liste button[data-bauteil=klassen]').getAttribute('aria-selected')") == "true")
             b.js("document.querySelector('#sf-liste button[data-bauteil=zeitstrahl]').click()")
             b.warte("__sf.some(function (d) { return d.sw === 'stand' && /Python erwachsen/.test(d.titel || ''); })", 15)
             stand0 = b.js("__sf.filter(function (d) { return d.sw === 'stand'; }).pop()")

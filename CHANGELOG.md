@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+### Neu: `BAUTEIL.klassen` — UML-Klassendiagramme aus PlantUML
+
+Ein Klassendiagramm, wie es im Skriptum als PlantUML steht, wird zum
+Bauteil: Basisklassen oben, Klick für Klick eine Klasse dazu. Eine Klasse
+anklicken zeigt, was sie selbst hat, was sie erbt, was sie überschreibt
+und ob sie ein Interface erfüllt; ein Haken zeigt nur, was von außen
+sichtbar ist. Alles wird aus dem Diagramm gerechnet. Was das Bauteil
+nicht versteht, meldet es mit Zeilennummer.
+
+### Behoben: Schrift in Bauteilen war immer 13 px
+
+Größen und Hervorhebungen von Beschriftungen in Automat, Zeitstrahl und
+Latenz kamen nie an. Jetzt stimmen sie; die Bauteile sind deutlich
+besser lesbar. Ältere Vorträge bekommen das über „kern/ aktualisieren“.
+
 ### Neu: Die Bauteilbibliothek zum Ausprobieren
 
 Der Knopf *Bauteile* in der Kopfleiste blendet über der Bühne alle
