@@ -1539,3 +1539,7 @@ body.huelle {
 .bzeile .bquelle.an { color: var(--primaer); }
 .bzeile.quelle .btext { color: var(--tinte); }
 .baum .bhinweis { font-size: 12px; color: var(--leise); padding: 3px 0; }
+
+/* Mehrere Folien zugleich im Bau: je eine Wartezeile mit Titel */
+.karte-bau .baulauf .wartet + .wartet { margin-top: 6px; }
+.karte-bau .wartetitel { font-size: 12px; color: var(--tinte-weich); margin-bottom: 2px; }

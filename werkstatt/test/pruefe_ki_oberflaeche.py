@@ -531,9 +531,11 @@ def main():
             hoch = lambda t: ("{\n    titel: '%s',\n    inhalt: '%s',\n    notizen: 'Sprechzettel %s'\n  }"
                               % (t, "".join("<p class=\"lead\">%s, Zeile %d</p>" % (t, k) for k in range(30)), t))
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
+                "warte": 1.5,
                 "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining", "folien": [
                     {"titel": "Pipelining", "kernaussage": "Worum es geht.", "quellen": []},
-                    {"titel": "Fuenf Stufen", "kernaussage": "Die Stufen.", "quellen": ["skript/kapitel.md"]},
+                    {"titel": "Fuenf Stufen", "kernaussage": "Die Stufen.",
+                     "quellen": ["skript/kapitel.md (Zeilen 2-3)"]},
                     {"titel": "Kaputt", "kernaussage": "Diese scheitert.", "quellen": []},
                     {"titel": "Schluss", "kernaussage": "Merken.", "quellen": []}]},
                 "folien": {
@@ -556,9 +558,10 @@ def main():
             b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag zu skript/kapitel.md, 15 Minuten';"
                  "document.getElementById('b-bau').click()")
             b.warte("document.querySelectorAll('.karte-bau .gliederung li').length === 4", 30)
-            pruefe("die Gliederung: vier Folien, bearbeitbar, Quellen mit Lesestand",
+            pruefe("die Gliederung: vier Folien, bearbeitbar, Quellen mit Lesestand und Zeilenbereich",
                    b.js("document.querySelector('.karte-bau .gliederung li:nth-child(2) .gquellen').textContent")
-                   == "skript/kapitel.md")
+                   == "skript/kapitel.md (Zeilen 2-3)",
+                   b.js("document.querySelector('.karte-bau .gliederung li:nth-child(2) .gquellen').textContent"))
             pruefe("... und die Leseliste der Gliederung steht dabei",
                    b.js("!!document.querySelector('.karte-bau .baulauf .leseliste')"))
             lz = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .baulauf .leseliste li'),"
@@ -589,6 +592,14 @@ def main():
             welt.nachschlagen([])
             b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
                  " return /^Folien bauen/.test(x.textContent); })[0].click()")
+            # Mehrere Folien zugleich: erst die erste allein (Vorbild), dann bis zu drei
+            zugleich, frist = 0, time.time() + 40
+            while time.time() < frist:
+                zugleich = max(zugleich, b.js("document.querySelectorAll('.karte-bau .baulauf .wartet').length"))
+                if zugleich >= 2:
+                    break
+                time.sleep(0.1)
+            pruefe("mehrere Folien werden zugleich gebaut", zugleich >= 2, zugleich)
             b.warte("document.querySelectorAll('.karte-bau .bauliste li').length === 4 && "
                     "!document.querySelector('.karte-bau .bau-laeuft, .karte-bau .bau-offen') && "
                     "Array.prototype.some.call(document.querySelectorAll('.karte-bau button'), function (x) {"
@@ -605,6 +616,9 @@ def main():
             pruefe("zu hoch, zweiter Versuch scheitert: der erste bleibt, mit beiden Gruenden",
                    "warn" in befunde[1][0] and "aus der Bühne" in befunde[1][1] and
                    "zweiter Versuch" in befunde[1][1] and "H.erfunden" in befunde[1][1], befunde[1])
+            auftrag2 = io.open(welt.mitschrift + ".2", encoding="utf-8").read()
+            pruefe("Folie 2 soll nur ihren Abschnitt lesen (Zeilen aus der Gliederung, bis_zeile)",
+                   "skript/kapitel.md (Zeilen 2-3)" in auftrag2 and "bis_zeile" in auftrag2, auftrag2[-500:])
             stand_zeile = b.js("document.querySelector('.karte-bau .baustand').textContent")
             pruefe("die Summenzeile nennt die Folie mit Befund",
                    "3 von 4 Folien fertig, 1 davon mit Befund" in stand_zeile, stand_zeile)

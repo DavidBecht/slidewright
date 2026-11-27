@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Geändert: Ein Vortrag baut sich schneller
+
+Drei Folien entstehen jetzt zugleich statt nacheinander; die erste baut
+allein und ist das Vorbild der übrigen. Und eine Folie liest nur noch den
+Abschnitt des Skriptums, den die Gliederung ihr nennt, statt das ganze
+Skriptum jedes Mal neu.
+
 ### Geändert: Der Chat ist ruhiger
 
 Beim Bau eines Vortrags steht je Folie eine Zeile — ein Klick klappt

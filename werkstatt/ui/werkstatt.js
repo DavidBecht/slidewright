@@ -3223,7 +3223,7 @@
   }
 
   function quellenText(f) {
-    return f.quellen.length ? f.quellen.map(function (q) { return q.pfad + (q.gelesen ? '' : ' ?'); }).join(', ') : '—';
+    return f.quellen.length ? f.quellen.map(function (q) { return BAU.quelleText(q) + (q.gelesen ? '' : ' ?'); }).join(', ') : '—';
   }
 
   function gliederungZeigen() {
@@ -3301,8 +3301,24 @@
     bauUebersicht();
     var offen = bau.folien.map(function (f, i) { return i; })
       .filter(function (i) { return bau.folien[i].status === 'offen' || bau.folien[i].status === 'fehler'; });
-    (function weiter(k) {
-      if (bau.stopp || k >= offen.length) {
+    // Mehrere Folien zugleich (Nutzer, 27. November 2026: „das Bauen dauert
+    // zu lange“). Die erste offene baut allein - sie ist das Vorbild für Ton
+    // und Aufbau der übrigen (sie bekommen die nächste fertige davor als
+    // <vorige>). Danach BAU_ZUGLEICH auf einmal: so viele Runden lässt der
+    // Dienst zu (RUNDEN_ZUGLEICH, wegen der sechs Verbindungen je Herkunft).
+    var naechste = 0, laufend = 0;
+    function eins(i) {
+      laufend++;
+      folieBauen(i, 0).then(function () {
+        laufend--;
+        bauSichern();
+        bauUebersicht();
+        weiter();
+      });
+    }
+    function weiter() {
+      if (bau.stopp || naechste >= offen.length) {
+        if (laufend) return;
         bau.laeuft = false;
         bauLaeuft(false);
         bau.kopf.textContent = bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
@@ -3310,15 +3326,27 @@
         bauUebersicht();
         return;
       }
-      folieBauen(offen[k], 0).then(function () { bauSichern(); bauUebersicht(); weiter(k + 1); });
-    })(0);
+      var grenze = naechste === 0 ? 1 : BAU_ZUGLEICH;
+      while (laufend < grenze && naechste < offen.length && !bau.stopp) eins(offen[naechste++]);
+    }
+    weiter();
+  }
+
+  var BAU_ZUGLEICH = 3;
+
+  /** Welche Folien gerade gebaut werden - für die Kopfzeile der Karte. */
+  function bauKopfLaufend() {
+    var nr = [];
+    bau.folien.forEach(function (f, i) { if (f.status === 'laeuft') nr.push(i + 1); });
+    if (!nr.length) return;
+    bau.kopf.textContent = (nr.length === 1 ? 'Baue Folie ' : 'Baue Folien ') + nr.join(', ') + ' von ' +
+      bau.folien.length + ' …';
   }
 
   function folieBauen(i, versuch, bisher) {
     var f = bau.folien[i];
     f.status = 'laeuft';
-    bau.kopf.textContent = 'Folie ' + (i + 1) + ' von ' + bau.folien.length + ': „' + f.titel + '“' +
-      (versuch ? ' (zweiter Versuch)' : '') + ' …';
+    bauKopfLaufend();
     bauUebersicht();
     var vorige = '';
     for (var j = i - 1; j >= 0; j--) if (bau.folien[j].status === 'fertig') { vorige = bau.folien[j].objekt; break; }
@@ -3328,12 +3356,19 @@
                                      bauteile: ort.bauteile, quellen: quellen,
                                      lesen: lesenAn(), bisher: bisher || '' });
     sendezeileAus(anfrage, true);
-    bau.lauf.innerHTML = '';
+    // Je laufende Folie eine Wartezeile - mehrere laufen zugleich
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
-    bau.warte = warte;
+    warte.appendChild(el('div', 'wartetitel', 'Folie ' + (i + 1) + ': ' + f.titel + (versuch ? ' (zweiter Versuch)' : '')));
     var t0 = Date.now();
     return modellFragen(anfrage, warte, { bau: bau.nr }).then(function (r) {
       warte.remove();
+      // Der Dienst laesst nur so viele Runden zu - ist gerade eine in einem
+      // anderen Reiter dazwischengekommen: kurz warten, derselbe Versuch
+      if (!r.ok && /Es laufen schon/.test(r.fehler || '') && !bau.stopp) {
+        return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () {
+          return folieBauen(i, versuch, bisher);
+        });
+      }
       f.gelesen = (f.gelesen || []).concat(r.gelesen || []);
       f.nutzung = nutzungDazu(f.nutzung, r.nutzung);
       f.ms = (f.ms || 0) + (Date.now() - t0);
@@ -3495,8 +3530,10 @@
     if (bau.laeuft) {
       fuss.appendChild(knopf('Bau anhalten', 'stopp', function () {
         bau.stopp = true;
-        var s = bau.warte && bau.warte.querySelector('.stopp');
-        if (s && !s.disabled) s.click();
+        // Alle laufenden Folien anhalten, nicht nur eine
+        Array.prototype.forEach.call(bau.lauf.querySelectorAll('.wartet .stopp'), function (s) {
+          if (!s.disabled) s.click();
+        });
       }));
     } else {
       var offen = bau.folien.filter(function (f) { return f.status === 'offen' || f.status === 'fehler'; }).length;
@@ -3616,7 +3653,12 @@
                 var neu = bauFolieNeu({
                   titel: BAU.sauber(f.titel, 120) || 'Folie', kernaussage: BAU.sauber(f.kernaussage, 400),
                   quellen: (Array.isArray(f.quellen) ? f.quellen : []).map(function (q) {
-                    return { pfad: BAU.sauber(q && q.pfad, 300), gelesen: !!(q && q.gelesen) };
+                    // Zeilenbereich bleibt, wenn er taugt - ueber denselben Zerleger wie die Gliederung
+                    var z = BAU.quelleZerlegen(BAU.quelleText({ pfad: BAU.sauber(q && q.pfad, 300),
+                      von: q && parseInt(q.von, 10), bis: q && parseInt(q.bis, 10) })) || { pfad: '' };
+                    var aus = { pfad: z.pfad, gelesen: !!(q && q.gelesen) };
+                    if (z.von) { aus.von = z.von; aus.bis = z.bis; }
+                    return aus;
                   }).filter(function (q) { return BAU.quelleTaugt(q.pfad); }).slice(0, 8),
                   status: f.status === 'weg' ? 'weg' : 'offen', objekt: typeof f.objekt === 'string' ? f.objekt : ''
                 });

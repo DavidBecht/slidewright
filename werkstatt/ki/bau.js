@@ -55,7 +55,9 @@
             quellen: {
               type: 'array', items: { type: 'string' },
               description: 'Pfade relativ zum Projekt, aus denen der Inhalt kommt - nur ' +
-                'Dateien, die du gelesen hast.'
+                'Dateien, die du gelesen hast. Steht der Inhalt in einem Abschnitt einer ' +
+                'längeren Datei, häng die Zeilen an, etwa "skript/k3.md (Zeilen 120-180)" - ' +
+                'dann liest die Folie nur diesen Abschnitt.'
             }
           },
           required: ['titel', 'kernaussage', 'quellen'],
@@ -110,6 +112,32 @@
   function quelleTaugt(q) {
     return !!q && !/^[a-z][a-z0-9+.-]*:|^[\\/]/i.test(q) &&
       q.replace(/\\/g, '/').split('/').indexOf('..') < 0;
+  }
+
+  /** "skript/k3.md (Zeilen 120-180)" -> {pfad, von, bis}; ohne Bereich nur
+      {pfad}. Ein unsinniger Bereich (rueckwaerts, ueber 3000 Zeilen) faellt
+      weg - dann liest die Folie die ganze Datei wie bisher. */
+  var ZEILEN = /^(.*?)\s*\(\s*Zeilen?\s+(\d{1,6})\s*[-–]\s*(\d{1,6})\s*\)\s*$/;
+
+  function quelleZerlegen(q) {
+    var s = sauber(q, 300);
+    if (!s) return null;
+    var m = ZEILEN.exec(s);
+    if (!m) return { pfad: s };
+    var von = parseInt(m[2], 10), bis = parseInt(m[3], 10);
+    if (!(von >= 1 && bis >= von && bis - von <= 3000)) return { pfad: m[1].trim() };
+    return { pfad: m[1].trim(), von: von, bis: bis };
+  }
+
+  function quelleMitZeilen(z, gelesen) {
+    var q = { pfad: z.pfad, gelesen: !!gelesen };
+    if (z.von) { q.von = z.von; q.bis = z.bis; }
+    return q;
+  }
+
+  /** Eine Quelle, wie sie im Auftrag und in der Gliederung steht. */
+  function quelleText(q) {
+    return q.pfad + (q.von ? ' (Zeilen ' + q.von + '-' + q.bis + ')' : '');
   }
 
   function quellenSaeubern(liste) {
@@ -189,7 +217,9 @@
       'auf die sich der Wunsch bezieht. Die Gliederung folgt dem Material, nicht ' +
       'deinem Vorwissen.',
       '2. Nenne als Quelle nur Dateien, die du gelesen hast. Folien ohne Quelle ' +
-      '(Titel, Schluss, Überleitung) haben eine leere Liste.',
+      '(Titel, Schluss, Überleitung) haben eine leere Liste. Steht der Inhalt einer ' +
+      'Folie in einem Abschnitt einer längeren Datei, nenne die Zeilen dazu ("(Zeilen ' +
+      '120-180)") - jede Folie wird für sich gebaut und liest dann nur diesen Abschnitt.',
       '3. Zahlen werden geprüft, nicht ausgerechnet - und nie erfunden.',
       '4. Plane für die angegebene Dauer: etwa eine Folie je zwei bis drei Minuten.',
       '5. Andere Vorträge im Projekt zeigen Ton und Aufbau, die der Nutzer mag.',
@@ -240,8 +270,10 @@
       folien.push({
         titel: titel,
         kernaussage: sauber(f.kernaussage, KERN_MAX),
-        quellen: quellenSaeubern(f.quellen)
-          .map(function (q) { return { pfad: q, gelesen: !!gelesenePfade[q] }; })
+        quellen: quellenSaeubern(f.quellen).map(function (q) {
+          var z = quelleZerlegen(q);
+          return z && quelleTaugt(z.pfad) ? quelleMitZeilen(z, !!gelesenePfade[z.pfad]) : null;
+        }).filter(Boolean)
       });
     }
     return { antwort: satz, titel: sauber(antwort.titel, TITEL_MAX) || folien[0].titel, folien: folien };
@@ -305,7 +337,11 @@
     if (o.lesen !== false && markiert.length) stuecke.push(['Quellen (' + markiert.length + ')', a('quellen', markiert.join('\n'))]);
     stuecke.push(['Auftrag', a('auftrag',
       'Baue Folie ' + (o.nr + 1) + ': „' + eintrag.titel + '“.\nKernaussage: ' + eintrag.kernaussage +
-      '\nQuellen laut Gliederung: ' + (eintrag.quellen.map(function (q) { return q.pfad; }).join(', ') || '—') +
+      '\nQuellen laut Gliederung: ' + (eintrag.quellen.map(quelleText).join(', ') || '—') +
+      (eintrag.quellen.some(function (q) { return q.von; })
+        ? '\nSteht bei einer Quelle ein Zeilenbereich, lies nur diesen Abschnitt (`lesen` mit ' +
+          '`ab_zeile` und `bis_zeile`), nicht die ganze Datei - die Gliederung hat sie schon ' +
+          'gelesen und den Abschnitt gewählt.' : '') +
       (o.wunsch ? '\nWunsch des Nutzers für den ganzen Vortrag: ' + o.wunsch : ''))]);
     return anfrage(k, system, stuecke, SCHEMA_FOLIE, o.lesen !== false, o.bauteile);
   }
@@ -512,6 +548,8 @@
     readmeEinsetzen: readmeEinsetzen,
     quelleTaugt: quelleTaugt,
     istLeer: istLeer,
+    quelleText: quelleText,
+    quelleZerlegen: quelleZerlegen,
     sauber: sauber
   };
 })(typeof window !== 'undefined' ? window : this);
