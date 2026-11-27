@@ -563,6 +563,28 @@
     delete o.quellen;
     delete o.lesen;
 
+    // Zeilenbereiche in Quellen der Gliederung (Bau schneller)
+    var Zq = function (s) { return JSON.stringify(BAU.quelleZerlegen(s)); };
+    pruefe('Quelle mit Zeilen', Zq('skript/k3.md (Zeilen 120-180)') === '{"pfad":"skript/k3.md","von":120,"bis":180}', Zq('skript/k3.md (Zeilen 120-180)'));
+    pruefe('... auch mit Gedankenstrich und „Zeile“', Zq('a.md (Zeile 5–5)') === '{"pfad":"a.md","von":5,"bis":5}', Zq('a.md (Zeile 5–5)'));
+    pruefe('... ohne Bereich nur der Pfad', Zq('a.md') === '{"pfad":"a.md"}');
+    pruefe('... rueckwaerts: der Bereich faellt weg', Zq('a.md (Zeilen 9-3)') === '{"pfad":"a.md"}', Zq('a.md (Zeilen 9-3)'));
+    pruefe('... ueber 3000 Zeilen: faellt weg', Zq('a.md (Zeilen 1-3002)') === '{"pfad":"a.md"}');
+    pruefe('... Zeile 0: faellt weg', Zq('a.md (Zeilen 0-5)') === '{"pfad":"a.md"}');
+    pruefe('... leer: nichts', BAU.quelleZerlegen('') === null);
+    var gz = BAU.gliederungPruefen({ antwort: '', titel: 'x', folien: [
+      { titel: 'A', kernaussage: 'k', quellen: ['skript/k3.md (Zeilen 2-9)', '../x.md (Zeilen 1-2)'] },
+      { titel: 'B', kernaussage: 'k', quellen: [] }, { titel: 'C', kernaussage: 'k', quellen: [] }] },
+      [{ art: 'lesen', pfad: 'skript/k3.md' }]);
+    pruefe('Gliederung: Bereich bleibt, ungueltiger Pfad mit Bereich faellt weg',
+           JSON.stringify(gz.folien[0].quellen) === '[{"pfad":"skript/k3.md","gelesen":true,"von":2,"bis":9}]',
+           JSON.stringify(gz.folien[0].quellen));
+    var fa = BAU.folieAnfrage({ gliederung: gz, nr: 0, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
+    pruefe('Auftrag nennt den Bereich und bis_zeile', /skript\/k3\.md \(Zeilen 2-9\)/.test(fa.nachricht) &&
+           /bis_zeile/.test(fa.nachricht));
+    var fb = BAU.folieAnfrage({ gliederung: gz, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
+    pruefe('... ohne Bereich kein Hinweis darauf', !/bis_zeile/.test(fb.nachricht));
+
     // Ein leerer Vortrag ist genau die angelegte Titelfolie - die Marke allein
     // reicht nicht (sicherheits-pruefer, Dateibaum)
     pruefe('istLeer: nichts, Unsinn', !BAU.istLeer('') && !BAU.istLeer(null) && !BAU.istLeer('slidewright:leer'));

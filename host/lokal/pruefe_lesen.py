@@ -106,6 +106,17 @@ def main():
                "1252" in le.lesen("alt.txt"))
         pruefe("UTF-8 mit BOM", le.lesen("bom.txt") == "Mit BOM")
         pruefe("UTF-16 mit BOM", "Zwei Bytes" in le.lesen("utf16.txt"))
+        t = le.lesen("skript/kapitel1.md", 2, 2)
+        pruefe("ab_zeile und bis_zeile: genau dieser Abschnitt", t.startswith("Fuenf Stufen.") and
+               "Pipeline staut" not in t and "# Pipelining" not in t and "Zeilen 2-2 von 3" in t, t)
+        pruefe("bis_zeile hinter dem Ende: bis zum Ende", "Pipeline staut" in le.lesen("skript/kapitel1.md", 2, 999))
+        pruefe("bis_zeile vor ab_zeile: wenigstens die eine Zeile",
+               le.lesen("skript/kapitel1.md", 3, 1).startswith("Die Pipeline staut"))
+        pruefe("bis_zeile als Unsinn: wie ohne", "Pipeline staut" in le.lesen("skript/kapitel1.md", 1, "x"))
+        pruefe("ueber das Werkzeug (wie vom Modell)", "Pipeline staut" not in
+               le.ausfuehren("lesen", {"pfad": "skript/kapitel1.md", "ab_zeile": 1, "bis_zeile": 2}))
+        pruefe("das Werkzeug nennt bis_zeile",
+               "bis_zeile" in [w for w in L.WERKZEUGE if w["name"] == "lesen"][0]["parameter"]["properties"])
 
         print("== Was nie gelesen wird")
         def abgelehnt(name, fn, enthaelt=""):

@@ -92,6 +92,7 @@ class Dienst:
             self.prozess.kill()
             sys.exit("[dienst] keine Adresse gemeldet")
 
+    # /api/ki fragt Claude Code (eigener Prozess) - unter Last (werkzeug/pruefen.py) braucht das laenger
     def ruf(self, pfad, token=True, daten=None, art=None, kopf=None, extra=None, frist=10,
             vortrag=None):
         frage = "?vortrag=" + urllib.parse.quote(self.kennung if vortrag is None else vortrag)
@@ -136,7 +137,7 @@ class Dienst:
 
 
 def ki_neu(d):
-    code, roh = d.ruf("/api/ki")
+    code, roh = d.ruf("/api/ki", frist=40)
     return json.loads(roh) if code == 200 else {}
 
 
@@ -281,7 +282,7 @@ def main():
         pruefe("er kommt auch beim Abfragen nicht zurueck",
                erfunden not in roh, True)
         # Der Modellstand weiss jetzt, dass einer da ist - und nur das
-        code, roh = d.ruf("/api/ki")
+        code, roh = d.ruf("/api/ki", frist=40)
         pruefe("Modellstand: Schluessel da, Wert nicht",
                (json.loads(roh)["schluessel"], erfunden[6:20] in roh), (True, False))
 
@@ -323,7 +324,7 @@ def main():
         print("== Modell und Proben")
         # Ohne Schluessel - hier geht garantiert nichts ins Netz
         pruefe("Modellstand ohne Token", d.ruf("/api/ki", token=False)[0], 403)
-        code, roh = d.ruf("/api/ki")
+        code, roh = d.ruf("/api/ki", frist=40)
         pruefe("Modellstand abrufbar", code, 200)
         ki = json.loads(roh)
         pruefe("nennt Paket, Schluessel, Modell",
@@ -454,7 +455,7 @@ def main():
             code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "abo"}))
             pruefe("auf das Abo umstellen", (code, json.loads(roh).get("weg") if code == 200 else None),
                    (200, "abo"))
-            stand_abo = json.loads(d.ruf("/api/ki")[1])
+            stand_abo = json.loads(d.ruf("/api/ki", frist=40)[1])
             pruefe("der Stand nennt danach den Abo-Weg",
                    (stand_abo.get("weg"), "Abo" in (stand_abo.get("ziel") or "")), ("abo", True))
             gemerkt = os.path.join(profil, "Slidewright" if os.name == "nt" else "slidewright", "einstellungen.json")

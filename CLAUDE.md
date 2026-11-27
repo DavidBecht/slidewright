@@ -1269,6 +1269,29 @@ eigene Vortrag vom Lesen ausgenommen (`ausnehmen` in `lesen.py`, für beide
 Wege; in der Projektwurzel nur seine `folien.js`), und die Dauer kommt aus
 dem Wunsch („15 Minuten“, „1 Stunde“), sonst 20.
 
+**Schneller bauen** (Nutzer, 27. November 2026: „dauert zu lange“). Gemessen
+gingen je Folie 11 400 Zeichen Anleitung und 10 500 Bauteile hinaus (beide
+im Cache), die Zeit kostete das Nachlesen: Jede Folie las das ganze
+Skriptum neu (20 000–56 000 Zeichen), dazu Denken, Probelauf, bei
+Überstand ein zweiter Versuch — etwa 70 s je Folie, nacheinander. Jetzt:
+- **Drei Folien zugleich.** Die erste offene baut allein (sie ist das
+  Vorbild, die übrigen bekommen die nächste fertige davor als `<vorige>`),
+  dann `BAU_ZUGLEICH = 3` — so viele Runden lässt der Dienst zu
+  (`RUNDEN_ZUGLEICH`, sechs Verbindungen je Herkunft). Je laufende Folie
+  eine Wartezeile; *Bau anhalten* hält alle an; kommt eine Runde aus einem
+  anderen Reiter dazwischen, wartet die Folie kurz und versucht es wieder.
+  Mehr als drei erst mit gebündelter Abfrage aller Runden; über das Abo
+  wegen des Speichers (ein Claude-Code-Prozess je Runde) höchstens drei bis
+  vier.
+- **Eine Folie liest ihren Abschnitt.** Die Gliederung darf zu einer Quelle
+  Zeilen nennen („skript/k3.md (Zeilen 120-180)“, `BAU.quelleZerlegen`,
+  unsinnige Bereiche fallen weg); der Auftrag sagt dann, nur diesen
+  Abschnitt zu lesen, und `lesen` kennt dafür `bis_zeile` (beide Wege,
+  dieselben Werkzeuge). Geprüft in `pruefe_lesen.py`, `test.html` und
+  `pruefe_ki_oberflaeche.py` (das nachgebaute SDK wartet je Folie, die
+  Prüfung sieht zwei zugleich laufen). Wie viel schneller es echt wird,
+  zeigt erst ein Messlauf.
+
 **7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
 Jedes mit Demofolie, Prüfung — und einer Beschreibung, die das Modell liest.

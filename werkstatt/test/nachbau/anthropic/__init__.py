@@ -120,6 +120,11 @@ class _Strom:
                 nr = m.group(1) if m else ""
                 if "<bisher-" in letzte and nr + "+" in plan["folien"]:
                     nr += "+"
+                # Eine Folie braucht Zeit (zum Pruefen, dass mehrere zugleich laufen)
+                time.sleep(float(plan.get("warte", 0)))
+                # Was der Auftrag zu den Quellen sagt, wird mitgeschrieben
+                with open(os.environ["SW_NACHBAU_MITSCHRIFT"] + "." + (nr or "x"), "w", encoding="utf-8") as f:
+                    f.write(letzte)
                 text = json.dumps(plan["folien"].get(nr, {"antwort": "?", "folie": "", "quellen": []}),
                                   ensure_ascii=False)
         if text is None:

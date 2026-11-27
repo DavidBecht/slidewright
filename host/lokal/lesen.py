@@ -75,10 +75,12 @@ WERKZEUGE = [
                    "required": ["pfad"]}},
     {"name": "lesen",
      "beschreibung": "Liest eine Textdatei im Projekt. Lange Dateien kommen in Stuecken; "
-                     "mit ab_zeile geht es weiter.",
+                     "mit ab_zeile geht es weiter. Mit ab_zeile und bis_zeile nur diesen "
+                     "Abschnitt - spart Lesen, wenn klar ist, wo der Inhalt steht.",
      "parameter": {"type": "object",
                    "properties": {"pfad": {"type": "string"},
-                                  "ab_zeile": {"type": "integer", "minimum": 1}},
+                                  "ab_zeile": {"type": "integer", "minimum": 1},
+                                  "bis_zeile": {"type": "integer", "minimum": 1}},
                    "required": ["pfad"]}},
     {"name": "suchen",
      "beschreibung": "Sucht woertlich (ohne Gross/Klein) nach einem Text in den Dateien des "
@@ -249,7 +251,8 @@ class Leser:
             if name == "liste":
                 return self.liste(eingabe.get("pfad", ""))
             if name == "lesen":
-                return self.lesen(eingabe.get("pfad", ""), eingabe.get("ab_zeile", 1))
+                return self.lesen(eingabe.get("pfad", ""), eingabe.get("ab_zeile", 1),
+                                  eingabe.get("bis_zeile"))
             if name == "suchen":
                 return self.suchen(eingabe.get("text", ""), eingabe.get("pfad", ""))
             raise Abgelehnt("unbekanntes Werkzeug")
@@ -307,7 +310,7 @@ class Leser:
         text = "\n".join(zeilen) or "(leer)"
         return self._ausgeben("liste", rel or ".", text, anzahl=len(zeilen))
 
-    def lesen(self, rel, ab_zeile=1):
+    def lesen(self, rel, ab_zeile=1, bis_zeile=None):
         try:
             echt, rel = self._pfad(rel)
         except Abgelehnt as e:
@@ -333,9 +336,17 @@ class Leser:
         except (TypeError, ValueError):
             ab = 1
         zeilen = text.splitlines(keepends=True)
+        # bis_zeile: nur ein Abschnitt (Bau schneller: eine Folie liest, was
+        # die Gliederung ihr nennt, nicht das ganze Skriptum)
+        ende = len(zeilen)
+        try:
+            if bis_zeile is not None:
+                ende = min(len(zeilen), max(ab, int(bis_zeile)))
+        except (TypeError, ValueError):
+            pass
         stueck, n = [], 0
         bis = ab - 1
-        for i in range(ab - 1, len(zeilen)):
+        for i in range(ab - 1, ende):
             if n + len(zeilen[i]) > ZEICHEN_JE_AUFRUF and stueck:
                 break
             zeile = zeilen[i]
@@ -350,7 +361,7 @@ class Leser:
             aus += "\n… (Zeilen %d-%d von %d; weiter mit ab_zeile=%d)" % (ab, bis, len(zeilen), bis + 1)
         if hinweis:
             aus = "(" + hinweis + ")\n" + aus
-        return self._ausgeben("lesen", rel, aus, ab_zeile=ab)
+        return self._ausgeben("lesen", rel, aus, ab_zeile=ab, bis_zeile=bis)
 
     def suchen(self, text, rel=""):
         if not isinstance(text, str) or not text.strip():
