@@ -52,7 +52,8 @@ echo "RC=$?"; grep -n "FEHL\|Traceback" "$T/aus.txt" | head; rm -rf "$T"
 ```
 
 Die Liste (Stand 27. November 2026 — neue `pruefe_*.py` im Repo gehören
-dazu; `Glob` nach `**/pruefe*.py` und vergleichen):
+dazu; `Glob` nach `**/pruefe*.py` und vergleichen, und ob
+`werkzeug/abdeckung.py` sie alle misst — eine fehlende ist ein Befund):
 
 | Prüfung | prüft |
 | --- | --- |
@@ -63,7 +64,8 @@ dazu; `Glob` nach `**/pruefe*.py` und vergleichen):
 | `python werkstatt/test/pruefe_auswahl.py` | Element wählen, Text ändern |
 | `python werkstatt/test/pruefe_leiste.py` | das Band unten |
 | `python werkstatt/test/pruefe_projekte_oberflaeche.py` | Projekte, Dialog, Dateibaum, Quellen, Startseite |
-| `python werkstatt/test/pruefe_reiter.py` | Hülle und Reiter |
+| `python werkstatt/test/pruefe_reiter.py` | Hülle, Reiter, der Dienst endet mit seinem Fenster |
+| `python werkstatt/test/pruefe_gehaeuse.py` | die Oberfläche in einem Gehäuse ohne neue Fähigkeiten |
 | `python werkstatt/test/pruefe_ki_oberflaeche.py` | die KI-Schleife gegen das nachgebaute SDK |
 | `python host/lokal/pruefe_unterlagen.py` | |
 | `python host/lokal/pruefe_verlauf.py` | |
