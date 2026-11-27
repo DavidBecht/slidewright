@@ -129,15 +129,16 @@ def main():
                 b.js("document.getElementById('b-vortrag-anlegen').click()")
                 return vorschlag
 
-            print("== Neues Projekt: ein leerer Ordner fuer Unterlagen (6a)")
-            waehle(arbeit)
-            b.js("document.getElementById('b-start-neu').click()")
-            pruefe("das Blatt fragt nach dem Namen", b.js("!document.getElementById('neufeld').hidden"))
-            b.js("var f=document.getElementById('neuname'); f.value='Rechnerarchitektur';"
-                 "document.getElementById('b-neu-anlegen').click()")
-            warte_ohne_vortrag("Rechnerarchitektur")
+            print("== Neues Projekt: ein Dialog, Ordner waehlen oder dort anlegen (27. November 2026)")
+            pruefe("ein Knopf fuer beides, kein Blatt mehr, das nach einem Namen fragt",
+                   b.js("!document.getElementById('b-start-neu') && !document.getElementById('neufeld') && "
+                        "/öffnen oder anlegen/.test(document.getElementById('b-start-oeffnen').textContent)"))
             projekt = os.path.join(arbeit, "Rechnerarchitektur")
-            pruefe("der Ordner ist entstanden, leer", os.listdir(projekt) == [], os.listdir(projekt))
+            os.makedirs(projekt)                 # so legt ihn der Dialog mit „Neuer Ordner“ an
+            waehle(projekt)
+            b.js("document.getElementById('b-start-oeffnen').click()")
+            warte_ohne_vortrag("Rechnerarchitektur")
+            pruefe("der neue Ordner ist das Projekt, leer", os.listdir(projekt) == [], os.listdir(projekt))
             pruefe("ohne Vortrag: die Startseite mit dem Projekt",
                    b.js("!document.getElementById('startprojekt').hidden && "
                         "document.body.classList.contains('ohneprojekt')"))
@@ -294,12 +295,29 @@ def main():
                    os.listdir(os.path.join(projekt, "skript")) == ["kapitel3.md"], os.listdir(os.path.join(projekt, "skript")))
             pruefe("... und neben dem Projekt auch nicht", not os.path.exists(os.path.join(arbeit, "draussen")))
 
-            print("== Ein zweites Projekt, dann zurueck - mit dem zuletzt offenen Vortrag")
-            waehle(arbeit)
-            b.js("document.getElementById('b-projekt-neu').click()")
-            b.js("var f=document.getElementById('neuname'); f.value='Zweiter';"
-                 "document.getElementById('b-neu-anlegen').click()")
+            print("== Ein zweites Projekt mit vorhandenen Unterlagen, dann zurueck")
+            zweiter = os.path.join(arbeit, "Zweiter")
+            os.makedirs(os.path.join(zweiter, "skripten"))
+            io.open(os.path.join(zweiter, "skripten", "kapitel1.md"), "w", encoding="utf-8").write("# Eins\n")
+            waehle(zweiter)
+            b.js("document.getElementById('b-projekt-oeffnen').click()")
             warte_ohne_vortrag("Zweiter")
+            pruefe("vorhandene Unterlagen bleiben, wie sie sind",
+                   os.listdir(zweiter) == ["skripten"] and os.listdir(os.path.join(zweiter, "skripten")) == ["kapitel1.md"])
+            b.warte("document.querySelectorAll('#startbaum .bzeile').length > 0", 10)
+            pruefe("... und stehen auf der Startseite im Baum",
+                   b.js("document.querySelector('#startbaum .bzeile .btext').textContent") == "skripten")
+            pruefe("das offene Projekt laesst sich nicht entfernen, das andere schon",
+                   b.js("Array.prototype.map.call(document.querySelectorAll('#startliste .vergessen'),"
+                        "function (k) { return k.disabled; }).join()") in ("true,false", "false,true"))
+            def zeigen(pfad):
+                req = urllib.request.Request(basis + "/api/projekt?t=%s" % token,
+                                             data=json.dumps({"tun": "zeigen", "pfad": pfad}).encode("utf-8"),
+                                             headers={"Content-Type": "application/json"})
+                return json.loads(urllib.request.urlopen(req).read())
+            pruefe("Im Explorer zeigen: ein Projekt aus der Liste", zeigen(zweiter).get("gezeigt"))
+            pruefe("... ein beliebiger Pfad nicht", "fehler" in zeigen(os.path.join(tmp, "profil")) and
+                   "fehler" in zeigen(r"C:\Windows") and "fehler" in zeigen(""))
             pruefe("ohne Vortrag: keine Kennung in der Adresse", kennung() == "")
             b.js("document.getElementById('b-projekt').click()")
             b.ruhe(0.5)

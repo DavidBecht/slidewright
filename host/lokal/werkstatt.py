@@ -36,7 +36,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -773,7 +773,7 @@ def sicherer_pfad(vortrag):
     return os.path.join(vortragsordner(vortrag), "folien.js")
 
 
-def waehler_oeffnen(art):
+def waehler_oeffnen(art, titel=None):
     """Oeffnet den Auswahldialog des Betriebssystems, in einem eigenen Prozess
     (dialog.py): unter Windows der Dialog des Explorers ueber COM, sonst Tk.
 
@@ -796,7 +796,7 @@ def waehler_oeffnen(art):
         except OSError:
             return None
     try:
-        fertig = subprocess.run([sys.executable, os.path.join(HIER, "dialog.py"), art],
+        fertig = subprocess.run([sys.executable, os.path.join(HIER, "dialog.py"), art] + ([titel] if titel else []),
                                 capture_output=True, text=True, encoding="utf-8",
                                 errors="replace", timeout=600)
     except (OSError, subprocess.TimeoutExpired):
@@ -1259,8 +1259,26 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if tun == "vergessen":
                 PJ.vergessen(str(daten.get("pfad") or ""))
                 return self._json({"liste": PJ.liste()})
+            if tun == "zeigen":
+                # Im Explorer zeigen - nur einen Ordner aus der eigenen Liste,
+                # nie einen beliebigen Pfad. Loeschen tut die Werkstatt nie:
+                # ein Projekt sind die Unterlagen des Nutzers (dort im Papierkorb)
+                pfad = str(daten.get("pfad") or "")
+                bekannt = [p["pfad"] for p in PJ.liste() if not p.get("fehlt")]
+                if pfad not in bekannt or not os.path.isdir(pfad):
+                    return self._json({"fehler": "Diesen Ordner gibt es in der Liste nicht."})
+                if not PRUEFMODUS:
+                    if os.name == "nt":
+                        os.startfile(pfad)                      # noqa: S606 - nur ein Ordner der eigenen Liste
+                    else:
+                        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", pfad],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return self._json({"gezeigt": pfad})
             if tun == "oeffnen":
-                pfad = daten.get("pfad") or waehler_oeffnen("ordner")
+                # Ein Dialog fuer beides: einen Ordner mit Unterlagen waehlen
+                # oder darin mit „Neuer Ordner“ einen anlegen (Nutzer, 27.11.)
+                pfad = daten.get("pfad") or waehler_oeffnen(
+                    "ordner", "Projektordner wählen – oder mit „Neuer Ordner“ einen anlegen")
                 if not pfad:
                     return self._json({"abgebrochen": True})
                 # Ob der Ordner ueberhaupt ein Projekt sein darf. Ein Vortrag
@@ -1300,7 +1318,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._json({"fehler": str(e)})
         except OSError as e:
             return self._json({"fehler": "Das ging nicht (%s)." % type(e).__name__})
-        self.send_error(400, "Erwartet: tun = oeffnen, neu, vergessen, vortrag_oeffnen oder vortrag_neu")
+        self.send_error(400, "Erwartet: tun = oeffnen, neu, vergessen, zeigen, vortrag_oeffnen oder vortrag_neu")
 
     def _json(self, daten, code=200):
         roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")

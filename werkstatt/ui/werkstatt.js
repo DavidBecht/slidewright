@@ -2930,17 +2930,32 @@
       wahl.appendChild(n);
       wahl.appendChild(o);
       wahl.addEventListener('click', function () { projektTun({ tun: 'oeffnen', pfad: p.pfad }); });
+      // Im Explorer zeigen: Loeschen tut die Werkstatt nie - ein Projekt
+      // sind die Unterlagen des Nutzers; dort geht es in den Papierkorb
+      var zeigen = document.createElement('button');
+      zeigen.className = 'zeigen nur-symbol';
+      zeigen.innerHTML = symbol('ordner');
+      zeigen.title = 'Im Explorer zeigen — dort lässt sich der Ordner löschen';
+      zeigen.setAttribute('aria-label', 'Im Explorer zeigen: ' + p.name);
+      zeigen.hidden = !!p.fehlt;
+      zeigen.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        projektTun({ tun: 'zeigen', pfad: p.pfad });
+      });
       var weg = document.createElement('button');
       weg.className = 'vergessen nur-symbol';
       weg.textContent = '✕';
-      weg.title = 'Aus der Liste nehmen — der Ordner bleibt, wie er ist';
-      weg.setAttribute('aria-label', 'Aus der Liste nehmen');
-      weg.hidden = p.pfad === hier;
+      // Das offene Projekt bleibt in der Liste, solange es offen ist
+      weg.disabled = p.pfad === hier;
+      weg.title = p.pfad === hier ? 'Das offene Projekt — erst ein anderes öffnen, dann entfernen'
+        : 'Aus der Liste entfernen — der Ordner auf der Platte bleibt, wie er ist';
+      weg.setAttribute('aria-label', 'Aus der Liste entfernen: ' + p.name);
       weg.addEventListener('click', function (ev) {
         ev.stopPropagation();
         projektTun({ tun: 'vergessen', pfad: p.pfad });
       });
       li.appendChild(wahl);
+      li.appendChild(zeigen);
       li.appendChild(weg);
       ul.appendChild(li);
     });
@@ -2954,7 +2969,7 @@
 
   /** Ein Auftrag ans Gehaeuse - und was mit seiner Antwort geschieht. */
   function projektTun(daten) {
-    if (daten.tun !== 'vergessen' && E('speicherstand').classList.contains('offen')) {
+    if (daten.tun !== 'vergessen' && daten.tun !== 'zeigen' && E('speicherstand').classList.contains('offen')) {
       melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
       return Promise.resolve();
     }
@@ -2982,20 +2997,8 @@
       }
       if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
       if (r.liste) { projektStand = projektStand || {}; projektStand.liste = r.liste; projekteZeichnen(); }
+      if (r.gezeigt) melden('Im Explorer geöffnet. Was du dort löschst, landet im Papierkorb.', 'gut');
     }).catch(function (e) { melden('Das ging nicht: ' + e, 'schlecht'); });
-  }
-
-  function neufeld(auf) {
-    E('neufeld').hidden = !auf;
-    projektwahl(false);
-    if (auf) { E('neuname').value = ''; E('neuname').focus(); }
-  }
-
-  function neuAnlegen() {
-    var name = E('neuname').value.trim();
-    if (!name) { melden('Erst einen Namen eingeben.', 'schlecht'); E('neuname').focus(); return; }
-    neufeld(false);
-    projektTun({ tun: 'neu', name: name });
   }
 
   E('b-vortrag-neu').addEventListener('click', function () { vortragfeld(true); });
@@ -3026,7 +3029,6 @@
     });
   });
   E('b-projekt').addEventListener('click', function () { projektwahl(E('projektwahl').hidden); });
-  E('b-projekt-neu').addEventListener('click', function () { neufeld(true); });
   E('b-baum-vortrag').addEventListener('click', function () {
     vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
   });
@@ -3035,14 +3037,7 @@
     projektwahl(false);
     projektTun({ tun: 'oeffnen' });
   });
-  E('b-start-neu').addEventListener('click', function () { neufeld(true); });
   E('b-start-oeffnen').addEventListener('click', function () { projektTun({ tun: 'oeffnen' }); });
-  E('b-neu-anlegen').addEventListener('click', neuAnlegen);
-  E('b-neu-zu').addEventListener('click', function () { neufeld(false); });
-  E('neuname').addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter') { ev.preventDefault(); neuAnlegen(); }
-    if (ev.key === 'Escape') neufeld(false);
-  });
   E('b-rueck-nein').addEventListener('click', function () { E('rueckfeld').hidden = true; });
   document.addEventListener('click', function (ev) {
     if (!E('projektwahl').hidden && !E('projektkopf').contains(ev.target)) projektwahl(false);

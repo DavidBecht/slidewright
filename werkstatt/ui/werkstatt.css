@@ -1240,15 +1240,14 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   text-transform: uppercase;
   color: var(--leise);
 }
-#b-projekt-oeffnen, #b-projekt-neu { width: 100%; margin-bottom: 6px; justify-content: flex-start; }
+#b-projekt-oeffnen { width: 100%; margin-bottom: 10px; justify-content: flex-start; }
 #b-projekt-oeffnen { background: var(--primaer-kraeftig); border-color: var(--primaer-kraeftig);
                      color: var(--auf-primaer); }
-#b-projekt-neu { margin-bottom: 10px; }
 
 .projektliste { list-style: none; margin: 0; padding: 0; }
 .projektliste li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px;
   border-radius: var(--rund);
@@ -1271,7 +1270,11 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 .projektliste li.hier .pname { color: var(--primaer); font-weight: 600; }
 .projektliste li.fehlt .pname { color: var(--leise); text-decoration: line-through; }
 .projektliste li.fehlt .portort::before { content: 'fehlt · '; color: var(--warn); }
-.projektliste .vergessen { background: none; border-color: transparent; color: var(--leise); padding: 4px 8px; }
+.projektliste .vergessen, .projektliste .zeigen { background: none; border-color: transparent; color: var(--leise);
+                                                 padding: 4px 8px; }
+.projektliste .vergessen:disabled { color: var(--gedaempft); cursor: not-allowed; }
+.projektliste .zeigen .sym { width: 14px; height: 14px; }
+.projektliste .zeigen:hover { color: var(--tinte); }
 .projektliste .vergessen:hover { color: var(--tinte); }
 
 /* Ohne Projekt: nur die Startseite unter der Kopfleiste */
