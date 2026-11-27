@@ -1056,15 +1056,19 @@ Bevor etwas als fertig gilt:
   etwa einen Prozentpunkt.
 - Vor einem Release des Zips: `python werkzeug/zip_bauen.py --pruefen`
   läuft durch; dazu einmal von Hand in Windows Sandbox starten.
-- **Jedes Release geht durch den `release-tester`** (Nutzer, 27. November
-  2026) — bevor ein Zip weitergegeben wird. Er lässt alle Prüfungen
-  einzeln laufen und urteilt nach Rückgabewert, misst die Abdeckung, prüft
-  das Zip ausgepackt (Version, Inhalt, kein Schlüssel, kein Pfad dieses
-  Rechners, tiefer Ordner), sucht Änderungen seit dem letzten Release ohne
-  Test, sieht die Werkstatt im Bild an und nennt, was nur ein Mensch
-  prüfen kann. Sein Urteil: freigeben, mit Vorbehalt oder nicht. Ein
-  Release ist eine neue `VERSION` in `werkstatt.py` mit eigenem Abschnitt
-  im CHANGELOG.
+- **Vor jedem Release: `python werkzeug/pruefen.py --zip`** (Nutzer, 27.
+  November 2026) — alle Prüfungen, mehrere zugleich (`-j`, Vorgabe 4), jede
+  mit eigenem leerem APPDATA, Urteil nur nach Rückgabewert, danach
+  `zip_bauen.py --pruefen`. Etwa zwei Minuten statt neun; die Ausgaben
+  liegen in `%TEMP%\slidewright-pruefen\`. Meldet auch eine `pruefe*.py`,
+  die in seiner Liste fehlt. Der Agent `release-tester` war dafür zu
+  langsam (Abdeckung allein sieben Minuten) und ist nur noch für eine
+  gründliche Prüfung da, wenn jemand sie will. Ein Release ist eine neue
+  `VERSION` in `werkstatt.py` mit eigenem Abschnitt im CHANGELOG.
+- **Mehrere Prüfungen zugleich decken Zeitannahmen auf.** Der erste Lauf
+  mit `pruefen.py` fand einen Test, der nach 0,4 s fester Wartezeit las —
+  unter Last war der Weg zum Modell noch nicht geladen. Auf einen Zustand
+  warten, nie auf die Uhr.
 - `python host/lokal/pruefe_dialog.py` nach Änderungen am Dateidialog —
   zeigt ihn kurz auf dem Bildschirm (`--still`: nur anlegen).
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
@@ -1085,8 +1089,8 @@ Einen Agenten holen, wenn eines zutrifft:
 - Es geht um **Prompt, Kontext oder Antwortprüfung** → `ki-anbindung`
 - Es ist eine **unabhängige Prüfung** mit frischem Blick → `folien-kritiker`,
   `faktenpruefer`, `sicherheits-pruefer`
-- Es soll ein **Release** hinaus (neue Version, neues Zip) → `release-tester`,
-  immer
+- Eine **gründliche Release-Prüfung** (Abdeckung, Zip im Detail, Neues ohne
+  Test) → `release-tester`; der schnelle Normalfall ist `werkzeug/pruefen.py --zip`
 - Mehrere **unabhängige** Stücke lassen sich parallel bauen → mehrere
   `entwickler` in eigenen Worktrees
 
@@ -1103,7 +1107,7 @@ Einen Agenten holen, wenn eines zutrifft:
 | `folien-kritiker` | Sieht sich das Bild an und sagt, ob es gut ist | Vor dem Zeigen; bei allem, was ein Kunde sieht |
 | `faktenpruefer` | Prüft Behauptungen mit dem echten Werkzeug nach | Bei jeder Zahl, jedem Opcode, jeder Messung |
 | `sicherheits-pruefer` | Schlüssel, Schreibweg, was den Rechner verlässt | Vor jedem Release der Werkstatt |
-| `release-tester` | Alle Prüfungen nach Rückgabewert, Abdeckung, das Zip, Neues ohne Test | **Pflicht** vor jedem Release, ändert nichts |
+| `release-tester` | Alle Prüfungen nach Rückgabewert, Abdeckung, das Zip, Neues ohne Test | Gründlich, auf Wunsch; Pflicht vor einem Release ist `werkzeug/pruefen.py --zip` |
 
 Die vollständigen Anweisungen stehen in `.claude/agents/`.
 

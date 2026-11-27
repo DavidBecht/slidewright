@@ -2171,15 +2171,15 @@ def ende_protokollieren(grund):
     Slidewright, nie im Projekt. Nur Zeit, Fassung, Grund; nichts sonst."""
     try:
         ordner = S.ordner()
-        os.makedirs(ordner, exist_ok=True)
+        os.makedirs(ordner, exist_ok=True)  # ablage: kein Projekt (Benutzerordner)
         datei = os.path.join(ordner, "werkstatt.log")
         alt = ""
         if os.path.isfile(datei) and os.path.getsize(datei) > 64_000:
             with open(datei, encoding="utf-8", errors="replace") as f:
                 alt = f.read()[-32_000:]
-            with open(datei, "w", encoding="utf-8") as f:
+            with open(datei, "w", encoding="utf-8") as f:  # ablage: kein Projekt
                 f.write(alt)
-        with open(datei, "a", encoding="utf-8") as f:
+        with open(datei, "a", encoding="utf-8") as f:  # ablage: kein Projekt
             f.write("%s  Slidewright %s  beendet: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), VERSION, grund))
     except OSError:
         pass
