@@ -1039,6 +1039,15 @@ Bevor etwas als fertig gilt:
   etwa einen Prozentpunkt.
 - Vor einem Release des Zips: `python werkzeug/zip_bauen.py --pruefen`
   läuft durch; dazu einmal von Hand in Windows Sandbox starten.
+- **Jedes Release geht durch den `release-tester`** (Nutzer, 27. November
+  2026) — bevor ein Zip weitergegeben wird. Er lässt alle Prüfungen
+  einzeln laufen und urteilt nach Rückgabewert, misst die Abdeckung, prüft
+  das Zip ausgepackt (Version, Inhalt, kein Schlüssel, kein Pfad dieses
+  Rechners, tiefer Ordner), sucht Änderungen seit dem letzten Release ohne
+  Test, sieht die Werkstatt im Bild an und nennt, was nur ein Mensch
+  prüfen kann. Sein Urteil: freigeben, mit Vorbehalt oder nicht. Ein
+  Release ist eine neue `VERSION` in `werkstatt.py` mit eigenem Abschnitt
+  im CHANGELOG.
 - `python host/lokal/pruefe_dialog.py` nach Änderungen am Dateidialog —
   zeigt ihn kurz auf dem Bildschirm (`--still`: nur anlegen).
 - Deutsch, auch in Bezeichnern. Keine Bilddateien, alles SVG im Code.
@@ -1059,6 +1068,8 @@ Einen Agenten holen, wenn eines zutrifft:
 - Es geht um **Prompt, Kontext oder Antwortprüfung** → `ki-anbindung`
 - Es ist eine **unabhängige Prüfung** mit frischem Blick → `folien-kritiker`,
   `faktenpruefer`, `sicherheits-pruefer`
+- Es soll ein **Release** hinaus (neue Version, neues Zip) → `release-tester`,
+  immer
 - Mehrere **unabhängige** Stücke lassen sich parallel bauen → mehrere
   `entwickler` in eigenen Worktrees
 
@@ -1075,6 +1086,7 @@ Einen Agenten holen, wenn eines zutrifft:
 | `folien-kritiker` | Sieht sich das Bild an und sagt, ob es gut ist | Vor dem Zeigen; bei allem, was ein Kunde sieht |
 | `faktenpruefer` | Prüft Behauptungen mit dem echten Werkzeug nach | Bei jeder Zahl, jedem Opcode, jeder Messung |
 | `sicherheits-pruefer` | Schlüssel, Schreibweg, was den Rechner verlässt | Vor jedem Release der Werkstatt |
+| `release-tester` | Alle Prüfungen nach Rückgabewert, Abdeckung, das Zip, Neues ohne Test | **Pflicht** vor jedem Release, ändert nichts |
 
 Die vollständigen Anweisungen stehen in `.claude/agents/`.
 
