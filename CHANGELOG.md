@@ -1,5 +1,28 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Neu: Die Bauteilbibliothek zum Ausprobieren
+
+Der Knopf *Bauteile* in der Kopfleiste blendet über der Bühne alle
+Bauteile ein. Jedes läuft auf seiner eigenen Folie und lässt sich dort
+ausprobieren — durch die Schritte klicken, bedienen. Daneben steht, wofür
+es passt und wofür nicht. *Als neue Folie einfügen* übernimmt genau diese
+Folie in den Vortrag.
+
+### Behoben: Inhalt, der über den Titel ragt, bleibt nicht mehr unbemerkt
+
+Die Prüfung eines Vortrags (auch der Probelauf beim Bauen) sah nur, was
+unten aus der Bühne lief. Ein zu hoher, mittig gesetzter Inhalt ragte
+nach oben über Titel und Lead, ohne Befund. Jetzt wird das gemessen und
+genannt, und beim Bau eines Vortrags wird die Folie dann ein zweites Mal
+gebaut. Ältere Vorträge bekommen die neue Prüfung über „kern/
+aktualisieren“.
+
+### Behoben: `vorschau.py -o` schrieb neben den Vortrag
+
+Mit absolutem Pfad landeten die Bilder neben dem Vortrag statt im Ziel.
+
 ## 0.6.5 — 27. November 2026
 
 ### Behoben: Seitenleisten docken am Chat an

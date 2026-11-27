@@ -987,6 +987,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         # Vortrag laedt sich daraus nicht.
         if voll == os.path.normcase(os.path.realpath(BAUTEILE)):
             return True
+        # Dazu die drei uebrigen Dateien aus kern/ der Werkstatt fuer die
+        # Spielflaeche der Bauteilbibliothek (schaufenster.html, 27. November
+        # 2026). Code der Werkstatt, kein Projektinhalt; eine folien.js gibt
+        # es hier weiter nicht, also laedt sich auch kein Vortrag daraus.
+        if voll in [os.path.normcase(os.path.realpath(os.path.join(WURZEL, "kern", n)))
+                    for n in ("stil.css", "helfer.js", "vortrag.js")]:
+            return True
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) and
                 probe_gilt((frage.get("probe") or [""])[0]) is not None)
@@ -1039,7 +1046,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # beim Elternfenster und laese den Token (sicherheits-pruefer, 6d).
             # Und die Werkstatt teilt ihr Fenster mit keinem Popup.
             pfad = urllib.parse.urlparse(self.path).path
-            eigen = pfad == "/werkstatt/ui/index.html" and not probe
+            # Dazu die Spielflaeche der Bauteilbibliothek: nur Code der
+            # Werkstatt, gerahmt mit sandbox ohne allow-same-origin
+            eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html") and not probe
             self.send_header("Content-Security-Policy",
                              "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")

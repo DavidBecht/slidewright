@@ -219,6 +219,8 @@ def galerie(b):
     befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
     pruefe("sechs Folien, keine laeuft unten heraus",
            len(befund) == 6 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
+    pruefe("... und keine ragt in Titel oder Fusszeile",
+           all(x.get("ueberKopf") == 0 and x.get("ueberFuss") == 0 for x in befund), befund)
     pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte, 6 Nachrichten)",
            [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6, 6], [x["schritte"] for x in befund])
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
@@ -448,12 +450,53 @@ def export(b, tmp):
     pruefe("im Druck der Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
 
 
+UEBERLAPP_FOLIEN = r"""(function () {
+  var folien = [];
+  function kasten(h) { return '<div style="height:' + h + 'px;width:400px;background:#ccd"></div>'; }
+  // 1: passt
+  folien.push({ titel: 'Passt', lead: 'Eine Zeile', inhalt: '<div class="buehnenbild">' + kasten(200) + '</div>', fuss: 'Quelle' });
+  // 2: mittig und zu hoch - quillt nach oben und unten, die Buehne verlaesst es nicht
+  folien.push({ titel: 'Zu hoch', lead: 'Eine Zeile', inhalt: '<div class="buehnenbild">' + kasten(560) + '</div>', fuss: 'Quelle' });
+  // 3: Titelfolie mit .lead im Inhalt - der gehoert zum Inhalt, kein Befund
+  folien.push({ klasse: 'nacht mitte', kicker: 'K', inhalt: '<p class="riesig">Gross</p><p class="lead" data-ab="1">Satz</p>' });
+  // 4: erst ab Schritt 2 sichtbar und dann zu hoch - gemessen wird mit allen Schritten
+  folien.push({ titel: 'Spaeter', inhalt: '<div class="buehnenbild"><div class="ruhig" data-ab="2">' + kasten(560) + '</div></div>', fuss: 'Quelle' });
+  // 5: ohne Fusszeile und ohne Kopf: nichts zu messen
+  folien.push({ inhalt: '<div class="buehnenbild">' + kasten(300) + '</div>' });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def ueberlappung(b, tmp):
+    print("")
+    print("== Pruefbefund: Inhalt ragt in Titel oder Fusszeile (27. November 2026)")
+    ort = os.path.join(tmp, "ueberlapp")
+    os.makedirs(ort)
+    seite = testvortrag(ort, UEBERLAPP_FOLIEN)
+    laden(b, url(seite, "?pruefen"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("fuenf Folien im Befund", len(bf) == 5, bf)
+    if len(bf) != 5:
+        return
+    pruefe("passt: kein Befund", bf[0]["ueberKopf"] == 0 and bf[0]["ueberFuss"] == 0, bf[0])
+    pruefe("zu hoch: ragt in den Kopf UND in die Fusszeile",
+           bf[1]["ueberKopf"] > 20 and bf[1]["ueberFuss"] > 20, bf[1])
+    pruefe("... und scrollHeight allein haette es nicht gesehen", bf[1]["ueberstand"] == 0, bf[1])
+    pruefe("Titelfolie mit .lead im Inhalt: kein Fehlalarm",
+           bf[2]["ueberKopf"] == 0 and bf[2]["ueberFuss"] == 0, bf[2])
+    pruefe("unsichtbar bis Schritt 2 zaehlt mit", bf[3]["ueberKopf"] > 0 or bf[3]["ueberFuss"] > 0, bf[3])
+    pruefe("ohne Kopf und Fuss: nichts gemessen", bf[4]["ueberKopf"] == 0 and bf[4]["ueberFuss"] == 0, bf[4])
+
+
 def main():
     statisch()
     tmp = tempfile.mkdtemp(prefix="slidewright-bauteile-")
     try:
         with Browser(breite=1280, hoehe=720) as b:
             galerie(b)
+            ueberlappung(b, tmp)
             testfolien(b, tmp)
             export(b, tmp)
     finally:

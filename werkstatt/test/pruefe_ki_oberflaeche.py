@@ -762,20 +762,53 @@ def main():
             verlauf = os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))
             pruefe("beides mit Schnappschuss", sum(1 for x in verlauf if x.endswith("-hand.js")) >= 2, verlauf)
 
-            print("== Neue Folie mit Bauteil (7b)")
-            pruefe("der Knopf ist da", b.js("!document.getElementById('b-folie-bauteil').hidden"))
-            b.js("document.getElementById('b-folie-bauteil').click()")
-            b.ruhe(0.3)
-            wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#bauteilwahl button'),"
+            print("== Die Bauteilbibliothek (7b, 27. November 2026)")
+            pruefe("der Knopf ist da, in der Kopfleiste und im Folienbaum",
+                   b.js("!document.getElementById('b-bauteile').hidden && "
+                        "!document.getElementById('b-folie-bauteil').hidden"))
+            # Was die abgeschottete Spielflaeche meldet - wie die Werkstatt es hoert
+            b.js("window.__sf = []; window.addEventListener('message', function (e) {"
+                 " if (e.source === document.getElementById('sf-rahmen').contentWindow) __sf.push(e.data); })")
+            b.js("document.getElementById('b-bauteile').click()")
+            b.warte("!document.getElementById('schaufenster').hidden", 5)
+            wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#sf-liste button'),"
                         "function (k) { return k.dataset.bauteil; })")
-            pruefe("die Wahl nennt jedes Bauteil der Bibliothek", wahl == ["automat", "latenz", "zeitstrahl"], wahl)
-            pruefe("... mit Zweck, und der Fokus steht auf dem ersten",
-                   "Zustandsautomat" in b.js("document.querySelector('#bauteilwahl .bt-zweck').textContent") and
-                   b.js("document.activeElement === document.querySelector('#bauteilwahl button')"))
-            b.js("document.querySelector('#bauteilwahl button').dispatchEvent("
+            pruefe("die Bibliothek nennt jedes Bauteil", wahl == ["automat", "latenz", "zeitstrahl"], wahl)
+            pruefe("... mit Zweck, das erste gewaehlt und im Fokus",
+                   "Zustandsautomat" in b.js("document.querySelector('#sf-liste .bt-zweck').textContent") and
+                   b.js("document.activeElement === document.querySelector('#sf-liste button') && "
+                        "document.querySelector('#sf-liste button').getAttribute('aria-selected') === 'true'"))
+            pruefe("die Spielflaeche ist abgeschottet (sandbox ohne allow-same-origin)",
+                   b.js("document.getElementById('sf-rahmen').getAttribute('sandbox')") == "allow-scripts")
+            pruefe("Beschreibung daneben: Wozu, Passt fuer, Passt nicht fuer",
+                   b.js("Array.prototype.map.call(document.querySelectorAll('#sf-text dt'), function (d) {"
+                        " return d.textContent; }).join('|')").startswith("Wozu|Passt für|Passt nicht für"))
+            b.warte("__sf.some(function (d) { return d.sw === 'stand' && /3 teilbare/.test(d.titel || ''); })", 15)
+            pruefe("die Spielflaeche zeigt das Beispiel des Automaten", True)
+            # Pfeil nach unten in der Liste: das naechste Bauteil
+            b.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}))")
+            b.warte("__sf.some(function (d) { return d.sw === 'stand' && /erste Anfrage/.test(d.titel || ''); })", 15)
+            pruefe("Pfeil runter: das naechste Bauteil, die Spielflaeche folgt",
+                   b.js("document.querySelector('#sf-liste button[data-bauteil=latenz]').getAttribute('aria-selected')") == "true")
+            b.js("document.querySelector('#sf-liste button[data-bauteil=zeitstrahl]').click()")
+            b.warte("__sf.some(function (d) { return d.sw === 'stand' && /Python erwachsen/.test(d.titel || ''); })", 15)
+            stand0 = b.js("__sf.filter(function (d) { return d.sw === 'stand'; }).pop()")
+            b.js("document.getElementById('sf-rahmen').contentWindow.postMessage({sw: 'weiter'}, '*')")
+            b.warte("__sf.filter(function (d) { return d.sw === 'stand'; }).pop().schritt === %d" % (stand0["schritt"] + 1), 10)
+            pruefe("zum Spielen: weiter klickt durch die Schritte des Bauteils", stand0["schritte"] >= 2, stand0)
+            pruefe("keine Pruefmeldung aus der Spielflaeche",
+                   not b.js("__sf.some(function (d) { return d.sw === 'prueffehler'; })"),
+                   b.js("__sf.filter(function (d) { return d.sw === 'prueffehler'; })"))
+            pruefe("einfuegen geht (der Vortrag laedt dieselbe Bibliothek)",
+                   not b.js("document.getElementById('b-sf-einfuegen').disabled"))
+            bild_sf = os.path.join(tempfile.gettempdir(), "slidewright-bauteile.png")
+            b.ruhe(0.8)
+            b.bild(bild_sf)
+            print("     Bild: " + bild_sf)
+            b.js("document.querySelector('#sf-liste button').dispatchEvent("
                  "new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
             pruefe("Escape schliesst, nichts geschrieben",
-                   b.js("document.getElementById('bauteilwahl').hidden") and
+                   b.js("document.getElementById('schaufenster').hidden") and
                    io.open(quelle, encoding="utf-8", newline="").read() == text0)
             pruefe("das Beispiel besteht die Pruefung, die auch ein Vorschlag des Modells besteht",
                    b.js("KI.inhaltPruefen(BAUTEIL.beispiel('zeitstrahl'), '', {helfer: [], bilder: [],"
@@ -783,17 +816,21 @@ def main():
             b.js("document.querySelectorAll('#folienliste li')[0].click()")
             b.ruhe(0.5)
             b.js("document.getElementById('b-folie-bauteil').click()")
-            b.ruhe(0.3)
-            b.js("document.querySelector('#bauteilwahl button[data-bauteil=zeitstrahl]').click()")
+            b.warte("!document.getElementById('schaufenster').hidden", 5)
+            pruefe("die Bibliothek merkt sich das zuletzt gewaehlte",
+                   b.js("document.querySelector('#sf-liste button[aria-selected=true]').dataset.bauteil") == "zeitstrahl")
+            pruefe("... und sagt, wohin eingefuegt wird",
+                   "nach Folie 1" in b.js("document.getElementById('sf-hinweis').textContent"))
+            b.js("document.getElementById('b-sf-einfuegen').click()")
             b.warte("document.querySelectorAll('#folienliste li').length === %d" % (n0 + 1), 15)
             text_bt = io.open(quelle, encoding="utf-8", newline="").read()
             pruefe("eingefuegt nach Folie 1: das Beispiel der Bibliothek",
                    text_bt.count("folien.push(") == text0.count("folien.push(") + 1 and
                    "BAUTEIL.zeitstrahl({" in text_bt and "Wie Python erwachsen wurde" in text_bt)
             pruefe("... eingerueckt wie eine neue Folie", "\n    titel: 'Wie Python erwachsen wurde'," in text_bt)
-            pruefe("... und sie ist die aktuelle, die Wahl wieder zu",
+            pruefe("... und sie ist die aktuelle, die Bibliothek wieder zu",
                    b.js("document.querySelector('#folienliste li.hier b').textContent") == "2" and
-                   b.js("document.getElementById('bauteilwahl').hidden"))
+                   b.js("document.getElementById('schaufenster').hidden"))
             b.ruhe(1)
             weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
             b.js(weg + ".click()")

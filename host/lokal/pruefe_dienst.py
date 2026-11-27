@@ -183,7 +183,7 @@ def main():
         pruefe("Hauptport: kein Vortrag", d.roh("/projekt/index.html")[0], 404)
         pruefe("Hauptport: keine folien.js", d.roh("/projekt/folien.js")[0], 404)
         pruefe("Hauptport: auch nicht unter dem alten Namen", d.roh("/" + VORTRAG + "/index.html")[0], 404)
-        pruefe("Hauptport: kein kern/ ohne Probe", d.roh("/kern/vortrag.js")[0], 404)
+        pruefe("Hauptport: keine eigen.css ohne Probe", d.roh("/projekt/eigen.css")[0], 404)
         # Befund 1 des sicherheits-pruefer (5a): der rohe Pfad beginnt mit
         # /werkstatt/, der aufgeloeste liegt daneben
         for umweg in ("/werkstatt/..%2fvorlage/index.html", "/werkstatt/..%2f" + VORTRAG + "/folien.js",
@@ -191,7 +191,19 @@ def main():
                       "/werkstatt/..%2fCLAUDE.md", "/werkstatt/..%5cCLAUDE.md", "/werkstatt/%252e%252e/CLAUDE.md",
                       "/docs/..%2fCLAUDE.md", "/werkstatt/ui/..%2f..%2fkern/vortrag.js"):
             pruefe("Hauptport: kein Umweg " + umweg, d.roh(umweg)[0], 404)
-        pruefe("Hauptport: kein kern/", d.roh("/kern/vortrag.js")[0], 404)
+        # Seit der Bauteilbibliothek (27. November 2026) liefert der Hauptport
+        # die vier Dateien aus kern/ der Werkstatt fuer die Spielflaeche -
+        # aber nie eine folien.js, also laedt sich dort kein Vortrag
+        pruefe("Hauptport: kern/ der Werkstatt fuer die Spielflaeche",
+               [d.roh("/kern/" + n)[0] for n in ("vortrag.js", "helfer.js", "stil.css", "bauteile.js")],
+               [200, 200, 200, 200])
+        pruefe("... aber keine folien.js und nichts aus vorlage/ oder galerie/",
+               [d.roh(a)[0] for a in ("/kern/folien.js", "/vorlage/folien.js", "/galerie/folien.js",
+                                      "/kern/../vorlage/folien.js", "/kern/%2e%2e/vorlage/folien.js")],
+               [404, 404, 404, 404, 404])
+        with urllib.request.urlopen(d.basis + "/werkstatt/ui/schaufenster.html?bauteil=automat", timeout=10) as a:
+            csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
+        pruefe("die Spielflaeche laesst sich nur von der Werkstatt einbetten", "frame-ancestors 'self'" in csp, True)
         pruefe("Hauptport: auch nicht mit erfundener Probe",
                d.roh("/projekt/index.html?probe=geraten")[0], 404)
         try:
@@ -607,7 +619,7 @@ def main():
                (200, True, True))
         pruefe("... und kommen damit auf dem Hauptport",
                (d.roh("/kern/stil.css?probe=" + nr)[0], d.roh("/projekt/eigen.css?probe=" + nr)[0]), (200, 200))
-        pruefe("... ohne Probe weiterhin nicht", d.roh("/kern/stil.css")[0], 404)
+        pruefe("... ohne Probe weiterhin keine Projektdatei", d.roh("/projekt/eigen.css")[0], 404)
         pruefe("... Verweise ins Netz bleiben unveraendert", b"fonts.googleapis.com/css2?family=Inter" in seite and
                b"display=swap?probe" not in seite, True)
         code, roh = d.ruf("/api/probelauf", extra={"probe": nr, "folie": "2"})
@@ -719,8 +731,8 @@ def main():
         code, roh_bt = d.roh("/kern/bauteile.js")
         pruefe("der Hauptport liefert die eigene bauteile.js - die Beschreibungen kommen nur daher",
                (code, b"window.BAUTEIL" in roh_bt), (200, True))
-        pruefe("... aber weiter kein anderes kern/", (d.roh("/kern/vortrag.js")[0], d.roh("/kern/helfer.js")[0],
-                                                     d.roh("/kern/stil.css")[0]), (404, 404, 404))
+        pruefe("... aus derselben Datei wie die Spielflaeche: der Text der Werkstatt",
+               roh_bt == open(os.path.join(WURZEL, "kern", "bauteile.js"), "rb").read(), True)
 
         print("")
         print("== Schreibweg")

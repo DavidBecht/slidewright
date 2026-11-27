@@ -37,6 +37,8 @@
   <span id="speicherstand"></span>
   <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden>+ Vortrag</button>
   <button id="b-wahl" data-sym="zeiger" title="Auf der Folie zeigen und anklicken">Element wählen</button>
+  <button id="b-bauteile" data-sym="bauteil" hidden aria-expanded="false" aria-controls="schaufenster"
+          title="Alle Bauteile ansehen, ausprobieren und als Folie einfügen">Bauteile</button>
   <button id="b-export" data-sym="export" hidden
           title="Den Vortrag als eine .html-Datei herunterladen — läuft per Doppelklick und offline">Veröffentlichen</button>
   <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
@@ -89,12 +91,11 @@
               title="Neue Folie nach der aktuellen" aria-label="Neue Folie"></button>
       <button id="b-folie-bauteil" class="nur-symbol klein" data-sym="bauteil" hidden
               title="Neue Folie mit Bauteil …" aria-label="Neue Folie mit Bauteil"
-              aria-expanded="false" aria-controls="bauteilwahl"></button>
+              aria-expanded="false" aria-controls="schaufenster"></button>
       <button id="b-links-zu" class="nur-symbol klein" data-sym="links"
               title="Folien einklappen (Strg+B)" aria-label="Folien einklappen"></button>
     </div>
     <div id="kernhinweis" hidden></div>
-    <div id="bauteilwahl" hidden></div>
     <ol id="folienliste"></ol>
     <p class="hinweis" id="listehinweis"></p>
 
@@ -145,6 +146,33 @@
       <button id="b-weiter" title="Schritt weiter (→)">›</button>
     </div>
   </main>
+
+  <!-- Die Bauteilbibliothek (27. November 2026): eingeblendet ueber der
+       Buehne. Links jedes Bauteil, rechts sein Beispiel zum Ausprobieren -
+       genau die Folie, die „Als neue Folie einfuegen“ schreibt. -->
+  <section id="schaufenster" hidden aria-labelledby="sf-titel">
+    <div class="sf-kopf">
+      <h2 id="sf-titel">Bauteile</h2>
+      <span id="sf-zahl" class="sf-zahl"></span>
+      <span class="luecke"></span>
+      <button id="b-sf-zu" class="nur-symbol klein" data-sym="zu"
+              title="Schließen (Esc)" aria-label="Bauteile schließen"></button>
+    </div>
+    <div class="sf-rumpf">
+      <div id="sf-liste" role="listbox" aria-label="Bauteile"></div>
+      <div class="sf-mitte">
+        <div class="sf-buehne">
+          <iframe id="sf-rahmen" sandbox="allow-scripts" title="Bauteil zum Ausprobieren"></iframe>
+        </div>
+        <p class="sf-tipp">Ausprobieren: auf die Folie klicken, mit <kbd>→</kbd> und <kbd>←</kbd> durch die Schritte.</p>
+        <div class="sf-aktion">
+          <button id="b-sf-einfuegen" class="speichern">Als neue Folie einfügen</button>
+          <span id="sf-hinweis" class="hinweis"></span>
+        </div>
+        <dl id="sf-text"></dl>
+      </div>
+    </div>
+  </section>
 
   <!-- Die Innenkanten der Seitenleisten: ziehen, Pfeiltasten, Doppelklick zurueck -->
   <div id="linksgriff" class="seitengriff" role="separator" aria-orientation="vertical" tabindex="0"

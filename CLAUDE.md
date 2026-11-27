@@ -759,6 +759,7 @@ werkstatt/         der Editor
                    pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel),
                    pruefe_reiter.py (mehrere Vorträge als Reiter, 6d),
                    pruefe_bauteile.py (die Bauteilbibliothek, Fahrplan 7)
+                   — ui/schaufenster.html ist die Spielfläche der Bibliothek
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -1446,6 +1447,25 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   50, geschätzt waren 65–68), die exportierte Vorlage 165 KB. Ab hier
   lohnt es sich, dass der Export unbenutzte Bauteile weglässt (die Marken
   `/* bauteil:name */` sind da).
+- **Die Bibliothek zum Ansehen und Ausprobieren** (Nutzer, 27. November
+  2026) — **steht**. Knopf *Bauteile* in der Kopfleiste (und der Knopf
+  neben „+“ im Folienbaum) blendet über der Bühne eine Ebene ein: links
+  jedes Bauteil mit Zweck, rechts sein Beispiel als laufende Folie zum
+  Spielen (Schritte, Bedienung), darunter Wozu / Passt für / Passt nicht
+  für / Bedienung — alles aus `BAUTEIL.beschreibungen()`, derselben Quelle
+  wie für das Modell. *Als neue Folie einfügen* schreibt genau diese
+  Folie nach der aktuellen (derselbe Weg wie 7b); nur, wenn der Vortrag
+  dieselbe Bibliothek lädt, sonst sagt die Zeile warum. Die Spielfläche
+  ist `werkstatt/ui/schaufenster.html`: lädt nur `kern/` der Werkstatt und
+  baut aus `?bauteil=` das Beispiel, gerahmt mit `sandbox="allow-scripts"`
+  (ohne Herkunft), eingepasst per `transform` wie die Vorschau. Dafür
+  liefert der Hauptport jetzt alle vier Dateien aus `kern/` der Werkstatt
+  (vorher nur `bauteile.js`) — nie eine `folien.js`, also lädt sich dort
+  kein Vortrag — und `frame-ancestors 'self'` gilt für `index.html` und
+  `schaufenster.html`. Die Aufklappliste aus 7b ist weg. Geprüft in
+  `pruefe_ki_oberflaeche.py` (über die Nachrichten der Spielfläche:
+  Beispiel geladen, Schritt weiter, kein Prüffehler, Einfügen bis auf die
+  Platte) und `pruefe_dienst.py`.
 - **7d** Indexvergleich, Bitfeld.
 
 **Idee, nicht entschieden: Bauteile selbst bauen und teilen** (Nutzer, 27.
@@ -1541,6 +1561,20 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Ein Maß, das nur unten misst, sieht oben nichts.** Der Prüfbefund
+  rechnete `scrollHeight − 720`. Ein mittig gesetzter Inhalt, der zu hoch
+  ist, quillt aber nach oben *und* unten — nach oben zählt `scrollHeight`
+  nie, und solange er die Bühne nicht verlässt, auch nach unten nicht. Im
+  ersten echten OOP-Vortrag lag so ein UML-Kasten 47 px über dem Titel,
+  und `vorschau.py --pruefen` sagte „nichts zu beanstanden“. Jetzt nennt
+  der Befund `ueberKopf` und `ueberFuss` (Inhalt gegen Kicker/Titel/Lead
+  davor und die Fußzeile, alle Schritte sichtbar; ein `.lead` im Inhalt
+  einer Titelfolie zählt zum Inhalt), Karte und Bau-Zusammenfassung nennen
+  es, und beim Bau löst es den zweiten Versuch aus wie der Überstand.
+- **`os.path.join` verwirft das Ziel bei einem absoluten zweiten Teil.**
+  `vorschau.py -o` schrieb die Bilder eines Vortrags mit absolutem Pfad
+  neben den Vortrag — in den Ordner des Nutzers. Jetzt nur der
+  Ordnername.
 - **Ein gemessener Befund, der nichts auslöst, ist keiner.** Beim ersten
   Bau aus echtem Unterrichtsmaterial (POS, OOP-Konzepte, 26. November
   2026, Abo: 10 Folien, 85 000 Zeichen gelesen, 410 000 Token hin, sechs
