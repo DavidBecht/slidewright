@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.0 — 27. November 2026
 
 ### Neu: Das Projekt als Dateibaum, und ein Vortrag entsteht im Chat
 
