@@ -1291,6 +1291,14 @@ Skriptum neu (20 000–56 000 Zeichen), dazu Denken, Probelauf, bei
   `pruefe_ki_oberflaeche.py` (das nachgebaute SDK wartet je Folie, die
   Prüfung sieht zwei zugleich laufen). Wie viel schneller es echt wird,
   zeigt erst ein Messlauf.
+- **Man sieht, woran gebaut wird** (Nutzer, 27. November 2026: „nur ein
+  Kreis“). Ein Fortschrittsbalken mit einem Abschnitt je Folie (fertig
+  grün, mit Befund Bernstein, in Arbeit pulsierend Kupfer, gescheitert
+  rot), die laufenden Zeilen hervorgehoben, Balken und Liste über den
+  laufenden Anfragen, je laufende Folie eine Zeile. Beim Fortsetzen baut
+  die erste offene nicht mehr allein, wenn schon eine fertig ist — sie ist
+  dann das Vorbild (vorher baute ein fortgesetzter Bau mit zwei offenen
+  Folien beide nacheinander).
 
 **7 · Bauteilbibliothek.** Das, was jemanden herholt: Zustandsautomat,
 Netzwerkanfrage mit Latenz, Indexvergleich, Speicherlayout, Zeitstrahl.
@@ -1423,6 +1431,30 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   lohnt es sich, dass der Export unbenutzte Bauteile weglässt (die Marken
   `/* bauteil:name */` sind da).
 - **7d** Indexvergleich, Bitfeld.
+
+**Idee, nicht entschieden: Bauteile selbst bauen und teilen** (Nutzer, 27.
+November 2026). Eine Bibliothek zum Auswählen *und Mitbauen* — etwa ein
+Bauteil für neuronale Netze —, und eigene Bauteile mit anderen teilen.
+Vorgeschlagen war Supabase; das widerspricht „Kein Dienst“ (nichts darf
+einen Server von uns voraussetzen) und wäre eine Grundsatzänderung, die
+der `product-owner` mit dem Nutzer bewusst trifft. Ohne Dienst ginge:
+- **Ein Bauteil ist eine Datei** (`bauteile/<name>.js` im Projekt),
+  weitergegeben wie ein Vortrag — Mail, Moodle, Stick, Git.
+- **Ein Katalog als statische Seite**, etwa ein öffentliches
+  GitHub-Repository mit einer Liste; die Werkstatt holt ein Bauteil auf
+  Klick. Es gehört dem, der es anlegt; Slidewright hängt nicht davon ab.
+- **Mitbauen in der Werkstatt:** „Bau mir ein Bauteil für …“ — das Modell
+  schreibt es, die Werkstatt prüft es wie die eingebauten (Schema, Schritte
+  rein, Druck, Befund statt weißer Seite).
+
+Offen und heikel: Ein fremdes Bauteil ist fremder Code, der in jedem
+Vortrag läuft, der es lädt, und seine Beschreibung ginge in den
+System-Prompt — heute bewusst gesperrt („Ein Text aus dem Projekt ist
+keine Anleitung“). Nötig wären eine ausdrückliche Freigabe je Bauteil und
+seine Beschreibung nur als markiertes Material, vorher vom `architekt`
+entworfen und vom `sicherheits-pruefer` geprüft. Unabhängig davon kann ein
+Bauteil `nn` (Schichten, Gewichte, Regler für die Lernrate,
+Vorwärtsrechnung Schritt für Schritt) sofort in die eingebaute Bibliothek.
 
 **Zurückgestellt:** Referentenansicht, Zeichnen während des Vortrags,
 Korrekturspur. Gute Sachen, aber sie zahlen nicht auf die offene Frage ein.

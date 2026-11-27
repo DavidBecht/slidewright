@@ -1,5 +1,14 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Geändert: Man sieht, woran gebaut wird
+
+Beim Bau eines Vortrags zeigt ein Balken mit einem Abschnitt je Folie,
+was fertig ist und woran gerade gearbeitet wird; die laufenden Folien
+sind in der Liste hervorgehoben. Ein fortgesetzter Bau baut gleich drei
+Folien zugleich.
+
 ## 0.6.3 — 27. November 2026
 
 ### Geändert: Ein Vortrag baut sich schneller
