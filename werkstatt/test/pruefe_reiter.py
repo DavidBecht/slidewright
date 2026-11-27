@@ -137,6 +137,11 @@ def main():
                 c3, _ = ruf(vb, "x", "/projekt/kern/stil.css")
                 pruefe("die Vorschau %s liefert index.html, folien.js und kern/" % vb, (c1, c2, c3) == (200, 200, 200),
                        (c1, c2, c3, t1[:200]))
+            # Der Name kommt aus HOST.lage() - unter Last (pruefen.py) spaeter: warten, nicht raten
+            frist = time.time() + 15
+            while time.time() < frist and not (rahmen(0, "document.getElementById('vortragname').textContent") and
+                                               rahmen(1, "document.getElementById('vortragname').textContent")):
+                time.sleep(0.2)
             pruefe("im Rahmen steht sein Vortrag", (rahmen(0, "document.getElementById('vortragname').textContent"),
                    rahmen(1, "document.getElementById('vortragname').textContent")) == ("Alpha", "Beta"))
             pruefe("die Vorschau im Rahmen hat ihre Buehnengroesse (kein CSS der Huelle schlaegt durch)",

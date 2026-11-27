@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Geändert: Der Chat ist ruhiger
+
+Beim Bau eines Vortrags steht je Folie eine Zeile — ein Klick klappt
+Bild, Hinweise und Knöpfe auf, ein zweiter zu. Ein Befund steht nur noch
+da, wo es einen gibt. Die Leseliste einer Anfrage ist eine Zeile mit dem
+jeweils letzten Lesen, die ganze Liste aufklappbar; das Bild in der Karte
+einer Änderung ebenso.
+
 ### Behoben: Ein Bau brach mittendrin ab
 
 0.6.2 beendete die Werkstatt, wenn sich ihr Fenster 5 Minuten nicht

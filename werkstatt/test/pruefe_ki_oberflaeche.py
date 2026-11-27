@@ -608,15 +608,27 @@ def main():
             stand_zeile = b.js("document.querySelector('.karte-bau .baustand').textContent")
             pruefe("die Summenzeile nennt die Folie mit Befund",
                    "3 von 4 Folien fertig, 1 davon mit Befund" in stand_zeile, stand_zeile)
-            pruefe("ein Bild aus dem Probelauf", b.js("!!document.querySelector('.karte-bau .baubild img')"))
+            pruefe("uebersichtlich: nichts klappt von selbst auf, kein Bild, kein „passt auf die Bühne“ zu sehen",
+                   b.js("!document.querySelector('.karte-bau .bauoffen') && "
+                        "Array.prototype.every.call(document.querySelectorAll('.karte-bau .bauliste .befund.gut'),"
+                        " function (e) { return e.offsetHeight === 0; })"))
+            b.js("document.querySelector('.karte-bau .bau-fertig .btitel').click()")
+            pruefe("ein Klick klappt die Folie auf: Bild aus dem Probelauf und Knoepfe",
+                   b.js("!!document.querySelector('.karte-bau .bauoffen .baubild img') && "
+                        "!!document.querySelector('.karte-bau .bauoffen .btasten button')"))
+            b.js("document.querySelector('.karte-bau .gezeigt .btitel').click()")
+            pruefe("... und ein zweiter wieder zu", b.js("!document.querySelector('.karte-bau .bauoffen')"))
             pruefe("Uebernehmen ist gesperrt, solange eine gescheitert ist",
                    b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau button'), function (x) {"
                         " return /^Alle übernehmen/.test(x.textContent); })[0].disabled"))
+            # Die Knoepfe stehen in der aufgeklappten Zeile - erst aufklappen
+            b.js("document.querySelector('.karte-bau .bau-fehler .btitel').click()")
             b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau .bau-fehler button'), function (x) {"
                  " return x.textContent === 'weglassen'; })[0].click()")
             b.ruhe(0.3)
+            b.js("document.querySelectorAll('.karte-bau .bauliste li')[1].querySelector('.btitel').click()")
             b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-bau .bau-fertig button'), function (x) {"
-                 " return x.textContent === 'Quelltext'; })[1].click()")
+                 " return x.textContent === 'Quelltext'; })[0].click()")
             pruefe("der Quelltext jeder Folie laesst sich aufklappen",
                    "Fuenf Stufen" in (b.js("(document.querySelector('.karte-bau .bquelle') || {}).textContent") or ""))
             pruefe("vor dem Klick ist immer noch nichts geschrieben",
