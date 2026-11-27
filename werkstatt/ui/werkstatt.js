@@ -1488,8 +1488,10 @@
       a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
       (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, ' + grenzeText(lesenGrenzen.lesen_anfrage)
                : ' · Unterlagen gehen in diesem Schritt nicht mit');
+    var mitQuellen = a.teile.some(function (t) { return /^Quellen /.test(t.was); });
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
+      (mitQuellen && quellen.length ? ' Quellen: ' + quellen.join(', ') + '.' : '') +
       (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.') +
       (a.lesen ? ' Dazu darf das Modell im Projektordner nachschlagen — jedes Lesen erscheint sofort ' +
                  'in der Antwort, Schlüssel und Punktdateien sind gesperrt.' : '') +
@@ -1631,8 +1633,7 @@
       Marke im Kopf. Dann baut der Chat den ganzen Vortrag (Nutzer, 27.
       November 2026); „Alle übernehmen“ schreibt eine folien.js ohne Marke. */
   function vortragIstLeer() {
-    if (quelltext.slice(0, 200).indexOf('slidewright:leer') < 0) return false;
-    try { return FQ.bloecke(quelltext).length <= 1; } catch (e) { return false; }
+    return typeof BAU !== 'undefined' && typeof BAU.istLeer === 'function' && BAU.istLeer(quelltext);
   }
 
   function chatSenden() {
@@ -2726,7 +2727,20 @@
       return Promise.all(fehlen.map(baumLaden));
     }).then(baumZeichnen);
     if (HOST.quellen && mitVortrag()) {
-      HOST.quellen().then(function (q) { quellen = q; baumZeichnen(); sendezeileSetzen(); })
+      HOST.quellen().then(function (q) {
+        quellen = q;
+        // Jede markierte Quelle soll zu sehen sein - auch eine, die aus einem
+        // weitergegebenen Projekt mitkam: ihre Ordner aufklappen
+        var laden = [];
+        q.forEach(function (pfad) {
+          var t = pfad.split('/');
+          for (var i = 1; i < t.length; i++) {
+            var r = t.slice(0, i).join('/');
+            if (!baumOffen[r]) { baumOffen[r] = true; laden.push(r); }
+          }
+        });
+        return Promise.all(laden.filter(function (r) { return !baumDaten[r]; }).map(baumLaden));
+      }).then(function () { baumZeichnen(); sendezeileSetzen(); })
         .catch(function () { /* ohne Quellen geht es auch */ });
     }
   }
@@ -2749,6 +2763,7 @@
     ul.innerHTML = '';
     zweig(ul, '', 0);
     var n = quellen.length;
+    E(baumZiel + 'hinweis').title = n ? 'Quellen: ' + quellen.join(', ') : '';
     E(baumZiel + 'hinweis').textContent = !mitVortrag()
       ? '„Neuer Vortrag“ legt ihn in vortraege/ an — oder am Ordner auf „+“ zeigen und klicken, ' +
         'dann entsteht er dort. Ein Vortrag im Baum öffnet sich mit einem Klick.'

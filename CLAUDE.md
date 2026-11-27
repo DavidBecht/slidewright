@@ -545,6 +545,16 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   gibt, öffnet sich unten der Chat, der Knopf heißt „Vortrag bauen“, und
   Senden startet den Bau des ganzen Vortrags (Gliederung → Folie für
   Folie → „Alle übernehmen“, das eine `folien.js` ohne Marke schreibt).
+- **Vom `sicherheits-pruefer` geprüft** (27. November 2026): kein hoher,
+  kein mittlerer Befund; sieben niedrige, alle nachgebessert. Baum und
+  `liste` lösen Verweise nicht mehr auf (nur `lstat` — ein Symlink auf
+  `\\host\share` hätte beim bloßen Auflisten eine SMB-Verbindung
+  aufgebaut); große Ordner werden erst gekürzt, dann angesehen;
+  `quellen.json` wird früh gekürzt; der Bau schickt ohne Lesen keine
+  Quellen; Zeilentrenner im Titel werden Leerzeichen; markierte Quellen
+  klappen ihren Ordner auf und stehen mit Pfad im Tooltip; „leer“ heißt
+  Zeichen für Zeichen die angelegte Titelfolie (`BAU.istLeer`), nicht nur
+  die Marke.
 - **Projekt öffnen oder anlegen:** „Ordner öffnen …“ ist der erste Knopf,
   „Neuer Projektordner …“ der zweite — oben links im Aufklappmenü und auf
   der Startseite. Das einsame „+“ neben dem Projektnamen, das immer einen

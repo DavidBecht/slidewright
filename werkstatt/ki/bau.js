@@ -205,7 +205,7 @@
           '\nDauer: ' + (o.dauer || 20) + ' Minuten')]
     ];
     var q = quellenListe(o.quellen);
-    if (q.length) stuecke.push(['Quellen (' + q.length + ')', a('quellen', q.join('\n'))]);
+    if (o.lesen !== false && q.length) stuecke.push(['Quellen (' + q.length + ')', a('quellen', q.join('\n'))]);
     stuecke.push(['Wunsch', a('wunsch', String(o.wunsch || ''))]);
     return anfrage(k, system, stuecke, SCHEMA_GLIEDERUNG, o.lesen !== false);
   }
@@ -302,12 +302,47 @@
     if (o.vorige) stuecke.push(['Vorige Folie', a('vorige', o.vorige)]);
     if (o.bisher) stuecke.push(['Bisher', a('bisher', String(o.bisher))]);
     var markiert = quellenListe(o.quellen);
-    if (markiert.length) stuecke.push(['Quellen (' + markiert.length + ')', a('quellen', markiert.join('\n'))]);
+    if (o.lesen !== false && markiert.length) stuecke.push(['Quellen (' + markiert.length + ')', a('quellen', markiert.join('\n'))]);
     stuecke.push(['Auftrag', a('auftrag',
       'Baue Folie ' + (o.nr + 1) + ': „' + eintrag.titel + '“.\nKernaussage: ' + eintrag.kernaussage +
       '\nQuellen laut Gliederung: ' + (eintrag.quellen.map(function (q) { return q.pfad; }).join(', ') || '—') +
       (o.wunsch ? '\nWunsch des Nutzers für den ganzen Vortrag: ' + o.wunsch : ''))]);
     return anfrage(k, system, stuecke, SCHEMA_FOLIE, o.lesen !== false, o.bauteile);
+  }
+
+  /* ------------------------------------------------- Ein leerer Vortrag */
+
+  /* Was ablage.leere_folien schreibt - Zeichen fuer Zeichen, nur der Titel
+     ist ein JSON-String. Solange die folien.js genau so aussieht, baut der
+     Chat den ganzen Vortrag. Die Marke allein reicht nicht: Eine eigene
+     Datei, die ihre Folien per Schleife erzeugt (ein Block), oder eine von
+     Hand geaenderte Titelfolie wuerde sonst ganz neu gebaut
+     (sicherheits-pruefer, Dateibaum). Aendert sich leere_folien, muss sich
+     das hier mit aendern - pruefe_ki_oberflaeche.py prueft beides zusammen. */
+  var LEER_KOPF = '/* slidewright:leer\n\n' +
+    '   Neu angelegt in Slidewright. Im Chat beschreiben, was entstehen soll -\n' +
+    '   die Werkstatt baut daraus den ganzen Vortrag. */\n\n' +
+    '(function () {\n' +
+    '  \'use strict\';\n\n' +
+    '  var F = H.F;\n' +
+    '  var folien = [];\n\n' +
+    '  window.VORTRAG_DAUER = 20;\n\n' +
+    '  folien.push({\n' +
+    '    klasse: \'nacht mitte\',\n' +
+    '    kurz: \'Titel\',\n' +
+    '    inhalt: \'<p class="riesig">\' + ';
+  var LEER_FUSS = ' + \'</p>\',\n' +
+    '    notizen: \'Noch leer. Im Chat der Werkstatt sagen, was dieser Vortrag zeigen soll.\'\n' +
+    '  });\n\n' +
+    '  window.FOLIEN = folien;\n' +
+    '})();\n';
+
+  function istLeer(text) {
+    var t = String(text || '').replace(/\r\n/g, '\n');
+    if (t.length > 2000 || t.slice(0, LEER_KOPF.length) !== LEER_KOPF ||
+        t.slice(-LEER_FUSS.length) !== LEER_FUSS) return false;
+    var titel = t.slice(LEER_KOPF.length, t.length - LEER_FUSS.length);
+    return /^"(?:[^"\\\n]|\\.)*"$/.test(titel);
   }
 
   /* --------------------------------------------------------- Der Rahmen */
@@ -476,6 +511,7 @@
     readmeAbschnitt: readmeAbschnitt,
     readmeEinsetzen: readmeEinsetzen,
     quelleTaugt: quelleTaugt,
+    istLeer: istLeer,
     sauber: sauber
   };
 })(typeof window !== 'undefined' ? window : this);

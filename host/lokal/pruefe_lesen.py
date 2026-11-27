@@ -234,6 +234,10 @@ def main():
         if os.path.lexists(os.path.join(projekt, "hinaus")):
             hinaus = [e for e in bm["eintraege"] if e["name"] == "hinaus"]
             pruefe("Baum: eine Junction steht als Verweis da", hinaus and hinaus[0]["verweis"], hinaus)
+            pruefe("... und ihr Ziel wird nicht beruehrt (kein vortrag, keine Groesse)",
+                   hinaus and "vortrag" not in hinaus[0] and "bytes" not in hinaus[0], hinaus)
+            pruefe("liste: ein Verweis steht als Verweis da, ohne Groesse des Ziels",
+                   "hinaus/  (Verweis)" in le.liste(""), le.liste("")[:300])
             for rel in ("hinaus", "docs", "schnapp"):
                 if os.path.lexists(os.path.join(projekt, rel)):
                     try:
@@ -247,6 +251,18 @@ def main():
                 pruefe("Baum %s: abgelehnt" % rel, False)
             except L.Abgelehnt:
                 pruefe("Baum %s: abgelehnt" % rel, True)
+        viel = os.path.join(projekt, "viel")
+        os.makedirs(viel)
+        for i in range(L.EINTRAEGE_MAX + 700):
+            open(os.path.join(viel, "d%04d.txt" % i), "w").close()
+        os.makedirs(os.path.join(viel, "zz-ordner"))
+        import time as _zeit
+        t0 = _zeit.time()
+        bv = L.baum(projekt, "viel")
+        pruefe("Baum: grosser Ordner gekuerzt, der Ordner trotzdem zuerst, Rest gezaehlt (%.2f s)" % (_zeit.time() - t0),
+               len(bv["eintraege"]) == L.EINTRAEGE_MAX and bv["eintraege"][0]["name"] == "zz-ordner"
+               and bv["mehr"] == 701, (len(bv["eintraege"]), bv["mehr"]))
+        shutil.rmtree(viel)
         pruefe("Quelle: eine lesbare Datei taugt", L.quelle_pruefen(projekt, "skript\\kapitel1.md") == "skript/kapitel1.md")
         for rel in ("skript", "tief/a/b/.env", "geheim.schluessel", "../nachbar.txt", "fehlt.md", ""):
             try:

@@ -36,6 +36,7 @@ Reines Python, kein Netz.
 import fnmatch
 import os
 import re
+import stat
 import threading
 import unicodedata
 
@@ -287,10 +288,15 @@ class Leser:
                 continue
             p = os.path.join(echt, n)
             try:
-                if os.path.isdir(p):
+                # lstat zuerst: Ein Verweis wird beim Auflisten nicht aufgeloest
+                # (ein Symlink auf \\host\share baute sonst eine Verbindung auf)
+                st = os.lstat(p)
+                if stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) & 0x20000000:
+                    zeilen.append(n + ("/" if stat.S_ISDIR(st.st_mode) else "") + "  (Verweis)")
+                elif stat.S_ISDIR(st.st_mode):
                     zeilen.append(n + "/")
                 else:
-                    zeilen.append("%s  (%d Bytes)" % (n, os.path.getsize(p)))
+                    zeilen.append("%s  (%d Bytes)" % (n, st.st_size))
             except OSError:
                 verborgen += 1
             if len(zeilen) >= EINTRAEGE_MAX:
@@ -428,29 +434,35 @@ def baum(projekt, rel=""):
         namen = sorted(os.listdir(echt), key=str.lower)
     except OSError:
         raise Abgelehnt("nicht lesbar")
-    ordner, dateien, mehr = [], [], 0
+    # Je Name nur ein lstat - es folgt keinem Verweis. Erst sortiert und
+    # gekuerzt, dann der Rest (sicherheits-pruefer, Dateibaum: 20 000
+    # Dateien brauchten 1,6 s, und ein Symlink auf \\host\share haette beim
+    # blossen Auflisten eine SMB-Verbindung aufgebaut)
+    kandidaten = []
     for n in namen:
         if n.startswith(".") or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
                 or steuerzeichen(n):
             continue
-        p = os.path.join(echt, n)
         try:
-            ist_ordner = os.path.isdir(p)
-            verweis = os.path.islink(p) or bool(getattr(os.lstat(p), "st_reparse_tag", 0) & 0x20000000)
-            e = {"name": n, "ordner": ist_ordner, "gesperrt": gesperrt(n), "verweis": verweis}
+            st = os.lstat(os.path.join(echt, n))
+        except OSError:
+            continue
+        verweis = stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)
+        kandidaten.append((n, st, verweis, stat.S_ISDIR(st.st_mode)))
+    kandidaten.sort(key=lambda k: (not k[3], k[0].lower()))      # Ordner zuerst, wie in VS Code
+    mehr = max(0, len(kandidaten) - EINTRAEGE_MAX)
+    alle = []
+    for n, st, verweis, ist_ordner in kandidaten[:EINTRAEGE_MAX]:
+        e = {"name": n, "ordner": ist_ordner, "gesperrt": gesperrt(n), "verweis": verweis}
+        if not verweis:                          # ein Verweis wird nie aufgeloest
+            p = os.path.join(echt, n)
             if ist_ordner:
                 e["vortrag"] = os.path.isfile(os.path.join(p, "index.html")) and \
                     os.path.isfile(os.path.join(p, "folien.js"))
             else:
-                e["bytes"] = os.path.getsize(p)
-                e["online"] = _nur_online(p)
-        except OSError:
-            continue
-        (ordner if ist_ordner else dateien).append(e)
-    alle = ordner + dateien                      # Ordner zuerst, wie in VS Code
-    if len(alle) > EINTRAEGE_MAX:
-        mehr = len(alle) - EINTRAEGE_MAX
-        alle = alle[:EINTRAEGE_MAX]
+                e["bytes"] = st.st_size
+                e["online"] = bool(getattr(st, "st_file_attributes", 0) & _NUR_ONLINE)
+        alle.append(e)
     return {"rel": rel, "eintraege": alle, "mehr": mehr}
 
 

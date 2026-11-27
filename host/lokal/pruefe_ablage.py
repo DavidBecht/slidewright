@@ -513,6 +513,11 @@ def main():
         o2 = A.neuer_vortrag("vortraege/ohne-titel", WURZEL, titel="")
         pruefe("leerer Titel: „Neuer Vortrag“", "Neuer Vortrag" in io.open(os.path.join(o2, "folien.js"),
                                                                            encoding="utf-8").read())
+        for titel, soll in (("a b c", '"a b c"'), ("a\x85b", '"ab"'), ("   ", '"Neuer Vortrag"'),
+                            ("\t x \n y ", '"x y"'), ("x" * 81, '"' + "x" * 80 + '"'), ("ä😀", '"ä😀"')):
+            t = A.leere_folien(titel)
+            pruefe("Titel %r -> %s" % (titel[:12], soll[:20]), ("' + %s + '" % soll) in t and
+                   " " not in t and " " not in t and "\x85" not in t, t[t.find("inhalt"):][:90])
         pruefe("ohne titel wie bisher: die Beispiele der Vorlage",
                not A.ist_leer(io.open(os.path.join(alt1, "folien.js"), encoding="utf-8").read()))
         A.schreiben(o, ".slidewright/quellen.json", "[]")

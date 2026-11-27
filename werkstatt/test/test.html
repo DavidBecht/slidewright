@@ -556,7 +556,19 @@
     var viele = []; for (var vi = 0; vi < 40; vi++) viele.push('s/d' + vi + '.md');
     o.quellen = viele;
     pruefe('... hoechstens 30', (BAU.gliederungAnfrage(o).nachricht.match(/\ns\/d\d+\.md/g) || []).length === 30);
+    o.quellen = ['skript/k3.md'];
+    o.lesen = false;
+    pruefe('Gliederung ohne Lesen: keine Quellen (das Modell koennte sie nicht oeffnen)',
+           BAU.gliederungAnfrage(o).nachricht.indexOf('<quellen-') < 0);
     delete o.quellen;
+    delete o.lesen;
+
+    // Ein leerer Vortrag ist genau die angelegte Titelfolie - die Marke allein
+    // reicht nicht (sicherheits-pruefer, Dateibaum)
+    pruefe('istLeer: nichts, Unsinn', !BAU.istLeer('') && !BAU.istLeer(null) && !BAU.istLeer('slidewright:leer'));
+    pruefe('istLeer: Marke im Kopf, aber eigene Folien per Schleife',
+           !BAU.istLeer('/* slidewright:leer */\n(function () { var folien = [];\n  for (var i = 0; i < 9; i++) ' +
+                        'folien.push({ titel: "F" + i });\n  window.FOLIEN = folien;\n})();\n'));
 
     var gut = { antwort: 'So.', titel: 'Pipelining', folien: [
       { titel: 'Titel', kernaussage: 'Worum es geht.', quellen: [] },

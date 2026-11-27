@@ -1458,7 +1458,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except (ValueError, A.AblageFehler, OSError):
             return []
         aus = []
-        for q in roh if isinstance(roh, list) else []:
+        # Fruehe Grenze: eine untergeschobene Liste mit 20 000 Eintraegen
+        # liesse sonst bei jedem Abruf 20 000 Pfade pruefen
+        for q in (roh if isinstance(roh, list) else [])[:self.QUELLEN_MAX * 2]:
+            if len(aus) >= self.QUELLEN_MAX:
+                break
+            if not isinstance(q, str):
+                continue
             try:
                 r = LS.quelle_pruefen(PROJEKT["ordner"], str(q))
             except (LS.Abgelehnt, OSError, ValueError):

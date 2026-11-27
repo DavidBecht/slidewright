@@ -225,6 +225,15 @@ def main():
                 pruefe("Quelle %s: abgelehnt" % str(boese)[:40], "fehler" in quellen_setzen(boese))
             pruefe("... die gespeicherte Liste blieb", json.load(io.open(quelldatei, encoding="utf-8")) ==
                    ["skript/kapitel3.md"])
+            # Untergeschoben (.slidewright reist mit): Unsinn faellt still heraus
+            gut_vorher = io.open(quelldatei, encoding="utf-8").read()
+            io.open(quelldatei, "w", encoding="utf-8").write(json.dumps(
+                [1, {"a": 1}, ["x"], None, "skript/kapitel3.md"] + ["fehlt%d.md" % i for i in range(5000)]))
+            gelesen = json.loads(urllib.request.urlopen(
+                basis + "/api/quellen?t=%s&vortrag=%s" % (token, kennung())).read())["quellen"]
+            pruefe("untergeschobene quellen.json: nur die eine gueltige Quelle", gelesen == ["skript/kapitel3.md"],
+                   gelesen[:5])
+            io.open(quelldatei, "w", encoding="utf-8").write(gut_vorher)
             baum = lambda rel: json.loads(urllib.request.urlopen(
                 basis + "/api/baum?t=%s&vortrag=%s&rel=%s" % (token, kennung(), urllib.parse.quote(rel))).read())
             pruefe("der Baum zeigt keine Punktdateien", ".env" not in [e["name"] for e in baum("skript")["eintraege"]])

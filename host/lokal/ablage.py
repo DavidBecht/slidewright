@@ -640,7 +640,11 @@ def leere_folien(titel):
     """Die folien.js eines neuen Vortrags: eine Titelfolie, sonst nichts.
     Der Titel ist Text des Nutzers - als JSON-Zeichenkette eingesetzt, ohne
     Steuer- und Bidi-Zeichen, und "</" ist entschaerft."""
-    t = "".join(c for c in str(titel or "") if unicodedata.category(c)[0] != "C").strip()[:80] or "Neuer Vortrag"
+    # Wie lesen.steuerzeichen: auch Zeilen- und Absatztrenner (Zl, Zp) - sie
+    # brechen den Titel in Anzeigen und in splitlines um
+    t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") else c for c in str(titel or "")
+                if unicodedata.category(c)[0] != "C")
+    t = " ".join(t.split())[:80] or "Neuer Vortrag"
     sichtbar = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     js = json.dumps(sichtbar, ensure_ascii=False).replace("</", "<\\/")
     return ("/* %s\n\n"
