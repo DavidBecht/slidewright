@@ -175,6 +175,66 @@ def main():
                    code(vb + "/projekt/../../skript/kapitel3.md") == 404 and
                    code(vb + "/projekt/%2e%2e/%2e%2e/skript/kapitel3.md") == 404)
 
+            print("== Titelfolie, Dateibaum, Quellen (27. November 2026)")
+            text1 = io.open(os.path.join(erster, "folien.js"), encoding="utf-8").read()
+            pruefe("der neue Vortrag hat eine Titelfolie mit seinem Namen, nicht die Beispiele",
+                   "slidewright:leer" in text1 and text1.count("folien.push(") == 1 and "Pipelining" in text1)
+            b.warte("document.body.classList.contains('chatoffen')", 10)
+            pruefe("leer: unten gleich der Chat, der Knopf heisst „Vortrag bauen“",
+                   b.js("document.getElementById('b-chat').textContent") == "Vortrag bauen" and
+                   "Was soll dieser Vortrag zeigen" in b.js("document.getElementById('chateingabe').placeholder"))
+            b.warte("document.querySelectorAll('#baum .bzeile').length > 0", 10)
+            namen = lambda: b.js("Array.prototype.map.call(document.querySelectorAll('#baum .bzeile .btext'),"
+                                 "function (n) { return n.textContent; })")
+            pruefe("links der Dateibaum statt der Vortragsliste",
+                   b.js("document.getElementById('explorer').offsetHeight > 0 && "
+                        "document.getElementById('vortraege').offsetHeight === 0"))
+            pruefe("... Ordner zuerst, der Weg zum offenen Vortrag aufgeklappt, er markiert",
+                   namen()[:4] == ["skript", "vortraege", "Pipelining", "kern"] or
+                   namen()[:3] == ["skript", "vortraege", "Pipelining"], namen())
+            pruefe("... der offene Vortrag ist markiert",
+                   b.js("document.querySelector('#baum .bzeile.hier .btext').textContent") == "Pipelining")
+            b.js("document.querySelector('#baum .bzeile[data-rel=\"skript\"] .bname').click()")
+            b.warte("document.querySelector('#baum .bzeile[data-rel=\"skript/kapitel3.md\"]')", 10)
+            pruefe("ein Klick auf einen Ordner klappt ihn auf", "kapitel3.md" in namen(), namen())
+            b.js("document.querySelector('#baum .bzeile[data-rel=\"skript/kapitel3.md\"] .bquelle').click()")
+            quelldatei = os.path.join(erster, ".slidewright", "quellen.json")
+            b.warte("document.querySelector('#baum .bzeile[data-rel=\"skript/kapitel3.md\"] .bquelle.an')", 10)
+            pruefe("◎ markiert eine Quelle: gespeichert beim Vortrag",
+                   json.load(io.open(quelldatei, encoding="utf-8")) == ["skript/kapitel3.md"])
+            b.js("var f=document.getElementById('chateingabe'); f.value='Pipelining, 20 Minuten';"
+                 "f.dispatchEvent(new Event('input'))")
+            b.ruhe(0.5)
+            # Ohne Weg zum Modell (hier kein Schluessel, kein Abo) nennt die
+            # Zeile nur das Hindernis - die Anfrage selbst prueft test.html
+            if not b.js("document.getElementById('sendezeile').classList.contains('gesperrt')"):
+                pruefe("die Sendezeile nennt die Quelle - und plant den ganzen Vortrag",
+                       "Quellen (1)" in b.js("document.getElementById('sendezeile').textContent") and
+                       "Rahmen" in b.js("document.getElementById('sendezeile').textContent"),
+                       b.js("document.getElementById('sendezeile').textContent"))
+            b.js("var f=document.getElementById('chateingabe'); f.value=''; f.dispatchEvent(new Event('input'))")
+
+            def quellen_setzen(liste):
+                req = urllib.request.Request(basis + "/api/quellen?t=%s&vortrag=%s" % (token, kennung()),
+                                             data=json.dumps({"quellen": liste}).encode("utf-8"),
+                                             headers={"Content-Type": "application/json"})
+                return json.loads(urllib.request.urlopen(req).read())
+            io.open(os.path.join(projekt, "skript", ".env"), "w").write("GEHEIM=1\n")
+            for boese in ([".env"], ["skript/.env"], ["../x.md"], ["C:/Windows/win.ini"], ["skript"],
+                          ["fehlt.md"], ["x"] * 31):
+                pruefe("Quelle %s: abgelehnt" % str(boese)[:40], "fehler" in quellen_setzen(boese))
+            pruefe("... die gespeicherte Liste blieb", json.load(io.open(quelldatei, encoding="utf-8")) ==
+                   ["skript/kapitel3.md"])
+            baum = lambda rel: json.loads(urllib.request.urlopen(
+                basis + "/api/baum?t=%s&vortrag=%s&rel=%s" % (token, kennung(), urllib.parse.quote(rel))).read())
+            pruefe("der Baum zeigt keine Punktdateien", ".env" not in [e["name"] for e in baum("skript")["eintraege"]])
+            os.remove(os.path.join(projekt, "skript", ".env"))
+            for boese in ("..", "../..", ".git", "skript/../..", "C:/Windows"):
+                pruefe("Baum %s: abgelehnt" % boese, "fehler" in baum(boese))
+            pruefe("der Baum mit fremder Kennung: 409",
+                   code(basis + "/api/baum?t=%s&vortrag=fremd" % token) == 409)
+            pruefe("kein Lesen gezaehlt: der Baum erscheint in keiner Leseliste", not b.ausnahmen, b.ausnahmen)
+
             print("== Der neue Vortrag laeuft per Doppelklick, fuer sich")
             with Browser(zusatz=["--proxy-server=http://127.0.0.1:9", "--allow-file-access-from-files"]) as d:
                 d.netz_mitschreiben()
@@ -222,7 +282,7 @@ def main():
             pruefe("abgelehnt mit Satz, ohne Wechsel: gibt es schon, Unterlagen, hinaus, in einem Vortrag, NUL",
                    not abgelehnt, abgelehnt)
             pruefe("... und in skript/ ist nichts entstanden",
-                   os.listdir(os.path.join(projekt, "skript")) == ["kapitel3.md"])
+                   os.listdir(os.path.join(projekt, "skript")) == ["kapitel3.md"], os.listdir(os.path.join(projekt, "skript")))
             pruefe("... und neben dem Projekt auch nicht", not os.path.exists(os.path.join(arbeit, "draussen")))
 
             print("== Ein zweites Projekt, dann zurueck - mit dem zuletzt offenen Vortrag")

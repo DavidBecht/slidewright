@@ -519,6 +519,36 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `/api/unterlagen` ist weg, `werkstatt.json` wird nur noch gelesen (ihr
   Chat übernommen). 5d schrumpft auf „globale Freigabe eines Ordners
   außerhalb“ und ist zurückgestellt, bis jemand danach fragt.
+- **Links steht das Projekt als Dateibaum, wie in VS Code** (Nutzer, 27.
+  November 2026; ersetzt die Vortragsliste, wo das Gehäuse `HOST.baum`
+  kann). Ordner auf- und zuklappen, ein Vortrag öffnet sich mit einem
+  Klick als Reiter, „+“ an einem Ordner legt dort einen neuen an. Geholt
+  wird je Ordner beim Aufklappen (`GET /api/baum`, `lesen.baum`): nur
+  Namen und Größen, nie Inhalt, zählt nicht als Lesen und erscheint in
+  keiner Leseliste — mit derselben Pfadprüfung wie `liste`/`lesen`/
+  `suchen`. Punktdateien und `kern/` stehen nicht darin; gesperrte Namen
+  (`*.pem`, `credentials` …) stehen grau mit Schloss da — so sieht man,
+  was das Modell nie liest. Auf der Startseite eines Projekts ohne Vortrag
+  steht derselbe Baum. Ohne gewählten Ort entsteht ein Vortrag weiter in
+  `vortraege/<Name>`; nur das „+“ des Baums nimmt den gewählten Ordner
+  (ein bloß aufgeklappter Ordner wurde sonst still zum Ziel — gefunden
+  vom Test: ein Vortrag landete in `skript/`).
+- **Quellen je Vortrag:** ◎ an einer Datei markiert sie als Material
+  dieses Vortrags, gespeichert in `.slidewright/quellen.json` (höchstens
+  30, jeder Pfad durch `lesen.quelle_pruefen`). In jede Anfrage geht nur
+  die Liste der Pfade als Abschnitt `<quellen-K>` (Material, keine
+  Anweisung), nie Inhalt; das Modell liest sie über die Werkzeuge, also
+  sichtbar in der Leseliste (Regel 6). Die Sendezeile nennt sie als Teil.
+- **Ein neuer Vortrag ist leer:** eine Titelfolie mit seinem Namen
+  (`ablage.leere_folien`, Marke `slidewright:leer` im Kopf), nicht mehr die
+  neun Beispiele der Vorlage. Solange die Marke da ist und es eine Folie
+  gibt, öffnet sich unten der Chat, der Knopf heißt „Vortrag bauen“, und
+  Senden startet den Bau des ganzen Vortrags (Gliederung → Folie für
+  Folie → „Alle übernehmen“, das eine `folien.js` ohne Marke schreibt).
+- **Projekt öffnen oder anlegen:** „Ordner öffnen …“ ist der erste Knopf,
+  „Neuer Projektordner …“ der zweite — oben links im Aufklappmenü und auf
+  der Startseite. Das einsame „+“ neben dem Projektnamen, das immer einen
+  neuen Ordner anlegte, ist weg.
 
 Darauf gebaut (Fahrplan 6b–6d, stehen): ein ganzer Vortrag über den
 Chat, einzelne Folien einfügen und löschen, Reiter oben wie in einer IDE

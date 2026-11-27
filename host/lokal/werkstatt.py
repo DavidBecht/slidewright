@@ -53,6 +53,7 @@ import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
+import lesen as LS                                            # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 
@@ -1114,6 +1115,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._lage()
             if pfad == "/api/verlauf":
                 return self._verlauf_lesen()
+            if pfad == "/api/baum":
+                return self._baum()
+            if pfad == "/api/quellen":
+                return self._quellen_lesen()
             if pfad == "/api/schluessel":
                 return self._json(S.auskunft())
             self.send_error(404)
@@ -1151,7 +1156,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     # Was ein offenes Projekt braucht - mit der passenden Kennung
     BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
-                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern")
+                       "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern",
+                       "/api/quellen")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -1277,7 +1283,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     raise PJ.ProjektFehler("Kein Projekt offen.")
                 rel = str(daten.get("rel") or "").replace("\\", "/").strip("/")
                 if tun == "vortrag_neu":
-                    ziel = A.neuer_vortrag(rel, WURZEL)
+                    # Mit titel: eine Titelfolie statt der Beispiele - den Rest baut der Chat
+                    titel = daten.get("titel")
+                    ziel = A.neuer_vortrag(rel, WURZEL, titel=str(titel)[:200] if titel is not None else None)
                     # So, wie er auf der Platte heisst - die Suche findet ihn so
                     rel = os.path.relpath(os.path.realpath(ziel),
                                           os.path.realpath(PROJEKT["ordner"])).replace(os.sep, "/")
@@ -1414,6 +1422,82 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         self.send_response(204)
         self.end_headers()
+
+    def _baum(self):
+        """Ein Ordner des Projekts fuer den Dateibaum (lesen.baum): Namen und
+        Groessen, nie Inhalte; zaehlt nicht als Lesen des Modells."""
+        try:
+            # Mit Kennung: der Reiter muss offen sein (409 sonst). Ohne: die
+            # Startseite eines Projekts ohne Vortrag - dort waehlt man im Baum
+            # den Ordner fuer den ersten
+            if self._vortrag() or OFFEN:
+                v = offener(self._vortrag())
+            elif PROJEKT:
+                v = {"vortrag": None}
+            else:
+                raise Gewechselt("Kein Projekt offen.")
+            frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            rel = (frage.get("rel") or [""])[0]
+            erg = LS.baum(PROJEKT["ordner"], rel)
+            erg["offen"] = v["vortrag"]            # der Vortrag dieses Reiters, relativ zum Projekt
+            return self._json(erg)
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+        except LS.Abgelehnt as e:
+            self._json({"fehler": "Dieser Ordner wird nicht gezeigt (%s)." % e})
+        except (OSError, ValueError):
+            self._json({"fehler": "Dieser Ordner ist nicht lesbar."})
+
+    QUELLEN_MAX = 30
+
+    def _quellen(self, ordner):
+        """Die markierten Quellen des Vortrags - Pfade relativ zum Projekt.
+        Was nicht (mehr) als Quelle taugt, faellt still heraus."""
+        try:
+            roh = json.loads(A.lesen(ordner, ".slidewright/quellen.json", 100_000) or "[]")
+        except (ValueError, A.AblageFehler, OSError):
+            return []
+        aus = []
+        for q in roh if isinstance(roh, list) else []:
+            try:
+                r = LS.quelle_pruefen(PROJEKT["ordner"], str(q))
+            except (LS.Abgelehnt, OSError, ValueError):
+                continue
+            if r not in aus:
+                aus.append(r)
+        return aus[:self.QUELLEN_MAX]
+
+    def _quellen_lesen(self):
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Gewechselt as e:
+            return self.send_error(409, str(e))
+        self._json({"quellen": self._quellen(ordner)})
+
+    def _quellen_schreiben(self):
+        """{quellen: [pfad, …]} - ersetzt die Liste. Jeder Pfad geht durch
+        dieselbe Pruefung wie lesen im Modell; was nicht taugt, wird abgelehnt."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 50_000)).decode("utf-8"))
+            liste = daten.get("quellen") if isinstance(daten, dict) else None
+            if not isinstance(liste, list) or len(liste) > self.QUELLEN_MAX:
+                return self._json({"fehler": "Höchstens %d Quellen." % self.QUELLEN_MAX})
+            sauber = []
+            for q in liste:
+                try:
+                    r = LS.quelle_pruefen(PROJEKT["ordner"], str(q))
+                except LS.Abgelehnt as e:
+                    return self._json({"fehler": "„%s“ taugt nicht als Quelle (%s)." % (str(q)[:80], e)})
+                if r not in sauber:
+                    sauber.append(r)
+            A.schreiben(ordner, ".slidewright/quellen.json", json.dumps(sauber, ensure_ascii=False, indent=1))
+        except Gewechselt as e:
+            return self.send_error(409, str(e))
+        except (ValueError, A.AblageFehler):
+            return self._json({"fehler": "Die Quellen ließen sich nicht speichern."})
+        self._json({"quellen": sauber})
 
     def _kern_aktualisieren(self):
         """kern/ des Vortrags auf den Stand der Werkstatt (7c) - nur ueber
@@ -1881,6 +1965,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._readme_schreiben()
         if pfad == "/api/kern":
             return self._kern_aktualisieren()
+        if pfad == "/api/quellen":
+            return self._quellen_schreiben()
         if pfad != "/api/folien":
             self.send_error(404)
             return

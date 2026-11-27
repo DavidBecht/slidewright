@@ -820,6 +820,51 @@ def main():
             pruefe("folien.js blieb dabei unberuehrt", io.open(quelle, encoding="utf-8", newline="").read() == text0)
             b.ruhe(1)
 
+            print("== Ein leerer Vortrag: der Chat baut ihn ganz, aus den Quellen (27. November 2026)")
+            sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+            import ablage as AB
+            io.open(quelle, "w", encoding="utf-8", newline="").write(AB.leere_folien("Pipelining"))
+            io.open(os.path.join(welt.vortrag, "notizen.md"), "w", encoding="utf-8").write("# Notizen\n")
+            os.makedirs(os.path.join(welt.vortrag, ".slidewright"), exist_ok=True)
+            quelldatei = os.path.join(welt.vortrag, ".slidewright", "quellen.json")
+            io.open(quelldatei, "w", encoding="utf-8").write('["notizen.md", "../draussen.md"]')
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.getElementById('b-chat').textContent === 'Vortrag bauen'", 20)
+            pruefe("leer: der Chat ist offen, der Knopf heisst „Vortrag bauen“",
+                   b.js("document.body.classList.contains('chatoffen')"))
+            b.warte("document.querySelector('#baum .bzeile[data-rel=\"notizen.md\"] .bquelle.an')", 15)
+            pruefe("die gespeicherte Quelle ist im Baum markiert, die ungueltige fiel heraus",
+                   b.js("document.querySelectorAll('#baum .bquelle.an').length") == 1)
+            os.remove(welt.mitschrift) if os.path.exists(welt.mitschrift) else None
+            b.js("var f=document.getElementById('chateingabe'); f.value='Pipelining, 20 Minuten';"
+                 "f.dispatchEvent(new Event('input'))")
+            b.ruhe(0.4)
+            pruefe("die Sendezeile nennt die Quelle und den Rahmen der Gliederung",
+                   "Quellen (1)" in b.js("document.getElementById('sendezeile').textContent") and
+                   "Rahmen" in b.js("document.getElementById('sendezeile').textContent"),
+                   b.js("document.getElementById('sendezeile').textContent"))
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelector('.karte-bau')", 20)
+            b.warte("!!document.querySelector('.karte-bau .gliederung li') || "
+                    "/Keine Gliederung/.test(document.querySelector('.karte-bau .text').textContent)", 30)
+            mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            nachricht = mit["messages"][0]["content"]
+            pruefe("Senden startet den Bau: die Anfrage plant eine Gliederung",
+                   "planst du einen neuen Vortrag" in mit["system"][0]["text"])
+            pruefe("... mit den Quellen als eigenem Abschnitt, nur die gueltige",
+                   re.search(r"<quellen-\w+>\nnotizen\.md\n</quellen-", nachricht) is not None and
+                   "draussen" not in nachricht, nachricht[-400:])
+            pruefe("... und nichts ist geschrieben, bis „Alle übernehmen“",
+                   AB.ist_leer(io.open(quelle, encoding="utf-8").read()))
+            io.open(quelle, "w", encoding="utf-8", newline="").write(text0)
+            os.remove(quelldatei)
+            os.remove(os.path.join(welt.vortrag, "notizen.md"))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 20)
+            b.ruhe(1)
+
             print("== Eine untergeschobene chat.json (sicherheits-pruefer, 6c)")
             roh = json.load(io.open(chatdatei, encoding="utf-8"))
             roh["chat"].append({"folie": 5, "ergebnis": 7, "wunsch": {"x": 1}, "antwort": ["a"],

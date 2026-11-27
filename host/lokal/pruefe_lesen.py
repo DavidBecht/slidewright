@@ -218,6 +218,43 @@ def main():
         else:
             print("     (keine 8.3-Kurznamen auf diesem Laufwerk - uebersprungen)")
 
+        print("== Der Dateibaum der Oberflaeche (27. November 2026)")
+        vorher = len(ereignisse)
+        bm = L.baum(projekt, "")
+        namen = [e["name"] for e in bm["eintraege"]]
+        pruefe("Baum: Ordner zuerst, dann Dateien", [e["ordner"] for e in bm["eintraege"]] ==
+               sorted([e["ordner"] for e in bm["eintraege"]], reverse=True), namen)
+        pruefe("Baum: keine Punktdateien, kein kern/", not any(n.startswith(".") for n in namen) and
+               "kern" not in namen, namen)
+        gesperrte = {e["name"] for e in bm["eintraege"] if e["gesperrt"]}
+        pruefe("Baum: gesperrte Namen stehen da, als gesperrt", {"geheim.schluessel", "id_rsa"} <= gesperrte, gesperrte)
+        pruefe("Baum: Groesse, nie Inhalt", all("inhalt" not in e for e in bm["eintraege"]) and
+               any(e.get("bytes") for e in bm["eintraege"]))
+        pruefe("Baum: zaehlt nicht als Lesen, kein Ereignis", len(ereignisse) == vorher)
+        if os.path.lexists(os.path.join(projekt, "hinaus")):
+            hinaus = [e for e in bm["eintraege"] if e["name"] == "hinaus"]
+            pruefe("Baum: eine Junction steht als Verweis da", hinaus and hinaus[0]["verweis"], hinaus)
+            for rel in ("hinaus", "docs", "schnapp"):
+                if os.path.lexists(os.path.join(projekt, rel)):
+                    try:
+                        L.baum(projekt, rel)
+                        pruefe("Baum: %s (Junction) wird nicht geoeffnet" % rel, False)
+                    except L.Abgelehnt:
+                        pruefe("Baum: %s (Junction) wird nicht geoeffnet" % rel, True)
+        for rel in ("..", "../draussen", ".git", "tief/a/b/.env", "C:/", "skript/kapitel1.md", "NUL"):
+            try:
+                L.baum(projekt, rel)
+                pruefe("Baum %s: abgelehnt" % rel, False)
+            except L.Abgelehnt:
+                pruefe("Baum %s: abgelehnt" % rel, True)
+        pruefe("Quelle: eine lesbare Datei taugt", L.quelle_pruefen(projekt, "skript\\kapitel1.md") == "skript/kapitel1.md")
+        for rel in ("skript", "tief/a/b/.env", "geheim.schluessel", "../nachbar.txt", "fehlt.md", ""):
+            try:
+                L.quelle_pruefen(projekt, rel)
+                pruefe("Quelle %r: abgelehnt" % rel, False)
+            except L.Abgelehnt:
+                pruefe("Quelle %r: abgelehnt" % rel, True)
+
         print("== Suchen")
         t = le.suchen("PIPELIN")
         pruefe("woertlich, ohne Gross/Klein, mit Zeile", "skript/kapitel1.md:1: # Pipelining" in t

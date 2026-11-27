@@ -402,3 +402,62 @@ class Leser:
         # deshalb mit im Ereignis, nicht nur der Suchtext (Regel 6)
         return self._ausgeben("suchen", rel or ".", aus, text=text[:80], anzahl=len(treffer),
                               dateien=fundorte[:TREFFER_MAX])
+
+
+# ------------------------------------------------------------ der Baum
+
+def baum(projekt, rel=""):
+    """Ein Ordner des Projekts fuer den Dateibaum der Oberflaeche - wie die
+    Seitenleiste von VS Code. Kein Lesen fuer das Modell: Es zaehlt nicht,
+    erscheint in keiner Leseliste, und es geht nur um Namen und Groessen,
+    nie um Inhalte.
+
+    Dieselbe Pfadpruefung wie liste/lesen/suchen (Leser._pfad): Was das
+    Modell nicht betreten darf, oeffnet auch der Baum nicht. Punktdateien
+    und uebergangene Ordner (kern/, node_modules) stehen nicht darin;
+    gesperrte Namen (*.pem, credentials …) stehen da, aber als gesperrt -
+    so sieht der Nutzer, dass das Modell sie nie liest.
+
+    Liefert {"rel", "eintraege": [{name, ordner, bytes, vortrag, gesperrt,
+    verweis, online}], "mehr": Zahl der nicht gezeigten}."""
+    leser = Leser(projekt)
+    echt, rel = leser._pfad(rel or "")
+    if not os.path.isdir(echt):
+        raise Abgelehnt("kein Ordner")
+    try:
+        namen = sorted(os.listdir(echt), key=str.lower)
+    except OSError:
+        raise Abgelehnt("nicht lesbar")
+    ordner, dateien, mehr = [], [], 0
+    for n in namen:
+        if n.startswith(".") or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
+                or steuerzeichen(n):
+            continue
+        p = os.path.join(echt, n)
+        try:
+            ist_ordner = os.path.isdir(p)
+            verweis = os.path.islink(p) or bool(getattr(os.lstat(p), "st_reparse_tag", 0) & 0x20000000)
+            e = {"name": n, "ordner": ist_ordner, "gesperrt": gesperrt(n), "verweis": verweis}
+            if ist_ordner:
+                e["vortrag"] = os.path.isfile(os.path.join(p, "index.html")) and \
+                    os.path.isfile(os.path.join(p, "folien.js"))
+            else:
+                e["bytes"] = os.path.getsize(p)
+                e["online"] = _nur_online(p)
+        except OSError:
+            continue
+        (ordner if ist_ordner else dateien).append(e)
+    alle = ordner + dateien                      # Ordner zuerst, wie in VS Code
+    if len(alle) > EINTRAEGE_MAX:
+        mehr = len(alle) - EINTRAEGE_MAX
+        alle = alle[:EINTRAEGE_MAX]
+    return {"rel": rel, "eintraege": alle, "mehr": mehr}
+
+
+def quelle_pruefen(projekt, rel):
+    """Taugt rel als Quelle eines Vortrags? Eine Datei, die das Modell
+    lesen darf (dieselbe Pruefung). Liefert den bereinigten Pfad."""
+    echt, rel = Leser(projekt)._pfad(rel)
+    if not rel or not os.path.isfile(echt):
+        raise Abgelehnt("keine Datei")
+    return rel

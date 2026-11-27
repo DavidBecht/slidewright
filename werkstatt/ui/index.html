@@ -53,12 +53,13 @@
     <div id="projektkopf" hidden>
       <button id="b-projekt" aria-haspopup="true" aria-expanded="false"
               title="Projekt wechseln"><span id="projektname">—</span><span class="pfeil">▾</span></button>
-      <button id="b-projekt-neu" class="nur-symbol" data-sym="plus"
-              title="Neues Projekt aus der Vorlage" aria-label="Neues Projekt"></button>
       <div id="projektwahl" hidden>
+        <button id="b-projekt-oeffnen" data-sym="ordner"
+                title="Einen vorhandenen Ordner mit Unterlagen als Projekt öffnen">Ordner öffnen …</button>
+        <button id="b-projekt-neu" data-sym="plus"
+                title="Einen neuen, leeren Ordner anlegen und als Projekt öffnen">Neuer Projektordner …</button>
         <p class="zwischen">Letzte Projekte</p>
         <ul id="projektliste" class="projektliste"></ul>
-        <button id="b-projekt-oeffnen" data-sym="ordner">Ordner öffnen …</button>
       </div>
     </div>
     <!-- Die Vortraege im Projekt (6a): ein Klick oeffnet einen anderen -->
@@ -69,6 +70,20 @@
                 title="Neuer Vortrag in diesem Projekt" aria-label="Neuer Vortrag"></button>
       </div>
       <ul id="vortragliste" class="projektliste"></ul>
+    </section>
+    <!-- Das Projekt als Dateibaum, wie in VS Code: Ordner auf und zu, ein
+         Vortrag oeffnet sich als Reiter, „+“ am Ordner legt dort einen an,
+         ◎ an einer Datei markiert sie als Quelle dieses Vortrags. -->
+    <section id="explorer" hidden>
+      <div class="spaltenkopf">
+        <h2>Projekt</h2>
+        <button id="b-baum-vortrag" class="nur-symbol klein" data-sym="plus"
+                title="Neuer Vortrag im gewählten Ordner" aria-label="Neuer Vortrag"></button>
+        <button id="b-baum-neu" class="nur-symbol klein" data-sym="neu"
+                title="Dateien neu einlesen" aria-label="Dateien neu einlesen"></button>
+      </div>
+      <ul id="baum" class="baum" role="tree" aria-label="Dateien im Projekt"></ul>
+      <p class="hinweis" id="baumhinweis"></p>
     </section>
     <div class="spaltenkopf">
       <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
@@ -245,10 +260,16 @@
       <div class="startknoepfe">
         <button id="b-start-vortrag" class="speichern" data-sym="plus">Neuer Vortrag</button>
       </div>
+      <div id="startbaumfeld" hidden>
+        <ul id="startbaum" class="baum" role="tree" aria-label="Dateien im Projekt"></ul>
+        <p class="hinweis" id="startbaumhinweis"></p>
+      </div>
     </div>
     <div class="startknoepfe">
-      <button id="b-start-neu" class="speichern" data-sym="plus">Neues Projekt</button>
-      <button id="b-start-oeffnen" data-sym="ordner">Ordner öffnen …</button>
+      <button id="b-start-oeffnen" class="speichern" data-sym="ordner"
+              title="Einen vorhandenen Ordner mit Unterlagen als Projekt öffnen">Ordner öffnen …</button>
+      <button id="b-start-neu" data-sym="plus"
+              title="Einen neuen, leeren Ordner anlegen und als Projekt öffnen">Neuer Projektordner …</button>
     </div>
     <h2>Letzte Projekte</h2>
     <ul id="startliste" class="projektliste"></ul>
@@ -261,14 +282,15 @@
 <!-- Neues Projekt: ein Name, dann der Ort im Dialog des Betriebssystems -->
 <div id="vortragfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Neuer Vortrag</h2>
+    <h2>Neuer Vortrag <span id="vortragfeldort" class="zahl"></span></h2>
     <label for="vortragneuname" class="feldname">Name</label>
     <input id="vortragneuname" type="text" spellcheck="false" autocomplete="off" placeholder="z. B. Pipelining">
     <label for="vortragneuort" class="feldname">Ordner im Projekt</label>
     <input id="vortragneuort" type="text" spellcheck="false" autocomplete="off" placeholder="vortraege/Pipelining">
-    <p class="hinweis">Darin entstehen <code>index.html</code>, <code>folien.js</code> und eine
-      Kopie von <code>kern/</code>. Der Vortrag läuft danach auch ohne Werkstatt, per Doppelklick.
-      Fehlende Ordner auf dem Weg entstehen mit.</p>
+    <p class="hinweis">Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer
+      Titelfolie und eine Kopie von <code>kern/</code>; fehlende Ordner auf dem Weg entstehen mit.
+      Danach im Chat sagen, was der Vortrag zeigen soll — die Werkstatt baut ihn ganz, aus den
+      Quellen, die du im Baum mit ◎ markierst, und aus dem übrigen Projekt.</p>
     <div class="knoepfe">
       <button class="speichern" id="b-vortrag-anlegen">Anlegen</button>
       <button id="b-vortrag-zu">Abbrechen</button>

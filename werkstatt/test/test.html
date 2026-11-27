@@ -538,6 +538,25 @@
     pruefe('Gliederung: Dauer im Rahmen', a.nachricht.indexOf('Dauer: 30 Minuten') > 0);
     pruefe('Gliederung: die Teile zaehlen alles', a.teile.reduce(function (s, t) { return s + t.zeichen; }, 0) <=
            a.zeichen && a.teile.length === 3);
+    pruefe('Gliederung ohne Quellen: kein Abschnitt', a.nachricht.indexOf('<quellen-') < 0);
+
+    // Markierte Quellen (Dateibaum, 27. November 2026): nur Pfade, sauber
+    o.quellen = ['skript/k3.md', 'uebung/u4.md', '../draussen.md', 'C:/Windows/win.ini', '/abs.md',
+                 'https://x.org/a', 'sk\u202Eript/b.md', '', null];
+    var aq = BAU.gliederungAnfrage(o);
+    var qab = aq.nachricht.split('<quellen-' + aq.kennung + '>\n')[1] || '';
+    qab = qab.split('\n</quellen-')[0];
+    pruefe('Gliederung mit Quellen: eigener Abschnitt, ungueltige Pfade fallen weg, Bidi wird entfernt',
+           qab === 'skript/k3.md\nuebung/u4.md\nsk ript/b.md' || qab === 'skript/k3.md\nuebung/u4.md\nskript/b.md' ||
+           qab.split('\n').slice(0, 2).join() === 'skript/k3.md,uebung/u4.md' && !/[\u202E]|\.\.|win\.ini|https/.test(qab), qab);
+    pruefe('... vor dem Wunsch, als eigener Teil in der Sendezeile',
+           aq.nachricht.indexOf('<quellen-') < aq.nachricht.indexOf('<wunsch-') &&
+           aq.teile.some(function (t) { return /^Quellen \(\d\)$/.test(t.was); }), JSON.stringify(aq.teile));
+    pruefe('... und die Regel dazu steht im System-Prompt', aq.system.indexOf('<quellen-K>') > 0);
+    var viele = []; for (var vi = 0; vi < 40; vi++) viele.push('s/d' + vi + '.md');
+    o.quellen = viele;
+    pruefe('... hoechstens 30', (BAU.gliederungAnfrage(o).nachricht.match(/\ns\/d\d+\.md/g) || []).length === 30);
+    delete o.quellen;
 
     var gut = { antwort: 'So.', titel: 'Pipelining', folien: [
       { titel: 'Titel', kernaussage: 'Worum es geht.', quellen: [] },
@@ -1172,6 +1191,14 @@
            a.teile[0].zeichen + a.teile[1].zeichen === a.system.length, JSON.stringify(a.teile));
     var ohne = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Automat', anleitung: '', helfer: ['F'],
                                  bilder: [], kennung: 'kk' });
+    var mq = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Kürzer', anleitung: '', helfer: ['F'],
+                               bilder: [], kennung: 'kk', lesen: true, quellen: ['skript/k3.md', '../x.md'] });
+    pruefe('Einzelne Folie mit Quellen: Abschnitt nur mit dem gueltigen Pfad, als Teil gezaehlt',
+           mq.nachricht.indexOf('<quellen-kk>\nskript/k3.md\n</quellen-kk>') >= 0 &&
+           mq.teile.some(function (t) { return t.was === 'Quellen (1)'; }), mq.nachricht.slice(-300));
+    var mqo = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Kürzer', anleitung: '', helfer: ['F'],
+                                bilder: [], kennung: 'kk', lesen: false, quellen: ['skript/k3.md'] });
+    pruefe('... ohne Lesen keine Quellen (das Modell koennte sie nicht oeffnen)', mqo.nachricht.indexOf('<quellen-') < 0);
     pruefe('Anfrage ohne Bauteile: kein Abschnitt, kein Teil', ohne.system.indexOf('## Bauteile') < 0 &&
            ohne.teile.every(function (x) { return !/^Bauteile/.test(x.was); }));
     pruefe('Bauteile kosten genau ihren Abschnitt', a.zeichen - ohne.zeichen ===

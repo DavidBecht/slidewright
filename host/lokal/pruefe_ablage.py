@@ -501,6 +501,25 @@ def main():
         pruefe("ein Grund „kern“ macht keinen Stand von kern/ vor",
                not (V.schnappschuss(o, "kern") or "").endswith("-kern"))
 
+        print("== Neuer Vortrag mit Titelfolie (27. November 2026)")
+        o = A.neuer_vortrag("vortraege/leer", WURZEL, titel="Pipe <b>lining</b> \"3A\" ' \\ ‮</script>")
+        t = io.open(os.path.join(o, "folien.js"), encoding="utf-8").read()
+        pruefe("eine Titelfolie mit der Marke, nicht die Beispiele der Vorlage",
+               A.ist_leer(t) and t.count("folien.push(") == 1 and "Pipe" in t)
+        pruefe("... der Titel maskiert: kein HTML, kein </script>, kein Bidi",
+               "<b>" not in t and "</script>" not in t and "‮" not in t and "&lt;b&gt;" in t, t[-400:])
+        pruefe("... und kern/ samt index.html wie bei jedem neuen Vortrag",
+               os.path.isfile(os.path.join(o, "kern", "bauteile.js")) and A.kern_stand(o, WURZEL) == "aktuell")
+        o2 = A.neuer_vortrag("vortraege/ohne-titel", WURZEL, titel="")
+        pruefe("leerer Titel: „Neuer Vortrag“", "Neuer Vortrag" in io.open(os.path.join(o2, "folien.js"),
+                                                                           encoding="utf-8").read())
+        pruefe("ohne titel wie bisher: die Beispiele der Vorlage",
+               not A.ist_leer(io.open(os.path.join(alt1, "folien.js"), encoding="utf-8").read()))
+        A.schreiben(o, ".slidewright/quellen.json", "[]")
+        pruefe("quellen.json darf geschrieben werden", os.path.isfile(os.path.join(o, ".slidewright", "quellen.json")))
+        abgelehnt("... aber nicht daneben", lambda: A.schreiben(o, ".slidewright/quellen2.json", "[]"),
+                  "schreibt die Werkstatt nicht")
+
         print("== Kein anderes Modul schreibt in ein Projekt")
         # Ueber den Syntaxbaum, nicht ueber ein Muster: "open(os.path.join(a, b), "w")"
         # endete fuer den regulaeren Ausdruck an der ersten Klammer
