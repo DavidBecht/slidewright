@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.3 — 27. November 2026
 
 ### Geändert: Ein Vortrag baut sich schneller
 
