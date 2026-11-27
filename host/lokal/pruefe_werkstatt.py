@@ -519,6 +519,21 @@ def main():
         shutil.rmtree(profil, ignore_errors=True)
 
     print("")
+    print("== Mit dem Fenster enden (27. November 2026)")
+    E = W.sollte_enden
+    pruefe("gerade gestartet, noch kein Zeichen: bleibt", E(100, None, None, 100), None)
+    pruefe("Lebenszeichen vor 10 s: bleibt", E(110, 100, None, 0), None)
+    pruefe("Abschied vor 3 s: bleibt (ein Neuladen darf dauern)", E(103, 90, 100, 0), None)
+    pruefe("Abschied vor 8 s, kein neues Zeichen: endet", E(108, 90, 100, 0), "Fenster geschlossen")
+    pruefe("Abschied, dann wieder ein Zeichen (Neuladen): bleibt", E(130, 101, 100, 0), None)
+    pruefe("Abschied ohne je ein Zeichen: endet", E(108, None, 100, 0), "Fenster geschlossen")
+    pruefe("letztes Zeichen vor 299 s: bleibt (versteckt meldet sich das Fenster nur 1/min)",
+           E(399, 100, None, 0), None)
+    pruefe("letztes Zeichen vor 300 s: endet", E(400, 100, None, 0), "kein Lebenszeichen mehr")
+    pruefe("nie ein Zeichen, 600 s: endet", E(600, None, None, 0), "das Fenster hat sich nie gemeldet")
+    pruefe("nie ein Zeichen, 599 s: bleibt", E(599, None, None, 0), None)
+
+    print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0
 

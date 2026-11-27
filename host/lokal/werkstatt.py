@@ -36,7 +36,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -1082,6 +1082,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return
             if pfad == "/api/projekte":
                 return self._projekte()
+            if pfad == "/api/leben":
+                lebenszeichen()
+                return self._json({"ok": True})
             if pfad == "/api/reiter":
                 return self._reiter_liste()
             if pfad == "/api/ki":
@@ -1961,6 +1964,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/projekt":
             return self._projekt()
+        if pfad == "/api/tschuess":
+            lebenszeichen(abschied=True)
+            self.send_response(204)
+            self.end_headers()
+            return
         if pfad == "/api/reiter":
             return self._reiter_tun()
         if pfad == "/api/schluessel":
@@ -2103,6 +2111,65 @@ def freier_port():
     raise OSError("kein freier Port")
 
 
+# ------------------------------------------------- mit dem Fenster enden
+
+# Slidewright.cmd startet pythonw im Hintergrund: ohne Konsole kein Strg+C,
+# und der Dienst lief nach dem Schliessen des Fensters ewig weiter - ein
+# ausgepackter Ordner liess sich danach nicht loeschen (Nutzer, 27.11.).
+# Jetzt meldet sich das Fenster (huelle.js) regelmaessig (/api/leben) und
+# beim Schliessen ab (/api/tschuess). Ein Neuladen (Projektwechsel) meldet
+# sich sofort wieder - erst wenn danach nichts kommt, endet der Dienst.
+LEBEN = {"letztes": None, "abschied": None, "start": None}
+LEBEN_SPERRE = threading.Lock()
+NACH_ABSCHIED = 8          # s: so lange darf ein Neuladen dauern
+OHNE_ZEICHEN = 300         # s: Fenster abgestuerzt (versteckte Seiten melden sich nur noch 1/min)
+ERSTES_ZEICHEN = 600       # s: das Fenster ging nie auf
+
+
+def lebenszeichen(abschied=False):
+    with LEBEN_SPERRE:
+        if abschied:
+            LEBEN["abschied"] = time.time()
+        else:
+            LEBEN["letztes"] = time.time()
+
+
+def sollte_enden(jetzt, letztes, abschied, start,
+                 nach_abschied=NACH_ABSCHIED, ohne=OHNE_ZEICHEN, erstes=ERSTES_ZEICHEN):
+    """Rein, zum Pruefen: Soll der Dienst jetzt enden? Liefert den Grund
+    oder None."""
+    if abschied is not None and (letztes is None or letztes <= abschied) and jetzt - abschied >= nach_abschied:
+        return "Fenster geschlossen"
+    if letztes is not None and jetzt - letztes >= ohne:
+        return "kein Lebenszeichen mehr"
+    if letztes is None and abschied is None and jetzt - start >= erstes:
+        return "das Fenster hat sich nie gemeldet"
+    return None
+
+
+def mit_fenster_enden():
+    """Ein Faden, der den Dienst beendet, sobald sein Fenster weg ist. Nur,
+    wenn die Werkstatt selbst ein Fenster geoeffnet hat (oder fuer die
+    Pruefung --ende-mit-fenster); laufende Runden enden mit."""
+    werte = (os.environ.get("SW_PRUEF_LEBEN") or "").split(",") if PRUEFMODUS else []
+    try:
+        grenzen = [float(w) for w in werte] if len(werte) == 3 else []
+    except ValueError:
+        grenzen = []
+    LEBEN["start"] = time.time()
+
+    def wachen():
+        while True:
+            time.sleep(0.5 if grenzen else 2)
+            with LEBEN_SPERRE:
+                grund = sollte_enden(time.time(), LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
+                                     *grenzen)
+            if grund:
+                print("[werkstatt] beendet: %s." % grund, flush=True)
+                os._exit(0)
+    threading.Thread(target=wachen, daemon=True).start()
+
+
 def fenster_oeffnen(adresse):
     for p in BROWSER:
         if os.path.isfile(p):
@@ -2125,6 +2192,7 @@ def main():
                              "- nur fuer den eigenen Rechner; umstellbar in der "
                              "Oberflaeche")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
@@ -2172,7 +2240,11 @@ def main():
         print("[werkstatt] Fenster nicht geoeffnet (--kein-fenster).")
     else:
         print("[werkstatt] Fenster: " + fenster_oeffnen(huelle_adresse()))
-    print("[werkstatt] Beenden mit Strg+C.")
+    if not a.kein_fenster or a.ende_mit_fenster:
+        mit_fenster_enden()
+        print("[werkstatt] Endet mit dem Fenster - oder mit Strg+C.", flush=True)
+    else:
+        print("[werkstatt] Beenden mit Strg+C.")
 
     try:
         threading.Event().wait()

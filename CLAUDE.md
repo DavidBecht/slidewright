@@ -368,6 +368,19 @@ Signatur nicht installierbar). Ein Installer (Inno Setup, pro Benutzer,
 ohne Admin) lässt sich später aus denselben Dateien bauen, wenn jemand
 danach fragt; ebenso eine Einzeldatei.
 
+- **Die Werkstatt endet mit ihrem Fenster** (Nutzer, 27. November 2026).
+  `pythonw` läuft ohne Konsole, also ohne Strg+C — vorher lief der Dienst
+  nach dem Schließen des Fensters ewig weiter, und ein ausgepackter Ordner
+  ließ sich nicht löschen (gesehen: zwei Dienste aus `dist/`, einer seit dem
+  Vorabend). Jetzt meldet sich die Hülle alle 20 s (`/api/leben`) und beim
+  Schließen ab (`/api/tschuess`, `sendBeacon`); ein Neuladen meldet sich
+  sofort wieder. Der Dienst endet 8 s nach dem Abschied ohne neues Zeichen,
+  nach 5 min ohne jedes Zeichen (ein verstecktes Fenster meldet sich nur
+  noch etwa 1/min), oder wenn sich nach 10 min nie ein Fenster gemeldet
+  hat. Nur, wenn er selbst ein Fenster geöffnet hat — `--kein-fenster`
+  (alle Prüfungen) bleibt, wie es war. Geprüft in `pruefe_werkstatt.py`
+  (`sollte_enden` an den Rändern) und `pruefe_reiter.py` (echte Hülle,
+  Neuladen, Schließen).
 - **`Slidewright.cmd`** blitzt beim Start kurz ein Konsolenfenster auf;
   wer das nicht will, legt sich eine Verknüpfung an. Ohne eigene exe geht
   es nicht ganz ohne.
