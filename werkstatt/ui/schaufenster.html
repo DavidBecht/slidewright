@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slidewright: Bauteil ausprobieren</title>
+<!-- Die Spielflaeche der Bauteilbibliothek (27. November 2026): genau die
+     Folie, die „Als neue Folie einfuegen“ schreiben wuerde - das Beispiel
+     aus kern/bauteile.js der Werkstatt, gezeichnet mit kern/ der Werkstatt.
+     Nichts aus dem Projekt, nichts aus dem Netz. Die Werkstatt rahmt sie
+     mit sandbox="allow-scripts", also ohne ihre Herkunft. -->
+<link rel="stylesheet" href="../../kern/stil.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="spitze-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#4b3fd4"/></marker>
+  <marker id="spitze-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#11926b"/></marker>
+  <marker id="spitze-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#6a6680"/></marker>
+  <marker id="spitze-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#c27608"/></marker>
+  <marker id="spitze-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#d33b57"/></marker>
+</defs></svg>
+
+<div id="rahmen">
+  <div id="buehne">
+    <div id="balken"></div>
+    <div id="steuerung">
+      <button id="b-uebersicht" title="Übersicht (O)">☰</button>
+      <button id="b-notizen" title="Sprechzettel (N)">✎</button>
+      <button id="b-nochmal" title="Animation noch einmal (R)">↻</button>
+      <button id="b-zurueck" title="Zurück (←)">‹</button>
+      <button id="b-weiter" class="letzte" title="Weiter (→)">›</button>
+    </div>
+    <div id="minikarte"></div>
+    <div id="marke"></div>
+  </div>
+</div>
+
+<div id="uhr">00:00</div>
+<div id="notizen"></div>
+<div id="uebersicht"><h2>Alle Folien</h2><div id="liste"></div></div>
+
+<script src="../../kern/helfer.js"></script>
+<script src="../../kern/bauteile.js"></script>
+<script src="schaufenster.js"></script>
+<script src="../../kern/vortrag.js"></script>
+</body>
+</html>

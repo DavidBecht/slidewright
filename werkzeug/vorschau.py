@@ -112,6 +112,10 @@ def pruefen(browser, vortrag):
             hinweise.append("zeigt nichts an")
         if b["ueberstand"] > 0:
             hinweise.append("laeuft %d px aus der Buehne" % b["ueberstand"])
+        if b.get("ueberKopf", 0) > 0:
+            hinweise.append("ragt %d px in Titel/Lead" % b["ueberKopf"])
+        if b.get("ueberFuss", 0) > 0:
+            hinweise.append("ragt %d px in die Fusszeile" % b["ueberFuss"])
         if b["ohneNotizen"]:
             hinweise.append("kein Sprechzettel")
         if b["ohneMaterial"]:
@@ -136,7 +140,11 @@ def bild(browser, vortrag, folie, schritt, ziel_dir):
     auf ihren letzten Schritt, und -s 3 sah aus wie -s 6."""
     marke = "#%d%s" % (folie, ("." + str(schritt)) if schritt is not None else "")
     frage = "?druck" if schritt is None else ""
-    ziel = os.path.abspath(os.path.join(ziel_dir, f"{vortrag}_folie{folie:02d}.png"))
+    # Nur der Ordnername: Ein absoluter Pfad oder ../.. als vortrag liess
+    # os.path.join das Ziel verwerfen - die Bilder landeten neben dem
+    # Vortrag, im Ordner des Nutzers (27. November 2026)
+    name = os.path.basename(os.path.normpath(vortrag)) or "vortrag"
+    ziel = os.path.abspath(os.path.join(ziel_dir, f"{name}_folie{folie:02d}.png"))
     ergebnis = chrome(browser, [
         "--window-size=1280,720",
         "--hide-scrollbars",

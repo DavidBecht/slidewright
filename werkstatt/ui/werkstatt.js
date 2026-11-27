@@ -966,41 +966,105 @@
     return text.split('\n').map(function (z, i) { return i && z ? '  ' + z : z; }).join('\n');
   }
 
-  function bauteilWahlZu() {
-    var box = E('bauteilwahl');
-    if (!box || box.hidden) return;
-    box.hidden = true;
-    E('b-folie-bauteil').setAttribute('aria-expanded', 'false');
+  /* Die Bauteilbibliothek (Nutzer, 27. November 2026): was es schon gibt,
+     jedes auf seiner eigenen Folie zum Ausprobieren, einzufuegen mit einem
+     Klick. Die Spielflaeche ist schaufenster.html - das Beispiel aus der
+     kern/bauteile.js der Werkstatt, abgeschottet gerahmt. Ansehen geht
+     immer; einfuegen nur, wenn der Vortrag dieselbe Bibliothek laedt
+     (sonst liefe die Folie dort nicht oder anders). */
+
+  var sfName = '';
+
+  /** Zweck, Passt fuer ... aus der Beschreibung fuers Modell - eine Quelle. */
+  function bauteilFelder(text) {
+    var f = {};
+    text.split('\n').forEach(function (z) {
+      var m = /^(Zweck|Passt für|Passt nicht für|Schritte|Bedienung): ([\s\S]*)$/.exec(z);
+      if (m) f[m[1]] = m[2].replace(/\s+/g, ' ');
+    });
+    return f;
   }
 
-  function bauteilWahlAuf() {
-    var box = E('bauteilwahl');
-    box.innerHTML = '';
-    if (bauteileStand !== 'aktuell') {
-      box.appendChild(el('p', 'hinweis', bauteileStand === 'abweichend'
-        ? 'Dieser Vortrag lädt eine andere Fassung von bauteile.js - Bauteile gibt es hier nicht.'
-        : 'Dieser Vortrag lädt keine Bauteile (älteres kern/).'));
-    } else {
-      bauteileFuerKi().forEach(function (b) {
-        var zweck = ((b.text.split('\n').filter(function (z) { return z.indexOf('Zweck: ') === 0; })[0] || '')
-          .slice(7)).replace(/\s+/g, ' ');
-        if (zweck.length > 90) zweck = zweck.slice(0, 88).replace(/\s\S*$/, '') + ' …';
-        var k = box.appendChild(el('button'));
-        k.type = 'button';
-        k.dataset.bauteil = b.name;
-        k.appendChild(el('span', 'bt-name', 'BAUTEIL.' + b.name));
-        k.appendChild(el('span', 'bt-zweck', zweck));
-        k.addEventListener('click', function () { folieMitBauteil(b.name); });
-      });
-    }
-    box.hidden = false;
-    E('b-folie-bauteil').setAttribute('aria-expanded', 'true');
-    var erster = box.querySelector('button');
-    if (erster) erster.focus();
+  function bauteileAlle() {
+    if (!window.BAUTEIL || typeof BAUTEIL.beschreibungen !== 'function') return [];
+    try { return BAUTEIL.beschreibungen(); } catch (e) { return []; }
+  }
+
+  function schaufensterOffen() { return !E('schaufenster').hidden; }
+
+  /** Die Folie im Rahmen einpassen - wie einpassen() fuer die Vorschau. */
+  function schaufensterEinpassen() {
+    var b = E('sf-rahmen').parentNode;
+    if (!b.clientWidth) return;
+    E('sf-rahmen').style.transform = 'scale(' + Math.min(b.clientWidth / 1280, b.clientHeight / 720) + ')';
+  }
+  if (E('sf-rahmen') && window.ResizeObserver) {
+    new ResizeObserver(schaufensterEinpassen).observe(E('sf-rahmen').parentNode);
+  }
+
+  function schaufensterZu() {
+    if (!schaufensterOffen()) return;
+    E('schaufenster').hidden = true;
+    E('sf-rahmen').removeAttribute('src');
+    ['b-bauteile', 'b-folie-bauteil'].forEach(function (id) {
+      if (E(id)) E(id).setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function schaufensterAuf(name) {
+    var alle = bauteileAlle();
+    var liste = E('sf-liste');
+    liste.innerHTML = '';
+    alle.forEach(function (b) {
+      var zweck = bauteilFelder(b.text).Zweck || '';
+      if (zweck.length > 90) zweck = zweck.slice(0, 88).replace(/\s\S*$/, '') + ' …';
+      var k = liste.appendChild(el('button'));
+      k.type = 'button';
+      k.setAttribute('role', 'option');
+      k.dataset.bauteil = b.name;
+      k.appendChild(el('span', 'bt-name', 'BAUTEIL.' + b.name));
+      k.appendChild(el('span', 'bt-zweck', zweck));
+      k.addEventListener('click', function () { schaufensterZeigen(b.name); });
+    });
+    E('sf-zahl').textContent = alle.length + (alle.length === 1 ? ' Bauteil' : ' Bauteile');
+    E('schaufenster').hidden = false;
+    schaufensterEinpassen();
+    ['b-bauteile', 'b-folie-bauteil'].forEach(function (id) {
+      if (E(id)) E(id).setAttribute('aria-expanded', 'true');
+    });
+    if (alle.length) schaufensterZeigen(name && alle.some(function (b) { return b.name === name; }) ? name : (sfName || alle[0].name));
+    var gewaehlt = liste.querySelector('[aria-selected="true"]');
+    if (gewaehlt) gewaehlt.focus();
+  }
+
+  function schaufensterZeigen(name) {
+    var b = bauteileAlle().filter(function (x) { return x.name === name; })[0];
+    if (!b) return;
+    sfName = name;
+    Array.prototype.forEach.call(E('sf-liste').querySelectorAll('button'), function (k) {
+      k.setAttribute('aria-selected', k.dataset.bauteil === name ? 'true' : 'false');
+    });
+    E('sf-rahmen').src = 'schaufenster.html?bauteil=' + encodeURIComponent(name);
+    var f = bauteilFelder(b.text);
+    var dl = E('sf-text');
+    dl.innerHTML = '';
+    [['Zweck', 'Wozu'], ['Passt für', 'Passt für'], ['Passt nicht für', 'Passt nicht für'],
+     ['Bedienung', 'Bedienung'], ['Schritte', 'Schritte']].forEach(function (p) {
+      if (!f[p[0]]) return;
+      dl.appendChild(el('dt', '', p[1]));
+      dl.appendChild(el('dd', '', f[p[0]]));
+    });
+    var geht = bauteileStand === 'aktuell' && folien.length > 0;
+    E('b-sf-einfuegen').disabled = !geht;
+    E('sf-hinweis').textContent = geht
+      ? 'nach Folie ' + (jetzt + 1) + ', mit Schnappschuss - Inhalt danach im Chat oder in den Feldern anpassen'
+      : !folien.length ? 'Erst einen Vortrag öffnen.'
+      : bauteileStand === 'abweichend' ? 'Dieser Vortrag lädt eine andere Fassung von bauteile.js - einfügen geht hier nicht.'
+      : 'Dieser Vortrag lädt keine Bauteile (älteres kern/) - links steht dann „kern/ aktualisieren“.';
   }
 
   function folieMitBauteil(name) {
-    bauteilWahlZu();
+    schaufensterZu();
     if (!folien.length || bauteileStand !== 'aktuell') return;
     var text = bauteilBeispiel(name);
     if (!text) { melden('Zu „' + name + '“ gibt es kein Beispiel.', 'schlecht'); return; }
@@ -1991,6 +2055,8 @@
       var teile = [];
       if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
       if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+      teile.push.apply(teile, ragtText(b));
+    teile.push.apply(teile, ragtText(b));
       if (b.leer) teile.push('zeigt nichts an');
       befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
       // Der Befund kommt von der Folienseite selbst - eine Folie koennte ihn
@@ -2604,17 +2670,23 @@
   E('b-chat').addEventListener('click', chatSenden);
   E('b-bau').addEventListener('click', bauStarten);
   E('b-folie-neu').addEventListener('click', folieNeu);
-  if (E('b-folie-bauteil') && E('bauteilwahl') && window.BAUTEIL && typeof BAUTEIL.beispiel === 'function') {
-    E('b-folie-bauteil').hidden = false;
-    E('b-folie-bauteil').addEventListener('click', function (e) {
-      e.stopPropagation();
-      if (E('bauteilwahl').hidden) bauteilWahlAuf(); else bauteilWahlZu();
+  if (E('schaufenster') && window.BAUTEIL && typeof BAUTEIL.beispiel === 'function') {
+    ['b-bauteile', 'b-folie-bauteil'].forEach(function (id) {
+      if (!E(id)) return;
+      E(id).hidden = false;
+      E(id).addEventListener('click', function () {
+        if (schaufensterOffen()) schaufensterZu(); else schaufensterAuf();
+      });
     });
-    document.addEventListener('click', function (e) {
-      if (!E('bauteilwahl').contains(e.target)) bauteilWahlZu();
-    });
-    E('bauteilwahl').addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { bauteilWahlZu(); E('b-folie-bauteil').focus(); }
+    E('b-sf-zu').addEventListener('click', schaufensterZu);
+    E('b-sf-einfuegen').addEventListener('click', function () { if (sfName) folieMitBauteil(sfName); });
+    E('schaufenster').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); schaufensterZu(); E('b-bauteile').focus(); return; }
+      var k = e.target.closest && e.target.closest('#sf-liste button');
+      if (!k || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      var n = e.key === 'ArrowDown' ? k.nextElementSibling : k.previousElementSibling;
+      if (n) { n.focus(); schaufensterZeigen(n.dataset.bauteil); }
     });
   }
   E('chateingabe').addEventListener('input', sendezeileSetzen);
@@ -3514,12 +3586,24 @@
         // sie im Vortrag unten hinaus (und mittig gesetzt auch oben ueber
         // den Titel). Einmal mit dem Mass noch einmal fragen; der erste
         // Versuch bleibt als Rueckfall, falls der zweite gar nichts bringt.
-        var zuHoch = ((pr.befunde || [])[0] || {}).ueberstand || 0;
+        var pb = (pr.befunde || [])[0] || {};
+        var zuHoch = pb.ueberstand || 0;
         if (zuHoch > 0 && versuch === 0) {
           f.rueckfall = ergebnis;
           return fehlschlag('Probelauf: Die Folie ist ' + zuHoch + ' px höher als die Bühne (720 px) - ' +
             'auch mit allen Schritten sichtbar muss sie passen. Weniger Inhalt, kürzere Texte, ' +
             'kleinere Codeblöcke oder zwei Spalten statt einer langen.');
+        }
+        // Ebenso, wenn der Inhalt in Titel/Lead oder die Fusszeile ragt: Er
+        // ist hoeher als sein Bereich und quillt mittig gesetzt nach beiden
+        // Seiten (gesehen beim OOP-Vortrag: ein SVG-Kasten ueber dem Titel)
+        var ragt = Math.max(pb.ueberKopf || 0, pb.ueberFuss || 0);
+        if (ragt > 0 && versuch === 0) {
+          f.rueckfall = ergebnis;
+          return fehlschlag('Probelauf: Der Inhalt ist zu hoch für seinen Bereich - er ragt ' +
+            (pb.ueberKopf || 0) + ' px in Titel und Lead und ' + (pb.ueberFuss || 0) + ' px in die Fußzeile ' +
+            '(alle Schritte sichtbar). Um mindestens ' + ((pb.ueberKopf || 0) + (pb.ueberFuss || 0)) +
+            ' px niedriger: weniger Zeilen, kleinere Zeichnung (viewBox statt fester Höhe), zwei Spalten.');
         }
         annehmen(ergebnis);
       });
@@ -3558,6 +3642,15 @@
     }
   }
 
+  /** Inhalt, der in Kopf oder Fusszeile ragt (Pruefbefund seit 27.11.) -
+      scrollHeight sah das nicht, die Schrift lag ueber dem Titel. */
+  function ragtText(b) {
+    var t = [];
+    if (b.ueberKopf > 0) t.push('ragt ' + b.ueberKopf + ' px in Titel und Lead');
+    if (b.ueberFuss > 0) t.push('ragt ' + b.ueberFuss + ' px in die Fußzeile');
+    return t;
+  }
+
   /** Befund aus dem Probelauf, wie bei der Karte eines Vorschlags. */
   function probeBefund(r, nr) {
     var fehler = (r.fehler || []).map(String);
@@ -3568,6 +3661,7 @@
     var teile = [];
     if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
     if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+    teile.push.apply(teile, ragtText(b));
     if (b.leer) teile.push('zeigt nichts an');
     return teile.length ? { art: 'warn', text: teile.join(' · ') } : { art: 'gut', text: 'läuft, passt auf die Bühne' };
   }

@@ -223,6 +223,46 @@
    * aufschlaegt. Hier wird es gemessen. Im Vortrag selbst passiert nichts -
    * die Funktion laeuft nur mit ?pruefen in der Adresse.
    */
+  /* Wie weit ragt der Inhalt in den Kopf (Kicker, Titel, Lead) und in die
+     Fusszeile? scrollHeight sieht das nicht: Ein mittig gesetzter Inhalt,
+     der zu hoch ist, quillt nach oben UND unten aus seinem Bereich - nach
+     oben zaehlt kein scrollHeight, und solange er die Buehne nicht verlaesst,
+     auch nach unten nicht. So lag ein UML-Kasten 47 px ueber dem Titel, und
+     die Pruefung sagte „nichts zu beanstanden“ (27. November 2026).
+     Gemessen in Buehnenpixeln, alle Schritte sichtbar (ruhig heisst
+     unsichtbar, nimmt aber Platz). */
+  function ueberlappung(el) {
+    var R = el.getBoundingClientRect();
+    var mass = R.height > 0 ? el.offsetHeight / R.height : 1;
+    var kopfUnten = null, fussOben = null, oben = Infinity, unten = -Infinity;
+    var imKopf = true;     // Kopf ist nur, was vor dem Inhalt steht - ein
+                           // .lead im Inhalt einer Titelfolie gehoert zum Inhalt
+    Array.prototype.forEach.call(el.children, function (k) {
+      if (imKopf && k.matches('.kicker, h1, .lead')) {
+        var q = k.getBoundingClientRect();
+        if (q.height > 0) kopfUnten = Math.max(kopfUnten === null ? -Infinity : kopfUnten, q.bottom);
+        return;
+      }
+      if (k.matches('.fuss')) {
+        var p = k.getBoundingClientRect();
+        if (p.height > 0) fussOben = fussOben === null ? p.top : Math.min(fussOben, p.top);
+        return;
+      }
+      imKopf = false;
+      [k].concat(Array.prototype.slice.call(k.querySelectorAll('*'))).forEach(function (d) {
+        var r = d.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) return;
+        oben = Math.min(oben, r.top);
+        unten = Math.max(unten, r.bottom);
+      });
+    });
+    function px(v) { return Math.max(0, Math.round(v * mass)); }
+    return {
+      kopf: kopfUnten !== null && oben !== Infinity ? px(kopfUnten - oben) : 0,
+      fuss: fussOben !== null && unten !== -Infinity ? px(unten - fussOben) : 0
+    };
+  }
+
   function pruefbefund() {
     var merker = jetzt;
     var befunde = folien.map(function (f, i) {
@@ -230,12 +270,15 @@
       var warAktiv = el.classList.contains('aktiv');
       el.classList.add('aktiv');              // nur sichtbar hat sie eine Hoehe
       var ueberstand = Math.max(0, el.scrollHeight - 720);
+      var ragt = ueberlappung(el);
       var text = el.textContent.replace(/\s+/g, ' ').trim();
       if (!warAktiv) el.classList.remove('aktiv');
       return {
         nr: i + 1,
         titel: (f.titel || f.kurz || f.akt || '').replace(/<[^>]+>/g, ''),
         ueberstand: ueberstand,
+        ueberKopf: ragt.kopf,
+        ueberFuss: ragt.fuss,
         leer: text.length < 3,
         ohneNotizen: !f.notizen,
         ohneMaterial: !f.material,
