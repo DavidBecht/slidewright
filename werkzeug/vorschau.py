@@ -129,14 +129,19 @@ def pruefen(browser, vortrag):
 
 
 def bild(browser, vortrag, folie, schritt, ziel_dir):
-    """Eine Folie als PNG. folie ist einsbasiert wie die Anzeige."""
-    marke = "#%d%s" % (folie, ("." + str(schritt)) if schritt else "")
+    """Eine Folie als PNG. folie ist einsbasiert wie die Anzeige.
+
+    Ohne schritt im Druckmodus: jede Folie in ihrem Endstand. Mit schritt
+    ohne ?druck - druckVorbereiten() stellt sonst auch die gezeigte Folie
+    auf ihren letzten Schritt, und -s 3 sah aus wie -s 6."""
+    marke = "#%d%s" % (folie, ("." + str(schritt)) if schritt is not None else "")
+    frage = "?druck" if schritt is None else ""
     ziel = os.path.abspath(os.path.join(ziel_dir, f"{vortrag}_folie{folie:02d}.png"))
     ergebnis = chrome(browser, [
         "--window-size=1280,720",
         "--hide-scrollbars",
         "--screenshot=" + ziel,
-        adresse(vortrag, "?druck" + marke),
+        adresse(vortrag, frage + marke),
     ])
     if not os.path.isfile(ziel):
         abbruch(f"Folie {folie} liess sich nicht rendern.\n"
@@ -156,6 +161,13 @@ def main():
     parser.add_argument("--pruefen", action="store_true",
                         help="nur pruefen, keine Bilder")
     a = parser.parse_args()
+    # Die Windows-Konsole (cp1252) kennt nicht jedes Zeichen eines Folientitels
+    # (etwa „ⁿ“) - lieber ein ? in der Ausgabe als ein Absturz mitten im Pruefen
+    for strom in (sys.stdout, sys.stderr):
+        try:
+            strom.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
     browser = browser_finden()
     vortrag = a.vortrag.rstrip("/\\")
