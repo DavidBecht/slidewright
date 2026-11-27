@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.6.1 — 27. November 2026
+
+### Geändert: Ein Projekt ist der Ordner, den du im Dialog wählst
+
+„Projekt öffnen oder anlegen …“ öffnet den Ordnerdialog: einen Ordner
+wählen, in dem deine Unterlagen schon liegen, oder dort mit „Neuer
+Ordner“ einen anlegen. Vorher legte „Neues Projekt“ immer einen leeren
+Ordner an, und die Unterlagen kamen nicht hinein. In der Liste der
+letzten Projekte entfernt ✕ einen Eintrag (der Ordner bleibt), und ein
+Knopf zeigt den Ordner im Explorer — dort lässt er sich löschen.
+
 ## 0.6.0 — 27. November 2026
 
 ### Neu: Das Projekt als Dateibaum, und ein Vortrag entsteht im Chat

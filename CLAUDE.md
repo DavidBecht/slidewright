@@ -555,10 +555,20 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   klappen ihren Ordner auf und stehen mit Pfad im Tooltip; „leer“ heißt
   Zeichen für Zeichen die angelegte Titelfolie (`BAU.istLeer`), nicht nur
   die Marke.
-- **Projekt öffnen oder anlegen:** „Ordner öffnen …“ ist der erste Knopf,
-  „Neuer Projektordner …“ der zweite — oben links im Aufklappmenü und auf
-  der Startseite. Das einsame „+“ neben dem Projektnamen, das immer einen
-  neuen Ordner anlegte, ist weg.
+- **Projekt öffnen oder anlegen ist ein Knopf und ein Dialog** (Nutzer,
+  27. November 2026): „Projekt öffnen oder anlegen …“ zeigt den
+  Ordnerdialog des Explorers; man wählt einen Ordner, in dem die
+  Unterlagen schon liegen, oder legt dort mit „Neuer Ordner“ einen an.
+  Der frühere Weg „Name eingeben, dann Ort wählen“ legte immer einen
+  neuen, leeren Ordner an — die Unterlagen kamen so nie ins Projekt; er
+  ist weg (`tun: "neu"` bleibt nur für `zip_bauen.py --pruefen`).
+- **Aus der Liste entfernen, im Explorer zeigen — nie löschen.** Jeder
+  Eintrag der letzten Projekte hat ✕ (aus der Liste, der Ordner bleibt;
+  beim offenen Projekt ausgegraut) und „Im Explorer zeigen“ (`tun:
+  "zeigen"`, nur für einen Ordner aus der eigenen Liste). Einen
+  Projektordner löscht die Werkstatt nicht: Er enthält die Unterlagen des
+  Nutzers, und dort schreibt sie nie. Gelöscht wird im Explorer, in den
+  Papierkorb.
 
 Darauf gebaut (Fahrplan 6b–6d, stehen): ein ganzer Vortrag über den
 Chat, einzelne Folien einfügen und löschen, Reiter oben wie in einer IDE
