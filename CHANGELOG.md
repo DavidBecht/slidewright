@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Geändert: Seitenleisten in der Breite ziehen
+
+Linke und rechte Leiste lassen sich an ihrer Innenkante breiter oder
+schmaler ziehen; die Breite bleibt gemerkt. Wird der Chat unten höher,
+verschwinden die Leisten nicht mehr darunter — sie werden kürzer und
+lassen sich scrollen.
+
 ### Geändert: Man sieht, woran gebaut wird
 
 Beim Bau eines Vortrags zeigt ein Balken mit einem Abschnitt je Folie,
