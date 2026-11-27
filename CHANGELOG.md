@@ -1,5 +1,14 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Behoben: Die Werkstatt lief nach dem Schließen weiter
+
+Wer das Fenster schloss, beendete nur das Fenster: Der Dienst dahinter
+lief unsichtbar weiter, und der Ordner der Werkstatt ließ sich nicht mehr
+löschen. Jetzt beendet sich die Werkstatt wenige Sekunden nach ihrem
+Fenster von selbst.
+
 ## 0.6.1 — 27. November 2026
 
 ### Geändert: Ein Projekt ist der Ordner, den du im Dialog wählst

@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tempfile
 import urllib.error
 import urllib.parse
@@ -41,14 +42,15 @@ def pruefe(name, bedingung, zusatz=""):
         print("FEHL %s  -> %s" % (name, str(zusatz)[:300]))
 
 
-def starten(tmp, projekt):
+def starten(tmp, projekt, zusatz=(), mehr_umgebung=None):
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8",
                     APPDATA=os.path.join(tmp, "profil"), XDG_CONFIG_HOME=os.path.join(tmp, "profil"),
                     USERPROFILE=os.path.join(tmp, "heim"))
     for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer", "SW_PRUEF_WAEHLER"):
         umgebung.pop(n, None)
+    umgebung.update(mehr_umgebung or {})
     p = subprocess.Popen([sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-                          projekt, "--kein-fenster"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          projekt, "--kein-fenster"] + list(zusatz), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, encoding="utf-8", errors="replace", env=umgebung)
     for _ in range(40):
         m = re.search(r"Reiter: (http://127\.0\.0\.1:\d+/werkstatt/ui/huelle\.html\S*)", p.stdout.readline() or "")
@@ -248,6 +250,31 @@ def main():
             pruefe("die alten Kennungen gelten nicht mehr",
                    ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 409)
             pruefe("keine Ausnahme in Huelle und Rahmen", not b.ausnahmen, b.ausnahmen)
+
+            print("== Der Dienst endet mit seinem Fenster (27. November 2026)")
+            # Ein zweiter Dienst wie aus Slidewright.cmd, nur mit kurzen Fristen:
+            # 2 s nach dem Abschied, 30 s ohne Zeichen, 30 s ohne erstes Zeichen
+            d2, huelle2 = starten(tmp, projekt, ["--pruefmodus", "--ende-mit-fenster"],
+                                  {"SW_PRUEF_LEBEN": "2,30,30"})
+            try:
+                b.oeffnen(huelle2)
+                b.warte("document.readyState === 'complete'", 20)
+                b.ruhe(1.5)
+                pruefe("das Fenster ist offen: der Dienst laeuft", d2.poll() is None)
+                b.js("location.reload()")
+                b.ruhe(4)
+                pruefe("neu laden (wie beim Projektwechsel): der Dienst bleibt", d2.poll() is None)
+                b.oeffnen("about:blank")
+                for _ in range(40):
+                    if d2.poll() is not None:
+                        break
+                    time.sleep(0.25)
+                rest = d2.stdout.read() if d2.poll() is not None else ""
+                pruefe("Fenster zu: der Dienst endet von selbst, mit Grund",
+                       d2.poll() == 0 and "beendet: Fenster geschlossen" in rest, (d2.poll(), rest[-200:]))
+            finally:
+                if d2.poll() is None:
+                    d2.kill()
     finally:
         dienst.kill()
         shutil.rmtree(tmp, ignore_errors=True)

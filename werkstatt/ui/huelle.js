@@ -22,6 +22,22 @@
   var leiste = document.getElementById('reiterleiste');
   var raum = document.getElementById('reiterrahmen');
 
+  /* Der Dienst endet mit diesem Fenster (werkstatt.py, mit_fenster_enden):
+     Lebenszeichen gleich und alle 20 s, beim Schliessen ein Abschied. Ein
+     Neuladen meldet sich sofort wieder - dann bleibt er. Ohne das lief
+     pythonw nach dem Schliessen ewig weiter, und ein ausgepackter Ordner
+     liess sich nicht loeschen. */
+  function leben() {
+    fetch('/api/leben?t=' + encodeURIComponent(token)).catch(function () { /* Dienst weg: egal */ });
+  }
+  leben();
+  setInterval(leben, 20000);
+  window.addEventListener('pagehide', function () {
+    try {
+      navigator.sendBeacon('/api/tschuess?t=' + encodeURIComponent(token), new Blob([''], { type: 'text/plain' }));
+    } catch (e) { /* dann endet er nach OHNE_ZEICHEN */ }
+  });
+
   function api(pfad, daten) {
     var mehr = daten === undefined ? {} : {
       method: 'POST',
