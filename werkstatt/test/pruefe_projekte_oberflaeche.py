@@ -403,6 +403,14 @@ def main():
             b.bild(bild)
             print("     Bild: " + bild)
             pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
+
+            print("== Der Dienst ist weg (27. November 2026)")
+            dienst.kill()
+            dienst.wait()
+            satz = b.js("HOST.lage().then(function () { return 'antwortet'; }, "
+                        "function (e) { return String(e && e.message); })")
+            pruefe("statt „Failed to fetch“ ein Satz, was zu tun ist",
+                   "antwortet nicht mehr" in satz and "neu starten" in satz, satz)
     finally:
         dienst.kill()
         dienst.wait()

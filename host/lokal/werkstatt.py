@@ -1150,6 +1150,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if herkunft and herkunft != "http://" + self.headers.get("Host", ""):
             self.send_error(403, "Fremde Herkunft.")
             return False
+        # Jede Anfrage der Oberflaeche ist Arbeit: ein Bau fragt laufend nach
+        # (/api/ki/runde) - der Dienst endet dann nicht aus Stille
+        if urllib.parse.urlparse(self.path).path != "/api/tschuess":
+            lebenszeichen(arbeit=True)
         return True
 
     def _vortrag(self):
@@ -2119,52 +2123,94 @@ def freier_port():
 # Jetzt meldet sich das Fenster (huelle.js) regelmaessig (/api/leben) und
 # beim Schliessen ab (/api/tschuess). Ein Neuladen (Projektwechsel) meldet
 # sich sofort wieder - erst wenn danach nichts kommt, endet der Dienst.
-LEBEN = {"letztes": None, "abschied": None, "start": None}
+#
+# 0.6.2 beendete sich mitten im Bau eines Vortrags (Nutzer, 27.11.: „Zwischen-
+# stand nicht gesichert: failed to fetch“) - vermutlich, weil Edge das
+# Fenster im Hintergrund einfror und 5 min kein Lebenszeichen kam. Seitdem:
+# jede Anfrage der Oberflaeche zaehlt als Arbeit, solange eine Runde laeuft
+# endet er nie aus Stille, die Stille darf 30 min dauern, und jeder Grund
+# steht in werkstatt.log im Benutzerordner.
+LEBEN = {"letztes": None, "abschied": None, "start": None, "arbeit": None}
 LEBEN_SPERRE = threading.Lock()
 NACH_ABSCHIED = 8          # s: so lange darf ein Neuladen dauern
-OHNE_ZEICHEN = 300         # s: Fenster abgestuerzt (versteckte Seiten melden sich nur noch 1/min)
+OHNE_ZEICHEN = 1800        # s: weder Fenster noch Arbeit - abgestuerzt oder eingefroren
 ERSTES_ZEICHEN = 600       # s: das Fenster ging nie auf
 
 
-def lebenszeichen(abschied=False):
+def lebenszeichen(abschied=False, arbeit=False):
+    """abschied: das Fenster geht. arbeit: irgendeine Anfrage der Oberflaeche
+    (zaehlt gegen die Stille, aber nicht als Neuladen nach einem Abschied -
+    eine Anfrage, die beim Schliessen noch unterwegs war, haelt nichts auf)."""
     with LEBEN_SPERRE:
         if abschied:
             LEBEN["abschied"] = time.time()
+        elif arbeit:
+            LEBEN["arbeit"] = time.time()
         else:
             LEBEN["letztes"] = time.time()
 
 
-def sollte_enden(jetzt, letztes, abschied, start,
+def sollte_enden(jetzt, letztes, abschied, start, arbeit=None, arbeitet=False,
                  nach_abschied=NACH_ABSCHIED, ohne=OHNE_ZEICHEN, erstes=ERSTES_ZEICHEN):
     """Rein, zum Pruefen: Soll der Dienst jetzt enden? Liefert den Grund
-    oder None."""
+    oder None. arbeitet: eine Runde (Anfrage ans Modell, Bau) laeuft noch."""
     if abschied is not None and (letztes is None or letztes <= abschied) and jetzt - abschied >= nach_abschied:
         return "Fenster geschlossen"
-    if letztes is not None and jetzt - letztes >= ohne:
+    if arbeitet:
+        return None
+    zuletzt = max([z for z in (letztes, arbeit) if z is not None], default=None)
+    if zuletzt is not None and jetzt - zuletzt >= ohne:
         return "kein Lebenszeichen mehr"
-    if letztes is None and abschied is None and jetzt - start >= erstes:
+    if zuletzt is None and abschied is None and jetzt - start >= erstes:
         return "das Fenster hat sich nie gemeldet"
     return None
+
+
+def ende_protokollieren(grund):
+    """Warum der Dienst endete - in werkstatt.log im Benutzerordner von
+    Slidewright, nie im Projekt. Nur Zeit, Fassung, Grund; nichts sonst."""
+    try:
+        ordner = S.ordner()
+        os.makedirs(ordner, exist_ok=True)
+        datei = os.path.join(ordner, "werkstatt.log")
+        alt = ""
+        if os.path.isfile(datei) and os.path.getsize(datei) > 64_000:
+            with open(datei, encoding="utf-8", errors="replace") as f:
+                alt = f.read()[-32_000:]
+            with open(datei, "w", encoding="utf-8") as f:
+                f.write(alt)
+        with open(datei, "a", encoding="utf-8") as f:
+            f.write("%s  Slidewright %s  beendet: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), VERSION, grund))
+    except OSError:
+        pass
+
+
+def runde_laeuft():
+    with RUNDEN_SPERRE:
+        return any(not r["fertig"] for r in RUNDEN.values())
 
 
 def mit_fenster_enden():
     """Ein Faden, der den Dienst beendet, sobald sein Fenster weg ist. Nur,
     wenn die Werkstatt selbst ein Fenster geoeffnet hat (oder fuer die
-    Pruefung --ende-mit-fenster); laufende Runden enden mit."""
+    Pruefung --ende-mit-fenster)."""
     werte = (os.environ.get("SW_PRUEF_LEBEN") or "").split(",") if PRUEFMODUS else []
     try:
         grenzen = [float(w) for w in werte] if len(werte) == 3 else []
     except ValueError:
         grenzen = []
+    fristen = dict(zip(("nach_abschied", "ohne", "erstes"), grenzen))
     LEBEN["start"] = time.time()
 
     def wachen():
         while True:
             time.sleep(0.5 if grenzen else 2)
+            arbeitet = runde_laeuft()
             with LEBEN_SPERRE:
                 grund = sollte_enden(time.time(), LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
-                                     *grenzen)
+                                     arbeit=LEBEN["arbeit"], arbeitet=arbeitet, **fristen)
             if grund:
+                ende_protokollieren(grund)
                 print("[werkstatt] beendet: %s." % grund, flush=True)
                 os._exit(0)
     threading.Thread(target=wachen, daemon=True).start()

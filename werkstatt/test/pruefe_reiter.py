@@ -272,6 +272,10 @@ def main():
                 rest = d2.stdout.read() if d2.poll() is not None else ""
                 pruefe("Fenster zu: der Dienst endet von selbst, mit Grund",
                        d2.poll() == 0 and "beendet: Fenster geschlossen" in rest, (d2.poll(), rest[-200:]))
+                logdatei = os.path.join(tmp, "profil", "Slidewright", "werkstatt.log")
+                pruefe("... und der Grund steht in werkstatt.log (pythonw hat keine Konsole)",
+                       os.path.isfile(logdatei) and "beendet: Fenster geschlossen" in
+                       io.open(logdatei, encoding="utf-8").read())
             finally:
                 if d2.poll() is None:
                     d2.kill()
