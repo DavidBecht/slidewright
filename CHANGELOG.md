@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.4 — 27. November 2026
 
 ### Geändert: Seitenleisten in der Breite ziehen
 
