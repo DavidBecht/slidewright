@@ -258,7 +258,8 @@ body.linkszu #liste, body.rechtszu #felder { display: none; }
   margin-bottom: 8px;
 }
 .spaltenkopf h2 { margin: 0 !important; }
-#felder > .spaltenkopf { padding: 0 12px 8px 16px; margin: 0; border-bottom: 1px solid var(--linie); }
+#felder > .spaltenkopf { padding: 0 12px 8px 16px; margin: 0; border-bottom: 1px solid var(--linie);
+                         position: sticky; top: -10px; z-index: 2; background: var(--karte); }
 #felder { padding-bottom: 16px; }
 
 /* „kern/ aktualisieren“ (7c): ein Hinweis unter dem Kopf der Folien */
@@ -293,16 +294,15 @@ aside {
   border-right: 1px solid var(--linie);
   display: flex;
   flex-direction: column;
-  /* Wird der Chat hoeher, wird die Leiste kuerzer - und scrollt, statt
-     dass ihr Ende unsichtbar abgeschnitten wird (Nutzer, 27.11.: „die
-     zwei rechts/links verschwinden unter dem Chat“) */
-  overflow-y: auto;
+  /* Die Leiste dockt am Band unten an: Wird der Chat hoeher, teilen sich
+     Projektbaum und Folienliste den kleineren Platz, jeder scrollt fuer
+     sich - keiner wird unter das Band geschoben (Nutzer, 27.11.; 0.6.4
+     liess die ganze Leiste scrollen, die Folien lagen dann ausser Sicht) */
+  overflow: hidden;
   padding-bottom: 12px;
 }
 #liste > * { flex: none; }
-/* Die Folienliste waechst und scrollt; ist kaum Platz, behaelt sie
-   wenigstens ein paar Zeilen, und die ganze Leiste scrollt */
-#liste > #folienliste { flex: 1 1 auto; min-height: 140px; overflow-y: auto; }
+#liste > #folienliste { flex: 1 1 auto; min-height: 64px; overflow-y: auto; }
 #vortraege { margin-bottom: 10px; }
 #vortragliste { max-height: 28vh; overflow-y: auto; margin: 0; }
 #liste > .hinweis { display: none; }
@@ -1485,6 +1485,13 @@ body.huelle {
 /* ------------------------------------------- Dateibaum (wie in VS Code) */
 
 #explorer { margin-bottom: 10px; }
+/* In der Leiste: so hoch wie der Baum, hoechstens 45 %, und er gibt als
+   Erster nach, wenn das Band unten waechst */
+#liste > #explorer:not([hidden]) { flex: 0 1 auto; max-height: 45%; min-height: 76px;
+                                   display: flex; flex-direction: column; overflow: hidden; }
+#liste > #explorer > .spaltenkopf { flex: none; }
+#liste > #explorer .baum { flex: 1 1 auto; min-height: 0; max-height: none; }
+#liste > #explorer #baumhinweis { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 #explorer[hidden], #startbaumfeld[hidden] { display: none; }
 #explorer .baum { max-height: 42vh; overflow: auto; }
 #startbaumfeld { margin-top: 14px; text-align: left; }

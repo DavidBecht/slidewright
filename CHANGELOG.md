@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.6.5 — 27. November 2026
+
+### Behoben: Seitenleisten docken am Chat an
+
+In 0.6.4 lag die Folienliste bei hochgezogenem Chat ganz darunter — die
+linke Leiste scrollte als Ganzes, sichtbar blieb nur der Projektbaum.
+Jetzt enden beide Leisten an der Oberkante des Chats: Projektbaum und
+Folienliste teilen sich links den Platz und scrollen je für sich, rechts
+bleibt der Kopf beim Scrollen stehen. Der Chat lässt sich nur so weit
+hochziehen, dass den Leisten 340 px bleiben.
+
 ## 0.6.4 — 27. November 2026
 
 ### Geändert: Seitenleisten in der Breite ziehen

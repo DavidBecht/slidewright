@@ -958,9 +958,14 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
   Rechner. Links mindestens 180 px, rechts 220, und von der Bühne bleiben
   immer 360. Gesetzt wird `--links-breite`/`--rechts-breite`, damit das
   Einklappen sie weiter überstimmt. Das Band unten geht weiter über die
-  ganze Breite; die Leisten enden an seiner Oberkante und **scrollen**,
-  statt dass ihr Ende darunter verschwindet (vorher schnitt die linke mit
-  `overflow: hidden` die Folienliste auf null ab). Geprüft in
+  ganze Breite; die Leisten **docken an seiner Oberkante an**: Links
+  teilen sich Projektbaum (höchstens 45 %, gibt zuerst nach) und
+  Folienliste den Platz, jeder scrollt für sich; rechts scrollt die Leiste
+  unter einem stehenden Kopf. Das Band lässt den Leisten immer 340 px
+  (`RAUM_MIN`). **0.6.4 war falsch:** Dort scrollte die ganze linke
+  Leiste, die Folienliste lag bei hohem Chat ganz darunter — die Prüfung
+  maß nur die Kante der Leiste, nicht, ob ihr Inhalt zu sehen ist (in der
+  Hülle nachgemessen: Folienliste ab y 312, Band ab 292). Geprüft in
   `pruefe_leiste.py`.
 - **Die untere Leiste lässt sich in der Höhe ziehen** ✓ (steht seit
   23. November 2026) — Trennlinie `#untengriff` über der Kante, beim
