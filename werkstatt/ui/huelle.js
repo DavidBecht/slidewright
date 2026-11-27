@@ -76,7 +76,9 @@
     zeichnen();
     if (r) {
       try { r.rahmen.focus(); } catch (e) { /* egal */ }
-      api('reiter', { tun: 'aktiv', kennung: r.kennung });
+      // Nur mitgeteilt, nicht abgewartet - ist der Dienst gerade weg, ist das
+      // kein Fehler der Seite (sonst eine unbehandelte Ausnahme, pruefe_reiter.py)
+      api('reiter', { tun: 'aktiv', kennung: r.kennung }).catch(function () { /* egal */ });
     }
   }
 

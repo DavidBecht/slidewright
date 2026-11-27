@@ -83,6 +83,9 @@
     bauteil: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' +
              '<path d="M16.5 4v6M13.5 7h6"/>',
     ordner: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+    datei: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/>',
+    vortrag: '<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M12 16v3.5M8.5 19.5h7M8 12.5l2.5-3 2 2 3-3.5"/>',
+    schloss: '<rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
     export: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
     neu: '<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/>',
     einstellungen: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
@@ -1274,7 +1277,8 @@
       // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
       // und sagt dem Modell nichts
       vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
-      lesen: lesenAn()
+      lesen: lesenAn(),
+      quellen: quellen
     });
   }
 
@@ -1459,7 +1463,12 @@
       z.classList.toggle('gesperrt', !!hindernis);
       if (hindernis) { z.textContent = hindernis; return; }
       try {
-        sendezeileAus(kiAnfrage(E('chateingabe').value.trim()), false);
+        // Ein leerer Vortrag wird ganz gebaut - die Zeile nennt dann, was
+        // die Gliederung schickt, nicht eine Aenderung der Titelfolie
+        sendezeileAus(vortragIstLeer() && kannBauen()
+          ? BAU.gliederungAnfrage({ wunsch: E('chateingabe').value.trim(), vortrag: projektName,
+                                    projekt: projektName, dauer: 20, lesen: lesenAn(), quellen: quellen })
+          : kiAnfrage(E('chateingabe').value.trim()), false);
       } catch (e) {
         z.textContent = String(e.message || e);
       }
@@ -1479,8 +1488,10 @@
       a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
       (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, ' + grenzeText(lesenGrenzen.lesen_anfrage)
                : ' · Unterlagen gehen in diesem Schritt nicht mit');
+    var mitQuellen = a.teile.some(function (t) { return /^Quellen /.test(t.was); });
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
+      (mitQuellen && quellen.length ? ' Quellen: ' + quellen.join(', ') + '.' : '') +
       (gesendet ? '' : ' Nichts davon verlässt den Rechner, bevor du sendest.') +
       (a.lesen ? ' Dazu darf das Modell im Projektordner nachschlagen — jedes Lesen erscheint sofort ' +
                  'in der Antwort, Schlüssel und Punktdateien sind gesperrt.' : '') +
@@ -1618,10 +1629,18 @@
       .catch(function () { anleitungMd = null; });
   }
 
+  /** Ein neu angelegter Vortrag (ablage.leere_folien): eine Folie und die
+      Marke im Kopf. Dann baut der Chat den ganzen Vortrag (Nutzer, 27.
+      November 2026); „Alle übernehmen“ schreibt eine folien.js ohne Marke. */
+  function vortragIstLeer() {
+    return typeof BAU !== 'undefined' && typeof BAU.istLeer === 'function' && BAU.istLeer(quelltext);
+  }
+
   function chatSenden() {
     var feld = E('chateingabe');
     var text = feld.value.trim();
     if (!text || kiLaeuft) return;
+    if (vortragIstLeer() && kannBauen()) return bauStarten();
     var hindernis = kiHindernis();
     chatSagen('ich', (gewaehlt ? '@' + elementName(gewaehlt) + ' · ' : '') + text);
     feld.value = '';
@@ -2195,10 +2214,41 @@
       zeichneListe();
       zeichneFelder();
       zettelSetzen();
+      leerHinweis();
       sendezeileSetzen();
     }).catch(function (e) {
       melden('folien.js nicht lesbar: ' + e, 'schlecht');
     });
+  }
+
+  /** Ein neuer, leerer Vortrag: unten gleich der Chat, und das Feld sagt,
+      was hineingehört. Einmal je Seite - wer danach den Sprechzettel
+      wählt, bleibt dort. */
+  var leerGezeigt = false;
+  function leerHinweis() {
+    var leer = vortragIstLeer() && kannBauen();
+    E('chateingabe').placeholder = leer
+      ? 'Was soll dieser Vortrag zeigen? Thema, Publikum, Dauer — etwa „Pipelining für die 3AHIF, ' +
+        '20 Minuten, aus skripten/“. Die Werkstatt baut ihn ganz.'
+      : 'Was soll geändert werden?';
+    E('b-chat').textContent = leer ? 'Vortrag bauen' : 'Senden';
+    // Der eigene Knopf „Ganzer Vortrag“ ist bei einem leeren Vortrag doppelt
+    E('b-bau').hidden = leer || !kannBauen();
+    var hinweis = E('chatverlauf').querySelector('p.leer:not(.geladen)');
+    if (hinweis) {
+      hinweis.textContent = leer
+        ? 'Ein neuer Vortrag. Beschreib, was er zeigen soll — Thema, Publikum, Dauer. Die Werkstatt ' +
+          'liest im Projekt, zuerst die mit ◎ markierten Quellen, schlägt eine Gliederung vor und ' +
+          'baut dann Folie für Folie. Geschrieben wird erst mit „Alle übernehmen“.'
+        : 'Sag, was an dieser Folie anders werden soll — oder zeig erst auf ein Element. Das Modell ' +
+          'macht einen Vorschlag, du siehst den Unterschied und entscheidest. Geschrieben wird erst, ' +
+          'wenn du übernimmst.';
+    }
+    if (leer && !leerGezeigt) {
+      leerGezeigt = true;
+      reiterWaehlen('chat');
+      E('chateingabe').focus();
+    }
   }
 
   function reiterWaehlen(name) {
@@ -2607,22 +2657,258 @@
     });
   }
 
-  var ortVonHand = false;
+  /* ------------------------------------------- Dateibaum (wie in VS Code) */
 
-  function vortragfeld(auf) {
+  /* Das ganze Projekt links: Ordner auf- und zuklappen, ein Vortrag öffnet
+     sich als Reiter, an einem Ordner legt „+“ dort einen neuen an, und
+     Dateien lassen sich als Quellen dieses Vortrags markieren - die liest
+     das Modell zuerst. Geholt wird je Ordner erst beim Aufklappen
+     (HOST.baum): nur Namen und Größen, kein Inhalt, zählt nicht als Lesen.
+     Was aufgeklappt war, merkt sich der Browser (nur Bequemlichkeit). */
+
+  function kannBaum() { return kannProjekte() && !!HOST.baum; }
+
+  var baumOffen = {};          // rel -> true
+  var baumDaten = {};          // rel -> {eintraege, mehr} | {fehler}
+  var baumWahl = null;         // gewählter Ordner: dort entsteht „Neuer Vortrag“ ('' = Wurzel)
+  var baumVortrag = null;      // der Vortrag dieses Reiters, relativ zum Projekt
+  var quellen = [];            // die markierten Quellen dieses Vortrags
+
+  function baumSchluessel() {
+    var o = (projektStand || {}).offen;
+    return 'sw-baum:' + (o ? o.ordner : '');
+  }
+
+  function baumMerken() {
+    try { localStorage.setItem(baumSchluessel(), JSON.stringify(Object.keys(baumOffen))); } catch (e) { /* egal */ }
+  }
+
+  function baumLaden(rel) {
+    return HOST.baum(rel).then(function (d) {
+      baumDaten[rel] = d || { fehler: 'leer' };
+      if (d && typeof d.offen === 'string') baumVortrag = d.offen;
+    }).catch(function (e) {
+      baumDaten[rel] = { fehler: String(e && e.message || e) };
+      if (rel) delete baumOffen[rel];
+    });
+  }
+
+  var baumZiel = 'baum';        // links in der Leiste - oder auf der Startseite
+
+  function mitVortrag() { return !!(HOST.vortragName && HOST.vortragName()); }
+
+  function baumStart() {
+    if (!kannBaum()) return;
+    if (document.body.classList.contains('ohneprojekt')) {
+      // Startseite: nur mit offenem Projekt - dort wählt man den Ordner
+      // für den ersten Vortrag
+      if (!(projektStand && projektStand.offen)) return;
+      baumZiel = 'startbaum';
+      E('startbaumfeld').hidden = false;
+    } else {
+      E('explorer').hidden = false;
+      E('vortraege').hidden = true;          // der Baum zeigt die Vorträge mit
+    }
+    try {
+      (JSON.parse(localStorage.getItem(baumSchluessel()) || '[]') || []).forEach(function (r) {
+        if (typeof r === 'string') baumOffen[r] = true;
+      });
+    } catch (e) { /* egal */ }
+    baumOffen[''] = true;
+    Promise.all(Object.keys(baumOffen).map(baumLaden)).then(function () {
+      // Den Weg zum offenen Vortrag aufklappen, damit man sieht, wo er liegt
+      var teile = (baumVortrag || '').split('/').filter(Boolean);
+      var weg = [];
+      for (var i = 0; i < teile.length - 1; i++) {
+        weg.push(teile.slice(0, i + 1).join('/'));
+      }
+      var fehlen = weg.filter(function (r) { return !baumDaten[r]; });
+      weg.forEach(function (r) { baumOffen[r] = true; });
+      return Promise.all(fehlen.map(baumLaden));
+    }).then(baumZeichnen);
+    if (HOST.quellen && mitVortrag()) {
+      HOST.quellen().then(function (q) {
+        quellen = q;
+        // Jede markierte Quelle soll zu sehen sein - auch eine, die aus einem
+        // weitergegebenen Projekt mitkam: ihre Ordner aufklappen
+        var laden = [];
+        q.forEach(function (pfad) {
+          var t = pfad.split('/');
+          for (var i = 1; i < t.length; i++) {
+            var r = t.slice(0, i).join('/');
+            if (!baumOffen[r]) { baumOffen[r] = true; laden.push(r); }
+          }
+        });
+        return Promise.all(laden.filter(function (r) { return !baumDaten[r]; }).map(baumLaden));
+      }).then(function () { baumZeichnen(); sendezeileSetzen(); })
+        .catch(function () { /* ohne Quellen geht es auch */ });
+    }
+  }
+
+  function baumNeu() {
+    var offen = Object.keys(baumOffen);
+    baumDaten = {};
+    Promise.all(offen.map(baumLaden)).then(baumZeichnen);
+  }
+
+  function groesse(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
+    return (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+  }
+
+  function baumZeichnen() {
+    var ul = E(baumZiel);
+    if (!ul) return;
+    ul.innerHTML = '';
+    zweig(ul, '', 0);
+    var n = quellen.length;
+    E(baumZiel + 'hinweis').title = n ? 'Quellen: ' + quellen.join(', ') : '';
+    E(baumZiel + 'hinweis').textContent = !mitVortrag()
+      ? '„Neuer Vortrag“ legt ihn in vortraege/ an — oder am Ordner auf „+“ zeigen und klicken, ' +
+        'dann entsteht er dort. Ein Vortrag im Baum öffnet sich mit einem Klick.'
+      : n
+      ? n + (n === 1 ? ' Quelle' : ' Quellen') + ' markiert — das Modell liest sie für diesen Vortrag zuerst.'
+      : 'Eine Datei mit ◎ markieren: Das Modell liest sie für diesen Vortrag zuerst. ' +
+        'Den Rest des Projekts darf es auch lesen.';
+  }
+
+  function baumHinweis(ul, text, tiefe) {
+    var li = el('li', 'bhinweis', text);
+    li.style.paddingLeft = (22 + tiefe * 14) + 'px';
+    ul.appendChild(li);
+  }
+
+  function zweig(ul, rel, tiefe) {
+    var d = baumDaten[rel];
+    if (!d) return baumHinweis(ul, '…', tiefe);
+    if (d.fehler) return baumHinweis(ul, d.fehler, tiefe);
+    if (!d.eintraege.length) baumHinweis(ul, '(leer)', tiefe);
+    d.eintraege.forEach(function (e) {
+      var r = rel ? rel + '/' + e.name : e.name;
+      var li = document.createElement('li');
+      li.setAttribute('role', 'treeitem');
+      var zeile = el('div', 'bzeile');
+      zeile.style.paddingLeft = (6 + tiefe * 14) + 'px';
+      zeile.dataset.rel = r;
+      li.appendChild(zeile);
+      if (e.ordner) {
+        var auf = !!baumOffen[r] && !e.verweis;
+        li.setAttribute('aria-expanded', String(auf));
+        var b = zeile.appendChild(el('button', 'bname'));
+        b.appendChild(el('span', 'bpfeil', e.verweis ? '' : (auf ? '▾' : '▸')));
+        b.insertAdjacentHTML('beforeend', symbol(e.vortrag ? 'vortrag' : 'ordner'));
+        b.appendChild(el('span', 'btext', e.name));
+        if (e.vortrag) {
+          zeile.classList.add('vortrag');
+          if (r === baumVortrag) zeile.classList.add('hier');
+        }
+        if (r === baumWahl) zeile.classList.add('gewaehlt');
+        b.title = e.verweis ? 'Verknüpfung — wird nicht geöffnet'
+          : e.vortrag ? (r === baumVortrag ? 'Dieser Vortrag ist hier offen' : 'Vortrag — Klick öffnet ihn als Reiter') : r;
+        b.addEventListener('click', function () {
+          if (e.vortrag && r !== baumVortrag) return vortragOeffnen(r);
+          if (e.verweis) return;
+          baumWahl = r;
+          E('b-baum-vortrag').title = 'Neuer Vortrag in „' + r + '“';
+          if (baumOffen[r]) { delete baumOffen[r]; baumMerken(); return baumZeichnen(); }
+          baumOffen[r] = true;
+          baumMerken();
+          (baumDaten[r] ? Promise.resolve() : baumLaden(r)).then(baumZeichnen);
+          baumZeichnen();
+        });
+        if (e.vortrag) {
+          // Auch ein Vortrag ist ein Ordner: der Pfeil klappt ihn auf
+          var p = b.querySelector('.bpfeil');
+          p.title = 'Aufklappen';
+          p.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            if (baumOffen[r]) delete baumOffen[r]; else baumOffen[r] = true;
+            baumMerken();
+            (baumDaten[r] || !baumOffen[r] ? Promise.resolve() : baumLaden(r)).then(baumZeichnen);
+          });
+        } else if (!e.verweis) {
+          var plus = zeile.appendChild(el('button', 'baktion'));
+          plus.insertAdjacentHTML('beforeend', symbol('plus'));
+          plus.title = 'Neuer Vortrag in „' + r + '“';
+          plus.setAttribute('aria-label', plus.title);
+          plus.addEventListener('click', function (ev) { ev.stopPropagation(); baumWahl = r; vortragfeld(true, r); });
+        }
+        ul.appendChild(li);
+        if (auf) {
+          var unter = document.createElement('ul');
+          unter.setAttribute('role', 'group');
+          zweig(unter, r, tiefe + 1);
+          li.appendChild(unter);
+        }
+        return;
+      }
+      var istQuelle = quellen.indexOf(r) >= 0;
+      var n = zeile.appendChild(el('span', 'bname datei'));
+      n.appendChild(el('span', 'bpfeil', ''));
+      n.insertAdjacentHTML('beforeend', symbol(e.gesperrt ? 'schloss' : 'datei'));
+      n.appendChild(el('span', 'btext', e.name));
+      zeile.appendChild(el('span', 'bgroesse', groesse(e.bytes || 0)));
+      if (e.gesperrt) {
+        zeile.classList.add('gesperrt');
+        n.title = 'Gesperrt — das Modell liest diese Datei nie';
+      } else if (e.online) {
+        zeile.classList.add('gesperrt');
+        n.title = 'Liegt nur in OneDrive — wird nicht gelesen, solange sie nicht heruntergeladen ist';
+      } else if (HOST.quellenSetzen && mitVortrag()) {
+        var q = zeile.appendChild(el('button', 'baktion bquelle' + (istQuelle ? ' an' : ''), '◎'));
+        q.title = istQuelle ? 'Quelle dieses Vortrags — Klick nimmt sie heraus'
+                            : 'Als Quelle markieren — das Modell liest sie für diesen Vortrag zuerst';
+        q.setAttribute('aria-pressed', String(istQuelle));
+        q.setAttribute('aria-label', 'Quelle: ' + e.name);
+        q.addEventListener('click', function () { quelleUmschalten(r); });
+        if (istQuelle) zeile.classList.add('quelle');
+      }
+      ul.appendChild(li);
+    });
+    if (d.mehr) baumHinweis(ul, '… und ' + d.mehr + ' weitere', tiefe);
+  }
+
+  function quelleUmschalten(r) {
+    var neu = quellen.indexOf(r) >= 0 ? quellen.filter(function (x) { return x !== r; }) : quellen.concat([r]);
+    HOST.quellenSetzen(neu).then(function (d) {
+      if (d.fehler) { melden(d.fehler, 'schlecht'); return; }
+      quellen = d.quellen || [];
+      baumZeichnen();
+      sendezeileSetzen();
+    }).catch(function (e) { melden('Quellen nicht gespeichert: ' + e, 'schlecht'); });
+  }
+
+  function vortragOeffnen(rel) {
+    if (EINGEBETTET && HOST.reiterAuf) return reiterOeffnen(rel);
+    projektTun({ tun: 'vortrag_oeffnen', rel: rel });
+  }
+
+  var ortVonHand = false;
+  var vortragBasis = 'vortraege';      // wo „Neuer Vortrag“ ihn anlegt; im Baum der gewählte Ordner
+
+  function vortragfeld(auf, basis) {
     E('vortragfeld').hidden = !auf;
     if (!auf) return;
     ortVonHand = false;
+    // Ohne ausdrücklichen Ort wie seit 6a: vortraege/<Name>. Den im Baum
+    // gewählten Ordner nimmt nur das „+“ des Baums - ein bloß aufgeklappter
+    // Ordner wird nie still zum Ziel (sonst landete ein Vortrag in skript/)
+    vortragBasis = typeof basis === 'string' ? basis : 'vortraege';
     E('vortragneuname').value = '';
     E('vortragneuort').value = '';
+    E('vortragneuort').placeholder = (vortragBasis ? vortragBasis + '/' : '') + 'Pipelining';
+    E('vortragfeldort').textContent = vortragBasis ? 'in „' + vortragBasis + '“' : 'in der Projektwurzel';
     E('vortragneuname').focus();
   }
 
   function vortragAnlegen() {
     var ort = E('vortragneuort').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!ort) { melden('Erst einen Namen oder Ordner eingeben.', 'schlecht'); E('vortragneuname').focus(); return; }
+    // Der Name wird die Titelfolie - der Rest entsteht im Chat
+    var titel = E('vortragneuname').value.trim() || ort.split('/').pop();
     vortragfeld(false);
-    projektTun({ tun: 'vortrag_neu', rel: ort, reiter: EINGEBETTET || undefined });
+    projektTun({ tun: 'vortrag_neu', rel: ort, titel: titel, reiter: EINGEBETTET || undefined });
   }
 
   function listeZeichnen(ul, liste, hier) {
@@ -2717,7 +3003,8 @@
   E('b-vortrag-anlegen').addEventListener('click', vortragAnlegen);
   E('b-vortrag-zu').addEventListener('click', function () { vortragfeld(false); });
   E('vortragneuname').addEventListener('input', function () {
-    if (!ortVonHand) E('vortragneuort').value = E('vortragneuname').value.trim() ? 'vortraege/' + E('vortragneuname').value.trim() : '';
+    var n = E('vortragneuname').value.trim();
+    if (!ortVonHand) E('vortragneuort').value = n ? (vortragBasis ? vortragBasis + '/' : '') + n : '';
   });
   E('vortragneuort').addEventListener('input', function () { ortVonHand = true; });
   ['vortragneuname', 'vortragneuort'].forEach(function (id) {
@@ -2740,6 +3027,10 @@
   });
   E('b-projekt').addEventListener('click', function () { projektwahl(E('projektwahl').hidden); });
   E('b-projekt-neu').addEventListener('click', function () { neufeld(true); });
+  E('b-baum-vortrag').addEventListener('click', function () {
+    vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
+  });
+  E('b-baum-neu').addEventListener('click', baumNeu);
   E('b-projekt-oeffnen').addEventListener('click', function () {
     projektwahl(false);
     projektTun({ tun: 'oeffnen' });
@@ -2871,7 +3162,7 @@
     bauKarte();
     bau.kopf.textContent = 'Das Modell liest im Projekt und schlägt eine Gliederung vor …';
     var anfrage = BAU.gliederungAnfrage({ wunsch: wunsch, vortrag: projektName, projekt: projektName,
-                                           dauer: bau.dauer, lesen: lesenAn() });
+                                           dauer: bau.dauer, lesen: lesenAn(), quellen: quellen });
     sendezeileAus(anfrage, true);
     bauLaeuft(true);
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
@@ -3011,7 +3302,7 @@
     var ort = bauOrt();
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
-                                     bauteile: ort.bauteile,
+                                     bauteile: ort.bauteile, quellen: quellen,
                                      lesen: lesenAn(), bisher: bisher || '' });
     sendezeileAus(anfrage, true);
     bau.lauf.innerHTML = '';
@@ -3356,7 +3647,7 @@
     }).catch(function () { /* dann eben nur der Name */ });
   }
   E('projektkopf').hidden = !kannProjekte();
-  projekteLaden();
+  projekteLaden().then(baumStart);
   grenzenLaden();
 
   // Ohne offenes Projekt: nur die Startseite - nichts lesen, nichts laden

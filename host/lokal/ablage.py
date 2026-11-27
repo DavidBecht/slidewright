@@ -49,6 +49,7 @@ ERLAUBT = (
     re.compile(r"^folien\.js$"),
     re.compile(r"^README\.md$"),
     re.compile(r"^\.slidewright/chat\.json$"),
+    re.compile(r"^\.slidewright/quellen\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-readme\.md$"),
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
@@ -629,9 +630,52 @@ def kern_zurueck(ablage, marke, neue_marke):
     return _satz_ersetzen(ablage, neu, jetzt)
 
 
-def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
+# Steht in der folien.js eines neuen, noch leeren Vortrags. Solange sie da
+# ist und es eine Folie gibt, baut der Chat den ganzen Vortrag (statt eine
+# Folie zu aendern); „Alle uebernehmen“ schreibt eine neue folien.js ohne sie.
+LEER_MARKE = "slidewright:leer"
+
+
+def leere_folien(titel):
+    """Die folien.js eines neuen Vortrags: eine Titelfolie, sonst nichts.
+    Der Titel ist Text des Nutzers - als JSON-Zeichenkette eingesetzt, ohne
+    Steuer- und Bidi-Zeichen, und "</" ist entschaerft."""
+    # Wie lesen.steuerzeichen: auch Zeilen- und Absatztrenner (Zl, Zp) - sie
+    # brechen den Titel in Anzeigen und in splitlines um
+    t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") else c for c in str(titel or "")
+                if unicodedata.category(c)[0] != "C")
+    t = " ".join(t.split())[:80] or "Neuer Vortrag"
+    sichtbar = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    js = json.dumps(sichtbar, ensure_ascii=False).replace("</", "<\\/")
+    return ("/* %s\n\n"
+            "   Neu angelegt in Slidewright. Im Chat beschreiben, was entstehen soll -\n"
+            "   die Werkstatt baut daraus den ganzen Vortrag. */\n\n"
+            "(function () {\n"
+            "  'use strict';\n\n"
+            "  var F = H.F;\n"
+            "  var folien = [];\n\n"
+            "  window.VORTRAG_DAUER = 20;\n\n"
+            "  folien.push({\n"
+            "    klasse: 'nacht mitte',\n"
+            "    kurz: 'Titel',\n"
+            "    inhalt: '<p class=\"riesig\">' + %s + '</p>',\n"
+            "    notizen: 'Noch leer. Im Chat der Werkstatt sagen, was dieser Vortrag zeigen soll.'\n"
+            "  });\n\n"
+            "  window.FOLIEN = folien;\n"
+            "})();\n") % (LEER_MARKE, js)
+
+
+def ist_leer(text):
+    """Ist diese folien.js noch die eines neu angelegten Vortrags?"""
+    return LEER_MARKE in (text or "")[:200]
+
+
+def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
     """Legt projekt/rel als neuen Vortrag an: Dateien der Vorlage, eine
     Kopie von kern/, index.html laedt kern/ statt ../kern/.
+
+    Mit titel: statt der Beispielfolien der Vorlage nur eine Titelfolie
+    (leere_folien) - den Rest baut der Chat (Nutzer, 27. November 2026).
 
     rel ist relativ zum Projekt, mit / getrennt (etwa "vortraege/pipelining").
     Fehlende Zwischenordner entstehen mit, das Ziel darf es nicht geben. Liefert den
@@ -700,6 +744,9 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None):
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
         with open(index, "w", encoding="utf-8", newline="") as f:
             f.write(text)
+        if titel is not None:
+            with open(os.path.join(ziel, "folien.js"), "w", encoding="utf-8", newline="") as f:
+                f.write(leere_folien(titel))
     except BaseException:
         _wegraeumen(neu_angelegt[0] if neu_angelegt else ziel)
         raise

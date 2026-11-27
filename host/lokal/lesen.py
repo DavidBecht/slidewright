@@ -36,6 +36,7 @@ Reines Python, kein Netz.
 import fnmatch
 import os
 import re
+import stat
 import threading
 import unicodedata
 
@@ -287,10 +288,15 @@ class Leser:
                 continue
             p = os.path.join(echt, n)
             try:
-                if os.path.isdir(p):
+                # lstat zuerst: Ein Verweis wird beim Auflisten nicht aufgeloest
+                # (ein Symlink auf \\host\share baute sonst eine Verbindung auf)
+                st = os.lstat(p)
+                if stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) & 0x20000000:
+                    zeilen.append(n + ("/" if stat.S_ISDIR(st.st_mode) else "") + "  (Verweis)")
+                elif stat.S_ISDIR(st.st_mode):
                     zeilen.append(n + "/")
                 else:
-                    zeilen.append("%s  (%d Bytes)" % (n, os.path.getsize(p)))
+                    zeilen.append("%s  (%d Bytes)" % (n, st.st_size))
             except OSError:
                 verborgen += 1
             if len(zeilen) >= EINTRAEGE_MAX:
@@ -402,3 +408,68 @@ class Leser:
         # deshalb mit im Ereignis, nicht nur der Suchtext (Regel 6)
         return self._ausgeben("suchen", rel or ".", aus, text=text[:80], anzahl=len(treffer),
                               dateien=fundorte[:TREFFER_MAX])
+
+
+# ------------------------------------------------------------ der Baum
+
+def baum(projekt, rel=""):
+    """Ein Ordner des Projekts fuer den Dateibaum der Oberflaeche - wie die
+    Seitenleiste von VS Code. Kein Lesen fuer das Modell: Es zaehlt nicht,
+    erscheint in keiner Leseliste, und es geht nur um Namen und Groessen,
+    nie um Inhalte.
+
+    Dieselbe Pfadpruefung wie liste/lesen/suchen (Leser._pfad): Was das
+    Modell nicht betreten darf, oeffnet auch der Baum nicht. Punktdateien
+    und uebergangene Ordner (kern/, node_modules) stehen nicht darin;
+    gesperrte Namen (*.pem, credentials …) stehen da, aber als gesperrt -
+    so sieht der Nutzer, dass das Modell sie nie liest.
+
+    Liefert {"rel", "eintraege": [{name, ordner, bytes, vortrag, gesperrt,
+    verweis, online}], "mehr": Zahl der nicht gezeigten}."""
+    leser = Leser(projekt)
+    echt, rel = leser._pfad(rel or "")
+    if not os.path.isdir(echt):
+        raise Abgelehnt("kein Ordner")
+    try:
+        namen = sorted(os.listdir(echt), key=str.lower)
+    except OSError:
+        raise Abgelehnt("nicht lesbar")
+    # Je Name nur ein lstat - es folgt keinem Verweis. Erst sortiert und
+    # gekuerzt, dann der Rest (sicherheits-pruefer, Dateibaum: 20 000
+    # Dateien brauchten 1,6 s, und ein Symlink auf \\host\share haette beim
+    # blossen Auflisten eine SMB-Verbindung aufgebaut)
+    kandidaten = []
+    for n in namen:
+        if n.startswith(".") or n in UEBERGEHEN or n.endswith((".", " ")) or GERAETE.match(n) \
+                or steuerzeichen(n):
+            continue
+        try:
+            st = os.lstat(os.path.join(echt, n))
+        except OSError:
+            continue
+        verweis = stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)
+        kandidaten.append((n, st, verweis, stat.S_ISDIR(st.st_mode)))
+    kandidaten.sort(key=lambda k: (not k[3], k[0].lower()))      # Ordner zuerst, wie in VS Code
+    mehr = max(0, len(kandidaten) - EINTRAEGE_MAX)
+    alle = []
+    for n, st, verweis, ist_ordner in kandidaten[:EINTRAEGE_MAX]:
+        e = {"name": n, "ordner": ist_ordner, "gesperrt": gesperrt(n), "verweis": verweis}
+        if not verweis:                          # ein Verweis wird nie aufgeloest
+            p = os.path.join(echt, n)
+            if ist_ordner:
+                e["vortrag"] = os.path.isfile(os.path.join(p, "index.html")) and \
+                    os.path.isfile(os.path.join(p, "folien.js"))
+            else:
+                e["bytes"] = st.st_size
+                e["online"] = bool(getattr(st, "st_file_attributes", 0) & _NUR_ONLINE)
+        alle.append(e)
+    return {"rel": rel, "eintraege": alle, "mehr": mehr}
+
+
+def quelle_pruefen(projekt, rel):
+    """Taugt rel als Quelle eines Vortrags? Eine Datei, die das Modell
+    lesen darf (dieselbe Pruefung). Liefert den bereinigten Pfad."""
+    echt, rel = Leser(projekt)._pfad(rel)
+    if not rel or not os.path.isfile(echt):
+        raise Abgelehnt("keine Datei")
+    return rel

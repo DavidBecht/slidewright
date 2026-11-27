@@ -173,6 +173,26 @@
       });
     },
 
+    /** Ein Ordner des Projekts fuer den Dateibaum: {rel, eintraege, mehr,
+        offen} | {fehler}. Nur Namen und Groessen, zaehlt nicht als Lesen. */
+    baum: function (rel) {
+      return api('baum', '&rel=' + encodeURIComponent(rel || '')).then(alsJson);
+    },
+
+    /** Die Quellen dieses Vortrags (Pfade relativ zum Projekt): [pfad] */
+    quellen: function () {
+      return api('quellen').then(alsJson).then(function (d) { return d.quellen || []; });
+    },
+
+    /** Ersetzt die Quellen: {quellen} | {fehler} */
+    quellenSetzen: function (liste) {
+      return api('quellen', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ quellen: liste })
+      }).then(alsJson);
+    },
+
     /** kern/ des Vortrags auf den Stand der Werkstatt (7c):
         {geschrieben, kern, bauteile} | {fehler} */
     kernAktualisieren: function () {

@@ -1,5 +1,17 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Neu: Das Projekt als Dateibaum, und ein Vortrag entsteht im Chat
+
+Links steht das ganze Projekt wie in VS Code: Ordner auf- und zuklappen,
+ein Vortrag öffnet sich mit einem Klick, „+“ an einem Ordner legt dort
+einen neuen an. Dateien, aus denen ein Vortrag entstehen soll, markiert
+man mit ◎ — das Modell liest sie zuerst. Ein neuer Vortrag beginnt mit
+einer Titelfolie; im Chat beschreibt man, was er zeigen soll, und die
+Werkstatt baut ihn ganz: Gliederung, Folie für Folie, „Alle übernehmen“.
+„Ordner öffnen“ steht jetzt vor „Neuer Projektordner“.
+
 ## 0.5.0 — 26. November 2026
 
 Die Werkstatt sieht aus wie das Design-Template, und zum ersten Mal kann

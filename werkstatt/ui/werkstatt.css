@@ -1240,7 +1240,10 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   text-transform: uppercase;
   color: var(--leise);
 }
-#b-projekt-oeffnen { width: 100%; margin-top: 6px; justify-content: center; }
+#b-projekt-oeffnen, #b-projekt-neu { width: 100%; margin-bottom: 6px; justify-content: flex-start; }
+#b-projekt-oeffnen { background: var(--primaer-kraeftig); border-color: var(--primaer-kraeftig);
+                     color: var(--auf-primaer); }
+#b-projekt-neu { margin-bottom: 10px; }
 
 .projektliste { list-style: none; margin: 0; padding: 0; }
 .projektliste li {
@@ -1446,3 +1449,67 @@ body.huelle {
   font-weight: 400;
   color: var(--leise);
 }
+
+/* ------------------------------------------- Dateibaum (wie in VS Code) */
+
+#explorer { margin-bottom: 10px; }
+#explorer[hidden], #startbaumfeld[hidden] { display: none; }
+#explorer .baum { max-height: 42vh; overflow: auto; }
+#startbaumfeld { margin-top: 14px; text-align: left; }
+#startbaumfeld .baum { max-height: 50vh; overflow: auto; border: 1px solid var(--linie);
+                       border-radius: var(--rund-gross); padding: 4px 0; background: var(--karte); }
+.baum, .baum ul { list-style: none; margin: 0; padding: 0; }
+.bzeile {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding-right: 4px;
+  border-radius: var(--rund);
+}
+.bzeile:hover { background: var(--hebung); }
+.bzeile.gewaehlt { background: var(--feld); box-shadow: inset 2px 0 0 var(--linie-hover); }
+.bzeile .bname {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 1px solid transparent;
+  padding: 2px 2px;
+  font-size: 13px;
+  color: var(--tinte-weich);
+  text-align: left;
+  cursor: pointer;
+}
+.bzeile .bname.datei { cursor: default; }
+.bzeile .bname:hover { background: none; border-color: transparent; }
+.bzeile .bname:focus-visible { outline: 2px solid var(--primaer-kraeftig); outline-offset: -2px; }
+.bzeile .btext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzeile .bpfeil { width: 12px; flex: none; color: var(--leise); font-size: 11px; text-align: center; }
+.bzeile .sym { width: 14px; height: 14px; color: var(--leise); }
+.bzeile.vortrag .sym { color: var(--primaer); }
+.bzeile.vortrag .btext { color: var(--tinte); }
+.bzeile.hier .btext { color: var(--primaer); font-weight: 600; }
+.bzeile.gesperrt .btext, .bzeile.gesperrt .bgroesse { color: var(--gedaempft); }
+.bzeile .bgroesse { flex: none; font-family: var(--fest); font-size: 11px; color: var(--leise); }
+.bzeile .baktion {
+  flex: none;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--leise);
+  font-size: 13px;
+  visibility: hidden;
+}
+.bzeile:hover .baktion, .bzeile .baktion:focus-visible, .bzeile .bquelle.an { visibility: visible; }
+.bzeile .baktion:hover { color: var(--primaer); border-color: var(--linie-hover); }
+.bzeile .bquelle.an { color: var(--primaer); }
+.bzeile.quelle .btext { color: var(--tinte); }
+.baum .bhinweis { font-size: 12px; color: var(--leise); padding: 3px 0; }
