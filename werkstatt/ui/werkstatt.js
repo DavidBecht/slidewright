@@ -3150,8 +3150,10 @@
     var k = el('div', 'nachricht karte-bau');
     k.appendChild(el('div', 'wer', 'Neuer Vortrag'));
     bau.kopf = k.appendChild(el('div', 'text'));
-    bau.lauf = k.appendChild(el('div', 'baulauf'));
+    // Erst Balken und Folien, darunter die laufenden Anfragen - sonst
+    // schieben drei Wartezeilen den Stand aus dem Blick (Nutzer, 27.11.)
     bau.inhalt = k.appendChild(el('div', 'bauinhalt'));
+    bau.lauf = k.appendChild(el('div', 'baulauf'));
     E('chatverlauf').appendChild(k);
     bau.karte = k;
     return k;
@@ -3326,7 +3328,11 @@
         bauUebersicht();
         return;
       }
-      var grenze = naechste === 0 ? 1 : BAU_ZUGLEICH;
+      // Allein nur, solange es noch kein Vorbild gibt - beim Fortsetzen
+      // ist schon eine fertig, dann gleich BAU_ZUGLEICH (Nutzer, 27.11.:
+      // „es war nur ein Kreis“)
+      var vorbild = bau.folien.some(function (f) { return f.status === 'fertig'; });
+      var grenze = naechste === 0 && !vorbild ? 1 : BAU_ZUGLEICH;
       while (laufend < grenze && naechste < offen.length && !bau.stopp) eins(offen[naechste++]);
     }
     weiter();
@@ -3469,6 +3475,16 @@
     var befundZahl = bau.folien.filter(function (f) { return f.status === 'fertig' && f.befundArt === 'warn'; }).length;
     box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig' +
       (befundZahl ? ', ' + befundZahl + ' davon mit Befund' : '')));
+    // Ein Abschnitt je Folie: man sieht, wie weit es ist und woran gerade
+    // gebaut wird - auch wenn drei zugleich laufen
+    var balken = box.appendChild(el('div', 'baubalken'));
+    balken.setAttribute('role', 'img');
+    balken.setAttribute('aria-label', fertig + ' von ' + mit + ' Folien fertig');
+    bau.folien.forEach(function (f, i) {
+      var teil = balken.appendChild(el('span', 'bb-' + f.status + (f.befundArt === 'warn' ? ' bb-warn' : '')));
+      teil.title = (i + 1) + '. ' + f.titel + ' — ' + ({ offen: 'offen', laeuft: 'wird gebaut', fertig: 'fertig',
+        fehler: 'gescheitert', weg: 'weggelassen' }[f.status] || f.status);
+    });
 
     // Eine Zeile je Folie; ein Klick klappt sie auf: das Bild aus dem
     // Probelauf (nicht live - ungepruefter Code laeuft nie in der

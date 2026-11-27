@@ -600,6 +600,14 @@ def main():
                     break
                 time.sleep(0.1)
             pruefe("mehrere Folien werden zugleich gebaut", zugleich >= 2, zugleich)
+            balken = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .baubalken span'),"
+                          "function (s) { return s.className; })")
+            pruefe("der Fortschrittsbalken: ein Abschnitt je Folie, die laufenden markiert",
+                   len(balken) == 4 and sum(1 for c in balken if "bb-laeuft" in c) >= 2 and
+                   b.js("document.querySelectorAll('.karte-bau .bauliste li.bau-laeuft').length") >= 2, balken)
+            b.js("document.querySelector('#unten').style.setProperty('height', '620px');"
+                 "document.querySelector('.karte-bau').scrollIntoView()")
+            b.bild(os.path.join(tempfile.gettempdir(), "slidewright-bau-laeuft.png"))
             b.warte("document.querySelectorAll('.karte-bau .bauliste li').length === 4 && "
                     "!document.querySelector('.karte-bau .bau-laeuft, .karte-bau .bau-offen') && "
                     "Array.prototype.some.call(document.querySelectorAll('.karte-bau button'), function (x) {"
