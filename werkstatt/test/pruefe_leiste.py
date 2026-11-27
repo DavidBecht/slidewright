@@ -44,6 +44,10 @@ def buehne(b):
     return b.js("Math.round(document.getElementById('rahmen').getBoundingClientRect().height)")
 
 
+def raumhoehe(b):
+    return b.js("Math.round(document.getElementById('raum').getBoundingClientRect().height)")
+
+
 def griff(b):
     """Mitte der Trennlinie in Seitenkoordinaten."""
     r = b.js("(function(){var r=document.getElementById('untengriff').getBoundingClientRect();"
@@ -113,7 +117,8 @@ def main():
             hoch = hoehe(b)
             pruefe("nach oben begrenzt: die Buehne bleibt mindestens 180 px",
                    buehne(b) >= 178, buehne(b))
-            nahe("... und genau an der Grenze", buehne(b), 180, 4)
+            # Was zuerst greift: 180 px Buehne oder 340 px fuer die Seitenleisten
+            nahe("... und genau an der Grenze: den Leisten bleiben 340 px", raumhoehe(b), 340, 3)
             pruefe("aria-valuemax stimmt mit der Grenze",
                    abs(int(b.js("document.getElementById('untengriff').getAttribute('aria-valuemax')")) - hoch) <= 2)
             ziehen(b, 3000)
@@ -139,7 +144,7 @@ def main():
             taste(b, "Home")
             nahe("Pos1: das Minimum", hoehe(b), 90, 1)
             taste(b, "End")
-            nahe("Ende: das Maximum", buehne(b), 180, 4)
+            nahe("Ende: das Maximum", raumhoehe(b), 340, 3)
             gleich_aria = b.js("+document.getElementById('untengriff').getAttribute('aria-valuenow')")
             nahe("aria-valuenow folgt", gleich_aria, hoehe(b), 2)
 
@@ -150,9 +155,11 @@ def main():
             b.ruhe(0.3)
             chat_vorgabe = hoehe(b)
             pruefe("der Chat hat seine eigene (groessere) Vorgabe", chat_vorgabe > zettel, (chat_vorgabe, zettel))
+            ziehen(b, 120)                   # unter die Grenze, damit Platz nach oben ist
+            chat_basis = hoehe(b)
             ziehen(b, -40)
             chat = hoehe(b)
-            nahe("im Chat gezogen", chat, chat_vorgabe + 40)
+            nahe("im Chat gezogen", chat, chat_basis + 40)
             b.js("document.querySelector('.reiter[data-seite=zettel]').click()")
             b.ruhe(0.3)
             nahe("zurueck im Sprechzettel: dessen Hoehe", hoehe(b), zettel, 1)
@@ -195,13 +202,21 @@ def main():
                          "return [Math.round(r.bottom), r.height];})()" % leiste)
                 pruefe("%s endet an der Oberkante des Bands, nicht darunter" % leiste,
                        abs(r[0] - unter_kante) <= 2 and r[1] > 50, (r, unter_kante))
-            pruefe("die linke Leiste scrollt, statt ihr Ende abzuschneiden",
-                   b.js("(function(){var l=document.getElementById('liste');"
-                        "return getComputedStyle(l).overflowY === 'auto' && (l.scrollHeight <= l.clientHeight || "
-                        "(l.scrollTop = 99999, l.scrollTop > 0));})()"))
-            pruefe("... und die Folienliste behaelt ein paar Zeilen",
-                   b.js("document.getElementById('folienliste').getBoundingClientRect().height") >= 139)
-            b.js("document.getElementById('liste').scrollTop = 0")
+            # 0.6.4 liess die ganze linke Leiste scrollen: Die Folienliste lag
+            # dann ganz unter dem Chat, sichtbar war nur der Projektbaum
+            # (Nutzer, 27.11.). Gemessen wird jetzt, was man sieht.
+            fl = b.js("(function(){var r=document.getElementById('folienliste').getBoundingClientRect();"
+                      "return [Math.round(r.top), Math.round(r.bottom)];})()")
+            pruefe("die Folienliste liegt ganz ueber dem Band, nicht darunter",
+                   fl[0] >= 44 and fl[1] <= unter_kante and fl[1] - fl[0] >= 60, (fl, unter_kante))
+            pruefe("die linke Leiste selbst scrollt nicht weg",
+                   b.js("document.getElementById('liste').scrollHeight <= document.getElementById('liste').clientHeight + 1"))
+            raum = b.js("Math.round(document.getElementById('raum').getBoundingClientRect().height)")
+            pruefe("das Band laesst den Leisten mindestens 340 px", raum >= 338, raum)
+            pruefe("rechts: der Kopf bleibt beim Scrollen stehen",
+                   b.js("(function(){var f=document.getElementById('felder'); f.scrollTop = 99999;"
+                        "var k=f.querySelector('.spaltenkopf').getBoundingClientRect(), r=f.getBoundingClientRect();"
+                        "var ok = f.scrollTop > 0 && k.top >= r.top - 1 && k.top <= r.top + 2; f.scrollTop = 0; return ok;})()"))
 
             def breite(seite):
                 return b.js("Math.round(document.getElementById('%s').getBoundingClientRect().width)"

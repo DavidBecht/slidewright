@@ -2410,6 +2410,9 @@
 
   var UNTEN_MIN = 90;            // wie min-height von #untenraum
   var BUEHNE_MIN = 180;          // so viel Buehne bleibt immer
+  // Und so viel Hoehe behalten die Seitenleisten ueber dem Band: Bei
+  // 248 px lag die Folienliste ganz unter dem Chat (Nutzer, 27.11.)
+  var RAUM_MIN = 340;
   var UNTEN_SCHRITT = 16;
 
   function untenReiter() {
@@ -2420,7 +2423,8 @@
     var kopf = E('leiste').getBoundingClientRect().height;
     var reiter = E('untenreiter').getBoundingClientRect().height;
     var unterBuehne = E('buehne').getBoundingClientRect().height - E('rahmen').getBoundingClientRect().height;
-    return Math.max(UNTEN_MIN, Math.floor(window.innerHeight - kopf - reiter - unterBuehne - BUEHNE_MIN));
+    return Math.max(UNTEN_MIN, Math.floor(Math.min(window.innerHeight - kopf - reiter - unterBuehne - BUEHNE_MIN,
+                                                   window.innerHeight - kopf - reiter - RAUM_MIN)));
   }
 
   function untenHoehe() { return E('untenraum').getBoundingClientRect().height; }
@@ -2430,8 +2434,13 @@
   /** Hoehe setzen (null: Vorgabe), optional merken. */
   function untenSetzen(h, merken) {
     var reiter = untenReiter();
-    if (h === null) document.body.style.removeProperty('--unten');
-    else {
+    if (h === null) {
+      document.body.style.removeProperty('--unten');
+      // Die Vorgabe aus werkstatt.css (beim Chat bis 46 % der Hoehe) kann
+      // auf einem kleinen Fenster ueber der Grenze liegen - dann die Grenze
+      var max = untenMax();
+      if (untenHoehe() > max + 0.5) document.body.style.setProperty('--unten', max + 'px');
+    } else {
       h = untenBegrenzt(h);
       document.body.style.setProperty('--unten', h + 'px');
       // Die Grenze ist aus der bisherigen Anordnung geschaetzt - die kann
