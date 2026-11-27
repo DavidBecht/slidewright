@@ -67,6 +67,8 @@ PRUEFUNGEN_PY = [
     "host/lokal/pruefe_werkstatt.py",
     "host/lokal/pruefe_projekte.py",
     "host/lokal/pruefe_lesen.py",
+    "host/lokal/pruefe_ablage.py",
+    "host/lokal/pruefe_dialog.py --still",
     "host/lokal/pruefe_dienst.py",
 ]
 PRUEFUNGEN_OBERFLAECHE = [
@@ -75,6 +77,8 @@ PRUEFUNGEN_OBERFLAECHE = [
     "werkstatt/test/pruefe_leiste.py",
     "werkstatt/test/pruefe_export.py",
     "werkstatt/test/pruefe_projekte_oberflaeche.py",
+    "werkstatt/test/pruefe_reiter.py",
+    "werkstatt/test/pruefe_gehaeuse.py",
     "werkstatt/test/pruefe_bauteile.py",
 ]
 
@@ -361,10 +365,11 @@ def main():
     print("[abdeckung] Pruefungen laufen, mit Messung …")
     alles_ok = True
     if messe_py:
+        # Eine Zeile darf Schalter tragen ("pruefe_dialog.py --still")
         for p in PRUEFUNGEN_PY:
-            alles_ok &= laufen([sys.executable, p], umgebung, p)
+            alles_ok &= laufen([sys.executable] + p.split(), umgebung, p)
     for p in PRUEFUNGEN_OBERFLAECHE:
-        alles_ok &= laufen([sys.executable, p], umgebung, p)
+        alles_ok &= laufen([sys.executable] + p.split(), umgebung, p)
     if messe_js:
         alles_ok &= js_selbst_laufen(js_ordner)
 
