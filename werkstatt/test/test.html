@@ -927,7 +927,7 @@
     zeilen.push('== Bauteile: Schema, Optionen, KI-Pruefung');
     var S = BAUTEIL._schema;
     var fehlt = function (w, s) { return S(w, s, 'x'); };
-    pruefe('Namen: automat, latenz und zeitstrahl', BAUTEIL.namen().join() === 'automat,latenz,zeitstrahl', BAUTEIL.namen().join());
+    pruefe('Namen: automat, klassen, latenz und zeitstrahl', BAUTEIL.namen().join() === 'automat,klassen,latenz,zeitstrahl', BAUTEIL.namen().join());
     pruefe('start und schritt sind keine Bauteile', BAUTEIL.namen().indexOf('start') < 0);
 
     // Schema an den Raendern
@@ -1188,15 +1188,26 @@
 
     // Beschreibung fuer das Modell
     var b = BAUTEIL.beschreibungen();
-    pruefe('Beschreibung: eine je Bauteil', b.length === 3 && b[0].name === 'automat' && b[1].name === 'latenz' &&
-           b[2].name === 'zeitstrahl');
-    pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(b[2].text) &&
-           /skala\?: "linear"\|"gleichmaessig"/.test(b[2].text), b[2].text);
+    // Ueber den Namen, nicht die Stelle: Mit klassen kam ein viertes dazu
+    var bt = {};
+    b.forEach(function (x) { bt[x.name] = x.text; });
+    pruefe('Beschreibung: eine je Bauteil, sortiert', b.map(function (x) { return x.name; }).join() ===
+           'automat,klassen,latenz,zeitstrahl', b.map(function (x) { return x.name; }).join());
+    pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(bt.zeitstrahl) &&
+           /skala\?: "linear"\|"gleichmaessig"/.test(bt.zeitstrahl), bt.zeitstrahl);
     pruefe('Beispiel als Folienobjekt fuer den Folienbaum', /^\{\n  titel: /.test(BAUTEIL.beispiel('zeitstrahl')) &&
            /schritt: BAUTEIL\.schritt/.test(BAUTEIL.beispiel('automat')));
     pruefe('Latenz-Beschreibung: regler mit seinen Feldern, Regel 5, Abgrenzung zum Zeitstrahl',
-           /regler\?: object \{name\?: string.*wert: number.*quelle\?: string/.test(b[1].text) &&
-           /Nie eine Messung erfinden/.test(b[1].text) && /BAUTEIL\.latenz/.test(b[2].text), b[1].text);
+           /regler\?: object \{name\?: string.*wert: number.*quelle\?: string/.test(bt.latenz) &&
+           /Nie eine Messung erfinden/.test(bt.latenz) && /BAUTEIL\.latenz/.test(bt.zeitstrahl), bt.latenz);
+    pruefe('Klassen-Beschreibung: PlantUML woertlich uebernehmen, was verstanden wird, Grenzen',
+           /plantuml: string/.test(bt.klassen) && /WÖRTLICH/.test(bt.klassen) && /<\|--/.test(bt.klassen) &&
+           /mehr als 8\s+Klassen/.test(bt.klassen), bt.klassen);
+    var klHtml = new Function('return (' + BAUTEIL.beispiel('klassen') + ');')().inhalt();
+    pruefe('Klassen: das Beispiel besteht die Pruefung eines Vorschlags und zeichnet ohne Befund',
+           KI.inhaltPruefen(BAUTEIL.beispiel('klassen'), '', { helfer: [], bilder: [], bauteile: b }) === null &&
+           /data-bauteil="klassen"/.test(klHtml) && !/data-bauteil-fehler/.test(klHtml),
+           KI.inhaltPruefen(BAUTEIL.beispiel('klassen'), '', { helfer: [], bilder: [], bauteile: b }));
     pruefe('Latenz: das Beispiel besteht die eigene Pruefung',
            /BAUTEIL\.latenz\(\{/.test(BAUTEIL.beispiel('latenz')) &&
            KI.inhaltPruefen(BAUTEIL.beispiel('latenz'), '', { helfer: [], bilder: [], bauteile: b }) === null);

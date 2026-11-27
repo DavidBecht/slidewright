@@ -1466,6 +1466,35 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   `pruefe_ki_oberflaeche.py` (über die Nachrichten der Spielfläche:
   Beispiel geladen, Schritt weiter, kein Prüffehler, Einfügen bis auf die
   Platte) und `pruefe_dienst.py`.
+- **`klassen` — UML aus PlantUML** (Nutzer, 27. November 2026) —
+  **gebaut**, ohne Entwurf des `architekt` (Nutzer: „mach das uml
+  bauteil“). Anlass: Im ersten echten OOP-Vortrag zeichnete das Modell
+  UML-Kästen als rohes SVG mit festen Pixeln, die über den Titel ragten.
+  `BAUTEIL.klassen({ plantuml })` liest die Klassendiagramm-Teilmenge von
+  PlantUML, so wie sie im Skriptum steht (`class`, `abstract class`,
+  `abstract`, `interface`, `enum`, `extends`/`implements`, Mitglieder mit
+  `+ - # ~`, `{abstract}`, `{static}`, Trenner, Beziehungen `<|-- <|..
+  --|> ..|> *-- o-- --> ..> --` mit Vielfachheit und Text; `@startuml`,
+  `skinparam`, `scale`, `note … end note` übergangen) — alles andere ist
+  ein Befund mit Zeilennummer, nie still weg. Kein Java, kein Server
+  (PlantUML selbst bräuchte beides und gäbe ein starres Bild). Ordnet in
+  Ebenen an (Basisklassen oben, Kinder unter ihren Eltern), Vererbung als
+  Sammelschiene mit hohlem Dreieck, Realisierung gestrichelt (auch
+  `class X extends IInterface`, wie es das Skriptum schreibt), Aggregation
+  und Komposition mit Raute; Nachbarn mit Beziehung bekommen mehr Abstand.
+  `aufbau` (Vorgabe): Klick für Klick eine Klasse, Basisklasse zuerst.
+  Bedienung: Klasse anklicken — eigen (grün), geerbt (violett),
+  überschrieben (Bernstein), „erfüllt das Interface“, „fehlt — das
+  Interface verlangt es“, privat in der Basisklasse „nicht zugreifbar“;
+  Haken „nur, was von außen sichtbar ist“. Alles gerechnet aus dem
+  Diagramm. `belege`: `{klasse, hat | erbtVon, erwartet}`. Grenzen 8
+  Klassen, 12 Mitglieder, 16 Beziehungen; Kreis in der Vererbung ist ein
+  Befund. Der Text darunter hat eine feste Höhe (sonst schob eine Auswahl
+  die Bedienung aus der Bühne). Geprüft in `pruefe_bauteile.py` (Lesen,
+  Befunde, Schritte rein, echte Mausklicks, Belege) und `test.html`.
+  **Offen:** Polymorphie zum Durchspielen (eine Methode auf einem Typ
+  aufrufen und sehen, welche Fassung läuft); keine Demofolie in
+  `galerie/` (dort lag eine fremde, ungespeicherte Änderung).
 - **7d** Indexvergleich, Bitfeld.
 
 **Idee, nicht entschieden: Bauteile selbst bauen und teilen** (Nutzer, 27.
@@ -1561,6 +1590,15 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **CSS schlägt SVG-Attribute.** `kern/stil.css` setzt für jedes
+  SVG-`text` `fill` und `font-size: 13px`. Damit war in **allen**
+  Bauteilen jede Schrift 13 px und jede Hervorhebung einer Beschriftung
+  wirkungslos (die violette Kante des Automaten kam nie an) — seit 7a,
+  bemerkt erst mit `klassen`, weil dort die Farbe die Aussage trägt.
+  `bauteile.js` setzt jetzt `.bauteil svg text[font-size] { font-size:
+  revert-layer }` (ebenso `fill`); `stil.css` bleibt. Die Galerie ist
+  danach deutlich größer und besser lesbar. Wer prüft, ob eine Farbe
+  ankommt, liest `getComputedStyle`, nicht das Attribut.
 - **Ein Maß, das nur unten misst, sieht oben nichts.** Der Prüfbefund
   rechnete `scrollHeight − 720`. Ein mittig gesetzter Inhalt, der zu hoch
   ist, quillt aber nach oben *und* unten — nach oben zählt `scrollHeight`

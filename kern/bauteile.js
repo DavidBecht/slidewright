@@ -58,6 +58,12 @@ window.BAUTEIL = (function () {
     '  border-radius: 14px; padding: 14px 18px 12px; color: var(--tinte); box-sizing: border-box; }',
     '.bauteil svg { display: block; width: 100%; height: auto; max-height: 330px; }',
     '.bauteil svg text { font-family: var(--serifenlos); }',
+    // stil.css setzt fuer jedes SVG-text fill und font-size (13 px) - CSS
+    // schlaegt Attribute, also kam keine Groesse und keine Hervorhebung der
+    // Bauteile je an (gefunden mit BAUTEIL.klassen, 27. November 2026).
+    // revert-layer laesst die Attribute wieder gelten, stil.css bleibt.
+    '.bauteil svg text[font-size] { font-size: revert-layer; }',
+    '.bauteil svg text[fill] { fill: revert-layer; }',
     '.bt-marke { display: none; }',
     '.bt-unten { display: flex; align-items: center; justify-content: space-between; gap: 18px;',
     '  margin-top: 8px; min-height: 44px; }',
@@ -88,6 +94,13 @@ window.BAUTEIL = (function () {
     '  border-radius: 14px; padding: 16px 20px; background: var(--schlecht-weich); color: var(--tinte);',
     '  font-family: var(--fest); font-size: 15px; text-align: left; }',
     '.bt-befund b { color: var(--schlecht); }',
+    '.bauteil-klassen svg { max-height: 330px; }',
+    '.bauteil-klassen svg text.bt-kl-fest { font-family: var(--fest); }',
+    '.bauteil svg [role="button"]:focus-visible [data-bt-kasten] { stroke-width: 4; }',
+    '.bt-kl-text { font-size: 15px; line-height: 1.4; color: var(--tinte); height: 5.6em; overflow-y: auto; flex: 1; }',
+    '.bt-kl-gut { color: var(--gut); font-weight: 600; } .bt-kl-geerbt { color: var(--primaer); font-weight: 600; }',
+    '.bt-kl-warn { color: var(--warn); font-weight: 600; } .bt-kl-leise { color: var(--leise); }',
+    '.bt-kl-schlecht { color: var(--schlecht); font-weight: 600; }',
     '@media print { .bt-bedienung { visibility: hidden; } }'
   ].join('\n');
 
@@ -1545,6 +1558,666 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:latenz */
+
+  /* ============================================================= klassen */
+  /* bauteil:klassen */
+
+  /* Ein UML-Klassendiagramm aus PlantUML-Text - in der Schreibweise, in
+     der die Diagramme im Material meist schon stehen. Das Modell kopiert
+     den Text, statt Kaesten zu zeichnen; das Bauteil ordnet an
+     (Basisklassen oben), baut Klick fuer Klick auf und rechnet selbst, was
+     eine Klasse erbt, selbst hat, ueberschreibt und nach aussen zeigt.
+     Kein Java, kein Server: nur die Teilmenge fuer Klassendiagramme. Was
+     es nicht kennt, ist ein Befund mit Zeilennummer, nie still weg. */
+
+  var KL = { lueckeX: 40, lueckeY: 84, zeile: 25, name: 21, glied: 17, kopf: 44, stereo: 17 };
+  var KL_NAME = '[A-Za-z_\u00c0-\u024f][\\w\u00c0-\u024f]*';
+  var KL_KOPF = new RegExp('^(abstract\\s+class|abstract|class|interface|enum)\\s+(' + KL_NAME + ')' +
+    '(\\s*<[^<>{}]{1,30}>)?(?:\\s+<<[^<>]{1,30}>>)?' +
+    '(?:\\s+extends\\s+(' + KL_NAME + '(?:\\s*,\\s*' + KL_NAME + ')*))?' +
+    '(?:\\s+implements\\s+(' + KL_NAME + '(?:\\s*,\\s*' + KL_NAME + ')*))?\\s*(\\{\\s*\\}?)?\\s*$');
+  var KL_BEZ = new RegExp('^(' + KL_NAME + ')\\s*(?:"([^"]{0,12})"\\s*)?(\\S+?)\\s*(?:"([^"]{0,12})"\\s*)?' +
+    '(' + KL_NAME + ')\\s*(?::\\s*(.{0,40}))?$');
+  var KL_PFEIL = /^(<\||<|\*|o)?(-+|\.+)(?:(?:up|down|left|right|u|d|l|r)(-+|\.+))?(\|>|>|\*|o)?$/;
+  var KL_UEBERGEHEN = /^(@startuml|@enduml|skinparam\b|scale\b|hide\b|show\b|title\b|left to right direction|top to bottom direction|set\b|header\b|footer\b|caption\b|!)/i;
+
+  function klListe(t) { return t ? t.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
+
+  /** Ein Mitglied: Sichtbarkeit, {abstract}/{static}, Name, Methode oder Feld. */
+  function klGlied(roh) {
+    var t = roh.trim(), sicht = '', abstrakt = false, statisch = false, m, weiter = true;
+    while (weiter) {
+      weiter = false;
+      if ((m = /^\{(abstract|static|classifier)\}\s*/i.exec(t))) {
+        if (/abstract/i.test(m[1])) abstrakt = true; else statisch = true;
+        t = t.slice(m[0].length); weiter = true;
+      } else if (!sicht && /^[+\-#~]/.test(t)) {
+        sicht = t.charAt(0); t = t.slice(1).trim(); weiter = true;
+      }
+    }
+    var methode = t.indexOf('(') > 0;
+    var name = (methode ? t.slice(0, t.indexOf('(')) : t.split(/[<:\s\[]/)[0]).trim();
+    name = name.split(/\s+/).pop();
+    return { text: (sicht ? sicht + ' ' : '') + t, name: name, methode: methode, sicht: sicht,
+             abstrakt: abstrakt, statisch: statisch };
+  }
+
+  /** PlantUML lesen: {klassen, bez, fehler}. Fehler mit Zeilennummer. */
+  function klLesen(text) {
+    var zeilen = String(text).replace(/\r/g, '').split('\n');
+    var klassen = [], bez = [], fehler = [], nach = Object.create(null);
+    var offen = null, block = null;
+    function klasse(name, art, zeile) {
+      if (nach[name] !== undefined) { fehler.push('Zeile ' + zeile + ': Klasse „' + name + '“ steht doppelt'); return null; }
+      nach[name] = klassen.length;
+      var k = { name: name, anzeige: name, art: art, glieder: [], zeile: zeile };
+      klassen.push(k);
+      return k;
+    }
+    zeilen.forEach(function (roh, i) {
+      var z = roh.trim(), nr = i + 1, m;
+      if (fehler.length > 8) return;
+      if (block) { if (block.test(z)) block = null; return; }
+      if (!z || z.charAt(0) === '\'') return;
+      if (offen) {
+        if (z === '}') { offen = null; return; }
+        if (/^(-{2,}|\.{2,}|={2,}|_{2,})/.test(z)) return;
+        if (z.length > 70) { fehler.push('Zeile ' + nr + ': Mitglied länger als 70 Zeichen'); return; }
+        if (offen.glieder.length >= 12) { fehler.push('Zeile ' + nr + ': höchstens 12 Mitglieder je Klasse'); return; }
+        offen.glieder.push(klGlied(z));
+        return;
+      }
+      if (KL_UEBERGEHEN.test(z)) {
+        if (/^skinparam\b.*\{\s*$/i.test(z)) block = /^\}$/;
+        return;
+      }
+      if (/^note\b/i.test(z)) { if (z.indexOf(':') < 0) block = /^end\s*note$/i; return; }
+      if (/^legend\b/i.test(z)) { block = /^end\s*legend$/i; return; }
+      if ((m = KL_KOPF.exec(z))) {
+        var art = /^interface/.test(m[1]) ? 'interface' : /^enum/.test(m[1]) ? 'enum' :
+                  /^abstract/.test(m[1]) ? 'abstrakt' : 'klasse';
+        var k = klasse(m[2], art, nr);
+        if (!k) return;
+        if (m[3]) k.anzeige = m[2] + m[3].trim();
+        klListe(m[4]).forEach(function (e) { bez.push({ art: 'erbt', kind: m[2], eltern: e, zeile: nr }); });
+        klListe(m[5]).forEach(function (e) { bez.push({ art: 'implementiert', kind: m[2], eltern: e, zeile: nr }); });
+        if (m[6] && m[6].indexOf('}') < 0) offen = k;
+        return;
+      }
+      if ((m = KL_BEZ.exec(z)) && /[-.]/.test(m[3])) {
+        var p = KL_PFEIL.exec(m[3]);
+        if (!p) { fehler.push('Zeile ' + nr + ': Pfeil „' + m[3] + '“ kenne ich nicht'); return; }
+        var links = p[1] || '', rechts = p[4] || '';
+        var strich = (p[2] + (p[3] || '')).indexOf('.') >= 0;
+        if (links === '<|' || rechts === '|>') {
+          bez.push({ art: strich ? 'implementiert' : 'erbt', kind: links === '<|' ? m[5] : m[1],
+                     eltern: links === '<|' ? m[1] : m[5], zeile: nr });
+          return;
+        }
+        var ganzes = links === '*' || links === 'o' ? 'a' : (rechts === '*' || rechts === 'o' ? 'b' : null);
+        var art2 = links === '*' || rechts === '*' ? 'komposition' : links === 'o' || rechts === 'o' ? 'aggregation' :
+                   strich ? 'abhaengigkeit' : 'assoziation';
+        bez.push({ art: art2, a: m[1], b: m[5], ganzes: ganzes,
+                   pfeil: links === '<' ? 'a' : rechts === '>' ? 'b' : null,
+                   strich: strich, ma: m[2] || '', mb: m[4] || '', text: (m[6] || '').trim(), zeile: nr });
+        return;
+      }
+      fehler.push('Zeile ' + nr + ': „' + (z.length > 40 ? z.slice(0, 38) + ' …' : z) + '“ wird nicht unterstützt');
+    });
+    if (offen && !fehler.length) fehler.push('Klasse „' + offen.name + '“: die schließende } fehlt');
+    return { klassen: klassen, bez: bez, fehler: fehler, nach: nach };
+  }
+
+  function klModell(o) {
+    if (!o.__kl) {
+      Object.defineProperty(o, '__kl', { value: klLesen(o.plantuml), enumerable: false });
+    }
+    return o.__kl;
+  }
+
+  /** Die direkten Eltern je Klasse (erbt und implementiert), als Indizes. */
+  function klEltern(M) {
+    var e = M.klassen.map(function () { return []; });
+    M.bez.forEach(function (b) {
+      if (b.art !== 'erbt' && b.art !== 'implementiert') return;
+      var k = M.nach[b.kind], p = M.nach[b.eltern];
+      if (k !== undefined && p !== undefined && e[k].indexOf(p) < 0) e[k].push(p);
+    });
+    return e;
+  }
+
+  /** Was eine Klasse hat: eigen, geerbt (aus Klassen), verlangt (aus Interfaces). */
+  function klInfo(M, i) {
+    var eltern = klEltern(M);
+    var vorfahren = [], schnitt = [], gesehen = Object.create(null);
+    (function hoch(k) {
+      eltern[k].forEach(function (p) {
+        if (gesehen[p]) return;
+        gesehen[p] = true;
+        if (M.klassen[p].art === 'interface') schnitt.push(p); else vorfahren.push(p);
+        hoch(p);
+      });
+    })(i);
+    var eigen = M.klassen[i].glieder;
+    var eigeneNamen = Object.create(null);
+    eigen.forEach(function (g) { eigeneNamen[g.name + (g.methode ? '()' : '')] = true; });
+    var geerbt = [], privat = [], ueberschreibt = [], verlangt = [];
+    vorfahren.forEach(function (p) {
+      M.klassen[p].glieder.forEach(function (g) {
+        var schluessel = g.name + (g.methode ? '()' : '');
+        if (eigeneNamen[schluessel]) {
+          if (g.methode) ueberschreibt.push({ glied: g, von: M.klassen[p].name });
+        } else if (g.sicht === '-') privat.push({ glied: g, von: M.klassen[p].name });
+        else geerbt.push({ glied: g, von: M.klassen[p].name });
+      });
+    });
+    schnitt.forEach(function (p) {
+      M.klassen[p].glieder.forEach(function (g) { verlangt.push({ glied: g, von: M.klassen[p].name }); });
+    });
+    return { vorfahren: vorfahren, schnitt: schnitt, eigen: eigen, geerbt: geerbt, privat: privat,
+             ueberschreibt: ueberschreibt, verlangt: verlangt };
+  }
+
+  function klBreite(t, groesse, fest) { return Array.from(String(t)).length * groesse * (fest ? 0.6 : 0.58); }
+
+  /** Lage jeder Klasse: Ebenen von oben (Basisklassen) nach unten. */
+  function klLagen(o) {
+    if (o.__lagen) return o.__lagen;
+    var M = klModell(o), eltern = klEltern(M), n = M.klassen.length;
+    var ebene = [];
+    function tiefe(k, weg) {
+      if (ebene[k] !== undefined) return ebene[k];
+      if (weg[k]) return 0;                    // Kreis - meldet pruefe()
+      weg[k] = true;
+      var t = 0;
+      eltern[k].forEach(function (p) { t = Math.max(t, tiefe(p, weg) + 1); });
+      weg[k] = false;
+      ebene[k] = t;
+      return t;
+    }
+    for (var k = 0; k < n; k++) tiefe(k, {});
+    var masse = M.klassen.map(function (c) {
+      var felder = c.glieder.filter(function (g) { return !g.methode; }).length;
+      var methoden = c.glieder.length - felder;
+      var b = Math.max(150, klBreite(c.anzeige, KL.name) + 32,
+        Math.max.apply(null, [0].concat(c.glieder.map(function (g) { return klBreite(g.text, KL.glied, true); }))) + 30);
+      var stereo = c.art !== 'klasse' ? KL.stereo : 0;
+      var h = KL.kopf + stereo + (felder ? felder * KL.zeile + 10 : 12) + (methoden ? methoden * KL.zeile + 10 : 12);
+      return { b: Math.round(b), h: h, stereo: stereo, felder: felder };
+    });
+    var ebenen = [];
+    for (k = 0; k < n; k++) (ebenen[ebene[k]] = ebenen[ebene[k]] || []).push(k);
+    var pos = [], y = 0, reihenfolge = [];
+    ebenen.forEach(function (liste, e) {
+      if (!liste) return;
+      if (e > 0) {
+        // Unter die Eltern: nach deren mittlerer Lage sortieren
+        var mitte = function (k2) {
+          var ps = eltern[k2];
+          if (!ps.length) return Infinity;
+          return ps.reduce(function (s, p) { return s + pos[p].x + pos[p].b / 2; }, 0) / ps.length;
+        };
+        liste = liste.slice().sort(function (a, b2) { return mitte(a) - mitte(b2) || a - b2; });
+      }
+      // Verbindet eine Beziehung (nicht Vererbung) zwei Nachbarn, braucht die
+      // Linie Platz fuer Raute, Text und Vielfachheiten
+      var luecke = function (a, b2) {
+        return M.bez.some(function (b) {
+          return b.a !== undefined && ((M.nach[b.a] === a && M.nach[b.b] === b2) || (M.nach[b.a] === b2 && M.nach[b.b] === a));
+        }) ? Math.max(KL.lueckeX, 150) : KL.lueckeX;
+      };
+      var gesamt = liste.reduce(function (s, k2, j) { return s + masse[k2].b + (j ? luecke(liste[j - 1], k2) : 0); }, 0);
+      var x = -gesamt / 2, hoch = 0;
+      liste.forEach(function (k2, j) {
+        if (j) x += luecke(liste[j - 1], k2) - KL.lueckeX;
+        pos[k2] = { x: x, y: y, b: masse[k2].b, h: masse[k2].h, stereo: masse[k2].stereo,
+                    felder: masse[k2].felder, ebene: e };
+        x += masse[k2].b + KL.lueckeX;
+        hoch = Math.max(hoch, masse[k2].h);
+        reihenfolge.push(k2);
+      });
+      liste.forEach(function (k2) { pos[k2].ebeneUnten = y + hoch; });
+      y += hoch + KL.lueckeY;
+    });
+    var L = { pos: pos, reihenfolge: reihenfolge, eltern: eltern };
+    Object.defineProperty(o, '__lagen', { value: L, enumerable: false });
+    return L;
+  }
+
+  /** Wo die Linie vom Mittelpunkt eines Kastens in Richtung (dx, dy) seinen Rand trifft. */
+  function klRand(p, dx, dy) {
+    var cx = p.x + p.b / 2, cy = p.y + p.h / 2;
+    var t = Math.min(dx ? (p.b / 2) / Math.abs(dx) : Infinity, dy ? (p.h / 2) / Math.abs(dy) : Infinity);
+    return { x: cx + dx * t, y: cy + dy * t };
+  }
+
+  function klassenZeichnen(o) {
+    var M = klModell(o), L = klLagen(o);
+    var k = kasten0();
+    var t = [];
+    // Erst die Linien, dann die Kaesten darueber
+    M.bez.forEach(function (b, bi) {
+      var g = '<g data-bt-teil="r' + bi + '">';
+      if (b.art === 'erbt' || b.art === 'implementiert') {
+        var ki = M.nach[b.kind], pi = M.nach[b.eltern];
+        var c = L.pos[ki], p = L.pos[pi];
+        var anzahl = L.eltern[ki].length, nr = L.eltern[ki].indexOf(pi);
+        var cx = c.x + c.b / 2 + (nr - (anzahl - 1) / 2) * 22;
+        var px = p.x + p.b / 2, pu = p.y + p.h;
+        var rang = L.reihenfolge.indexOf(pi) % 3;
+        var my = (p.ebeneUnten + c.y) / 2 + (rang - 1) * 10;
+        // Eine Klasse, die ein Interface "erweitert" (so schreibt es manches
+        // Skriptum mit extends), realisiert es - gestrichelt wie implements
+        var realisiert = b.art === 'implementiert' ||
+          (M.klassen[pi].art === 'interface' && M.klassen[ki].art !== 'interface');
+        var strich = realisiert ? ' stroke-dasharray="7 5"' : '';
+        g += '<path d="M ' + r1(cx) + ' ' + c.y + ' V ' + r1(my) + ' H ' + r1(px) + ' V ' + (pu + 16) +
+             '" fill="none" stroke="' + farbe('tinte') + '" stroke-width="1.8"' + strich + ' data-bt-linie="1"/>' +
+             '<path d="M ' + r1(px) + ' ' + pu + ' L ' + r1(px - 10) + ' ' + (pu + 16) + ' L ' + r1(px + 10) + ' ' +
+             (pu + 16) + ' Z" fill="' + farbe('karte') + '" stroke="' + farbe('tinte') + '" stroke-width="1.8" ' +
+             'data-bt-spitze="1"/>';
+      } else {
+        var A = L.pos[M.nach[b.a]], B = L.pos[M.nach[b.b]];
+        var dx = (B.x + B.b / 2) - (A.x + A.b / 2), dy = (B.y + B.h / 2) - (A.y + A.h / 2);
+        var len = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+        var s = klRand(A, ux, uy), e = klRand(B, -ux, -uy);
+        g += '<path d="M ' + r1(s.x) + ' ' + r1(s.y) + ' L ' + r1(e.x) + ' ' + r1(e.y) + '" fill="none" stroke="' +
+             farbe('tinte') + '" stroke-width="1.8"' + (b.strich ? ' stroke-dasharray="7 5"' : '') + ' data-bt-linie="1"/>';
+        var ende = function (P, vx, vy) { return { P: P, vx: vx, vy: vy }; };
+        var ea = ende(s, ux, uy), eb = ende(e, -ux, -uy);
+        if (b.ganzes) {
+          var E = b.ganzes === 'a' ? ea : eb;
+          var qx = -E.vy, qy = E.vx;
+          g += '<path d="M ' + r1(E.P.x) + ' ' + r1(E.P.y) + ' L ' + r1(E.P.x + E.vx * 12 + qx * 7) + ' ' +
+               r1(E.P.y + E.vy * 12 + qy * 7) + ' L ' + r1(E.P.x + E.vx * 24) + ' ' + r1(E.P.y + E.vy * 24) + ' L ' +
+               r1(E.P.x + E.vx * 12 - qx * 7) + ' ' + r1(E.P.y + E.vy * 12 - qy * 7) + ' Z" fill="' +
+               (b.art === 'komposition' ? farbe('tinte') : farbe('karte')) + '" stroke="' + farbe('tinte') +
+               '" stroke-width="1.6" data-bt-spitze="1"/>';
+        }
+        if (b.pfeil) {
+          var F = b.pfeil === 'a' ? ea : eb;
+          var fx = -F.vy, fy = F.vx;
+          g += '<path d="M ' + r1(F.P.x + F.vx * 14 + fx * 7) + ' ' + r1(F.P.y + F.vy * 14 + fy * 7) + ' L ' +
+               r1(F.P.x) + ' ' + r1(F.P.y) + ' L ' + r1(F.P.x + F.vx * 14 - fx * 7) + ' ' +
+               r1(F.P.y + F.vy * 14 - fy * 7) + '" fill="none" stroke="' + farbe('tinte') + '" stroke-width="1.8"/>';
+        }
+        // Die Vielfachheiten unter (bzw. neben) die Linie, der Text darueber -
+        // sonst lagen „1“ und „owns“ aufeinander
+        var sx2 = ny >= 0 ? 1 : -1;
+        [[b.ma, ea], [b.mb, eb]].forEach(function (v) {
+          if (!v[0]) return;
+          var X = v[1].P.x + v[1].vx * 34 + nx * 16 * sx2, Y = v[1].P.y + v[1].vy * 34 + ny * 16 * sx2 + 5;
+          dazu(k, X, Y, klBreite(v[0], 14, true) / 2, 10);
+          g += '<text x="' + r1(X) + '" y="' + r1(Y) + '" text-anchor="middle" font-size="14" ' +
+               'class="bt-kl-fest" fill="' + farbe('leise') + '">' + esc(v[0]) + '</text>';
+        });
+        if (b.text) {
+          var mx = (s.x + e.x) / 2 - nx * 14 * sx2, my2 = (s.y + e.y) / 2 - ny * 14 * sx2 + 5;
+          dazu(k, mx, my2, klBreite(b.text, 15) / 2, 10);
+          g += '<text x="' + r1(mx) + '" y="' + r1(my2) + '" text-anchor="middle" font-size="15" fill="' +
+               farbe('tinte') + '">' + esc(b.text) + '</text>';
+        }
+      }
+      t.push(g + '</g>');
+    });
+    M.klassen.forEach(function (c, i) {
+      var p = L.pos[i];
+      dazu(k, p.x + p.b / 2, p.y + p.h / 2, p.b / 2 + 4, p.h / 2 + 4);
+      var g = '<g data-bt-teil="c' + i + '"' + (o.bedienung ? ' tabindex="0" role="button" aria-label="' +
+              esc('Klasse ' + c.name + ' – auswählen') + '"' : '') + '>' +
+        '<rect x="' + r1(p.x) + '" y="' + p.y + '" width="' + p.b + '" height="' + p.h + '" rx="8" ' +
+        'fill="' + farbe('karte') + '" stroke="' + farbe('tinte') + '" stroke-width="1.6" data-bt-kasten="1"/>';
+      var y = p.y + 29;
+      if (p.stereo) {
+        g += '<text x="' + r1(p.x + p.b / 2) + '" y="' + (p.y + 20) + '" text-anchor="middle" font-size="14" ' +
+             'fill="' + farbe('leise') + '">«' + (c.art === 'abstrakt' ? 'abstract' : c.art) + '»</text>';
+        y += p.stereo;
+      }
+      g += '<text x="' + r1(p.x + p.b / 2) + '" y="' + y + '" text-anchor="middle" font-size="' + KL.name + '" ' +
+           'font-weight="700"' + (c.art === 'abstrakt' ? ' font-style="italic"' : '') + ' fill="' + farbe('tinte') +
+           '" data-bt-klassenname="1">' + esc(c.anzeige) + '</text>';
+      var oben = p.y + KL.kopf + p.stereo;
+      g += '<line x1="' + r1(p.x) + '" y1="' + oben + '" x2="' + r1(p.x + p.b) + '" y2="' + oben + '" stroke="' +
+           farbe('linie') + '" stroke-width="1.4"/>';
+      var felder = c.glieder.filter(function (x) { return !x.methode; });
+      var methoden = c.glieder.filter(function (x) { return x.methode; });
+      var zy = oben + 23;
+      var glied = function (x) {
+        var gi = c.glieder.indexOf(x);
+        var s = '<text x="' + r1(p.x + 14) + '" y="' + zy + '" font-size="' + KL.glied + '" class="bt-kl-fest" ' +
+          'fill="' + farbe('tinte') + '" data-bt-glied="' + gi + '"' + (x.abstrakt ? ' font-style="italic"' : '') +
+          (x.statisch ? ' text-decoration="underline"' : '') + '>' + esc(x.text) + '</text>';
+        zy += KL.zeile;
+        return s;
+      };
+      felder.forEach(function (x) { g += glied(x); });
+      var mitte = oben + (felder.length ? felder.length * KL.zeile + 10 : 12);
+      g += '<line x1="' + r1(p.x) + '" y1="' + mitte + '" x2="' + r1(p.x + p.b) + '" y2="' + mitte + '" stroke="' +
+           farbe('linie') + '" stroke-width="1.4"/>';
+      zy = mitte + 23;
+      methoden.forEach(function (x) { g += glied(x); });
+      t.push(g + '</g>');
+    });
+    var rand = 14;
+    var vb = [r1(k.x0 - rand), r1(k.y0 - rand), r1(k.x1 - k.x0 + 2 * rand), r1(k.y1 - k.y0 + 2 * rand)];
+    t.unshift('<svg viewBox="' + vb.join(' ') + '" role="img" aria-label="' +
+              esc('Klassendiagramm mit ' + M.klassen.length + ' Klassen') + '"' +
+              (o.bedienung ? ' class="kein-klick"' : '') + '>');
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-kl-text" data-bt-teil="text"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function klNamen(liste) {
+    return liste.map(function (x) { return esc(x.glied ? x.glied.name + (x.glied.methode ? '()' : '') : x); }).join(', ');
+  }
+
+  function klassenStand(w, o, n, spiel) {
+    var M = klModell(o), L = klLagen(o), anzahl = M.klassen.length;
+    var wahl = typeof spiel.wahl === 'number' && spiel.wahl >= 0 && spiel.wahl < anzahl ? spiel.wahl : null;
+    var zahl = wahl !== null || !o.aufbau ? anzahl : Math.min(anzahl, n + 1);
+    var da = Object.create(null);
+    L.reihenfolge.slice(0, zahl).forEach(function (i) { da[i] = true; });
+    var neu = o.aufbau && wahl === null && n > 0 && zahl <= anzahl ? L.reihenfolge[zahl - 1] : null;
+    var info = wahl !== null ? klInfo(M, wahl) : null;
+    var verwandt = Object.create(null);
+    if (info) {
+      verwandt[wahl] = 'selbst';
+      info.vorfahren.forEach(function (p) { verwandt[p] = 'vorfahr'; });
+      info.schnitt.forEach(function (p) { verwandt[p] = 'schnitt'; });
+    }
+    var ueber = Object.create(null);
+    if (info) info.ueberschreibt.forEach(function (u) { ueber[u.glied.name] = true; });
+
+    // Erst alles zuruecksetzen, dann den Stand aufbauen
+    M.klassen.forEach(function (c, i) {
+      var g = teil(w, 'c' + i);
+      if (!g) return;
+      var rolle = verwandt[i];
+      g.setAttribute('opacity', !da[i] ? '0' : (info && !rolle ? '0.3' : '1'));
+      var r = g.querySelector('[data-bt-kasten]');
+      var heiss = rolle === 'selbst' || i === neu;
+      r.setAttribute('stroke', heiss || rolle ? farbe('primaer') : farbe('tinte'));
+      r.setAttribute('stroke-width', heiss ? '3.4' : rolle ? '2.4' : '1.6');
+      r.setAttribute('fill', rolle === 'selbst' && window.H && window.H.weich ? window.H.weich(farbe('primaer'))
+                                                                             : farbe('karte'));
+      Array.prototype.forEach.call(g.querySelectorAll('[data-bt-glied]'), function (t) {
+        var x = c.glieder[parseInt(t.getAttribute('data-bt-glied'), 10)];
+        var ton = 'tinte';
+        if (rolle === 'selbst') ton = x.methode && ueber[x.name] ? 'warn' : 'gut';
+        else if (rolle === 'vorfahr') ton = x.sicht === '-' ? 'leise' : 'primaer';
+        else if (rolle === 'schnitt') ton = 'primaer';
+        t.setAttribute('fill', farbe(ton));
+        t.setAttribute('opacity', spiel.aussen && x.sicht && x.sicht !== '+' ? '0.18' : '1');
+      });
+    });
+    M.bez.forEach(function (b, bi) {
+      var g = teil(w, 'r' + bi);
+      if (!g) return;
+      var ia = M.nach[b.kind !== undefined ? b.kind : b.a], ib = M.nach[b.eltern !== undefined ? b.eltern : b.b];
+      var sicht = da[ia] && da[ib];
+      var heiss = info && (b.art === 'erbt' || b.art === 'implementiert') && verwandt[ia] && verwandt[ib];
+      g.setAttribute('opacity', !sicht ? '0' : (info && !heiss ? '0.3' : '1'));
+      Array.prototype.forEach.call(g.querySelectorAll('[data-bt-linie], [data-bt-spitze]'), function (l) {
+        l.setAttribute('stroke', heiss ? farbe('primaer') : farbe('tinte'));
+        l.setAttribute('stroke-width', heiss ? '2.8' : '1.8');
+      });
+    });
+
+    var text = teil(w, 'text');
+    var h = '';
+    if (info) {
+      var c = M.klassen[wahl];
+      var nur = function (liste) {
+        return spiel.aussen ? liste.filter(function (x) { return (x.glied || x).sicht === '+' || !(x.glied || x).sicht; })
+                            : liste;
+      };
+      var direkt = L.eltern[wahl].map(function (p) { return M.klassen[p]; });
+      var erbt = direkt.filter(function (p) { return p.art !== 'interface'; }).map(function (p) { return p.name; });
+      var impl = direkt.filter(function (p) { return p.art === 'interface'; }).map(function (p) { return p.name; });
+      h += '<b>' + esc(c.anzeige) + '</b>' + (erbt.length ? ' erbt von ' + esc(erbt.join(', ')) : '') +
+           (impl.length ? (erbt.length ? ',' : '') + ' implementiert ' + esc(impl.join(', ')) : '') +
+           (spiel.aussen ? ' · <i>von außen gesehen</i>' : '');
+      // Was ein Interface verlangt: erfuellt die Klasse es selbst, ueber eine
+      // Basisklasse - oder fehlt es (bei einer konkreten Klasse ein Fehler)
+      var hatSchon = Object.create(null);
+      c.glieder.concat(info.geerbt.map(function (x) { return x.glied; })).forEach(function (x) {
+        if (x.methode) hatSchon[x.name] = true;
+      });
+      var erfuellt = info.verlangt.filter(function (v) {
+        return c.glieder.some(function (x) { return x.methode && x.name === v.glied.name; });
+      });
+      var fehlt = info.verlangt.filter(function (v) { return v.glied.methode && !hatSchon[v.glied.name]; });
+      var erfuelltName = Object.create(null);
+      erfuellt.forEach(function (v) { erfuelltName[v.glied.name] = true; });
+      var eigen = nur(c.glieder.filter(function (x) { return !(x.methode && (ueber[x.name] || erfuelltName[x.name])); }));
+      if (eigen.length) h += '<br><span class="bt-kl-gut">eigen:</span> ' + klNamen(eigen.map(function (x) { return { glied: x }; }));
+      var geerbt = nur(info.geerbt);
+      if (geerbt.length) h += '<br><span class="bt-kl-geerbt">geerbt:</span> ' + klNamen(geerbt);
+      if (info.ueberschreibt.length) {
+        h += '<br><span class="bt-kl-warn">überschreibt:</span> ' + info.ueberschreibt.map(function (u) {
+          return esc(u.glied.name) + '() aus ' + esc(u.von);
+        }).join(', ');
+      }
+      if (erfuellt.length) {
+        h += '<br><span class="bt-kl-gut">erfüllt das Interface:</span> ' + erfuellt.map(function (v) {
+          return esc(v.glied.name) + '() aus ' + esc(v.von);
+        }).join(', ');
+      }
+      if (fehlt.length && c.art === 'klasse') {
+        h += '<br><span class="bt-kl-schlecht">fehlt - das Interface verlangt es:</span> ' + fehlt.map(function (v) {
+          return esc(v.glied.name) + '() aus ' + esc(v.von);
+        }).join(', ');
+      }
+      if (info.privat.length && !spiel.aussen) {
+        h += '<br><span class="bt-kl-leise">privat in der Basisklasse, hier nicht zugreifbar:</span> ' + klNamen(info.privat);
+      }
+      if (spiel.aussen) {
+        var versteckt = c.glieder.filter(function (x) { return x.sicht && x.sicht !== '+'; });
+        if (versteckt.length) {
+          h += '<br><span class="bt-kl-leise">von außen nicht sichtbar:</span> ' +
+               klNamen(versteckt.map(function (x) { return { glied: x }; }));
+        }
+      }
+    } else if (neu !== null) {
+      var nc = M.klassen[neu];
+      var eltern = L.eltern[neu].map(function (p) { return M.klassen[p]; });
+      var e1 = eltern.filter(function (p) { return p.art !== 'interface'; }).map(function (p) { return p.name; });
+      var i1 = eltern.filter(function (p) { return p.art === 'interface'; }).map(function (p) { return p.name; });
+      h = '<b>' + esc(nc.anzeige) + '</b>' + (nc.art !== 'klasse' ? ' «' + (nc.art === 'abstrakt' ? 'abstract' : nc.art) + '»' : '') +
+          (e1.length ? ' erbt von ' + esc(e1.join(', ')) : '') +
+          (i1.length ? (e1.length ? ',' : '') + ' implementiert ' + esc(i1.join(', ')) : '');
+    }
+    text.innerHTML = h;
+  }
+
+  function klassenBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) { el.addEventListener(art, f); weg.push(function () { el.removeEventListener(art, f); }); };
+    klModell(o).klassen.forEach(function (c, i) {
+      var g = teil(w, 'c' + i);
+      if (!g) return;
+      var waehlen = function (ev) {
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        spiel.wahl = spiel.wahl === i ? null : i;
+        neu();
+      };
+      hoeren(g, 'click', waehlen);
+      hoeren(g, 'keydown', waehlen);
+    });
+    box.innerHTML = '';
+    var t = document.createElement('span');
+    t.className = 'bt-bandtext';
+    t.textContent = 'Klasse anklicken: was sie erbt und selbst kann';
+    box.appendChild(t);
+    var l = document.createElement('label');
+    var c = document.createElement('input');
+    c.type = 'checkbox';
+    c.setAttribute('data-bt-aussen', '1');
+    l.appendChild(c);
+    l.appendChild(document.createTextNode('nur, was von außen sichtbar ist (+)'));
+    box.appendChild(l);
+    hoeren(c, 'change', function () { spiel.aussen = c.checked; neu(); });
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Stand der Folie';
+    hoeren(b, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.wahl = null;
+      spiel.aussen = false;
+      c.checked = false;
+      neu();
+    });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  definiere('klassen', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ein UML-Klassendiagramm aus PlantUML-Text: Basisklassen oben, Unterklassen darunter, ' +
+        'Klick für Klick eine Klasse dazu. Das Publikum klickt eine Klasse an und sieht, was sie ' +
+        'selbst hat (grün), was sie erbt (violett), was sie überschreibt (Bernstein) und was ein ' +
+        'Interface verlangt; ein Haken zeigt nur, was von außen sichtbar ist. Das rechnet das ' +
+        'Bauteil aus dem Diagramm - nie das Modell. Steht das Diagramm im Material als PlantUML, ' +
+        'übernimm es WÖRTLICH, statt Kästen als SVG zu zeichnen.',
+      passt: 'Vererbung, abstrakte Klassen, Interfaces, Kapselung (+ - #), Überschreiben, ' +
+        'Komposition und Aggregation in OOP; Klassendiagramme aus dem Skriptum.',
+      passtNicht: 'Sequenz-, Aktivitäts-, Zustands- und Use-Case-Diagramme, Pakete, mehr als 8 ' +
+        'Klassen oder 12 Mitglieder je Klasse (dann auf mehrere Folien aufteilen), Objektdiagramme.',
+      schritte: 'mit `aufbau: true` (Vorgabe) ein Klick je weiterer Klasse, Basisklassen zuerst; die ' +
+        'Engine zählt sie selbst - setze kein `schritte:`. Hat die Folie schon eigene data-ab-Stufen, ' +
+        'verschiebt `ab` den ersten Schritt.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) wählt das Publikum eine Klasse an (eigen, geerbt, ' +
+        'überschrieben, privat) und schaltet „nur, was von außen sichtbar ist“.'
+    },
+    optionen: {
+      required: ['plantuml'],
+      properties: {
+        plantuml: { type: 'string', minLength: 7, maxLength: 4000,
+          description: 'das Klassendiagramm in PlantUML, wörtlich aus dem Material. Verstanden: class, ' +
+            'abstract class, interface, enum, extends/implements, Mitglieder mit + - # ~, {abstract}, ' +
+            '{static}, Trenner --, Beziehungen <|-- <|.. --|> ..|> *-- o-- --> ..> -- mit "1" "0..*" ' +
+            'und ": Text"; @startuml, skinparam, scale, note werden übergangen. Alles andere ist ein Befund' },
+        aufbau: { type: 'boolean', 'default': true, description: 'Klick für Klick eine Klasse, Basisklassen zuerst' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 12,
+          description: 'Aussagen aus dem Material: das Bauteil rechnet jede nach und meldet, wenn sie nicht ' +
+            'stimmt. hat = die Klasse kann das Mitglied benutzen (eigen, geerbt und nicht privat, oder vom ' +
+            'Interface); erbtVon = direkt oder über Zwischenstufen',
+          items: { type: 'object', required: ['klasse', 'erwartet'], additionalProperties: false,
+            properties: { klasse: { type: 'string', maxLength: 40 },
+                          hat: { type: 'string', maxLength: 40, description: 'Name eines Mitglieds, z. B. "Tanken"' },
+                          erbtVon: { type: 'string', maxLength: 40 },
+                          erwartet: { type: 'boolean' } } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var M = klModell(o);
+      var f = M.fehler.slice();
+      if (f.length) return f;
+      if (!M.klassen.length) return ['keine einzige Klasse gefunden'];
+      if (M.klassen.length > 8) return ['höchstens 8 Klassen (sind ' + M.klassen.length + ') - auf zwei Folien aufteilen'];
+      if (M.bez.length > 16) f.push('höchstens 16 Beziehungen (sind ' + M.bez.length + ')');
+      M.bez.forEach(function (b) {
+        [b.kind, b.eltern, b.a, b.b].forEach(function (nm) {
+          if (nm !== undefined && M.nach[nm] === undefined) {
+            f.push('Zeile ' + b.zeile + ': Klasse „' + nm + '“ ist nirgends als class/interface angelegt');
+          }
+        });
+        if (b.kind !== undefined && b.kind === b.eltern) f.push('Zeile ' + b.zeile + ': „' + b.kind + '“ erbt von sich selbst');
+      });
+      if (f.length) return f;
+      var eltern = klEltern(M);
+      var zustand = [];
+      var kreis = null;
+      (function () {
+        function besuch(k, weg) {
+          if (zustand[k] === 2 || kreis) return;
+          if (zustand[k] === 1) { kreis = weg.concat([M.klassen[k].name]); return; }
+          zustand[k] = 1;
+          eltern[k].forEach(function (p) { besuch(p, weg.concat([M.klassen[k].name])); });
+          zustand[k] = 2;
+        }
+        for (var k = 0; k < M.klassen.length; k++) besuch(k, []);
+      })();
+      if (kreis) return ['Vererbung im Kreis: ' + kreis.join(' → ')];
+      (o.belege || []).forEach(function (b) {
+        var i = M.nach[b.klasse];
+        if (i === undefined) { f.push('Beleg: Klasse „' + b.klasse + '“ gibt es nicht'); return; }
+        if ((b.hat === undefined) === (b.erbtVon === undefined)) {
+          f.push('Beleg zu „' + b.klasse + '“: genau eines von hat und erbtVon'); return;
+        }
+        var info = klInfo(M, i), ist;
+        if (b.hat !== undefined) {
+          var gesucht = b.hat.replace(/\(\s*\)$/, '');
+          ist = M.klassen[i].glieder.concat(info.geerbt.map(function (x) { return x.glied; }),
+            info.ueberschreibt.map(function (x) { return x.glied; }),
+            info.verlangt.map(function (x) { return x.glied; })).some(function (g) { return g.name === gesucht; });
+          if (ist !== b.erwartet) {
+            f.push('Beleg „' + b.klasse + ' hat ' + b.hat + '“: erwartet ' + (b.erwartet ? 'ja' : 'nein') +
+                   ', laut Diagramm ' + (ist ? 'ja' : 'nein'));
+          }
+        } else {
+          var p = M.nach[b.erbtVon];
+          if (p === undefined) { f.push('Beleg: Klasse „' + b.erbtVon + '“ gibt es nicht'); return; }
+          ist = info.vorfahren.indexOf(p) >= 0 || info.schnitt.indexOf(p) >= 0;
+          if (ist !== b.erwartet) {
+            f.push('Beleg „' + b.klasse + ' erbt von ' + b.erbtVon + '“: erwartet ' + (b.erwartet ? 'ja' : 'nein') +
+                   ', laut Diagramm ' + (ist ? 'ja' : 'nein'));
+          }
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.aufbau ? Math.max(0, klModell(o).klassen.length - 1) : 0; },
+    zeichne: klassenZeichnen,
+    spielNeu: function () { return { wahl: null, aussen: false }; },
+    stand: klassenStand,
+    bedienen: klassenBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Was kann ein Motorrad?\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.klassen({',
+      '      plantuml: [',
+      '        \'abstract class Fahrzeug {\',',
+      '        \'  + Geschwindigkeit<+get;-set>: int\',',
+      '        \'  + Tank<+get;-set>: double\',',
+      '        \'  + Fahren(distanz: double)\',',
+      '        \'  + Tanken(menge: double)\',',
+      '        \'}\',',
+      '        \'class Auto extends Fahrzeug {\',',
+      '        \'  + AnzahlTueren: int\',',
+      '        \'  + TuerOeffnen(tuer: int)\',',
+      '        \'}\',',
+      '        \'class Motorrad extends Fahrzeug {\',',
+      '        \'  - wheelieMoeglich: bool\',',
+      '        \'  + Wheelie()\',',
+      '        \'}\'',
+      '      ].join(\'\\n\'),',
+      '      belege: [',
+      '        { klasse: \'Motorrad\', hat: \'Tanken\', erwartet: true },',
+      '        { klasse: \'Motorrad\', hat: \'TuerOeffnen\', erwartet: false }',
+      '      ]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Motorrad anklicken: Tanken() kommt von Fahrzeug, TuerOeffnen() hat es nicht - \' +',
+      '    \'das steht bei Auto. Mit dem Haken verschwindet wheelieMoeglich: privat.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:klassen */
 
   return api;
 })();
