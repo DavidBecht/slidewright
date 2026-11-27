@@ -129,8 +129,108 @@
       var zu = false;
       try { zu = localStorage.getItem('slidewright.' + LEISTEN[seite]) === '1'; } catch (e) { /* egal */ }
       leisteSetzen(seite, zu);
+      var b = null;
+      try { b = parseInt(localStorage.getItem('slidewright.breite.' + seite), 10); } catch (e) { /* egal */ }
+      if (isFinite(b) && b > 0) breiteSetzen(seite, b, false);
     });
   }
+
+  /* Die Breite der Seitenleisten laesst sich an ihrer Innenkante ziehen
+     (Nutzer, 27. November 2026) - wie die Hoehe des Bands unten: ziehen,
+     Pfeiltasten (mit Umschalt groessere Schritte), Pos1/Ende, Enter klappt
+     ein und aus, Doppelklick setzt zurueck. Gemerkt je Rechner. Gesetzt
+     wird --links-breite/--rechts-breite, nicht --links: So ueberstimmt das
+     Einklappen die Breite weiter. Nie so breit, dass von der Buehne weniger
+     als MITTE_MIN bleibt. */
+  var BREITE = { links: { min: 180, vorgabe: 240, raus: 1 }, rechts: { min: 220, vorgabe: 300, raus: -1 } };
+  var MITTE_MIN = 360;
+  var BREITE_SCHRITT = 16;
+
+  function leiste(seite) { return E(seite === 'links' ? 'liste' : 'felder'); }
+
+  function breiteJetzt(seite) { return leiste(seite).getBoundingClientRect().width; }
+
+  function breiteMax(seite) {
+    var andere = seite === 'links' ? 'rechts' : 'links';
+    var dort = document.body.classList.contains(LEISTEN[andere]) ? 0 : breiteJetzt(andere);
+    return Math.max(BREITE[seite].min, Math.floor(window.innerWidth - dort - MITTE_MIN));
+  }
+
+  /** Breite setzen (null: Vorgabe aus werkstatt.css), optional merken. */
+  function breiteSetzen(seite, b, merken) {
+    var raum = E('raum');
+    if (b === null) raum.style.removeProperty('--' + seite + '-breite');
+    else {
+      b = Math.round(Math.max(BREITE[seite].min, Math.min(breiteMax(seite), b)));
+      raum.style.setProperty('--' + seite + '-breite', b + 'px');
+    }
+    if (merken) {
+      try {
+        if (b === null) localStorage.removeItem('slidewright.breite.' + seite);
+        else localStorage.setItem('slidewright.breite.' + seite, String(b));
+      } catch (e) { /* egal */ }
+    }
+    var g = E(seite + 'griff');
+    if (g) {
+      g.setAttribute('aria-valuemin', BREITE[seite].min);
+      g.setAttribute('aria-valuemax', breiteMax(seite));
+      g.setAttribute('aria-valuenow', Math.round(breiteJetzt(seite)));
+    }
+    if (typeof einpassen === 'function') einpassen();
+  }
+
+  ['links', 'rechts'].forEach(function (seite) {
+    var g = E(seite + 'griff');
+    if (!g) return;
+    var start = null;          // {x, breite}
+    var plan = null;
+    var richtung = BREITE[seite].raus;    // links waechst nach rechts, rechts nach links
+    g.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      start = { x: ev.clientX, breite: breiteJetzt(seite) };
+      try { g.setPointerCapture(ev.pointerId); } catch (e) { /* aeltere Browser */ }
+      g.classList.add('zieht');
+      document.body.classList.add('ziehenquer');
+    });
+    g.addEventListener('pointermove', function (ev) {
+      if (!start) return;
+      var b = start.breite + richtung * (ev.clientX - start.x);
+      if (plan) cancelAnimationFrame(plan);
+      plan = requestAnimationFrame(function () { plan = null; breiteSetzen(seite, b, false); });
+    });
+    function ende(ev) {
+      if (!start) return;
+      if (plan) { cancelAnimationFrame(plan); plan = null; }
+      breiteSetzen(seite, start.breite + richtung * (ev.clientX - start.x), true);
+      start = null;
+      g.classList.remove('zieht');
+      document.body.classList.remove('ziehenquer');
+    }
+    g.addEventListener('pointerup', ende);
+    g.addEventListener('pointercancel', ende);
+    g.addEventListener('dblclick', function () { breiteSetzen(seite, null, true); });
+    g.addEventListener('keydown', function (ev) {
+      var schritt = ev.shiftKey ? BREITE_SCHRITT * 4 : BREITE_SCHRITT;
+      var b = null;
+      if (ev.key === 'ArrowRight') b = breiteJetzt(seite) + richtung * schritt;
+      else if (ev.key === 'ArrowLeft') b = breiteJetzt(seite) - richtung * schritt;
+      else if (ev.key === 'Home') b = BREITE[seite].min;
+      else if (ev.key === 'End') b = breiteMax(seite);
+      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); leisteUmschalten(seite); return; }
+      else return;
+      ev.preventDefault();
+      breiteSetzen(seite, b, true);
+    });
+  });
+
+  // Wird das Fenster schmaler, darf keine Leiste die Buehne verdraengen
+  window.addEventListener('resize', function () {
+    ['links', 'rechts'].forEach(function (seite) {
+      var gesetzt = E('raum').style.getPropertyValue('--' + seite + '-breite');
+      if (gesetzt) breiteSetzen(seite, parseInt(gesetzt, 10), false);
+    });
+  });
 
   /* -------------------------------------------------------------- Einpassen */
 

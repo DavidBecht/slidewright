@@ -951,6 +951,17 @@ Stelle im Quelltext; das geht über den Chat (Bericht des `architekt`).
   (Systemschrift bleibt), 10 px (Untergrenze 11 px — vier alte Stellen mit
   10,5 px sind dabei mit behoben), Chat und Felder als Reiter rechts (Chat
   bleibt unten).
+- **Die Seitenleisten lassen sich in der Breite ziehen** ✓ (Nutzer, 27.
+  November 2026) — ein Griff an der Innenkante (`#linksgriff`,
+  `#rechtsgriff`), wie beim Band unten: ziehen, Pfeiltasten (mit Umschalt
+  größer), Pos1/Ende, Enter klappt ein, Doppelklick zurück, gemerkt je
+  Rechner. Links mindestens 180 px, rechts 220, und von der Bühne bleiben
+  immer 360. Gesetzt wird `--links-breite`/`--rechts-breite`, damit das
+  Einklappen sie weiter überstimmt. Das Band unten geht weiter über die
+  ganze Breite; die Leisten enden an seiner Oberkante und **scrollen**,
+  statt dass ihr Ende darunter verschwindet (vorher schnitt die linke mit
+  `overflow: hidden` die Folienliste auf null ab). Geprüft in
+  `pruefe_leiste.py`.
 - **Die untere Leiste lässt sich in der Höhe ziehen** ✓ (steht seit
   23. November 2026) — Trennlinie `#untengriff` über der Kante, beim
   Zeigen und mit Fokus orange. Gemerkt je Reiter (der Chat braucht mehr

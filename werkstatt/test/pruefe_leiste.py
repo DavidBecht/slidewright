@@ -183,8 +183,79 @@ def main():
                   deviceScaleFactor=1, mobile=False)
             b.ruhe(0.6)
             pruefe("die Buehne behaelt ihr Minimum", buehne(b) >= 176, buehne(b))
-            bild = os.path.join(tempfile.gettempdir(), "slidewright-leiste.png")
             b.ruf("Emulation.clearDeviceMetricsOverride")
+            b.ruhe(0.4)
+
+            print("== Die Seitenleisten (27. November 2026)")
+            # Ein hoher Chat: die Leisten werden kuerzer, nichts verschwindet darunter
+            taste(b, "End")
+            unter_kante = b.js("Math.round(document.getElementById('unten').getBoundingClientRect().top)")
+            for leiste in ("liste", "felder"):
+                r = b.js("(function(){var r=document.getElementById('%s').getBoundingClientRect();"
+                         "return [Math.round(r.bottom), r.height];})()" % leiste)
+                pruefe("%s endet an der Oberkante des Bands, nicht darunter" % leiste,
+                       abs(r[0] - unter_kante) <= 2 and r[1] > 50, (r, unter_kante))
+            pruefe("die linke Leiste scrollt, statt ihr Ende abzuschneiden",
+                   b.js("(function(){var l=document.getElementById('liste');"
+                        "return getComputedStyle(l).overflowY === 'auto' && (l.scrollHeight <= l.clientHeight || "
+                        "(l.scrollTop = 99999, l.scrollTop > 0));})()"))
+            pruefe("... und die Folienliste behaelt ein paar Zeilen",
+                   b.js("document.getElementById('folienliste').getBoundingClientRect().height") >= 139)
+            b.js("document.getElementById('liste').scrollTop = 0")
+
+            def breite(seite):
+                return b.js("Math.round(document.getElementById('%s').getBoundingClientRect().width)"
+                            % ("liste" if seite == "links" else "felder"))
+
+            def quer(seite, dx, schritte=6):
+                r = b.js("(function(){var r=document.getElementById('%sgriff').getBoundingClientRect();"
+                         "return [r.left + r.width / 2, r.top + r.height / 2];})()" % seite)
+                x, y = r
+                maus(b, "mouseMoved", x, y)
+                maus(b, "mousePressed", x, y)
+                for i in range(1, schritte + 1):
+                    maus(b, "mouseMoved", x + dx * i / schritte, y)
+                    b.ruhe(0.03)
+                maus(b, "mouseReleased", x + dx, y)
+                b.ruhe(0.3)
+
+            l0, r0 = breite("links"), breite("rechts")
+            quer("links", 80)
+            nahe("links nach rechts gezogen: die linke Leiste wird breiter", breite("links"), l0 + 80, 3)
+            quer("rechts", -60)
+            nahe("rechts nach links gezogen: die rechte Leiste wird breiter", breite("rechts"), r0 + 60, 3)
+            pruefe("... gemerkt", b.js("localStorage.getItem('slidewright.breite.links')") == str(breite("links")) and
+                   b.js("localStorage.getItem('slidewright.breite.rechts')") == str(breite("rechts")))
+            quer("links", -900)
+            nahe("nie schmaler als 180", breite("links"), 180, 1)
+            quer("rechts", -2000)
+            mitte = b.js("Math.round(document.getElementById('buehne').getBoundingClientRect().width)")
+            pruefe("nie so breit, dass von der Buehne weniger als 360 bleibt", mitte >= 358, mitte)
+            b.js("document.getElementById('rechtsgriff').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
+            b.ruhe(0.3)
+            nahe("Doppelklick: wieder die Vorgabe", breite("rechts"), 300, 1)
+            b.js("document.getElementById('linksgriff').focus()")
+            vor = breite("links")
+            b.ruf("Input.dispatchKeyEvent", type="keyDown", key="ArrowRight", code="ArrowRight",
+                  windowsVirtualKeyCode=39)
+            b.ruf("Input.dispatchKeyEvent", type="keyUp", key="ArrowRight")
+            b.ruhe(0.2)
+            nahe("Pfeiltaste: 16 px breiter", breite("links"), vor + 16, 1)
+            b.ruf("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13)
+            b.ruf("Input.dispatchKeyEvent", type="keyUp", key="Enter")
+            b.ruhe(0.3)
+            pruefe("Enter klappt die Leiste ein, der Griff verschwindet mit",
+                   b.js("document.body.classList.contains('linkszu') && "
+                        "document.getElementById('linksgriff').offsetWidth === 0"))
+            b.js("document.getElementById('b-links-auf').click()")
+            b.ruhe(0.3)
+            pruefe("... und wieder auf: mit der gemerkten Breite", breite("links") == vor + 16, breite("links"))
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.ruhe(0.8)
+            pruefe("nach dem Neuladen: dieselbe Breite", breite("links") == vor + 16, breite("links"))
+
+            bild = os.path.join(tempfile.gettempdir(), "slidewright-leiste.png")
             b.ruhe(0.4)
             ziehen(b, 200)
             x, y = griff(b)

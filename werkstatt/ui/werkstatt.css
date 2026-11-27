@@ -231,8 +231,11 @@ button.klein:hover { background: var(--feld); color: var(--tinte); }
 /* Die Spalten sind fest zugeordnet: Klappt eine Leiste weg, darf die
    Buehne nicht in ihre Spalte nachruecken. */
 #raum {
-  --links: 240px;
-  --rechts: 300px;
+  /* Die Breiten setzt der Griff ueber --links-breite/--rechts-breite: So
+     ueberstimmt das Einklappen (body.linkszu) sie weiter */
+  --links: var(--links-breite, 240px);
+  --rechts: var(--rechts-breite, 300px);
+  position: relative;
   display: grid;
   grid-template-columns: var(--links) minmax(0, 1fr) var(--rechts);
   min-height: 0;
@@ -290,13 +293,16 @@ aside {
   border-right: 1px solid var(--linie);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Wird der Chat hoeher, wird die Leiste kuerzer - und scrollt, statt
+     dass ihr Ende unsichtbar abgeschnitten wird (Nutzer, 27.11.: „die
+     zwei rechts/links verschwinden unter dem Chat“) */
+  overflow-y: auto;
   padding-bottom: 12px;
 }
 #liste > * { flex: none; }
-/* Nur die Folienliste waechst und scrollt - was darueber steht (Projekt,
-   Vortraege), bleibt so hoch wie sein Inhalt */
-#liste > #folienliste { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* Die Folienliste waechst und scrollt; ist kaum Platz, behaelt sie
+   wenigstens ein paar Zeilen, und die ganze Leiste scrollt */
+#liste > #folienliste { flex: 1 1 auto; min-height: 140px; overflow-y: auto; }
 #vortraege { margin-bottom: 10px; }
 #vortragliste { max-height: 28vh; overflow-y: auto; margin: 0; }
 #liste > .hinweis { display: none; }
@@ -1567,3 +1573,38 @@ body.huelle {
 .karte-bau .baulauf .lesebox[open] { flex-basis: 100%; order: 3; }
 .karte-bau .baulauf .wartet > .stopp { margin-left: auto; }
 .karte-bau .bauliste .befund:empty { display: none; }
+
+/* ------------------------------------------- Breite der Seitenleisten */
+
+/* Ein unsichtbarer Streifen ueber der Innenkante, beim Zeigen und mit
+   Fokus eine Kupferlinie - wie #untengriff, nur senkrecht */
+.seitengriff {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 6;
+  touch-action: none;
+}
+#linksgriff { left: calc(var(--links) - 5px); }
+#rechtsgriff { right: calc(var(--rechts) - 5px); }
+.seitengriff::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.seitengriff:hover::after, .seitengriff:focus-visible::after, .seitengriff.zieht::after {
+  width: 2px;
+  left: 3px;
+  background: var(--primaer);
+}
+.seitengriff:focus-visible { outline: none; }
+body.linkszu #linksgriff, body.rechtszu #rechtsgriff { display: none; }
+body.ziehenquer { cursor: col-resize; user-select: none; }
+body.ziehenquer iframe { pointer-events: none; }
