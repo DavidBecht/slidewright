@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.2 — 27. November 2026
 
 ### Behoben: Die Werkstatt lief nach dem Schließen weiter
 
