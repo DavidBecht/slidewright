@@ -839,7 +839,12 @@ def main():
             os.remove(welt.mitschrift) if os.path.exists(welt.mitschrift) else None
             b.js("var f=document.getElementById('chateingabe'); f.value='Pipelining, 20 Minuten';"
                  "f.dispatchEvent(new Event('input'))")
-            b.ruhe(0.4)
+            # Auf den Zustand warten, nicht auf die Uhr: Unter Last (werkzeug/pruefen.py,
+            # mehrere Pruefungen zugleich) stand hier noch „Pruefe, ob ein Modell erreichbar ist“
+            try:
+                b.warte("document.getElementById('sendezeile').textContent.indexOf('Quellen (1)') >= 0", 20)
+            except TimeoutError:
+                pass
             pruefe("die Sendezeile nennt die Quelle und den Rahmen der Gliederung",
                    "Quellen (1)" in b.js("document.getElementById('sendezeile').textContent") and
                    "Rahmen" in b.js("document.getElementById('sendezeile').textContent"),
