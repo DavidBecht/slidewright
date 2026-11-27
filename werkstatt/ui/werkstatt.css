@@ -976,7 +976,30 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
 .karte-bau .gquellen { grid-column: 1 / 3; font-family: var(--fest); font-size: 11px; color: var(--messwert); }
 .karte-bau .gtasten, .karte-bau .btasten { display: flex; gap: 4px; justify-content: flex-end; }
 .karte-bau .baustand { font-family: var(--fest); font-size: 12px; color: var(--messwert); margin: 6px 0; }
-.karte-bau .baubild img { max-width: 100%; border: 1px solid var(--linie); border-radius: var(--rund); }
+.karte-bau .baubild img { display: block; max-width: 480px; width: 100%; border: 1px solid var(--linie);
+                          border-radius: var(--rund); }
+/* Aufgeklappte Folie: Bild, Hinweise, Knoepfe - unter ihrer Zeile */
+.karte-bau .bauoffen { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px;
+                       padding: 4px 0 8px 24px; }
+.karte-bau .bauoffen .btasten { justify-content: flex-start; }
+.karte-bau .bauoffen .bhinweis, .karte-bau .bauoffen .bquelle { grid-column: auto; }
+/* „läuft, passt auf die Bühne“ sagt schon das ✓ - nur Befunde stehen da */
+.karte-bau .bauliste .befund.gut { display: none; }
+.karte-bau .bauliste li { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.karte-bau .bauliste .befund { font-size: 12px; text-align: right; max-width: 55%; overflow: hidden;
+                               text-overflow: ellipsis; white-space: nowrap; }
+.karte-bau .btitel:hover { color: var(--primaer); }
+/* Bild in der Karte einer Aenderung: aufklappbar */
+.bildbox[hidden] { display: none; }
+.bildbox > summary, .lesebox > summary { cursor: pointer; font-size: 12px; color: var(--leise); }
+.bildbox[open] > summary { margin-bottom: 6px; }
+/* Leseliste einer laufenden Runde: eine Zeile, aufklappbar */
+.lesebox > summary { display: flex; gap: 10px; align-items: baseline; list-style-position: inside; }
+.lesebox .leseletzte { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                       font-family: var(--fest); font-size: 11px; color: var(--tinte-weich); }
+.lesebox .leseabgelehnt { font-family: var(--fest); font-size: 11px; color: var(--warn); }
+.lesebox .leseabgelehnt:empty { display: none; }
+.lesebox > summary .lesesumme { margin: 0; }
 .karte-bau .bauliste li {
   display: grid; grid-template-columns: 18px minmax(160px, 1.4fr) 2fr auto; gap: 6px; align-items: center;
   padding: 3px 0; border-bottom: 1px solid var(--linie);

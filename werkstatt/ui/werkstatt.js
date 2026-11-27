@@ -1411,8 +1411,23 @@
     stopp.textContent = 'Stopp';
     stopp.title = 'Die Runde anhalten - danach wird nichts mehr gelesen';
     var gesehen = [];
-    warte.appendChild(ul);
-    if (anfrage.lesen) warte.appendChild(summe);
+    // Eine Zeile mit dem jeweils letzten Lesen (Pfad, Zeichen) und der Summe,
+    // die ganze Liste aufklappbar - jedes Lesen erscheint sofort (Regel 6),
+    // ohne dass ein Bau den Chat mit Listen fuellt
+    var lesebox = document.createElement('details');
+    lesebox.className = 'lesebox';
+    var lesekopf = document.createElement('summary');
+    var letzte = document.createElement('span');
+    letzte.className = 'leseletzte';
+    letzte.textContent = anfrage.lesen ? 'noch nichts gelesen' : 'liest nichts';
+    var abgelehnt = document.createElement('span');
+    abgelehnt.className = 'leseabgelehnt';
+    lesekopf.appendChild(letzte);
+    lesekopf.appendChild(abgelehnt);
+    if (anfrage.lesen) lesekopf.appendChild(summe);
+    lesebox.appendChild(lesekopf);
+    lesebox.appendChild(ul);
+    warte.appendChild(lesebox);
     warte.appendChild(stopp);
     return HOST.kiRunde(daten).then(function (s) {
       if (!s.runde) return s;                         // gleich abgelehnt: {ok:false, fehler}
@@ -1425,8 +1440,12 @@
         return HOST.kiRundeStand(s.runde, gesehen.length).then(function (st) {
           (st.ereignisse || []).forEach(function (e) {
             gesehen.push(e);
-            ul.appendChild(leseZeile(e));
+            var zeile = leseZeile(e);
+            ul.appendChild(zeile);
+            letzte.textContent = zeile.textContent;
           });
+          var nein = gesehen.filter(function (e) { return e.art === 'abgelehnt'; }).length;
+          abgelehnt.textContent = nein ? '⊘ ' + nein + ' nicht gelesen' : '';
           summe.textContent = 'bisher ' + zahl(gesehen.reduce(function (a, e) { return a + (e.zeichen || 0); }, 0)) +
             (lesenGrenzen.lesen_anfrage ? ' / ' + zahl(lesenGrenzen.lesen_anfrage) : '') + ' Zeichen';
           if (st.fertig) {
@@ -1738,9 +1757,17 @@
       befund.textContent = 'Wird im versteckten iframe geprüft …';
       k.appendChild(befund);
 
+      // Das Bild aufklappbar - offen steht der Diff, das ist die Pruefung
+      var bildbox = document.createElement('details');
+      bildbox.className = 'bildbox';
+      bildbox.hidden = true;                  // erst, wenn es ein Bild gibt
+      var bildkopf = document.createElement('summary');
+      bildkopf.textContent = 'Bild der Folie';
+      bildbox.appendChild(bildkopf);
       var bild = document.createElement('div');
       bild.className = 'probebild';
-      k.appendChild(bild);
+      bildbox.appendChild(bild);
+      k.appendChild(bildbox);
 
       g.hinweise.forEach(function (h) {
         var w = document.createElement('div');
@@ -1840,6 +1867,7 @@
         img.alt = 'Folie ' + (folieNr + 1) + ' mit diesem Vorschlag';
         img.src = r.bild;
         bild.appendChild(img);
+        if (bild.parentNode && bild.parentNode.tagName === 'DETAILS') bild.parentNode.hidden = false;
       }
       var fehler = (r.fehler || []).map(String);
       if (!r.ok || !r.befunde) {
@@ -3360,7 +3388,6 @@
       f.befund = e.befund;
       f.befundArt = e.befundArt;
       f.bild = e.bild;
-      bau.zeige = i;
     }
 
     function fehlschlag(grund) {
@@ -3408,36 +3435,46 @@
     box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig' +
       (befundZahl ? ', ' + befundZahl + ' davon mit Befund' : '')));
 
-    // Das Bild der gewaehlten Folie - aus dem Probelauf, nicht live:
-    // Ungepruefter Code laeuft nie in der Werkstatt
-    var z = bau.zeige != null ? bau.zeige : 0;
-    var fz = bau.folien[z];
-    if (fz && fz.status === 'fertig') {
-      var bild = box.appendChild(el('div', 'baubild'));
-      if (fz.bild) {
-        var img = bild.appendChild(el('img'));
-        img.src = fz.bild;
-        img.alt = 'Folie ' + (z + 1) + ': ' + fz.titel;
-      } else {
-        bild.appendChild(knopf('Bild erzeugen', 'klein', function () { bildNeu(z); }));
-      }
-    }
-
+    // Eine Zeile je Folie; ein Klick klappt sie auf: das Bild aus dem
+    // Probelauf (nicht live - ungepruefter Code laeuft nie in der
+    // Werkstatt), Hinweise, Knoepfe. Von selbst klappt nichts auf
+    // (Nutzer, 27. November 2026: „wirkt alles ein bisschen ueberladen“).
+    var z = typeof bau.zeige === 'number' ? bau.zeige : -1;
     var ol = box.appendChild(el('ol', 'bauliste'));
     bau.folien.forEach(function (f, i) {
-      var li = ol.appendChild(el('li', 'bau-' + f.status + (i === z ? ' gezeigt' : '')));
+      var auf = i === z;
+      var li = ol.appendChild(el('li', 'bau-' + f.status + (auf ? ' gezeigt' : '')));
       li.appendChild(el('span', 'bstatus', STATUS[f.status] || '?'));
-      var wahl = li.appendChild(knopf((i + 1) + '. ' + f.titel, 'btitel', function () { bau.zeige = i; bauUebersicht(); }));
-      wahl.disabled = f.status !== 'fertig';
+      var wahl = li.appendChild(knopf((auf ? '▾ ' : '▸ ') + (i + 1) + '. ' + f.titel, 'btitel', function () {
+        bau.zeige = auf ? -1 : i;
+        bauUebersicht();
+      }));
+      wahl.setAttribute('aria-expanded', String(auf));
+      wahl.disabled = f.status === 'laeuft';
       var b = li.appendChild(el('span', 'befund ' + (f.befundArt || ''), f.befund || ''));
       if (f.hinweise && f.hinweise.length) b.title = f.hinweise.join('\n');
+      if (!auf) return;
+      var offen = li.appendChild(el('div', 'bauoffen'));
+      if (f.status === 'fertig') {
+        var bild = offen.appendChild(el('div', 'baubild'));
+        if (f.bild) {
+          var img = bild.appendChild(el('img'));
+          img.src = f.bild;
+          img.alt = 'Folie ' + (i + 1) + ': ' + f.titel;
+        } else {
+          bild.appendChild(knopf('Bild erzeugen', 'klein', function () { bildNeu(i); }));
+        }
+      }
+      if (f.status === 'fertig' && f.hinweise && f.hinweise.length) {
+        offen.appendChild(el('div', 'bhinweis', f.hinweise.join(' · ')));
+      }
       if (!bau.laeuft) {
-        var t = li.appendChild(el('span', 'btasten'));
+        var t = offen.appendChild(el('span', 'btasten'));
         if (f.status === 'fertig') {
           t.appendChild(knopf('Quelltext', 'klein', function () {
-            var pre = li.querySelector('pre');
+            var pre = offen.querySelector('pre');
             if (pre) { pre.remove(); return; }
-            pre = li.appendChild(el('pre', 'bquelle', f.objekt));
+            offen.appendChild(el('pre', 'bquelle', f.objekt));
           }));
         }
         if (f.status !== 'weg') {
@@ -3451,9 +3488,6 @@
           bauSichern();
           bauUebersicht();
         }));
-      }
-      if (f.status === 'fertig' && f.hinweise && f.hinweise.length) {
-        li.appendChild(el('div', 'bhinweis', f.hinweise.join(' · ')));
       }
     });
 
