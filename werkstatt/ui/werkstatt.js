@@ -2567,8 +2567,9 @@
         '20 Minuten, aus skripten/“. Die Werkstatt baut ihn ganz.'
       : 'Was soll geändert werden?';
     E('b-chat').textContent = leer ? 'Vortrag bauen' : 'Senden';
-    // Der eigene Knopf „Ganzer Vortrag“ ist bei einem leeren Vortrag doppelt
-    E('b-bau').hidden = leer || !kannBauen();
+    // Einen eigenen Knopf „Ganzer Vortrag“ gibt es nicht mehr (Nutzer, 28.
+    // November 2026: „verwirrend“): Ein neuer Vortrag entsteht ueber „+“ und
+    // ist leer - dann baut Senden ihn ganz; sonst aendert Senden die Folie.
     var hinweis = E('chatverlauf').querySelector('p.leer:not(.geladen)');
     if (hinweis) {
       hinweis.textContent = leer
@@ -2825,7 +2826,6 @@
   E('b-unten').addEventListener('click', untenUmschalten);
 
   E('b-chat').addEventListener('click', chatSenden);
-  E('b-bau').addEventListener('click', bauStarten);
   E('b-folie-neu').addEventListener('click', folieNeu);
   if (E('schaufenster') && window.BAUTEIL && typeof BAUTEIL.beispiel === 'function') {
     ['b-bauteile', 'b-folie-bauteil'].forEach(function (id) {
@@ -3565,7 +3565,6 @@
   function bauLaeuft(an) {
     kiLaeuft = an;
     E('b-chat').disabled = an;
-    E('b-bau').disabled = an;
   }
 
   function quellenText(f) {
@@ -4241,7 +4240,6 @@
   hervorhebenStand();
   chatLeer();
   chatLaden();
-  E('b-bau').hidden = !kannBauen();
   bauFortsetzenAnbieten();
   auswahlZeigen(null, false);
   einpassen();
