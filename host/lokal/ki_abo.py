@@ -292,8 +292,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
             threading.Thread(target=_halt_weitergeben, args=(halt, haltdatei, p, fertig),
                              daemon=True).start()
         fehler_text = []
-        threading.Thread(target=lambda: fehler_text.append(p.stderr.read()),
-                         daemon=True).start()
+        threading.Thread(target=_fehler_lesen, args=(p, fehler_text), daemon=True).start()
         try:
             try:
                 p.stdin.write(nachricht)
@@ -340,6 +339,22 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
 
 
 LESEN_EREIGNISSE_MAX = 500
+FEHLER_MAX = 1000000                      # so viel stderr wird behalten (das Ende)
+
+
+def _fehler_lesen(p, ziel):
+    """stderr ganz lesen (sonst blockiert ein voller Puffer den Prozess),
+    aber nur das letzte Megabyte behalten (sicherheits-pruefer, 0.6.7)."""
+    rest = ""
+    try:
+        while True:
+            stueck = p.stderr.read(65536)
+            if not stueck:
+                break
+            rest = (rest + stueck)[-FEHLER_MAX:]
+    except (OSError, ValueError):
+        pass
+    ziel.append(rest)
 
 
 def _mitlesen(protokoll, ereignis, gelesen, fertig):
@@ -469,7 +484,15 @@ def _zuruecksetzen(text):
         except (ValueError, OverflowError, OSError):
             return ""
     m = re.search(r"resets?\s+(?:at\s+)?([^\n·|]{1,40}?)(?:\s*[·|.]|$)", text, re.I)
-    return m.group(1).strip() if m else ""
+    if not m:
+        return ""
+    # Nur, was wie eine Zeit aussieht („3pm“, „Mon 9am“, „14:00“, mit
+    # Zeitzone in Klammern) - kein Pfad oder anderer Text aus stderr in der
+    # Meldung (sicherheits-pruefer, 0.6.7, N3)
+    wann = m.group(1).strip()
+    form = (r"^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]{0,6}\.?,?\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?"
+            r"(?:\s*\([A-Za-z_]{1,20}(?:/[A-Za-z_]{1,30}){0,2}\))?$")
+    return wann if re.match(form, wann, re.I) else ""
 
 
 def abo_fehler(text):

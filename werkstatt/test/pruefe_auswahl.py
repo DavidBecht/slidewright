@@ -261,8 +261,10 @@ def main():
             vorher = welt.text()
             b.js("document.getElementById('b-wahl-weg').click()")
             b.ruhe(0.5)
-            pruefe("der erste Klick fragt nur", welt.text() == vorher and
-                   "Entfernen?" in b.js("document.getElementById('b-wahl-weg').textContent"))
+            pruefe("der erste Klick fragt nur - und nennt woertlich, was wegfiele", welt.text() == vorher and
+                   "Entfernen?" in b.js("document.getElementById('b-wahl-weg').textContent") and
+                   "„Eins“" in b.js("document.getElementById('meldung').textContent"),
+                   b.js("document.getElementById('meldung').textContent"))
             b.js("document.getElementById('b-wahl-weg').click()")
             b.ruhe(2)
             pruefe("der zweite entfernt die Zeile ganz", "id=\"m1\"" not in welt.text() and
@@ -293,6 +295,12 @@ def main():
             pruefe("beim Ziehen zeigt ein Strich, wo es landet",
                    b.js_rahmen("!!document.querySelector('.folie.aktiv #r1.sw-ziel-nach')"))
             b.ruf("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", buttons=0, clickCount=1)
+            b.warte("!document.getElementById('ziehfrage').hidden", 10)
+            b.ruhe(1)
+            pruefe("losgelassen: erst eine Frage im Werkstattfenster, noch nichts geschrieben",
+                   welt.text() == vorher and "„Drei“ hinter „Rechts oben“" in b.js("document.getElementById('ziehtext').textContent"),
+                   b.js("document.getElementById('ziehtext').textContent"))
+            b.js("document.getElementById('b-zieh-ja').click()")
             b.ruhe(2.5)
             t = welt.text()
             pruefe("gezogen: Drei steht jetzt rechts, hinter „Rechts oben“",
@@ -301,8 +309,27 @@ def main():
             b.warte_rahmen("document.querySelector('.folie.aktiv #m3')", 20)
             b.ruhe(1)
 
+            # sicherheits-pruefer, 0.6.7, M2: Eine Folie schickt selbst „ziehen“
+            vorher = welt.text()
+            falsch = ("parent.postMessage({sw: 'ziehen', folie: 2, wo: 'davor',"
+                      " von: {tag: 'div', text: 'Drei', index: 0, anzahl: 1},"
+                      " nach: {tag: 'div', text: 'Zwei', index: 0, anzahl: 1}}, '*')")
+            b.js("document.getElementById('b-wahl').classList.contains('an') && document.getElementById('b-wahl').click()")
+            b.ruhe(0.3)
+            b.js_rahmen(falsch)
+            b.ruhe(1.5)
+            pruefe("eine Folie schickt „ziehen“ ohne Wahlmodus: nichts, keine Frage",
+                   welt.text() == vorher and b.js("document.getElementById('ziehfrage').hidden"))
             waehlen(b, "m2")
             b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            b.js_rahmen(falsch)
+            b.ruhe(1.5)
+            pruefe("... mit Wahlmodus: nur die Frage, geschrieben wird nichts",
+                   welt.text() == vorher and not b.js("document.getElementById('ziehfrage').hidden"))
+            b.js("document.getElementById('b-zieh-nein').click()")
+            b.ruhe(1)
+            pruefe("... Abbrechen: die Frage geht, die Datei bleibt",
+                   welt.text() == vorher and b.js("document.getElementById('ziehfrage').hidden"))
             pruefe("ganz vorn: nach vorn gesperrt, mit Grund",
                    knopf("b-wahl-hoch")[0] and "Ende" in knopf("b-wahl-hoch")[1], knopf("b-wahl-hoch"))
 

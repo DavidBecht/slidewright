@@ -838,7 +838,17 @@
     pruefe('ein Element, das ueber Code reicht, ist nicht greifbar', /Code/.test(FQ.elementGrund(vorher, 1, m('div', ''))));
     pruefe('... was ganz in einer Kette steht, schon', FQ.elementGrund(vorher, 1, m('p', 'Danach')) === null);
     pruefe('Schablone mit ${}: nicht greifbar', FQ.elementGrund(mk('`<p>${x}</p><p>fest</p>`'), 1, m('p', 'fest')) !== null);
-    pruefe('Schablone ohne ${}: greifbar', FQ.elementGrund(mk('`<p>fest</p>`'), 1, m('p', 'fest')) === null);
+    // sicherheits-pruefer, 0.6.7, M1: Aus „$<b>weg</b>{alert()}“ wurde nach
+    // dem Entfernen ein ausfuehrbares ${alert()} - Schablonen sind nie greifbar
+    pruefe('Schablone ohne ${}: auch nicht greifbar (M1)', FQ.elementGrund(mk('`<p>fest</p>`'), 1, m('p', 'fest')) !== null);
+    wirft('M1 Weg A: aus Text in einer Schablone wird kein ${…}', function () {
+      FQ.elementEntfernen(mk("`<p>Preis $<b>weg</b>{alert('PWN')}</p>`"), 1, m('b', 'weg')); });
+    // M1 Weg B: ein regulaerer Ausdruck nach ), den codeMaske fuer Division haelt
+    var regexFall = mk("(function () { if (el) /'<p>a<\\/p>'/g; return '<p>Ziel</p>'; })()");
+    pruefe('M1 Weg B: eine „Zeichenkette“ direkt hinter / ist nicht greifbar',
+           FQ.elementGrund(regexFall, 1, m('p', 'a')) !== null);
+    wirft('M1 Weg B: auch nicht als Ziel', function () {
+      FQ.elementVerschieben(mk("'<p>Ziel</p><i>/;alert(7);//</i>' + (x) /'<p>a</p>'/g"), 1, m('i', '/;alert(7);//'), m('p', 'a'), 'davor'); });
     // Ueber mehrere Zeichenketten: ganze Zeilen fallen weg, Einrueckung bleibt
     vorher = mk("'<ul>' +\n      '<li>A</li>' +\n      '<li>B</li>' +\n    '</ul>'");
     nachher = FQ.elementEntfernen(vorher, 1, m('li', 'A'));
@@ -851,6 +861,34 @@
     nachher = FQ.elementVerschieben(mk("'<p>Ende</p><p>X</p>' +\n      '<p>Letzte</p>'"), 1, m('p', 'X'), m('p', 'Letzte'), 'danach');
     pruefe('hinter die letzte Zeichenkette: neue Zeile mit +',
            nachher.indexOf("'<p>Ende</p>' +\n      '<p>Letzte</p>' +\n      '<p>X</p>',") > 0, nachher);
+    // N1: ein Wagenruecklauf (und die Unicode-Zeilentrenner) bleiben Escapes
+    nachher = FQ.elementVerschieben(mk("'<p>a</p>' +\n      '<p>x\\ry\\u2028z</p>'"), 1, m('p', 'x\ry' + String.fromCharCode(0x2028) + 'z'), m('p', 'a'), 'davor');
+    pruefe('N1: \\r und \\u2028 kommen als Escape an, die Datei bleibt gueltig',
+           nachher.indexOf("'<p>x\\ry\\u2028z</p><p>a</p>'") > 0 && nachher.indexOf('\r') < 0 &&
+           nachher.indexOf(String.fromCharCode(0x2028)) < 0 && (function () {
+             try { new Function(nachher); return true; } catch (e) { return false; } })(), nachher);
+    // N2: Grenzen gegen quadratische Laufzeit
+    var tief = '';
+    for (var ti = 0; ti < 150; ti++) tief += '<div>';
+    tief += 'x';
+    for (ti = 0; ti < 150; ti++) tief += '</div>';
+    var t0 = Date.now();
+    pruefe('N2: zu tief verschachtelt ist nicht greifbar, und schnell',
+           FQ.elementGrund(mk("'" + tief + "'"), 1, m('div', 'x', 149, 150)) !== null && Date.now() - t0 < 500, Date.now() - t0);
+    var breit = '';
+    for (ti = 0; ti < 3500; ti++) breit += '<p>p' + ti + '</p>';
+    t0 = Date.now();
+    pruefe('N2: mehr als 3000 Elemente sind nicht greifbar, und schnell',
+           FQ.elementGrund(mk("'" + breit + "'"), 1, m('p', 'p7')) !== null && Date.now() - t0 < 500, Date.now() - t0);
+    breit = '';
+    for (ti = 0; ti < 2500; ti++) breit += '<p>p' + ti + '</p>';
+    t0 = Date.now();
+    pruefe('N2: 2500 Elemente gehen noch, in unter einer halben Sekunde',
+           FQ.elementGrund(mk("'" + breit + "'"), 1, m('p', 'p7')) === null && Date.now() - t0 < 500, Date.now() - t0);
+    // Das zweite Netz: Code ausserhalb der Zeichenketten darf sich nie aendern
+    pruefe('das Geruest-Netz greift: ein Element, dessen Wegfall Code naeher zusammenruecken liesse, bleibt Text',
+           FQ.pruefen(FQ.elementEntfernen(mk("'<p>a</p>' + x + '<p>b</p>'"), 1, m('p', 'b')), 3).gut);
+
     // Was nicht geht, wirft mit Satz
     wirft('in sich selbst verschieben', function () {
       FQ.elementVerschieben(mk("'<ul><li>A</li></ul>'"), 1, m('ul', 'A'), m('li', 'A'), 'danach'); });

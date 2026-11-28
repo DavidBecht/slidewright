@@ -764,15 +764,32 @@
   }
 
   /** Die Ketten einer Folie: [{lits, html, karte}], karte[k] = {lit, rs, re}. */
+  // Grenzen gegen quadratische Laufzeit (sicherheits-pruefer, 0.6.7): eine
+  // praeparierte folien.js mit 20 000 verschachtelten Tags legte jede Auswahl
+  // fuer Sekunden lahm. Was darueber liegt, ist nicht greifbar.
+  var KETTE_MAX = 100000;       // Zeichen HTML je Kette
+  var ELEMENTE_MAX = 3000;      // Elemente je Kette
+  var TIEFE_MAX = 100;          // Verschachtelung
+
   function ketten(text, b) {
     var lits = literaleIn(text, b.start, b.ende);
     var aus = [];
     var jetzt = null;
     lits.forEach(function (lit) {
-      var zeichen = lit.schablone ? null : literalLesen(text, lit);
+      // Nie eine Schablone (`…`): Entfernen konnte aus „$<b>x</b>{…}“ ein
+      // ausfuehrbares ${…} machen (sicherheits-pruefer, 0.6.7, M1)
+      var zeichen = lit.q === '`' ? null : literalLesen(text, lit);
       var verbunden = jetzt && /^\s*\+\s*$/.test(text.slice(jetzt.lits[jetzt.lits.length - 1].e + 1, lit.s));
       if (!zeichen) { jetzt = null; return; }
-      if (!verbunden) { jetzt = { lits: [], html: '', karte: [] }; aus.push(jetzt); }
+      if (!verbunden) {
+        // Steht vor der Kette ein „/“, kann codeMaske einen regulaeren
+        // Ausdruck fuer eine Division gehalten haben - dann waere die
+        // „Zeichenkette“ in Wahrheit Teil davon (M1, Weg B). Nicht greifbar.
+        var vor = text.slice(Math.max(b.start, lit.s - 200), lit.s).replace(/\s+$/, '');
+        if (vor.slice(-1) === '/') { jetzt = null; return; }
+        jetzt = { lits: [], html: '', karte: [] };
+        aus.push(jetzt);
+      }
       var nr = jetzt.lits.length;
       jetzt.lits.push(lit);
       zeichen.forEach(function (z) {
@@ -780,7 +797,7 @@
         jetzt.karte.push({ lit: nr, rs: z.rs, re: z.re });
       });
     });
-    return aus;
+    return aus.filter(function (k) { return k.html.length <= KETTE_MAX; });
   }
 
   function entitaetenLesen(s) {
@@ -839,15 +856,23 @@
       } else if (LEER_TAGS.test(tag) || html[j - 1] === '/') {
         aus.push({ tag: tag, start: p, ende: j + 1, innenStart: j + 1, innenEnde: j + 1 });
       } else {
+        if (stapel.length >= TIEFE_MAX) return [];
         stapel.push({ tag: tag, start: p, innenStart: j + 1 });
       }
+      if (aus.length + stapel.length > ELEMENTE_MAX) return [];
       i = j + 1;
     }
     aus.sort(function (a, b) { return a.start - b.start; });
-    aus.forEach(function (e) {
-      e.text = normText(entitaetenLesen(html.slice(e.innenStart, e.innenEnde).replace(/<[^>]*>/g, '')));
-    });
     return aus;
+  }
+
+  /** Der Text eines Elements - erst, wenn er gebraucht wird (nur fuer
+      Elemente mit dem gesuchten Tag). */
+  function elementText(html, e) {
+    if (e.text === undefined) {
+      e.text = normText(entitaetenLesen(html.slice(e.innenStart, e.innenEnde).replace(/<[^>]*>/g, '')));
+    }
+    return e.text;
   }
 
   /** Das Element zum Merkmal: {kette, element} oder {grund}. */
@@ -859,7 +884,7 @@
     var funde = [];
     ketten(text, b).forEach(function (k) {
       elementeIn(k.html).forEach(function (e) {
-        if (e.tag === tag && e.text === soll) funde.push({ kette: k, element: e });
+        if (e.tag === tag && elementText(k.html, e) === soll) funde.push({ kette: k, element: e });
       });
     });
     if (!funde.length) return { grund: 'code' };
@@ -908,6 +933,16 @@
     return aus;
   }
 
+  /** Was eine Zeichenkette sprengt, als Escape: \n, \r und die beiden
+      Unicode-Zeilentrenner (sicherheits-pruefer, 0.6.7, N1). */
+  function zeilenfest(s) {
+    return s.replace(/\n/g, '\\n').replace(/\r/g, '\\r')
+            // Die Unicode-Zeilentrenner ohne Escape in diesem Quelltext - ein
+            // Werkzeug wandelt solche Escapes leicht in echte Zeichen um
+            .replace(new RegExp(String.fromCharCode(0x2028), 'g'), '\\u2028')
+            .replace(new RegExp(String.fromCharCode(0x2029), 'g'), '\\u2029');
+  }
+
   /** Steht eine Zeichenkette allein auf ihrer Zeile ('…' +), der Bereich
       der ganzen Zeile samt Umbruch - sonst null. */
   function zeileVon(text, lit) {
@@ -943,6 +978,22 @@
 
   /** Die Selbstpruefung: dieselbe Zahl Folien, ausserhalb der Folie alles
       byte-gleich, die Klammern stimmen. */
+  /** Der Code einer Folie ohne den Inhalt ihrer Zeichenketten: Jede Kette
+      (Zeichenketten mit +) wird zu einem Zeichen, Schablonen bleiben ganz
+      stehen, Leerraum zaehlt nicht. Entfernen und Verschieben duerfen nur
+      Zeichenketten aendern - dieses Geruest muss gleich bleiben. */
+  function geruest(text, b) {
+    var lits = literaleIn(text, b.start, b.ende);
+    var teile = [], pos = b.start;
+    lits.forEach(function (lit) {
+      teile.push(text.slice(pos, lit.s));
+      teile.push(lit.q === '`' ? text.slice(lit.s, lit.e + 1) : '\u0001');
+      pos = lit.e + 1;
+    });
+    teile.push(text.slice(pos, b.ende + 1));
+    return teile.join('').replace(/\u0001(\s*\+\s*\u0001)+/g, '\u0001').replace(/\s+/g, '');
+  }
+
   function elementPruefen(alt, neu, folieNr) {
     var ba = bloecke(alt), bn = bloecke(neu);
     if (ba.length !== bn.length) throw new Error('Danach stimmte die Zahl der Folien nicht - nichts geändert.');
@@ -952,6 +1003,15 @@
     }
     var p = pruefen(neu, ba.length);
     if (!p.gut) throw new Error('Danach stimmte der Quelltext nicht (' + p.grund + ') - nichts geändert.');
+    // Zweites Netz (sicherheits-pruefer, 0.6.7, M1): Es gibt keinen Diff -
+    // also darf sich ausserhalb der Zeichenketten nichts aendern
+    if (geruest(alt, a) !== geruest(neu, n)) {
+      throw new Error('Danach hätte sich Code der Folie geändert, nicht nur Text - nichts geändert.');
+    }
+    // Und die Datei muss sich lesen lassen (ein Wagenruecklauf in einer
+    // Zeichenkette machte die Seite weiss, N1). Geparst, nicht ausgefuehrt.
+    try { new Function(neu); }
+    catch (e) { throw new Error('Danach wäre der Quelltext ungültig (' + (e && e.message || e) + ') - nichts geändert.'); }
   }
 
   /** Ob ein Element greifbar ist: null oder ein Satz, warum nicht. */
@@ -994,7 +1054,7 @@
     // des Nachbarn - statt angeklebt an ihn
     var vorLit = p < k.html.length ? k.lits[k.karte[p].lit] : null;
     var nachLit = p > 0 ? k.lits[k.karte[p - 1].lit] : null;
-    var eigen = function (lit) { return lit.q + maskieren(stueck, lit.q).replace(/\n/g, '\\n') + lit.q; };
+    var eigen = function (lit) { return lit.q + zeilenfest(maskieren(stueck, lit.q)) + lit.q; };
     var zeilenAnfang = function (lit) { return text.lastIndexOf('\n', lit.s - 1) + 1; };
     // An der Grenze zweier Zeichenketten passen beide - „danach“ richtet sich
     // nach dem Ziel davor, „davor“ nach dem Ziel danach
@@ -1021,7 +1081,7 @@
     aenderungen.forEach(function (x) {
       if (stelle > x.von && stelle < x.bis) throw new Error('Diese Stelle lässt sich nicht sicher treffen - über den Chat geht es.');
     });
-    aenderungen.push(einfuegen || { von: stelle, bis: stelle, neu: maskieren(stueck, q).replace(/\n/g, '\\n') });
+    aenderungen.push(einfuegen || { von: stelle, bis: stelle, neu: zeilenfest(maskieren(stueck, q)) });
     var neu = anwendenAuf(text, aenderungen);
     elementPruefen(text, neu, folieNr);
     return neu;

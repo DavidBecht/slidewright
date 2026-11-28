@@ -1,6 +1,17 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.7 — 28. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+- Entfernen und Verschieben greifen keine Schablonen und keine
+  Zeichenketten hinter einem `/` mehr an, und eine Selbstprüfung stellt
+  sicher, dass sich nur Text ändert, nie Code.
+- Ziehen in der Vorschau fragt im Werkstattfenster nach, bevor es
+  schreibt — eine Folie kann so nicht selbst umsortieren.
+- Entfernen nennt beim ersten Klick, was wegfällt.
+- Ein Wagenrücklauf im Text macht beim Verschieben die Seite nicht mehr
+  weiß; sehr große Folien frieren die Auswahl nicht mehr ein.
 
 ### Neu: Elemente entfernen und verschieben
 

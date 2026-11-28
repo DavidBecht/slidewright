@@ -583,6 +583,7 @@
   }
 
   document.addEventListener('pointerdown', function (e) {
+    klickSchlucken = false;          // ein Loslassen ausserhalb soll keinen spaeteren Klick schlucken
     if (!wahlmodus || !gewaehltEl || e.button !== 0 || !gewaehltEl.contains(e.target)) return;
     zug = { el: gewaehltEl, x: e.clientX, y: e.clientY, aktiv: false, ziel: null, wo: null };
   }, true);
