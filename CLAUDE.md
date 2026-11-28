@@ -198,6 +198,12 @@ ein abgeleitetes Werk, und niemand würde ihn anfassen.
 - **Kein Dienst.** Veröffentlichen heißt: an einen Ort, der dem Nutzer
   gehört — GitHub Pages, Schulserver, USB-Stick. Nichts im Code darf einen
   Server von uns voraussetzen, und es wird nichts gezählt.
+- **Das eigene Protokoll ist keine Zählung** (Nutzer, 28. November 2026).
+  Die Werkstatt schreibt ein Protokoll im Benutzerordner — für den, der
+  sie benutzt, und für uns nur, wenn er es selbst weitergibt. Es geht
+  nirgends hin, es gibt keinen Dienst, der es sammelt, und es ist
+  abschaltbar. Was oben „keine Nutzungszahlen“ heißt, bleibt: Nichts
+  wird für uns gezählt.
 - **Keine Beitragsvereinbarung nötig.** Es gibt nichts umzulizenzieren, also
   braucht ein Patch keinen Papierkram. Eine Hürde weniger.
 
@@ -1069,7 +1075,7 @@ Bevor etwas als fertig gilt:
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
   `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
-  `pruefe_lesen.py`, `pruefe_ablage.py` und
+  `pruefe_lesen.py`, `pruefe_ablage.py`, `pruefe_protokoll.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -1635,6 +1641,39 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   sich ändert. Geprüft in `pruefe_ki.py`, `pruefe_werkstatt.py`,
   `pruefe_ki_abo.py` (über MCP und Dateien bis zurück) und
   `pruefe_ki_oberflaeche.py` (echter Probelauf, echtes PNG zum Modell).
+- **Ein Protokoll, um Fehler zu finden und Nutzung abzulesen** (Nutzer,
+  28. November 2026: „was machen user am liebsten … welche ui elemente
+  nicht oder oft verwendet werden“). `host/lokal/protokoll.py` schreibt
+  je Tag `%APPDATA%\Slidewright\protokoll\JJJJ-MM-TT.jsonl`; was älter
+  als 30 Tage ist, löscht der Start (nur Dateien mit genau diesem Namen),
+  je Tag höchstens 5 MB. Von Haus aus an, abschaltbar in den
+  Einstellungen (`protokoll` in `einstellungen.json`). **Es verlässt den
+  Rechner nie.** Darin: Start und Ende (Fassung, Weg, Grund), jede Runde
+  (Weg, Bau ja/nein, Dauer, Token, gelesene Zeichen, Lesevorgänge,
+  Ausprobieren, Antwortart, mit CSS, Fehlerart), Probeläufe,
+  Schreibvorgänge (Ziel, Grund), Fehlerantworten des Dienstes
+  (Endpunkt, Code), Ausnahmen (Typ, Stapel nur Dateiname:Zeile); aus der
+  Oberfläche (`werkstatt/ui/protokoll.js`, `POST /api/protokoll`): Klicks
+  auf Bedienelemente nach id, Tastenkürzel mit Strg/Alt, JS-Fehler,
+  schlechte Meldungen, Karten (Vorschlag, übernommen, verworfen,
+  abgelehnt), Bauten. **Nie darin**: Prompt, Antwort, Folientext,
+  Dateiinhalt, Dateinamen und Pfade aus dem Projekt, Token, Schlüssel.
+  Das hängt nicht an der Sorgfalt jedes Aufrufers, sondern an der Pforte
+  `bereinigt`: feste Arten, Felder nur Zahl, Wahrheitswert oder Kennung
+  (`[a-z0-9_.>:-]`), Freitext nur in benannten Feldern und dann durch
+  `entschaerfen` (Pfade, Dateinamen, Schlüssel, Mail, lokale Adressen und
+  alles in Anführungszeichen ersetzt). Die Oberfläche darf nur ihre
+  Arten schicken — kein untergeschobenes `start` oder `runde`.
+  Auswerten: `python werkzeug/protokoll_auswerten.py` (`--ordner`,
+  `--tage`, `--json`) — Fehler gruppiert, Runden je Weg mit Median von
+  Dauer und Token, Anteil übernommener Vorschläge, Bauten, Klicks und
+  Tasten nach Häufigkeit, **und jeder Knopf mit id aus `index.html` und
+  `huelle.html`, der nie gedrückt wurde**. Geprüft in
+  `pruefe_protokoll.py` (Ränder von `entschaerfen` und `bereinigt`, 30
+  Tage, voller Tag, nie werfen), `pruefe_dienst.py` (Token, abschalten,
+  nichts Untergeschobenes) und `pruefe_ki_oberflaeche.py` (ein ganzer
+  Lauf: Klicks, Karten, Runden stehen darin — Projektpfad, Token,
+  Schlüssel, Wunsch und Folientext nicht).
 - **Das Modell darf neue Klassen an `eigen.css` hängen** (Nutzer, 28.
   November 2026, nach dem Vergleich mit Claude Code: dort löste eine
   eigene Spaltenaufteilung, was Slidewright mit kleinerer Schrift löste).

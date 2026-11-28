@@ -245,9 +245,42 @@ def main():
         g = json.loads(roh) if code == 200 else {}
         pruefe("je Anfrage setzen, je Bau bleibt", (g.get("lesen_anfrage"), g.get("lesen_bau")), (5000, None))
         d.ruf("/api/einstellungen", daten=json.dumps({"lesen_bau": 600000}))
+        g = json.loads(d.ruf("/api/einstellungen")[1])
         pruefe("je Bau setzen, je Anfrage bleibt",
-               json.loads(d.ruf("/api/einstellungen")[1]), {"lesen_anfrage": 5000, "lesen_bau": 600000,
-                                                            "min": 1000, "max": 10000000})
+               {k: g.get(k) for k in ("lesen_anfrage", "lesen_bau", "min", "max")},
+               {"lesen_anfrage": 5000, "lesen_bau": 600000, "min": 1000, "max": 10000000})
+
+        print("== Das Protokoll (28. November 2026)")
+        pordner = g.get("protokoll_ordner") or ""
+        pruefe("von Haus aus an, 30 Tage, im Benutzerordner",
+               (g.get("protokoll"), g.get("protokoll_tage"), pordner.startswith(profil)), (True, 30, True))
+        heute = os.path.join(pordner, __import__("datetime").date.today().isoformat() + ".jsonl")
+
+        def protokoll_text():
+            return io.open(heute, encoding="utf-8").read() if os.path.isfile(heute) else ""
+        pruefe("der Start steht darin", '"art":"start"' in protokoll_text(), True)
+        pruefe("ohne Token: nichts genommen",
+               d.ruf("/api/protokoll", token=False, daten=json.dumps({"ereignisse": [{"art": "klick", "ziel": "x9"}]}))[0],
+               403)
+        pruefe("mit Token: genommen",
+               d.ruf("/api/protokoll", daten=json.dumps({"ereignisse": [{"art": "klick", "ziel": "b-dienstprobe"},
+                                                                       {"art": "start", "version": "gefaelscht"}]}))[0],
+               204)
+        pruefe("... der Klick steht darin, der untergeschobene Start nicht",
+               ('"ziel":"b-dienstprobe"' in protokoll_text(), "gefaelscht" in protokoll_text()), (True, False))
+        pruefe("kein JSON: 400", d.ruf("/api/protokoll", daten="kaputt")[0], 400)
+        pruefe("ein Fehler des Dienstes steht darin, ohne Adresse und Token",
+               '"art":"http_fehler"' in protokoll_text() and d.token not in protokoll_text(), True)
+        pruefe("protokoll als Text: abgelehnt", d.ruf("/api/einstellungen", daten=json.dumps({"protokoll": "ja"}))[0], 400)
+        g = json.loads(d.ruf("/api/einstellungen", daten=json.dumps({"protokoll": False}))[1])
+        pruefe("abschalten", g.get("protokoll"), False)
+        protokoll_vorher = protokoll_text()
+        d.ruf("/api/protokoll", daten=json.dumps({"ereignisse": [{"art": "klick", "ziel": "b-nachher"}]}))
+        pruefe("... danach kommt nichts mehr dazu", protokoll_text(), protokoll_vorher)
+        pruefe("... und es ist gemerkt", json.load(io.open(os.path.join(profil, "Slidewright", "einstellungen.json"),
+                                                           encoding="utf-8")).get("protokoll"), False)
+        pruefe("wieder an", json.loads(d.ruf("/api/einstellungen", daten=json.dumps({"protokoll": True}))[1])
+               .get("protokoll"), True)
         for unsinn in ({"lesen_anfrage": 999}, {"lesen_anfrage": 10000001}, {"lesen_anfrage": "5000"},
                        {"lesen_anfrage": True}, {"lesen_anfrage": 5000.5}, {"andere": 1}, {}, []):
             pruefe("Unsinn abgelehnt: %s" % json.dumps(unsinn),

@@ -2,6 +2,25 @@
 
 ## Unveröffentlicht
 
+### Neu: Das Modell darf eigene Klassen für eine Folie anlegen
+
+Braucht eine Folie eine Anordnung, die es noch nicht gibt (eigene
+Spalten, eine Breite, ein Abstand), schlägt das Modell neue Klassen für
+`eigen.css` mit vor — auf der Karte als eigener Abschnitt, im Probelauf
+schon wirksam, beim Übernehmen angehängt (mit Schnappschuss). Bestehende
+Regeln ändert es nie, und jede neue Klasse gilt nur für diese Folie.
+Pixelpositionen (`position: absolute`, `top`/`left`, `transform`) sind
+gesperrt — vorher wurde in solchen Fällen nur die Schrift kleiner.
+
+### Neu: Ein Protokoll, nur auf diesem Rechner
+
+Die Werkstatt schreibt mit, was passiert — Knöpfe, Runden, Dauer, Token,
+Fehler —, je Tag eine Datei im Benutzerordner, nach 30 Tagen gelöscht.
+Kein Folientext, kein Prompt, keine Pfade aus dem Projekt, und es wird
+nirgends hingeschickt. Abschaltbar in den Einstellungen;
+`python werkzeug/protokoll_auswerten.py` sagt, welche Fehler auftraten
+und welche Knöpfe nie benutzt werden.
+
 ### Neu: Das Modell sieht seine Folie, bevor es antwortet
 
 Das Modell kann einen Entwurf **ausprobieren**: Die Werkstatt zeichnet ihn

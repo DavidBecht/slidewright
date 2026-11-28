@@ -238,6 +238,20 @@
       return api('einstellungen').then(alsJson);
     },
 
+    /** Ereignisse fuers Protokoll im Benutzerordner (protokoll.py) - es
+        verlaesst den Rechner nie. beimGehen: per sendBeacon, damit es beim
+        Schliessen noch ankommt. */
+    protokoll: function (liste, beimGehen) {
+      var rumpf = JSON.stringify({ ereignisse: liste });
+      var adresse = '/api/protokoll?vortrag=' + encodeURIComponent(vortrag) + '&t=' + encodeURIComponent(token);
+      if (beimGehen && navigator.sendBeacon) {
+        navigator.sendBeacon(adresse, new Blob([rumpf], { type: 'application/json' }));
+        return Promise.resolve();
+      }
+      return fetch(adresse, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                              body: rumpf }).then(function () {}, function () {});
+    },
+
     einstellungenSetzen: function (daten) {
       return api('einstellungen', '', {
         method: 'POST',

@@ -1298,6 +1298,37 @@ def main():
 
             gleich("keine Ausnahme in der Werkstatt",
                    [a for a in b.ausnahmen if "gibtsNicht" not in a and "probe=" not in a], [])
+
+            print("== Das Protokoll im Benutzerordner (28. November 2026)")
+            token = b.js("new URLSearchParams(location.search).get('t')")
+            b.js("PROTOKOLL.jetzt()")
+            b.ruhe(1.5)
+            pordner = os.path.join(welt.ordner, "profil", "Slidewright", "protokoll")
+            roh = "".join(io.open(os.path.join(pordner, n), encoding="utf-8").read()
+                          for n in sorted(os.listdir(pordner))) if os.path.isdir(pordner) else ""
+            ev = [json.loads(z) for z in roh.splitlines() if z.strip()]
+            arten = {e["art"] for e in ev}
+            pruefe("es gibt ein Protokoll, mit Start, Runden, Probelaeufen, Schreiben",
+                   {"start", "runde", "probelauf", "schreiben"} <= arten, sorted(arten))
+            pruefe("... und Ereignisse der Oberflaeche: Klicks und Karten", {"klick", "karte"} <= arten, sorted(arten))
+            pruefe("ein Klick auf Senden steht darin",
+                   any(e["art"] == "klick" and e.get("ziel") == "b-chat" for e in ev))
+            pruefe("ein uebernommener Vorschlag steht darin",
+                   any(e["art"] == "karte" and e.get("ergebnis") == "uebernommen" for e in ev))
+            pruefe("eine Runde mit Weg, Dauer und Token",
+                   any(e["art"] == "runde" and e.get("weg") == "api" and "dauer" in e and e.get("token_ein")
+                       for e in ev))
+            for name, geheim in (("der Projektpfad", welt.ordner), ("der Projektpfad (klein)", welt.ordner.lower()),
+                                 ("der Token", token), ("der Schluessel", "sk-ant-pruefe-"),
+                                 ("ein Wunsch an das Modell", "Kuerze die Einleitung"),
+                                 ("Text einer Folie", "Drei Karten tragen die meisten Folien")):
+                pruefe("nicht im Protokoll: " + name, bool(geheim) and geheim not in roh and
+                       geheim.replace("\\", "\\\\") not in roh)
+            sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
+            import protokoll_auswerten as AW
+            erg = AW.auswerten(AW.lesen(pordner, 30)[0])
+            pruefe("die Auswertung liest es: Runden, Klicks, nie gedrueckte Knoepfe",
+                   erg["runden"]["alle"]["anzahl"] > 0 and erg["klicks"] and "b-chat" not in erg["knoepfe_nie"])
     finally:
         dienst.kill()
         lauscher.srv.shutdown()

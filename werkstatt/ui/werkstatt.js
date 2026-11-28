@@ -45,7 +45,14 @@
   /* -------------------------------------------------------------- Meldungen */
 
   var meldeUhr = null;
+  function protokoll(art, felder) {
+    if (window.PROTOKOLL) PROTOKOLL.ereignis(Object.assign({ art: art }, felder || {}));
+  }
+
   function melden(text, art) {
+    // Was schiefgeht, ins Protokoll - das Gehaeuse entschaerft den Text
+    // (Pfade, Zitiertes); gute Meldungen nicht
+    if (art === 'schlecht' || art === 'warn') protokoll('meldung', { stufe: art, nachricht: String(text) });
     var m = E('meldung');
     m.textContent = text;
     m.className = 'da ' + (art || '');
@@ -1594,6 +1601,12 @@
       E('grenze-' + z[0]).value = w || z[2];
       E('grenze-' + z[0]).disabled = !E('grenze-' + z[0] + '-an').checked;
     });
+    var mitProtokoll = typeof lesenGrenzen.protokoll === 'boolean';
+    E('protokollzeile').hidden = E('protokollhinweis').hidden = !mitProtokoll;
+    if (mitProtokoll) {
+      E('protokoll-an').checked = lesenGrenzen.protokoll;
+      E('protokollort').textContent = lesenGrenzen.protokoll_ordner ? ' Ort: ' + lesenGrenzen.protokoll_ordner : '';
+    }
     E('grenze-anfrage-an').focus();
   }
 
@@ -1609,6 +1622,7 @@
       neu[z[1]] = w;
     });
     if (fehler) { melden(fehler, 'schlecht'); return; }
+    if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
     HOST.einstellungenSetzen(neu).then(function (g) {
       lesenGrenzen = g;
       einstellfeld(false);
@@ -2054,6 +2068,9 @@
       aendern will - der Unterschied, der Befund aus dem versteckten
       iframe und die zwei Knoepfe. Kein Fliesstext, der nur erzaehlt. */
   function karteZeigen(g, r, lage, runde) {
+    protokoll('karte', { ergebnis: g.fehler ? 'abgelehnt' : g.aendert ? 'vorschlag' : 'nichts',
+                         aenderung: g.art || null, css: !!g.css,
+                         ausprobiert: (r.gelesen || []).filter(function (e) { return e.art === 'ausprobiert'; }).length });
     var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
     if (leer) leer.remove();
     var k = document.createElement('div');
@@ -2155,6 +2172,7 @@
       };
       nein.addEventListener('click', function () {
         if (runde) { runde.ergebnis = 'verworfen'; chatSpeichern(); }
+        protokoll('karte', { ergebnis: 'verworfen', aenderung: g.art, css: !!g.css });
         erledigt('Verworfen.');
       });
       ja.addEventListener('click', function () {
@@ -2177,6 +2195,8 @@
         }).then(function (ok) {
           if (ok) {
             if (runde) runde.ergebnis = 'übernommen';
+            protokoll('karte', { ergebnis: 'uebernommen', aenderung: g.art, css: !!g.css,
+                                 zeilen: g.diff.filter(function (z) { return z.art !== ' '; }).length });
             // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
             var nr = lage.folieNr;
             if (g.art === 'einfuegen') {
@@ -3567,6 +3587,7 @@
       return;
     }
     E('chateingabe').value = '';
+    protokoll('bau', { schritt: 'start' });
     chatSagen('ich', 'Ganzer Vortrag · ' + wunsch);
     // „15 Minuten“, „45 min“, „1 Stunde“ im Wunsch: das ist die Dauer
     var m = /(\d{1,3})\s*(min\b|minuten|stunden?|h\b)/i.exec(wunsch);
@@ -3717,6 +3738,13 @@
         if (laufend) return;
         bau.laeuft = false;
         bauLaeuft(false);
+        protokoll('bau', {
+          schritt: bau.abbruch ? 'abgebrochen' : bau.stopp ? 'angehalten' : 'fertig',
+          folien: bau.folien.length,
+          fertig: bau.folien.filter(function (x) { return x.status === 'fertig'; }).length,
+          befund: bau.folien.filter(function (x) { return x.status === 'fertig' && x.befund; }).length,
+          gescheitert: bau.folien.filter(function (x) { return x.status === 'fehler'; }).length
+        });
         bau.kopf.textContent = bau.abbruch ? 'Bau angehalten: ' + bau.abbruch +
             ' Was fertig ist, bleibt - „Weiter bauen“ macht bei den offenen Folien weiter.' :
           bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
@@ -4031,6 +4059,7 @@
   }
 
   function alleUebernehmen() {
+    protokoll('bau', { schritt: 'uebernehmen', folien: bau && bau.folien ? bau.folien.length : null });
     var gewaehlt = bau.folien.filter(function (f) { return f.status === 'fertig'; });
     // Jedes Objekt noch einmal durch die Pruefung - auch eines, das aus
     // einem Zwischenstand kommt, den jemand mitgeliefert haben kann

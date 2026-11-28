@@ -16,6 +16,19 @@
   'use strict';
 
   var token = new URLSearchParams(location.search).get('t') || '';
+
+  // Fuer protokoll.js: was in der Huelle geklickt wird (Reiter), ins
+  // Protokoll im Benutzerordner - nie aus dem Rechner hinaus
+  window.HUELLE_PROTOKOLL = function (liste, beimGehen) {
+    var rumpf = JSON.stringify({ ereignisse: liste });
+    var adresse = '/api/protokoll?t=' + encodeURIComponent(token);
+    if (beimGehen && navigator.sendBeacon) {
+      navigator.sendBeacon(adresse, new Blob([rumpf], { type: 'application/json' }));
+      return;
+    }
+    fetch(adresse, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: rumpf })
+      .catch(function () { /* dann eben nicht */ });
+  };
   var reiter = [];          // {kennung, name, rel, adresse, rahmen, zustand, fragt}
   var aktiv = null;
   var start = null;         // der Rahmen der Startseite, solange kein Vortrag offen ist
