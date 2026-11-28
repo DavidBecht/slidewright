@@ -1631,7 +1631,8 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   bzw. beim Bau der Satz, mit `PROBE_MARKE` an der Stelle der Folie);
   `werkstatt.probierer` setzt den Entwurf ein, legt eine Probe ab, lässt
   sie im Probelauf laufen (Chrome ohne Netz) und gibt Befund und **PNG**
-  zurück — höchstens 3-mal je Runde, Zahlen aus dem Befund als Zahlen.
+  zurück — höchstens 5-mal je Runde (bis 28.11. 3-mal: zu wenig, um nach
+  einer CSS-Änderung noch einmal nachzusehen), Zahlen aus dem Befund als Zahlen.
   API-Weg: Bild-Block im `tool_result`. Abo-Weg: `lesen_mcp.py
   --probieren <Ordner der Runde>` legt die Anfrage als Datei ab,
   `ki_abo._probieren_bedienen` antwortet daneben — kein Token, kein Port.

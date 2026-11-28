@@ -450,11 +450,11 @@ def main():
             pruefe("das Bild ohne data:-Vorspann", bild, "QUJD")
             pruefe("ein Ereignis fuer die Leseliste, ohne Zeichen", (ereignisse[-1]["art"], ereignisse[-1]["zeichen"]),
                    ("ausprobiert", 0))
-            pr({"folie": "{}"})
-            pr({"folie": "{}"})
+            for _ in range(W.AUSPROBIEREN_MAX - 1):
+                pr({"folie": "{}"})
             text, bild = pr({"folie": "{}"})
-            pruefe("hoechstens dreimal je Runde", (text.startswith("Nicht ausprobiert"), bild, len(gesehen)),
-                   (True, None, 3))
+            pruefe("hoechstens AUSPROBIEREN_MAX (5) je Runde",
+                   (text.startswith("Nicht ausprobiert"), bild, len(gesehen), W.AUSPROBIEREN_MAX), (True, None, 5, 5))
             pruefe("... und das steht als abgelehnt in der Liste", ereignisse[-1]["art"], "abgelehnt")
             pr2 = W.probierer("kenn", M, 1, ereignisse.append, halt)
             pruefe("ohne folie: nicht ausprobiert", pr2({})[0].startswith("Nicht ausprobiert"), True)

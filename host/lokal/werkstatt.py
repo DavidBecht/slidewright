@@ -626,7 +626,7 @@ def runde_erlaubt(daten, kennung):
 # Probelauf laufen (abgeschottet, ohne Netz). Zurueck gehen Befund und Bild.
 # Geschrieben wird nichts.
 PROBE_MARKE = "/*__slidewright_probe__*/null"
-AUSPROBIEREN_MAX = 3
+AUSPROBIEREN_MAX = 5      # 3 reichten im Vergleich nicht, um die CSS-Fassung noch anzusehen
 
 
 def _zahl(x):
@@ -681,7 +681,9 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
         entwurf = eingabe.get("folie")
         if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
             return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
-        anhang = eingabe.get("css") or ""
+        anhang = eingabe.get("css")
+        if not isinstance(anhang, str):          # Zahl, Liste: wie keins (sicherheits-pruefer, N5)
+            anhang = ""
         css = None
         if anhang.strip() and eigen is not None:
             # Dieselbe Pruefung wie beim Schreiben - lieber jetzt sagen

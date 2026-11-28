@@ -31,7 +31,8 @@ REGELN_MAX = 15
 _KLASSE = r"\.[a-z][a-z0-9-]{0,40}"
 _ZUSTAND = r"(?::(?:hover|focus|first-child|last-child|nth-child\((?:\d{1,3}|odd|even)\)))?"
 _TEIL = "(?:%s)+%s" % (_KLASSE, _ZUSTAND)
-SELEKTOR = re.compile(r"^%s(?:\s*[>+~]\s*%s|\s+%s){0,4}$" % (_TEIL, _TEIL, _TEIL))
+# Kein + und ~: alle Folien sind Geschwister - ".neu ~ .folie" traefe jede spaetere (sicherheits-pruefer, M1)
+SELEKTOR = re.compile(r"^%s(?:\s*>\s*%s|\s+%s){0,4}$" % (_TEIL, _TEIL, _TEIL))
 REGEL = re.compile(r"([^{}]{1,400})\{([^{}]{0,1500})\}")
 FUNKTIONEN = {"var", "calc", "minmax", "repeat", "min", "max", "clamp", "fit-content"}
 VERBOTEN = {"top", "left", "right", "bottom", "inset", "inset-block", "inset-inline",

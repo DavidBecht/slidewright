@@ -211,8 +211,11 @@ def stapel(fehler=None):
 def ausnahme(ort, fehler):
     """Eine Ausnahme, die niemand erwartet hat: Typ, entschaerfte Meldung,
     Stapel ohne Pfade."""
-    return ereignis("ausnahme", ort=ort, typ=type(fehler).__name__.lower(),
-                    nachricht=str(fehler), stapel=stapel(fehler))
+    try:                                   # nie werfen - sonst stirbt die Runde (N8)
+        return ereignis("ausnahme", ort=ort, typ=type(fehler).__name__.lower(),
+                        nachricht=str(fehler), stapel=stapel(fehler))
+    except Exception:                      # noqa: BLE001
+        return False
 
 
 def aus_oberflaeche(liste):

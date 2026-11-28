@@ -26,7 +26,7 @@ und welche Knöpfe nie benutzt werden.
 Das Modell kann einen Entwurf **ausprobieren**: Die Werkstatt zeichnet ihn
 auf der echten Bühne und gibt ihm das Bild und den Befund zurück
 (läuft hinaus, ragt in Titel oder Fußzeile, Fehler). Es bessert nach,
-bevor ein Vorschlag zu dir kommt — höchstens dreimal je Anfrage, beim
+bevor ein Vorschlag zu dir kommt — höchstens fünfmal je Anfrage, beim
 Bauen eines ganzen Vortrags je Folie. Geschrieben wird dabei nichts; jedes
 Ausprobieren steht in der Liste der Runde.
 
