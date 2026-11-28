@@ -504,7 +504,9 @@ def runde_starten(daten, kennung):
                 ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
                             % EREIGNISSE_MAX}
         except (K.AnfrageFehler, K.KiFehler) as e:
-            ergebnis = {"ok": False, "fehler": str(e)}
+            # Die Art sagt der Oberflaeche, ob ein Bau anhalten soll (Limit,
+            # Anmeldung) oder ob es gleich noch einmal geht (Verbindung)
+            ergebnis = {"ok": False, "fehler": str(e), "art": getattr(e, "art", None)}
         except Exception as e:                  # noqa: BLE001
             ergebnis = {"ok": False, "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__}
         with r["bescheid"]:
@@ -1785,7 +1787,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except K.AnfrageFehler as e:
             return self._json({"ok": False, "fehler": str(e)})
         except K.KiFehler as e:
-            return self._json({"ok": False, "fehler": str(e)})
+            return self._json({"ok": False, "fehler": str(e), "art": getattr(e, "art", None)})
         except Exception as e:
             # Unerwartet - Art nennen, Inhalt nicht. Der Text einer fremden
             # Ausnahme koennte mehr verraten, als hier stehen soll.

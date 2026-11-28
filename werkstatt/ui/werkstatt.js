@@ -1600,8 +1600,23 @@
         stopp.textContent = 'Wird angehalten …';
         HOST.kiStopp(s.runde).catch(function () { /* dann eben nicht */ });
       });
+      // Ein Aussetzer beim Nachfragen (Fenster kurz eingefroren, Dienst
+      // beschaeftigt) gibt die Runde nicht verloren: Sie laeuft im Dienst
+      // weiter und hielte sonst einen der drei Plaetze besetzt
+      var aussetzer = 0;
       return (function nachfragen() {
-        return HOST.kiRundeStand(s.runde, gesehen.length).then(function (st) {
+        return HOST.kiRundeStand(s.runde, gesehen.length).catch(function (e) {
+          aussetzer++;
+          if (aussetzer > 5) {
+            HOST.kiStopp(s.runde).catch(function () { /* dann eben nicht */ });
+            return { fertig: true, ereignisse: [], ergebnis: { ok: false, art: 'verbindung',
+              fehler: 'Die Verbindung zur Werkstatt riss ab (' + String(e && e.message || e).slice(0, 80) + ').' } };
+          }
+          return new Promise(function (ok) { setTimeout(ok, 1000 * aussetzer); }).then(function () {
+            return { ereignisse: [], fertig: false, aussetzer: true };
+          });
+        }).then(function (st) {
+          if (!st.aussetzer) aussetzer = 0;
           (st.ereignisse || []).forEach(function (e) {
             gesehen.push(e);
             var zeile = leseZeile(e);
@@ -1621,6 +1636,26 @@
         });
       })();
     });
+  }
+
+  /* Was ein Fehler des Modellwegs bedeutet (Nutzer, 28. November 2026:
+     Re-Login, Wochen- und Tageslimit, Verbindungsabbrueche). Die Art kommt
+     aus dem Gehaeuse (KiFehler.art). Dauerhaft: Ein Bau haelt an, die
+     uebrigen Folien bleiben offen - vorher scheiterte jede uebrige Folie
+     zweimal am selben Grund, und die Karte sagte „Fertig gebaut“.
+     Voruebergehend: gleich noch einmal, ohne den Grund dem Modell als
+     <bisher> unterzuschieben - es hat nichts falsch gemacht. */
+  var ART_DAUERHAFT = { anmeldung: 1, schluessel: 1, guthaben: 1, limit: 1 };
+  var ART_GLEICH = { verbindung: 1, ueberlastet: 1, drossel: 1 };
+  var GLEICH_PAUSEN = [5000, 15000, 30000];
+
+  /** Nach einem Fehler: den Stand neu holen und das Blatt oeffnen, mit dem
+      man ihn behebt (Anmelden, Schluessel). */
+  function kiFehlerFolgen(r) {
+    if (!r || !r.art || !ART_DAUERHAFT[r.art]) return;
+    kiLaden();
+    if (r.art === 'anmeldung' && kannAbo()) abofeld(true);
+    else if (r.art === 'schluessel' || r.art === 'guthaben') schluesselfeld(true);
   }
 
   /** Warum gerade nicht gesendet werden kann - oder null. */
@@ -1852,6 +1887,7 @@
         if (!r.ok) {
           var f = chatSagen('es', r.fehler || 'Unbekannter Fehler.');
           f.classList.add('fehler');
+          kiFehlerFolgen(r);
           // Auch bei Abbruch: was bis dahin gelesen wurde, bleibt sichtbar
           if (r.gelesen && r.gelesen.length) f.appendChild(leselisteKarte(r.gelesen));
           return;
@@ -3376,7 +3412,12 @@
       warte.remove();
       bauLaeuft(false);
       bau.gliederungStand = { gelesen: r.gelesen || [], nutzung: nutzungDazu(null, r.nutzung), ms: Date.now() - t0 };
-      if (!r.ok) { bau.kopf.textContent = 'Keine Gliederung: ' + (r.fehler || 'unbekannter Fehler'); bau.laeuft = false; return; }
+      if (!r.ok) {
+        bau.kopf.textContent = 'Keine Gliederung: ' + (r.fehler || 'unbekannter Fehler');
+        bau.laeuft = false;
+        kiFehlerFolgen(r);
+        return;
+      }
       var g = BAU.gliederungPruefen(r.antwort, r.gelesen || []);
       if (r.gelesen && r.gelesen.length) bau.lauf.appendChild(leselisteKarte(r.gelesen));
       if (g.fehler || g.leer) {
@@ -3479,6 +3520,7 @@
     if (hindernis) { melden(hindernis, 'schlecht'); return; }
     bau.laeuft = true;
     bau.stopp = false;
+    bau.abbruch = null;
     bauLaeuft(true);
     bauUebersicht();
     var offen = bau.folien.map(function (f, i) { return i; })
@@ -3503,7 +3545,9 @@
         if (laufend) return;
         bau.laeuft = false;
         bauLaeuft(false);
-        bau.kopf.textContent = bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
+        bau.kopf.textContent = bau.abbruch ? 'Bau angehalten: ' + bau.abbruch +
+            ' Was fertig ist, bleibt - „Weiter bauen“ macht bei den offenen Folien weiter.' :
+          bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
           'Fertig gebaut. Durchblättern, einzelne neu machen oder weglassen - dann übernehmen.';
         bauUebersicht();
         return;
@@ -3519,6 +3563,25 @@
   }
 
   var BAU_ZUGLEICH = 3;
+
+  /** Ein Grund, an dem jede weitere Folie scheitern wuerde (Limit,
+      Anmeldung, Guthaben, dauerhaft keine Verbindung): Der Bau haelt an,
+      diese Folie und alle uebrigen bleiben offen - nach dem Anmelden oder
+      wenn das Limit wieder frei ist, baut „Weiter bauen“ genau dort weiter. */
+  function bauAbbrechen(f, r) {
+    f.status = 'offen';
+    f.befund = '';
+    if (!bau.abbruch) {
+      bau.abbruch = r.fehler || 'Unbekannter Fehler.';
+      kiFehlerFolgen(r);
+    }
+    bau.stopp = true;
+    // Die anderen laufenden Folien anhalten - sie scheiterten sonst am selben Grund
+    Array.prototype.forEach.call(bau.lauf.querySelectorAll('.wartet .stopp'), function (k) {
+      if (!k.disabled) k.click();
+    });
+    return null;
+  }
 
   /** Welche Folien gerade gebaut werden - für die Kopfzeile der Karte. */
   function bauKopfLaufend() {
@@ -3558,7 +3621,29 @@
       f.gelesen = (f.gelesen || []).concat(r.gelesen || []);
       f.nutzung = nutzungDazu(f.nutzung, r.nutzung);
       f.ms = (f.ms || 0) + (Date.now() - t0);
+      if (!r.ok && (r.art === 'angehalten' || (bau.stopp && /Angehalten/.test(r.fehler || '')))) {
+        f.status = 'offen';                      // angehalten ist nicht gescheitert
+        return null;
+      }
+      if (!r.ok && ART_DAUERHAFT[r.art]) return bauAbbrechen(f, r);
+      if (!r.ok && ART_GLEICH[r.art] && !bau.stopp) {
+        f.wiederholt = (f.wiederholt || 0) + 1;
+        if (f.wiederholt > GLEICH_PAUSEN.length) {
+          return bauAbbrechen(f, { fehler: r.fehler + ' (' + GLEICH_PAUSEN.length + '-mal neu versucht)',
+                                   art: r.art });
+        }
+        var pause = GLEICH_PAUSEN[f.wiederholt - 1];
+        var pw = bau.lauf.appendChild(el('div', 'wartet'));
+        pw.appendChild(el('div', 'wartetitel', 'Folie ' + (i + 1) + ': ' + r.fehler + ' Neuer Versuch in ' +
+                          (pause / 1000) + ' s …'));
+        return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () {
+          pw.remove();
+          if (bau.stopp) { f.status = 'offen'; return null; }
+          return folieBauen(i, versuch, bisher);
+        });
+      }
       if (!r.ok) return fehlschlag(r.fehler || 'Keine Antwort.');
+      delete f.wiederholt;
       var p = BAU.foliePruefen(r.antwort, { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
                                            gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });

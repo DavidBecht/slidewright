@@ -123,6 +123,23 @@ if fall == "nicht_angemeldet":
     ergebnis.update(is_error=True, subtype="success", result="Not logged in - Please run /login")
 if fall == "limit":
     ergebnis.update(is_error=True, result="Claude AI usage limit reached|1795453200")
+# Echte Saetze von Claude Code (Nutzer, 28.11.: Re-Login, Wochen- und
+# Tageslimit, Verbindungsabbrueche)
+FEHLERTEXTE = {
+    "abgelaufen": "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+    "ungueltig": "Invalid API key \u00b7 Please run /login",
+    "woche": "Weekly limit reached \u2219 resets Mon 9am",
+    "fuenf": "5-hour limit reached \u00b7 resets 3pm (Europe/Vienna)",
+    "ueberlastet": 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+    "netz": "API Error: Connection error.",
+    "drossel": 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
+}
+if fall in FEHLERTEXTE:
+    ergebnis.update(is_error=True, result=FEHLERTEXTE[fall])
+if fall == "login_stderr":
+    sys.stderr.write("Invalid API key \u00b7 Please run /login\n"); sys.exit(1)
+if fall == "limit_zeile":
+    sys.stdout.write("Claude AI usage limit reached|1795453200\n"); sys.stdout.flush(); sys.exit(1)
 if fall == "kein_json":
     ergebnis.pop("structured_output"); ergebnis["result"] = "Hallo, gerne!"
 if fall == "abgelehnt":
@@ -149,12 +166,15 @@ def main():
     schema = {"type": "object", "properties": {"antwort": {"type": "string"},
                                                "folie": {"type": "string"}}}
 
+    arten = {}
+
     def fall(name):
         os.environ["SW_ABO_FALL"] = name
         t0 = time.time()
         try:
             return KA.anfragen("SYSTEM-ANLEITUNG", "<wunsch>kuerzer</wunsch>", schema), None, time.time() - t0
         except K.KiFehler as e:
+            arten[name] = e.art
             return None, str(e), time.time() - t0
 
     marke = os.path.join(ordner, "angemeldet")
@@ -215,13 +235,27 @@ def main():
 
     print("== Fehlerformen")
     r, f, _ = fall("nicht_angemeldet")
-    pruefe("nicht angemeldet -> eigener Satz", f and "/login" in f, f)
+    pruefe("nicht angemeldet -> sagt, wo man sich anmeldet", f and "Im Browser anmelden" in f, f)
+    pruefe("... Art anmeldung", arten.get("nicht_angemeldet") == "anmeldung", arten)
     r, f, _ = fall("limit")
-    pruefe("Limit -> eigener Satz", f and "Nutzungslimit" in f, f)
+    pruefe("Limit -> eigener Satz mit Zeitpunkt statt Unix-Zeit",
+           f and "Nutzungslimit" in f and "1795453200" not in f and "wieder frei ab" in f, f)
+    for name, art, muss in (("abgelaufen", "anmeldung", "angemeldet"), ("ungueltig", "anmeldung", "angemeldet"),
+                            ("woche", "limit", "Wochenlimit"), ("fuenf", "limit", "5-Stunden-Limit"),
+                            ("ueberlastet", "ueberlastet", "ueberlastet"), ("netz", "verbindung", "online"),
+                            ("drossel", "drossel", "warten"),
+                            ("login_stderr", "anmeldung", "angemeldet"),
+                            ("limit_zeile", "limit", "Nutzungslimit")):
+        r, f, _ = fall(name)
+        pruefe("%s -> Art %s, Satz nennt „%s“" % (name, art, muss),
+               r is None and arten.get(name) == art and muss in (f or ""), (arten.get(name), f))
+    r, f, _ = fall("woche")
+    pruefe("Wochenlimit nennt, wann es wieder geht", "Mon 9am" in (f or ""), f)
     r, f, _ = fall("kein_json")
     pruefe("Prosa statt Schema -> Fehler", f and "JSON" in f, f)
     r, f, _ = fall("stumm")
     pruefe("Absturz -> Fehler mit Ausgabe", f and "keine Antwort" in f, f)
+    pruefe("... ohne Art: nicht einzuordnen, kein Anhalten des Baus", arten.get("stumm") is None, arten)
     pruefe("... Schluessel darin geschwaerzt", f and "GEHEIM" not in f, f)
     frist = KA.FRIST
     KA.FRIST = 2

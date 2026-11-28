@@ -1590,6 +1590,28 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Ein Fehler des Modellwegs hat eine Art** (Nutzer, 28. November 2026:
+  „re-login, weekly usage aufgebraucht, daily usage aufgebraucht,
+  verbindungsabbrüche“). `KiFehler(text, art)`: `anmeldung`,
+  `schluessel`, `guthaben`, `limit` (dauerhaft), `drossel`,
+  `ueberlastet`, `verbindung` (vorübergehend), `angehalten`. Vorher
+  scheiterte beim Bau jede übrige Folie zweimal am selben Limit — mit
+  dem Fehlertext als `<bisher>` ans Modell — und die Karte sagte „Fertig
+  gebaut“. Jetzt: dauerhaft → der Bau hält an, die Folien bleiben offen,
+  das Blatt zum Beheben geht auf, „Weiter bauen“ macht dort weiter;
+  vorübergehend → nach 5, 15, 30 s noch einmal, ohne `<bisher>`. Der
+  API-Weg übersetzt auch Fehler mitten im Strom (die kommen mit Status
+  200, die Art steht nur im Rumpf), Zeitüberschreitung, 413, `httpx`- und
+  Socket-Abbrüche, `model_context_window_exceeded`. Der Abo-Weg ordnet
+  Texte von Claude Code ein (`abo_fehler`) — auch, wenn sie nur auf
+  stderr oder als Zeile ohne JSON kommen —, nennt Wochen- bzw.
+  5-Stunden-Limit und wann es wieder frei ist (aus Unix-Zeit oder
+  „resets …“). Die Muster sind an echten Sätzen geprüft
+  (`pruefe_ki_abo.py`); ändert Claude Code seine Sätze, landet ein
+  Fehler ohne Art — dann hält der Bau nicht, sondern scheitert wie
+  früher. Ein Aussetzer beim Nachfragen der Runde gibt sie nicht mehr
+  verloren (fünf Versuche, dann Stopp, damit der Platz im Dienst frei
+  wird).
 - **Drei Gruppen, die sich Zeichen teilen, sind kubisch**
   (sicherheits-pruefer, 0.6.6). `KL_BEZ` in `klassen` (Name, Pfeil als
   `\S+?`, Name) brauchte für eine Zeile aus 4000 Wortzeichen 112 s — die

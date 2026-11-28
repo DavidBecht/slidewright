@@ -18,6 +18,10 @@ eine Anfrage nach Gliederung mit `gliederung` und auf "Zu bauen ist
 Folie N" mit `folien[N]` - erkannt am Schema der Anfrage. Ein zweiter
 Versuch (die Anfrage hat einen Block <bisher-...>) bekommt `folien["N+"]`,
 falls es den gibt.
+
+Fehler (28. November 2026): Hat folien[N] ein Feld `wirft` ("ueberlastet",
+"guthaben", "verbindung"), wirft der Aufruf die passende Ausnahme des SDK
+- mit `einmal: true` nur beim ersten Mal, danach kommt die Antwort.
 """
 import re
 import json
@@ -125,8 +129,19 @@ class _Strom:
                 # Was der Auftrag zu den Quellen sagt, wird mitgeschrieben
                 with open(os.environ["SW_NACHBAU_MITSCHRIFT"] + "." + (nr or "x"), "w", encoding="utf-8") as f:
                     f.write(letzte)
-                text = json.dumps(plan["folien"].get(nr, {"antwort": "?", "folie": "", "quellen": []}),
-                                  ensure_ascii=False)
+                eintrag = dict(plan["folien"].get(nr, {"antwort": "?", "folie": "", "quellen": []}))
+                wirft = eintrag.pop("wirft", None)
+                einmal = eintrag.pop("einmal", False)
+                if wirft:
+                    marke = os.environ["SW_NACHBAU_MITSCHRIFT"] + ".geworfen." + nr
+                    if not (einmal and os.path.exists(marke)):
+                        open(marke, "w").close()
+                        if wirft == "ueberlastet":
+                            raise APIStatusError("Overloaded", 529)
+                        if wirft == "guthaben":
+                            raise BadRequestError("Your credit balance is too low to access the API.", 400)
+                        raise APIConnectionError("Verbindung weg")
+                text = json.dumps(eintrag, ensure_ascii=False)
         if text is None:
             with open(os.environ["SW_NACHBAU_ANTWORT"], encoding="utf-8") as f:
                 text = f.read()

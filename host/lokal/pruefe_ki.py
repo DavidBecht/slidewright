@@ -42,6 +42,9 @@ def nachbau():
     class APIConnectionError(APIError):
         pass
 
+    class APITimeoutError(APIConnectionError):
+        pass
+
     class APIStatusError(APIError):
         pass
 
@@ -50,6 +53,7 @@ def nachbau():
         setattr(m, name, type(name, (APIStatusError,), {}))
     m.APIError, m.APIConnectionError, m.APIStatusError = (
         APIError, APIConnectionError, APIStatusError)
+    m.APITimeoutError = APITimeoutError
     m.Anthropic = lambda **k: None
     return m
 
@@ -200,11 +204,58 @@ def main():
     for name, ausnahme, muss in (
             ("abgelehnter Schluessel", A.AuthenticationError(geheim, 401), "abgelehnt"),
             ("zu viele Anfragen", A.RateLimitError(geheim, 429), "warten"),
-            ("Dienst gestoert", A.APIStatusError(geheim, 529), "gestoert"),
+            ("Dienst ueberlastet", A.APIStatusError(geheim, 529), "ueberlastet"),
             ("keine Verbindung", A.APIConnectionError(geheim), "Verbindung")):
         satz = fehlt(ausnahme) or ""
         pruefe(name + ": eigener Satz", muss in satz, True)
         pruefe(name + ": Schluessel nicht im Satz", geheim[:12] in satz, False)
+
+    # Jede Art, damit die Oberflaeche weiss, was zu tun ist (Nutzer, 28.11.:
+    # Re-Login, Limits, Verbindungsabbrueche)
+    def art(ausnahme):
+        try:
+            K.anfragen("s", "n", SCHEMA, client=Client(ausnahme))
+            return None
+        except K.KiFehler as f:
+            return f.art, str(f)
+
+    def mit(ausnahme, **felder):
+        for k, v in felder.items():
+            setattr(ausnahme, k, v)
+        return ausnahme
+
+    class Kopf:
+        def __init__(self, werte):
+            self.headers = werte
+
+    for name, ausnahme, soll, muss in (
+            ("abgelehnter Schluessel", A.AuthenticationError(geheim, 401), "schluessel", "abgelehnt"),
+            ("Modell verboten", A.PermissionDeniedError(geheim, 403), "schluessel", "darf"),
+            ("kein Guthaben", A.BadRequestError("Your credit balance is too low", 400), "guthaben", "Guthaben"),
+            ("429", A.RateLimitError(geheim, 429), "drossel", "warten"),
+            ("429 mit retry-after", mit(A.RateLimitError(geheim, 429), response=Kopf({"retry-after": "37"})),
+             "drossel", "etwa 37 s"),
+            ("529 ueberlastet", A.APIStatusError(geheim, 529), "ueberlastet", "ueberlastet"),
+            ("500", A.APIStatusError(geheim, 500), "ueberlastet", "gestoert (500)"),
+            ("Fehler im Strom: overloaded (Status 200)",
+             mit(A.APIStatusError(geheim, 200), body={"type": "error", "error": {"type": "overloaded_error"}}),
+             "ueberlastet", "ueberlastet"),
+            ("Fehler im Strom: unbekannte Art",
+             mit(A.APIStatusError(geheim, 200), body={"type": "error", "error": {"type": "seltsam_error"}}),
+             "verbindung", "seltsam_error"),
+            ("Fehler im Strom ohne Status", A.APIError(geheim), "verbindung", "brach"),
+            ("413", A.APIStatusError(geheim, 413), None, "zu gross"),
+            ("Zeitueberschreitung", A.APITimeoutError(geheim), "verbindung", "rechtzeitig"),
+            ("keine Verbindung", A.APIConnectionError(geheim), "verbindung", "online"),
+            ("Socket riss ab", ConnectionResetError(geheim), "verbindung", "ConnectionResetError"),
+            ("httpx mitten im Strom", type("RemoteProtocolError", (Exception,), {"__module__": "httpx"})(geheim),
+             "verbindung", "RemoteProtocolError")):
+        r = art(ausnahme) or (None, "")
+        pruefe(name + ": Art " + str(soll), r[0], soll)
+        pruefe(name + ": Satz nennt „" + muss + "“", muss in r[1], True)
+        pruefe(name + ": Schluessel nicht im Satz", geheim[:12] in r[1], False)
+    r = art(Nachricht('{"a', "model_context_window_exceeded")) or (None, "")
+    pruefe("Kontextfenster voll: eigener Satz statt „kein JSON“", "Kontextfenster" in r[1], True)
 
     # Kein Guthaben: ein eigener Satz, der sagt, was zu tun ist
     satz = fehlt(A.BadRequestError("Your credit balance is too low to access the Anthropic API.", 400)) or ""

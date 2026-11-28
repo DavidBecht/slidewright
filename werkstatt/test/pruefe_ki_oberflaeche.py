@@ -729,6 +729,76 @@ def main():
             pruefe("... Verwerfen raeumt ihn weg", not os.path.exists(fremd))
             b.ruhe(1)
 
+            print("== Ein Bau trifft auf kein Guthaben, dann auf einen Aussetzer (28. November 2026)")
+            # Vorher scheiterte jede uebrige Folie zweimal am selben Grund, und
+            # die Karte sagte „Fertig gebaut“
+            knopf = ("Array.prototype.filter.call((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('button'), function (x) {"
+                     " return %s.test(x.textContent); })[0]")
+            io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
+                "warte": 0.5,
+                "gliederung": {"antwort": "Vier.", "titel": "Fehlerfest", "folien": [
+                    {"titel": "Eins", "kernaussage": "a", "quellen": []}, {"titel": "Zwei", "kernaussage": "b", "quellen": []},
+                    {"titel": "Drei", "kernaussage": "c", "quellen": []}, {"titel": "Vier", "kernaussage": "d", "quellen": []}]},
+                "folien": {"1": {"antwort": "1.", "folie": f("Eins"), "quellen": []},
+                           "2": {"antwort": "2.", "folie": f("Zwei"), "quellen": []},
+                           "3": {"antwort": "3.", "folie": f("Drei"), "quellen": [], "wirft": "guthaben"},
+                           "4": {"antwort": "4.", "folie": f("Vier"), "quellen": []}}}))
+            b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag Fehlerfest';"
+                 "document.getElementById('b-bau').click()")
+            b.warte("(function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('.gliederung li').length === 4", 30)
+            b.js(knopf % "/^Folien bauen/" + ".click()")
+            try:
+                b.warte("/Bau angehalten/.test((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().textContent)", 60)
+            except TimeoutError:
+                print("     Karte: " + b.js("(function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().textContent")[:600])
+                raise
+            b.warte("!" + knopf % "/^Bau anhalten/", 20)
+            stati = b.js("Array.prototype.map.call((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('.bauliste li'),"
+                         "function (l) { return l.className.split(' ')[0]; })")
+            pruefe("kein Guthaben: der Bau haelt an, keine Folie gilt als gescheitert",
+                   "bau-fehler" not in stati and stati[0] == "bau-fertig" and stati[2] == "bau-offen", stati)
+            kopf = b.js("(function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelector('.text').textContent")
+            pruefe("... die Karte sagt warum und wie es weitergeht",
+                   "Guthaben" in kopf and "Weiter bauen" in kopf, kopf)
+            pruefe("... und das Blatt fuer den Schluessel geht auf",
+                   not b.js("document.getElementById('schluesselfeld').hidden"))
+            b.js("document.getElementById('schluesselfeld').hidden = true")
+            fehlerantworten = [n for n in os.listdir(welt.ordner) if ".geworfen." in n]
+            pruefe("... Folie 3 wurde genau einmal gefragt, nicht noch ein zweites Mal",
+                   fehlerantworten == ["mitschrift.json.geworfen.3"], fehlerantworten)
+            # Guthaben ist wieder da - aber Folie 3 trifft einmal auf Ueberlastung
+            plan = json.load(io.open(welt.bau, encoding="utf-8"))
+            plan["folien"]["3"].update(wirft="ueberlastet", einmal=True)
+            os.remove(os.path.join(welt.ordner, "mitschrift.json.geworfen.3"))
+            io.open(welt.bau, "w", encoding="utf-8").write(json.dumps(plan))
+            b.js(knopf % "/^Weiter bauen/" + ".click()")
+            b.warte("/Neuer Versuch in 5 s/.test((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelector('.baulauf').textContent)", 30)
+            pruefe("ueberlastet: die Karte sagt, dass gleich noch einmal gefragt wird", True)
+            b.warte("/Fertig gebaut/.test((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelector('.text').textContent)", 60)
+            stati = b.js("Array.prototype.map.call((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('.bauliste li'),"
+                         "function (l) { return l.className.split(' ')[0]; })")
+            pruefe("... und dann sind alle vier fertig", stati == ["bau-fertig"] * 4, stati)
+            auftrag3 = io.open(os.path.join(welt.ordner, "mitschrift.json.3"), encoding="utf-8").read()
+            pruefe("... der neue Versuch schiebt dem Modell keinen Fehler als <bisher> unter",
+                   "<bisher-" not in auftrag3 and "berlastet" not in auftrag3)
+            b.js(knopf % "/^Verwerfen/" + ".click()")
+            b.ruhe(1)
+
+            print("== Ein Aussetzer beim Nachfragen gibt die Runde nicht verloren")
+            # Zweimal scheitert das Nachfragen (Fenster eingefroren, Dienst kurz
+            # weg) - vorher war die Runde damit fuer die Oberflaeche verloren
+            # und hielt im Dienst einen Platz besetzt
+            b.js("window.__aus = 0; var alt = HOST.kiRundeStand; HOST.kiRundeStand = function (r, ab) {"
+                 " if (window.__aus < 2) { window.__aus++; return Promise.reject(new Error('Failed to fetch')); }"
+                 " return alt.call(HOST, r, ab); };")
+            welt.antworten("Gekuerzt.", "{ titel: 'Nach dem Aussetzer' }")
+            karten = b.js("document.querySelectorAll('.karte-ki').length")
+            fragen(b, "kuerzer", karten)
+            pruefe("zwei Aussetzer beim Nachfragen: die Antwort kommt trotzdem an",
+                   b.js("window.__aus") == 2 and b.js("document.querySelectorAll('.karte-ki').length") == karten + 1)
+            b.js("HOST.kiRundeStand = alt;")
+            b.ruhe(1)
+
             print("== Folien einfuegen und loeschen im Baum (6c)")
             quelle = os.path.join(welt.vortrag, "folien.js")
             chatdatei = os.path.join(welt.vortrag, ".slidewright", "chat.json")

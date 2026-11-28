@@ -31,12 +31,14 @@ Prozess. Der Start meldet apiKeySource; alles ausser "none" wird verworfen.
 """
 
 import json
+import re
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 import ki as K
 
@@ -298,7 +300,8 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 p.stdin.close()
             except OSError:
                 pass
-            ergebnis, verstoss = _lesen(p, lesen=bool(projekt))
+            sonst = []
+            ergebnis, verstoss = _lesen(p, lesen=bool(projekt), sonst=sonst)
         finally:
             fertig.set()
             uhr.cancel()
@@ -312,7 +315,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         if mitleser:
             mitleser.join(5)                                   # was noch nachkam
         if halt is not None and halt.is_set():
-            raise K.KiFehler("Angehalten.")
+            raise K.KiFehler("Angehalten.", "angehalten")
         if verstoss:
             raise K.KiFehler("Antwort verworfen: " + verstoss)
         if os.listdir(arbeit):
@@ -320,6 +323,11 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                              "etwas angelegt.")
         if ergebnis is None:
             rest = K._ohne_schluessel((fehler_text[0] if fehler_text else "").strip())
+            # Abgemeldet, Limit, kein Netz: Das steht oft nur auf stderr oder
+            # als Zeile ohne JSON - dieselbe Einordnung wie fuer das Ergebnis
+            einordnung = abo_fehler(rest + "\n" + "\n".join(sonst))
+            if einordnung:
+                raise einordnung
             raise K.KiFehler("Claude Code hat keine Antwort geliefert" +
                              (": " + rest[-300:] if rest else
                               " (nach %d s abgebrochen?)." % FRIST))
@@ -383,8 +391,10 @@ def _plugin_eingebaut(pl):
     return "@builtin" in str(pl.get("source", "")) or pl.get("path") == "builtin"
 
 
-def _lesen(p, lesen=False):
-    """Liest den Strom. Rueckgabe (Ergebnis-Ereignis oder None, Verstoss oder None)."""
+def _lesen(p, lesen=False, sonst=None):
+    """Liest den Strom. Rueckgabe (Ergebnis-Ereignis oder None, Verstoss oder None).
+    Zeilen ohne JSON (manche Fehler schreibt Claude Code so) landen in
+    sonst - die letzten zehn, gekuerzt."""
     erlaubt = ERLAUBT | (LESE_WERKZEUGE if lesen else set())
     ergebnis = None
     for zeile in p.stdout:
@@ -394,6 +404,11 @@ def _lesen(p, lesen=False):
         try:
             d = json.loads(zeile)
         except ValueError:
+            if sonst is not None:
+                sonst.append(zeile[:300])
+                del sonst[:-10]
+            continue
+        if not isinstance(d, dict):
             continue
         art = d.get("type")
         if art == "system" and d.get("subtype") == "init":
@@ -427,15 +442,73 @@ def _lesen(p, lesen=False):
     return ergebnis, None
 
 
+# Wie Claude Code Fehler meldet, aendert sich mit seinen Fassungen; die
+# Muster sind deshalb weit und werden in pruefe_ki_abo.py an echten Saetzen
+# geprueft (Nutzer, 28. November 2026: Re-Login, Wochen- und Tageslimit,
+# Verbindungsabbrueche).
+_ANMELDUNG = re.compile(r"not logged in|please run /login|/login|invalid api key|oauth token|"
+                        r"token (has )?expired|authentication[_ ]error|unauthori[sz]ed|\b401\b|"
+                        r"credentials? (are )?(missing|invalid|expired)|login (has )?expired", re.I)
+_LIMIT = re.compile(r"usage limit|limit reached|hit your (usage )?limit|out of (extra )?usage|"
+                    r"weekly limit|session limit|5-hour limit|five-hour limit", re.I)
+_DROSSEL = re.compile(r"rate[_ ]limit|\b429\b|too many requests", re.I)
+_UEBERLASTET = re.compile(r"overloaded|\b529\b|\b50[0234]\b|internal server error|"
+                          r"service unavailable|api_error", re.I)
+_VERBINDUNG = re.compile(r"connection (error|refused|reset|closed)|econnreset|econnrefused|"
+                         r"etimedout|enotfound|eai_again|network|fetch failed|socket hang up|"
+                         r"request timed out|timeout", re.I)
+
+
+def _zuruecksetzen(text):
+    """Wann das Limit endet, wenn Claude Code es sagt: als Unix-Zeit hinter
+    „|“ (aeltere Fassungen) oder als „resets 3pm“ bzw. „resets Mon 9am“."""
+    m = re.search(r"\|\s*(\d{10})\b", text)
+    if m:
+        try:
+            return time.strftime("%d.%m. %H:%M", time.localtime(int(m.group(1))))
+        except (ValueError, OverflowError, OSError):
+            return ""
+    m = re.search(r"resets?\s+(?:at\s+)?([^\n·|]{1,40}?)(?:\s*[·|.]|$)", text, re.I)
+    return m.group(1).strip() if m else ""
+
+
+def abo_fehler(text):
+    """Ein Fehlertext von Claude Code als KiFehler mit Art - oder None, wenn
+    er sich nicht einordnen laesst. Die Reihenfolge zaehlt: Ein Limit nennt
+    manchmal auch einen Statuscode, eine Anmeldung manchmal „limit“."""
+    text = K._ohne_schluessel(str(text or "")).strip()
+    if not text:
+        return None
+    if _ANMELDUNG.search(text):
+        return K.KiFehler("Claude Code ist nicht (mehr) angemeldet. Oben in der Leiste auf "
+                          "„Claude Code“ klicken und „Im Browser anmelden“ - danach den Bau "
+                          "fortsetzen bzw. noch einmal senden.", "anmeldung")
+    if _LIMIT.search(text):
+        klein = text.lower()
+        welches = ("Das Wochenlimit" if "week" in klein or "woche" in klein else
+                   "Das 5-Stunden-Limit" if re.search(r"5[- ]hour|five[- ]hour|session", klein) else
+                   "Das Nutzungslimit")
+        wann = _zuruecksetzen(text)
+        return K.KiFehler(welches + " des claude.ai-Abos ist aufgebraucht" +
+                          (" - wieder frei ab " + wann if wann else "") +
+                          ". Was fertig ist, bleibt; danach fortsetzen.", "limit")
+    if _DROSSEL.search(text):
+        return K.KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal.", "drossel")
+    if _UEBERLASTET.search(text):
+        return K.KiFehler("Das Modell ist gerade ueberlastet oder gestoert. In einer Minute "
+                          "noch einmal.", "ueberlastet")
+    if _VERBINDUNG.search(text):
+        return K.KiFehler("Claude Code erreicht das Modell nicht. Ist der Rechner online?",
+                          "verbindung")
+    return None
+
+
 def _auswerten(d):
     if d.get("is_error") or d.get("subtype") != "success":
         text = K._ohne_schluessel(str(d.get("result") or d.get("subtype") or ""))
-        klein = text.lower()
-        if "login" in klein or "not logged" in klein or "authenticat" in klein:
-            raise K.KiFehler("Claude Code ist nicht angemeldet. Einmal im Terminal "
-                             "'claude' starten und /login ausfuehren.")
-        if "limit" in klein:
-            raise K.KiFehler("Das Nutzungslimit des Abos ist erreicht: " + text[:200])
+        einordnung = abo_fehler(text)
+        if einordnung:
+            raise einordnung
         raise K.KiFehler("Claude Code meldet einen Fehler: " + text[:300])
     if d.get("permission_denials"):
         raise K.KiFehler("Antwort verworfen: Claude Code wollte etwas tun, "

@@ -1,5 +1,21 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Behoben: Limits, Anmeldung und Verbindungsabbrüche
+
+- Ist das Limit des claude.ai-Abos aufgebraucht (5 Stunden oder Woche),
+  die Anmeldung abgelaufen oder das API-Guthaben leer, hält ein Bau an:
+  Was fertig ist, bleibt, die übrigen Folien bleiben offen, und die Karte
+  sagt warum — beim Limit auch, wann es wieder geht. Vorher scheiterte
+  jede übrige Folie, und die Karte sagte „Fertig gebaut“.
+- Bei abgelaufener Anmeldung oder fehlendem Schlüssel geht das Blatt
+  zum Beheben gleich auf.
+- Überlastung, Drosselung und Verbindungsabbrüche: Die Folie wird nach
+  5, 15 und 30 Sekunden noch einmal gebaut, erst dann hält der Bau an.
+- Ein Fehler mitten in einer Antwort der API wird verständlich gemeldet
+  statt als „Unerwarteter Fehler“.
+
 ## 0.6.6 — 28. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

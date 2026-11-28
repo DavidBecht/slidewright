@@ -46,7 +46,24 @@ AUSWEICHEN_BETA = "server-side-fallback-2026-07-01"
 
 
 class KiFehler(Exception):
-    """Ein Fehler mit einem Satz, den die Oberflaeche zeigen darf."""
+    """Ein Fehler mit einem Satz, den die Oberflaeche zeigen darf.
+
+    `art` sagt der Oberflaeche, was zu tun ist (Nutzer, 28. November 2026:
+    Re-Login, Limits, Verbindungsabbrueche). Ein Bau haelt bei den
+    dauerhaften Arten an, statt jede uebrige Folie scheitern zu lassen:
+      anmeldung   - Claude Code abgemeldet, Anmeldung abgelaufen
+      schluessel  - kein, ein falscher oder ein zu schwacher API-Schluessel
+      guthaben    - das API-Konto hat kein Guthaben
+      limit       - Nutzungslimit des Abos (5 Stunden, Woche) erreicht
+      drossel     - zu viele Anfragen gerade (API 429) - gleich wieder
+      ueberlastet - der Dienst ist gestoert oder ueberlastet (5xx, 529)
+      verbindung  - keine Verbindung, Zeitueberschreitung, Abbruch im Strom
+      angehalten  - der Stopp-Knopf
+      None        - sonst (die Antwort selbst taugt nicht usw.)"""
+
+    def __init__(self, text, art=None):
+        super().__init__(text)
+        self.art = art
 
 
 class AnfrageFehler(Exception):
@@ -137,7 +154,7 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
         schl = S.lesen()
         if not schl:
             raise KiFehler("Kein API-Schluessel hinterlegt. Oben in der Leiste "
-                           "auf den Schluessel klicken und ihn eintragen.")
+                           "auf den Schluessel klicken und ihn eintragen.", "schluessel")
         client = anthropic.Anthropic(api_key=schl, max_retries=2, timeout=600)
 
     gelesen = []
@@ -157,7 +174,7 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
     summe = {"ein": 0, "aus": 0, "cache_gelesen": 0, "cache_geschrieben": 0}
     for _ in range(WERKZEUG_RUNDEN_MAX + 1):
         if halt is not None and halt.is_set():
-            raise KiFehler("Angehalten.")
+            raise KiFehler("Angehalten.", "angehalten")
         fertig = _ein_aufruf(anthropic, client, system, verlauf, schema,
                              _werkzeuge_api() if leser else None, halt)
         n = fertig.usage
@@ -189,6 +206,9 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
     if stop == "refusal":
         art = getattr(getattr(fertig, "stop_details", None), "category", None)
         raise KiFehler("Das Modell hat abgelehnt" + (" (%s)." % art if art else "."))
+    if stop == "model_context_window_exceeded":
+        raise KiFehler("Zu viel gelesen: Das Kontextfenster des Modells ist voll. "
+                       "Weniger Quellen markieren oder eine Obergrenze setzen.")
     if stop == "max_tokens":
         raise KiFehler("Die Antwort wurde abgeschnitten - die Folie ist zu lang "
                        "fuer eine Antwort.")
@@ -252,39 +272,97 @@ def _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge, halt=None
                 return strom.get_final_message()
             finally:
                 fertig_.set()
+    except KiFehler:
+        raise
     except Exception as e:
         if halt is not None and halt.is_set():
-            raise KiFehler("Angehalten.")
+            raise KiFehler("Angehalten.", "angehalten")
         _uebersetzen(anthropic, e)
 
 
+def _fehlerart(e):
+    """Die Art eines Fehlers im Strom: Die API meldet ihn als Ereignis mitten
+    in einer Antwort, die mit 200 begann - die Art steht dann nur im Rumpf
+    (overloaded_error, rate_limit_error, api_error ...)."""
+    rumpf = getattr(e, "body", None)
+    if isinstance(rumpf, dict):
+        f = rumpf.get("error") if isinstance(rumpf.get("error"), dict) else rumpf
+        return str(f.get("type") or "")
+    return ""
+
+
+def _warte_text(e):
+    """„in etwa N s“ aus retry-after, wenn die API es sagt."""
+    try:
+        w = int(float(e.response.headers.get("retry-after")))
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    return " (laut API in etwa %d s)" % w if 0 < w < 3600 else ""
+
+
 def _uebersetzen(anthropic, e):
-    """Ein Fehler der API als Satz fuer die Oberflaeche - nie mit Schluessel."""
+    """Ein Fehler der API als Satz fuer die Oberflaeche - nie mit Schluessel.
+    Jeder Fehler endet als KiFehler mit Art: auch einer, den das SDK nicht
+    einordnet (ein Abbruch der Verbindung mitten im Strom kommt je nach
+    Fassung als httpx-Fehler durch)."""
+    art = _fehlerart(e)
     try:
         raise e
     except anthropic.AuthenticationError:
-        raise KiFehler("Der Schluessel wurde abgelehnt. Ist er noch gueltig?")
+        raise KiFehler("Der Schluessel wurde abgelehnt. Ist er noch gueltig?", "schluessel")
     except anthropic.PermissionDeniedError:
-        raise KiFehler("Der Schluessel darf dieses Modell nicht benutzen.")
+        raise KiFehler("Der Schluessel darf dieses Modell nicht benutzen.", "schluessel")
     except anthropic.NotFoundError:
-        raise KiFehler("Modell %s nicht gefunden." % MODELL)
+        raise KiFehler("Modell %s nicht gefunden." % MODELL, "schluessel")
     except anthropic.RateLimitError:
-        raise KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal.")
-    except anthropic.BadRequestError as e:
+        raise KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal" + _warte_text(e) + ".",
+                       "drossel")
+    except anthropic.BadRequestError as f:
         # Der haeufigste Fall bei Leuten mit einem claude.ai-Abo: Das Abo
         # deckt die API nicht ab, das API-Konto hat kein Guthaben.
-        if "credit balance" in str(getattr(e, "message", "")).lower():
+        if "credit balance" in str(getattr(f, "message", "")).lower():
             raise KiFehler("Das API-Konto zu diesem Schluessel hat kein Guthaben. "
                            "Aufladen in der Anthropic-Console unter Plans & Billing - "
-                           "ein claude.ai-Abo deckt API-Aufrufe nicht ab.")
+                           "ein claude.ai-Abo deckt API-Aufrufe nicht ab.", "guthaben")
         # Die Meldung der API nennt, was an der Anfrage nicht passt; den
         # Schluessel enthaelt sie nicht. Gekuerzt, falls sie lang wird.
         raise KiFehler("Die API lehnt die Anfrage ab: " +
-                       _ohne_schluessel(getattr(e, "message", ""))[:300])
-    except anthropic.APIStatusError as e:
-        if getattr(e, "status_code", 0) >= 500:
-            raise KiFehler("Der Dienst ist gerade gestoert (%s). Spaeter noch einmal."
-                           % e.status_code)
-        raise KiFehler("Die API meldet Fehler %s." % getattr(e, "status_code", "?"))
+                       _ohne_schluessel(getattr(f, "message", ""))[:300])
     except anthropic.APIConnectionError:
-        raise KiFehler("Keine Verbindung zur API. Ist der Rechner online?")
+        # Auch APITimeoutError (eine Unterklasse)
+        zeit = getattr(anthropic, "APITimeoutError", None)
+        if zeit is not None and isinstance(e, zeit):
+            raise KiFehler("Die API hat nicht rechtzeitig geantwortet. Noch einmal versuchen.",
+                           "verbindung")
+        raise KiFehler("Keine Verbindung zur API. Ist der Rechner online?", "verbindung")
+    except anthropic.APIStatusError as f:
+        code = getattr(f, "status_code", 0) or 0
+        if art == "overloaded_error" or code == 529:
+            raise KiFehler("Das Modell ist gerade ueberlastet. In einer Minute noch einmal.",
+                           "ueberlastet")
+        if art == "rate_limit_error":
+            raise KiFehler("Zu viele Anfragen gerade - kurz warten und noch einmal.", "drossel")
+        if code == 413 or art == "request_too_large":
+            raise KiFehler("Die Anfrage ist zu gross fuer die API - weniger Quellen markieren.")
+        if code >= 500 or art == "api_error":
+            raise KiFehler("Der Dienst ist gerade gestoert (%s). Spaeter noch einmal."
+                           % (code if code >= 500 else art), "ueberlastet")
+        if code == 200 or not code:
+            # Ein Fehler-Ereignis im Strom, dessen Art wir nicht kennen
+            raise KiFehler("Die Antwort brach mit einem Fehler ab (%s). Noch einmal versuchen."
+                           % (art or "unbekannt")[:40], "verbindung")
+        raise KiFehler("Die API meldet Fehler %s." % code)
+    except anthropic.APIError:
+        raise KiFehler("Die Antwort brach mit einem Fehler ab (%s). Noch einmal versuchen."
+                       % (art or type(e).__name__)[:40], "verbindung")
+    except Exception:                                         # noqa: BLE001
+        # httpx.RemoteProtocolError, ReadError, ein abgerissener Socket - der
+        # Strom riss ab. Nur der Klassenname: str(e) koennte Kopfzeilen der
+        # Anfrage enthalten. Alles andere (ein Fehler in unserem Code) laeuft
+        # weiter zum Dienst, der nur die Art nennt - es soll nicht als
+        # Verbindungsabbruch dreimal wiederholt werden.
+        herkunft = (type(e).__module__ or "").split(".")[0]
+        if herkunft in ("httpx", "httpcore", "h11", "h2", "ssl") or isinstance(e, OSError):
+            raise KiFehler("Die Verbindung zur API brach mitten in der Antwort ab (%s). "
+                           "Noch einmal versuchen." % type(e).__name__, "verbindung")
+        raise
