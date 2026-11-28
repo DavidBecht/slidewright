@@ -36,7 +36,6 @@
   <span class="luecke"></span>
   <span id="speicherstand"></span>
   <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden>+ Vortrag</button>
-  <button id="b-wahl" data-sym="zeiger" title="Auf der Folie zeigen und anklicken">Element wählen</button>
   <button id="b-bauteile" data-sym="bauteil" hidden aria-expanded="false" aria-controls="schaufenster"
           title="Alle Bauteile ansehen, ausprobieren und als Folie einfügen">Bauteile</button>
   <button id="b-export" data-sym="export" hidden
@@ -143,18 +142,25 @@
       <div id="wahlleiste" hidden>
         <button id="b-wahl-text" data-sym="text">Text bearbeiten</button>
         <button id="b-wahl-ki" class="speichern" data-sym="ki">Mit KI anpassen</button>
-        <!-- Struktur, keine Pixel (Regel 4): eine Stelle nach vorn/hinten,
-             entfernen; Ziehen in der Vorschau geht denselben Weg -->
-        <button id="b-wahl-hoch" class="nur-symbol klein" data-sym="hoch"
-                title="Eine Stelle nach vorn: vor das Element davor (Reihenfolge im Aufbau der Folie). Frei verschieben: am Rand des Elements ziehen."
-                aria-label="Eine Stelle nach vorn"></button>
-        <button id="b-wahl-runter" class="nur-symbol klein" data-sym="runter"
-                title="Eine Stelle nach hinten: hinter das Element danach (Reihenfolge im Aufbau der Folie). Frei verschieben: am Rand des Elements ziehen."
-                aria-label="Eine Stelle nach hinten"></button>
-        <button id="b-wahl-weg" data-sym="weg" title="Das Element aus der Folie entfernen">Entfernen</button>
         <button id="b-wahl-los" class="nur-symbol klein" data-sym="zu"
                 title="Auswahl lösen (Esc)" aria-label="Auswahl lösen"></button>
       </div>
+    </div>
+    <!-- Der Werkzeugkasten am rechten Rand der Buehne (Nutzer, 28. November
+         2026, wie im Zielbild): waehlen, eine Stelle nach vorn/hinten,
+         entfernen. Struktur, keine Pixel (Regel 4) - Ziehen am Rand des
+         gewaehlten Elements geht denselben Weg. -->
+    <div id="werkzeugkasten" role="toolbar" aria-orientation="vertical" aria-label="Werkzeuge für die Folie">
+      <button id="b-wahl" class="kasten" data-sym="zeiger"
+              title="Element wählen: auf der Folie zeigen und anklicken (Esc löst)"><span class="kasten-text">Element wählen</span></button>
+      <button id="b-wahl-hoch" class="kasten" data-sym="hoch" disabled
+              title="Eine Stelle nach vorn: vor das Element davor, in der Reihenfolge der Folie. Frei verschieben: den leuchtenden Rand des gewählten Elements ziehen."
+              aria-label="Eine Stelle nach vorn"></button>
+      <button id="b-wahl-runter" class="kasten" data-sym="runter" disabled
+              title="Eine Stelle nach hinten: hinter das Element danach, in der Reihenfolge der Folie. Frei verschieben: den leuchtenden Rand des gewählten Elements ziehen."
+              aria-label="Eine Stelle nach hinten"></button>
+      <button id="b-wahl-weg" class="kasten gefahr" data-sym="weg" disabled
+              title="Das gewählte Element aus der Folie entfernen (zweimal klicken)"><span class="kasten-text">Entfernen</span></button>
     </div>
     <div id="schrittleiste">
       <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
@@ -212,16 +218,6 @@
       <span id="kontextort" class="zahl"></span>
     </div>
 
-    <!-- Woerter einfaerben: markieren, Rolle waehlen. Nur Rollen aus
-         kern/stil.css, nie ein freier Farbwert (Regel 4). Wirkt auf das
-         zuletzt benutzte Textfeld und geht denselben Schreibweg. -->
-    <div id="hervorheben">
-      <span class="hv-titel">Markierung</span>
-      <button data-rolle="hervor" title="Markiertes Wort hervorheben (.hervor)"><i class="tupfen hervor"></i>hervor</button>
-      <button data-rolle="gut" title="Markiertes als gut färben (.gut)"><i class="tupfen gut"></i>gut</button>
-      <button data-rolle="schlecht" title="Markiertes als schlecht färben (.schlecht)"><i class="tupfen schlecht"></i>schlecht</button>
-      <button data-rolle="warn" title="Markiertes als Warnung färben (.warn)"><i class="tupfen warn"></i>warn</button>
-    </div>
 
     <details id="a-auswahl" hidden open>
       <summary>Auswahl</summary>
@@ -343,6 +339,37 @@
     <div class="knoepfe">
       <button class="speichern" id="b-vortrag-anlegen">Anlegen</button>
       <button id="b-vortrag-zu">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Die Verbindung zum Modell (Nutzer, 28. November 2026): alle Wege an
+     einer Stelle - verwenden, anmelden, abmelden, Schluessel. Die Oberleiste
+     der Huelle zeigt nur den gewaehlten, mit einem gruenen Punkt, wenn er
+     bereit ist. -->
+<div id="verbindungsfeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Verbindung zum Modell</h2>
+    <p class="hinweis">Über welchen Weg Slidewright das Modell fragt. Gewählt ist immer genau einer;
+      gelesen wird nur, was du im Projekt freigibst, und vor dem Senden steht da, was hinausgeht.</p>
+    <ul id="verbindungsliste" class="verbindungen"></ul>
+    <div class="knoepfe">
+      <button id="b-verbindung-zu">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ein neuer Ordner im Projekt - nur ein leerer Ordner, sonst nichts -->
+<div id="ordnerfeld" class="blattgrund" hidden>
+  <div class="blatt">
+    <h2>Neuer Ordner</h2>
+    <label for="ordnerneuort">Ordner im Projekt</label>
+    <input id="ordnerneuort" type="text" spellcheck="false" placeholder="etwa skript/kapitel4">
+    <p class="hinweis">Ein leerer Ordner, relativ zum Projekt. Fehlende Ordner davor entstehen mit.
+      In einem Vortragsordner legt die Werkstatt keine Ordner an.</p>
+    <div class="knoepfe">
+      <button class="speichern" id="b-ordner-anlegen">Anlegen</button>
+      <button id="b-ordner-zu">Abbrechen</button>
     </div>
   </div>
 </div>

@@ -58,6 +58,7 @@ PRUEFUNGEN = [
     ("ablage", "host/lokal/pruefe_ablage.py"),
     ("dienst", "host/lokal/pruefe_dienst.py"),
     ("dialog", "host/lokal/pruefe_dialog.py --still"),
+    ("fenster", "host/lokal/pruefe_fenster.py --still"),
     ("vorschau vorlage", "werkzeug/vorschau.py vorlage --pruefen"),
     ("vorschau galerie", "werkzeug/vorschau.py galerie --pruefen"),
 ]

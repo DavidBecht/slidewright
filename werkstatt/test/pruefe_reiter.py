@@ -256,6 +256,55 @@ def main():
                    ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 409)
             pruefe("keine Ausnahme in Huelle und Rahmen", not b.ausnahmen, b.ausnahmen)
 
+            print("== Die Oberleiste (28. November 2026)")
+            F = "document.querySelector('#reiterrahmen > iframe').contentDocument"
+            pruefe("die Reiter stehen in der Oberleiste, neben Marke und Menue",
+                   b.js("!!document.querySelector('#oberleiste .ol-links #reiterleiste') && "
+                        "!!document.querySelector('#oberleiste .ol-links #menue')"))
+            pruefe("ohne eigenes Fenster: keine Fensterknoepfe, kein Beenden, keine Kanten",
+                   b.js("document.getElementById('fensterknoepfe').hidden && document.getElementById('m-beenden').hidden"
+                        " && document.getElementById('kanten').hidden"))
+            pruefe("... und der Dienst bietet keines an", ruf(basis, token, "/api/fenster?vortrag=")[0], 404)
+            b.warte("document.getElementById('ki-text').textContent !== '…'", 30)
+            pruefe("in der Mitte: der Weg zum Modell, mit Punkt",
+                   b.js("document.getElementById('ki-text').textContent.length > 3 && "
+                        "!!document.querySelector('#oberleiste .ol-mitte #ki-punkt')"))
+            pruefe("der Rahmen zeigt keine eigene Kopfleiste", b.js(F + ".getElementById('leiste').offsetHeight") == 0)
+            b.js("document.getElementById('m-datei').click()")
+            pruefe("Datei: das Menue geht auf", not b.js("document.getElementById('m-datei-liste').hidden"))
+            b.js("document.querySelector('[data-befehl=\"ordner-neu\"]').click()")
+            b.warte(F + " && !" + F + ".getElementById('ordnerfeld').hidden", 10)
+            pruefe("... Neuer Ordner: das Blatt im Rahmen, das Menue zu",
+                   b.js("document.getElementById('m-datei-liste').hidden"))
+            b.js("(function(d){d.getElementById('ordnerneuort').value='unterlagen/kapitel4';"
+                 "d.getElementById('b-ordner-anlegen').click();})(" + F + ")")
+            b.warte(F + ".getElementById('ordnerfeld').hidden", 10)
+            pruefe("... angelegt, als leerer Ordner im Projekt",
+                   os.path.isdir(os.path.join(anderes, "unterlagen", "kapitel4")) and
+                   not os.listdir(os.path.join(anderes, "unterlagen", "kapitel4")))
+            for rel, grund in (("../draussen", "taugt nicht"), ("kern", "taugt nicht"), ("unterlagen/kapitel4", "gibt es schon"),
+                               (".versteckt", "taugt nicht"), ("CON", "taugt nicht")):
+                code, roh = ruf(basis, token, "/api/projekt?vortrag=", {"tun": "ordner_neu", "rel": rel})
+                pruefe("Ordner %r: abgelehnt (%s)" % (rel, grund), grund in roh, roh[:160])
+            pruefe("... und draussen ist nichts entstanden", not os.path.exists(os.path.join(tmp, "arbeit", "draussen")))
+            b.js("document.getElementById('m-einstellungen').click()")
+            b.ruhe(0.5)
+            pruefe("Einstellungen: das Blatt im Rahmen", b.js("!" + F + ".getElementById('einstellfeld').hidden"))
+            b.js(F + ".getElementById('b-einstellungen-zu').click()")
+            b.js("document.getElementById('ki-stand').click()")
+            b.ruhe(0.5)
+            pruefe("der Weg zum Modell: das Blatt mit allen Verbindungen, die noch nicht angebundenen ausgegraut",
+                   b.js(F + ".querySelectorAll('#verbindungsliste li').length") == 5 and
+                   b.js(F + ".querySelectorAll('#verbindungsliste li.aus').length") >= 3)
+            b.js(F + ".getElementById('b-verbindung-zu').click()")
+            b.js("window.__huelle = 'vor dem Schliessen'")
+            b.js("document.getElementById('m-datei').click()")
+            b.js("document.querySelector('[data-befehl=\"projekt-schliessen\"]').click()")
+            b.warte("window.__huelle !== 'vor dem Schliessen' && document.readyState === 'complete'", 20)
+            b.warte(F + " && " + F + ".body && " + F + ".body.classList.contains('ohneprojekt')", 20)
+            pruefe("Projekt schliessen: die Startseite ohne Projekt", True)
+            pruefe("keine Ausnahme dabei", not b.ausnahmen, b.ausnahmen)
+
             print("== Der Dienst endet mit seinem Fenster (27. November 2026)")
             # Ein zweiter Dienst wie aus Slidewright.cmd, nur mit kurzen Fristen:
             # 2 s nach dem Abschied, 30 s ohne Zeichen, 30 s ohne erstes Zeichen

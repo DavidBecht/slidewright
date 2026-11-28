@@ -675,6 +675,50 @@ def ist_leer(text):
     return LEER_MARKE in (text or "")[:200]
 
 
+def ordner_anlegen(rel, projekt_ordner=None):
+    """Legt projekt/rel als leeren Ordner an (Nutzer, 28. November 2026:
+    „Datei → Neuer Ordner“). Die einzige Stelle, an der die Werkstatt im
+    Projekt ausserhalb eines Vortrags etwas anlegt - nur einen leeren Ordner,
+    nie eine Datei, mit denselben Pruefungen wie ein neuer Vortrag: Namen,
+    Tiefe, kein Verweis auf dem Weg, nicht im Programm, nicht in einem
+    Vortrag (dort waere es Material im Vortragsordner). Fehlende
+    Zwischenordner entstehen mit. Liefert den neuen Ordner."""
+    basis = os.path.abspath(projekt_ordner) if projekt_ordner else _projekt
+    if not basis:
+        raise AblageFehler("Kein Projekt offen.")
+    if not isinstance(rel, str) or not rel.strip("/\ "):
+        raise AblageFehler("Kein Ordnername.")
+    teile = rel.replace("\\", "/").strip("/").split("/")
+    if len(teile) > SUCHE_TIEFE:
+        raise AblageFehler("Zu tief verschachtelt (hoechstens %d Ebenen)." % SUCHE_TIEFE)
+    for t in teile:
+        if not name_taugt(t) or t.lower() == "kern":
+            raise AblageFehler("„%s“ taugt nicht als Ordnername." % t[:40])
+    ziel = os.path.join(basis, *teile)
+    if gesperrt(ziel) or gesperrt(os.path.dirname(ziel)):
+        raise AblageFehler("Dieser Ordner gehoert zum Programm.")
+    if len(ziel) + 40 > PFAD_MAX:
+        raise AblageFehler("Der Pfad wird zu lang fuer Windows - einen kuerzeren Namen waehlen.")
+    _kein_verweis_bis(basis, ziel)
+    vorhanden = os.path.dirname(ziel)
+    while not os.path.isdir(vorhanden):
+        if os.path.lexists(vorhanden):
+            raise AblageFehler("„%s“ ist eine Datei, kein Ordner." % os.path.relpath(vorhanden, basis))
+        vorhanden = os.path.dirname(vorhanden)
+    if not _unterhalb(vorhanden, basis):
+        raise AblageFehler("Der Ordner liegt nicht im Projekt.")
+    if os.path.lexists(ziel):
+        raise AblageFehler("„%s“ gibt es schon." % "/".join(teile))
+    p = vorhanden
+    while _unterhalb(p, basis) and _norm(p) != _norm(basis):
+        if ist_vortrag(p):
+            raise AblageFehler("„%s“ ist ein Vortrag - darin legt die Werkstatt keine Ordner an."
+                               % os.path.relpath(p, basis).replace(os.sep, "/"))
+        p = os.path.dirname(p)
+    os.makedirs(ziel)              # ablage: geprueft oben, nur ein leerer Ordner
+    return ziel
+
+
 def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
     """Legt projekt/rel als neuen Vortrag an: Dateien der Vorlage, eine
     Kopie von kern/, index.html laedt kern/ statt ../kern/.

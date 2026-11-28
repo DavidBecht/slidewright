@@ -2,6 +2,29 @@
 
 ## Unveröffentlicht
 
+### Neu: Eine eigene Oberleiste
+
+Oben steht jetzt eine Leiste wie in einem Programm: Slidewright, die
+Menüs *Datei* (Projekt öffnen oder anlegen, neuer Vortrag, neuer Ordner,
+veröffentlichen, Verlauf, Projekt schließen, beenden), *Bauteile* und
+*Einstellungen*, daneben die offenen Vorträge, in der Mitte die
+Verbindung zum Modell mit grünem Punkt, wenn sie bereit ist, und rechts
+Minimieren, Maximieren, Schließen. Die Leiste von Edge ist weg.
+
+### Neu: Die Verbindung zum Modell an einer Stelle
+
+Ein Klick auf die Verbindung in der Mitte zeigt alle Wege: Claude Code
+(anmelden, abmelden, neu anmelden), den eigenen API-Schlüssel und —
+noch nicht angebunden — ChatGPT, Codex und Gemini. Wechseln geht mit
+einem Klick.
+
+### Geändert: Werkzeugkasten an der Folie, Eigenschaften nur bei Auswahl
+
+Wählen, eine Stelle nach vorn oder hinten und Entfernen stehen jetzt am
+rechten Rand der Folie. Die Eigenschaften gehen auf, sobald etwas gewählt
+ist, und wieder zu, wenn die Auswahl gelöst wird. Die „Markierung“ ist
+weg.
+
 ### Neu: Mehrere Folien in einer Anfrage
 
 „Folie 3 ordnen, Folie 2 ein privates Property, Folie 5 klarer“ geht

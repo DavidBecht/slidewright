@@ -103,6 +103,7 @@
     reiter.forEach(function (x) { x.rahmen.hidden = x !== r; });
     if (start) start.hidden = !!r;
     zeichnen();
+    obenZeichnen();
     if (r) {
       try { r.rahmen.focus(); } catch (e) { /* egal */ }
       // Nur mitgeteilt, nicht abgewartet - ist der Dienst gerade weg, ist das
@@ -194,9 +195,13 @@
     var r = vonWem(e.source);
     if (!r) return;
     if (d.art === 'zustand') {
-      if (r.start) return;
-      r.zustand = { ungespeichert: !!d.ungespeichert, arbeitet: !!d.arbeitet, bau: !!d.bau };
+      var oben = { ki: d.ki && typeof d.ki === 'object' ? d.ki : null,
+                   befehle: d.befehle && typeof d.befehle === 'object' ? d.befehle : {} };
+      if (r.start) { startZustand = oben; obenZeichnen(); return; }
+      r.zustand = { ungespeichert: !!d.ungespeichert, arbeitet: !!d.arbeitet, bau: !!d.bau,
+                    ki: oben.ki, befehle: oben.befehle };
       zeichnen();
+      obenZeichnen();
     } else if (d.art === 'reiter' && typeof d.kennung === 'string') {
       laden(d.kennung).then(allenSagen);
     } else if (d.art === 'neu laden') {
@@ -231,5 +236,163 @@
     }
   });
 
+  /* ------------------------------------------------ Oberleiste (28.11.)
+     Menue, Weg zum Modell, Fensterknoepfe. Befehle gehen an den sichtbaren
+     Rahmen (einen Reiter oder die Startseite) - dort stehen dieselben Wege
+     wie bisher; hier wird nichts doppelt gebaut. */
+  var startZustand = { ki: null, befehle: {} };
+
+  function sichtbarerRahmen() {
+    var r = reiter.filter(function (x) { return x.kennung === aktiv; })[0];
+    return r ? r.rahmen : start;
+  }
+
+  function sichtbarerZustand() {
+    var r = reiter.filter(function (x) { return x.kennung === aktiv; })[0];
+    return r ? (r.zustand || {}) : startZustand;
+  }
+
+  function befehlSenden(was) {
+    menueZu();
+    if (was === 'beenden') { fenster('zu'); return; }
+    var f = sichtbarerRahmen();
+    if (f && f.contentWindow) f.contentWindow.postMessage({ sw6d: true, art: 'befehl', was: was }, location.origin);
+  }
+
+  function obenZeichnen() {
+    var z = sichtbarerZustand();
+    var ki = z.ki;
+    E('ki-text').textContent = ki ? ki.text : '…';
+    E('ki-punkt').className = 'ki-punkt' + (ki && ki.ok ? ' ok' : ki ? ' fehlt' : '');
+    E('ki-stand').title = ki ? (ki.ok ? ki.text + ' — bereit. Klicken: Verbindungen ansehen und wechseln.'
+                                      : ki.text + ' — ' + (ki.warum || 'nicht bereit') + '. Klicken zum Einrichten.')
+                             : 'Verbindung zum Modell';
+    var b = z.befehle || {};
+    Array.prototype.forEach.call(document.querySelectorAll('#oberleiste [data-braucht]'), function (k) {
+      k.disabled = !b[k.dataset.braucht];
+    });
+  }
+
+  function E(id) { return document.getElementById(id); }
+
+  function menueZu() {
+    E('m-datei-liste').hidden = true;
+    E('m-datei').setAttribute('aria-expanded', 'false');
+  }
+
+  E('m-datei').addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    var auf = E('m-datei-liste').hidden;
+    E('m-datei-liste').hidden = !auf;
+    E('m-datei').setAttribute('aria-expanded', String(auf));
+    if (auf) {
+      var erster = E('m-datei-liste').querySelector('button:not([disabled]):not([hidden])');
+      if (erster) erster.focus();
+    }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#oberleiste [data-befehl]'), function (k) {
+    k.addEventListener('click', function () { befehlSenden(k.dataset.befehl); });
+  });
+  E('ki-stand').addEventListener('click', function () { befehlSenden('verbindungen'); });
+  document.addEventListener('click', function (ev) {
+    if (!E('m-datei-liste').hidden && !E('m-datei-liste').contains(ev.target)) menueZu();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') menueZu();
+    // Pfeiltasten im Menue
+    if (!E('m-datei-liste').hidden && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+      ev.preventDefault();
+      var liste = Array.prototype.slice.call(E('m-datei-liste').querySelectorAll('button:not([disabled]):not([hidden])'));
+      var i = liste.indexOf(document.activeElement);
+      var n = liste[(i + (ev.key === 'ArrowDown' ? 1 : -1) + liste.length) % liste.length];
+      if (n) n.focus();
+    }
+  });
+  // Das Menue schliesst auch, wenn in einen Rahmen geklickt wird
+  window.addEventListener('blur', menueZu);
+
+  /* ------------------------------------------------ Das eigene Fenster
+     Nur, wenn der Dienst es anbietet (fenster.py): Die Leiste von Edge wird
+     abgeschnitten, diese Oberleiste ist die Titelleiste. Ziehen und Groesse
+     aendern macht der Dienst - er folgt dem Mauszeiger, bis losgelassen. */
+  var fensterDa = false;
+
+  function fenster(tun, mehr) {
+    if (!fensterDa) {
+      if (tun === 'zu') window.close();
+      return Promise.resolve(null);
+    }
+    var d = { tun: tun };
+    Object.keys(mehr || {}).forEach(function (k) { d[k] = mehr[k]; });
+    return api('fenster', d).then(function (st) {
+      if (st && typeof st.maximiert === 'boolean') {
+        document.body.classList.toggle('maximiert', st.maximiert);
+        E('f-max').title = st.maximiert ? 'Verkleinern' : 'Maximieren';
+        E('f-max').setAttribute('aria-label', st.maximiert ? 'Verkleinern' : 'Maximieren');
+      }
+      return st;
+    }).catch(function () { return null; });
+  }
+
+  function bereichSetzen() {
+    var dpr = window.devicePixelRatio || 1;
+    return fenster('bereich', { b: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr) });
+  }
+
+  function fensterEinrichten() {
+    fetch('/api/fenster?t=' + encodeURIComponent(token)).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (st) {
+      if (!st || !st.verfuegbar) return;
+      fensterDa = true;
+      var alt = document.title;
+      var marke = 'swfenster' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      document.title = marke;
+      return fenster('finden', { marke: marke }).then(function (r) {
+        document.title = alt;
+        if (!r || !r.gefunden) { fensterDa = false; return; }
+        document.body.classList.add('eigenesfenster');
+        E('fensterknoepfe').hidden = false;
+        E('m-beenden').hidden = false;
+        E('kanten').hidden = false;
+        return bereichSetzen();
+      });
+    }).catch(function () { /* dann bleibt die Leiste des Browsers */ });
+  }
+
+  /** Wo gedrueckt wurde, in Bildschirmpixeln. */
+  function zeigerStart(ev) {
+    var dpr = window.devicePixelRatio || 1;
+    return [Math.round(ev.screenX * dpr), Math.round(ev.screenY * dpr)];
+  }
+
+  var bereichUhr = null;
+  window.addEventListener('resize', function () {
+    if (!fensterDa) return;
+    clearTimeout(bereichUhr);
+    bereichUhr = setTimeout(bereichSetzen, 40);
+  });
+  E('f-min').addEventListener('click', function () { fenster('min'); });
+  E('f-max').addEventListener('click', function () { fenster('max').then(bereichSetzen); });
+  E('f-zu').addEventListener('click', function () { fenster('zu'); });
+  // Ziehen an der freien Flaeche der Oberleiste, Doppelklick maximiert
+  E('oberleiste').addEventListener('pointerdown', function (ev) {
+    if (!fensterDa || ev.button !== 0 || ev.target.closest('button, a, input, .reiter-tab, .menueliste')) return;
+    fenster('ziehen', { art: 'bewegen', start: zeigerStart(ev) });
+  });
+  E('oberleiste').addEventListener('dblclick', function (ev) {
+    if (!fensterDa || ev.target.closest('button, a, input, .reiter-tab, .menueliste')) return;
+    fenster('max').then(bereichSetzen);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#kanten .kante'), function (k) {
+    k.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      fenster('ziehen', { art: k.dataset.kante, start: zeigerStart(ev) });
+    });
+  });
+
+  obenZeichnen();
+  fensterEinrichten();
   laden();
 })();

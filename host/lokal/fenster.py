@@ -1,0 +1,208 @@
+"""fenster.py -- Das Fenster der Werkstatt ohne die Titelleiste von Edge.
+
+Nutzer, 28. November 2026: eine eigene obere Leiste mit Minimieren,
+Maximieren, Schliessen, Menues, Reitern und dem Weg zum Modell.
+
+Das Fenster ist Edge im App-Modus (`--app=`). Edge zeichnet seine
+Titelleiste selbst, im Fenster - ein anderer Fensterstil aendert daran
+nichts (gemessen). Was traegt (gemessen):
+- Ein Fensterbereich (SetWindowRgn), der genau die Webseite umfasst: Die
+  Leiste von Edge und der unsichtbare Groessenrahmen sind weg, die Leiste
+  der Huelle ist die Titelleiste.
+- Minimieren, Maximieren, Wiederherstellen, Schliessen ueber ShowWindow
+  und WM_CLOSE.
+- Ziehen und Groesse aendern: Die Huelle meldet den Druck auf die Leiste
+  bzw. eine Kante, und ein Faden hier folgt dem Mauszeiger (GetCursorPos),
+  bis die Taste losgelassen ist. Eine gepostete WM_NCLBUTTONDOWN wirkt
+  ueber Prozessgrenzen nicht (gemessen).
+
+Nur Windows, nur wenn die Werkstatt ihr Fenster selbst geoeffnet hat. Sonst
+`verfuegbar() is False`, und die Huelle zeigt keine eigenen Fensterknoepfe -
+die Leiste von Edge bleibt, wie sie ist. Nur Standardbibliothek (ctypes).
+"""
+
+import os
+import threading
+import time
+
+AN = os.name == "nt"
+if AN:
+    import ctypes
+    import ctypes.wintypes as W
+    _u = ctypes.windll.user32
+    _g = ctypes.windll.gdi32
+    _u.GetWindowLongW.restype = ctypes.c_long
+    _ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)
+
+    # In echten Bildschirmpixeln rechnen: Die Huelle schickt innerWidth mal
+    # devicePixelRatio. Ohne das rechnete Windows diesem Prozess bei 125 %
+    # Skalierung alle Koordinaten um - den Fensterbereich aber nicht (gemessen).
+    try:
+        _u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))      # pro Monitor, v2
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            pass
+
+_hwnd = None
+_erlaubt = False
+_zug = threading.Lock()
+MIN_B, MIN_H = 720, 480
+
+
+def erlauben(an=True):
+    """Die Werkstatt hat ihr Fenster selbst geoeffnet - nur dann."""
+    global _erlaubt
+    _erlaubt = bool(an) and AN
+
+
+def verfuegbar():
+    return _erlaubt
+
+
+def gefunden():
+    return bool(_hwnd) and AN and bool(_u.IsWindow(_hwnd))
+
+
+def finden(marke):
+    """Das sichtbare Fenster, dessen Titel die Marke enthaelt (die Huelle
+    setzt sie kurz als Titel). True, wenn gefunden."""
+    global _hwnd
+    if not (_erlaubt and isinstance(marke, str) and 16 <= len(marke) <= 64 and marke.isalnum()):
+        return False
+    treffer = []
+
+    def rueckruf(h, _):
+        n = _u.GetWindowTextLengthW(h)
+        if n and _u.IsWindowVisible(h):
+            b = ctypes.create_unicode_buffer(n + 1)
+            _u.GetWindowTextW(h, b, n + 1)
+            if marke in b.value:
+                treffer.append(h)
+        return True
+
+    for _ in range(20):                       # der Titel braucht einen Moment
+        _u.EnumWindows(_ENUM(rueckruf), 0)
+        if treffer:
+            _hwnd = treffer[0]
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _rechtecke():
+    r, c, p = W.RECT(), W.RECT(), W.POINT(0, 0)
+    _u.GetWindowRect(_hwnd, ctypes.byref(r))
+    _u.GetClientRect(_hwnd, ctypes.byref(c))
+    _u.ClientToScreen(_hwnd, ctypes.byref(p))
+    return r, c, p
+
+
+def bereich(innen_b, innen_h):
+    """Den Fensterbereich auf die Webseite setzen: innen_b x innen_h sind
+    die Masse der Seite in Bildschirmpixeln (innerWidth/Height mal
+    devicePixelRatio). Die Seite sitzt unten in der Client-Flaeche - darueber
+    zeichnet Edge seine Leiste."""
+    if not gefunden():
+        return False
+    try:
+        innen_b, innen_h = int(innen_b), int(innen_h)
+    except (TypeError, ValueError):
+        return False
+    r, c, p = _rechtecke()
+    if not (50 <= innen_b <= c.right + 2 and 50 <= innen_h <= c.bottom + 2):
+        return False
+    links = p.x - r.left
+    oben = p.y - r.top + (c.bottom - innen_h)
+    rgn = _g.CreateRectRgn(links, oben, links + innen_b, oben + innen_h)
+    return bool(_u.SetWindowRgn(_hwnd, rgn, True))
+
+
+def minimieren():
+    if not gefunden():
+        return False
+    _u.ShowWindow(_hwnd, 6)
+    return True
+
+
+def maximieren():
+    """Maximieren oder, wenn schon maximiert, wiederherstellen."""
+    if not gefunden():
+        return False
+    _u.ShowWindow(_hwnd, 9 if _u.IsZoomed(_hwnd) else 3)
+    return True
+
+
+def maximiert():
+    return gefunden() and bool(_u.IsZoomed(_hwnd))
+
+
+def schliessen():
+    if not gefunden():
+        return False
+    return bool(_u.PostMessageW(_hwnd, 0x0010, 0, 0))     # WM_CLOSE
+
+
+KANTEN = ("bewegen", "l", "r", "o", "u", "lo", "ro", "lu", "ru")
+
+
+def ziehen(art="bewegen", start=None):
+    """Dem Mauszeiger folgen, solange die linke Taste gedrueckt ist: das
+    Fenster bewegen oder an einer Kante seine Groesse aendern. Kehrt sofort
+    zurueck; ein Faden folgt. Ein maximiertes Fenster wird beim Ziehen erst
+    wiederhergestellt, unter dem Zeiger."""
+    if not gefunden() or art not in KANTEN or not _zug.acquire(blocking=False):
+        return False
+
+    def folgen():
+        try:
+            p0 = W.POINT()
+            _u.GetCursorPos(ctypes.byref(p0))
+            # Wo gedrueckt wurde (die Seite meldet es mit) - sonst ginge, was
+            # sich zwischen Druck und Anfrage schon bewegt hat, verloren.
+            # Nur, wenn es plausibel nah ist (mehrere Bildschirme, Skalierung)
+            if (isinstance(start, (list, tuple)) and len(start) == 2 and
+                    all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in start) and
+                    abs(start[0] - p0.x) < 120 and abs(start[1] - p0.y) < 120):
+                p0 = W.POINT(int(start[0]), int(start[1]))
+            if art == "bewegen" and _u.IsZoomed(_hwnd):
+                r = W.RECT()
+                _u.GetWindowRect(_hwnd, ctypes.byref(r))
+                anteil = (p0.x - r.left) / max(1, r.right - r.left)
+                _u.ShowWindow(_hwnd, 9)
+                time.sleep(0.05)
+                r2 = W.RECT()
+                _u.GetWindowRect(_hwnd, ctypes.byref(r2))
+                b2 = r2.right - r2.left
+                _u.SetWindowPos(_hwnd, 0, int(p0.x - anteil * b2), max(0, p0.y - 12), 0, 0, 0x0001 | 0x0004 | 0x0010)
+            r0 = W.RECT()
+            _u.GetWindowRect(_hwnd, ctypes.byref(r0))
+            ende = time.time() + 120
+            while _u.GetAsyncKeyState(0x01) & 0x8000 and time.time() < ende:
+                pt = W.POINT()
+                _u.GetCursorPos(ctypes.byref(pt))
+                dx, dy = pt.x - p0.x, pt.y - p0.y
+                links, oben, rechts, unten = r0.left, r0.top, r0.right, r0.bottom
+                if art == "bewegen":
+                    links, oben, rechts, unten = links + dx, oben + dy, rechts + dx, unten + dy
+                else:
+                    if "l" in art:
+                        links = min(links + dx, rechts - MIN_B)
+                    if "r" in art:
+                        rechts = max(rechts + dx, links + MIN_B)
+                    if "o" in art:
+                        oben = min(oben + dy, unten - MIN_H)
+                    if "u" in art:
+                        unten = max(unten + dy, oben + MIN_H)
+                _u.SetWindowPos(_hwnd, 0, links, oben, rechts - links, unten - oben, 0x0004 | 0x0010)
+                time.sleep(0.008)
+        finally:
+            _zug.release()
+
+    threading.Thread(target=folgen, daemon=True).start()
+    return True
+
+
+def stand():
+    return {"verfuegbar": verfuegbar(), "gefunden": gefunden(), "maximiert": maximiert()}
