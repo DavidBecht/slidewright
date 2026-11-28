@@ -135,11 +135,15 @@ def pruefen(browser, vortrag):
 def bild(browser, vortrag, folie, schritt, ziel_dir):
     """Eine Folie als PNG. folie ist einsbasiert wie die Anzeige.
 
-    Ohne schritt im Druckmodus: jede Folie in ihrem Endstand. Mit schritt
-    ohne ?druck - druckVorbereiten() stellt sonst auch die gezeigte Folie
-    auf ihren letzten Schritt, und -s 3 sah aus wie -s 6."""
-    marke = "#%d%s" % (folie, ("." + str(schritt)) if schritt is not None else "")
-    frage = "?druck" if schritt is None else ""
+    Ohne schritt: der Endstand, alle Schritte sichtbar (#N.99 - die Engine
+    nimmt den letzten). Frueher ?druck auf Schritt 0: Das setzte nur die
+    Bauteile auf ihren Endstand, alles mit data-ab blieb am Bildschirm
+    unsichtbar (nur @media print zeigt es) - ein Mischbild, in dem z. B. die
+    Code-Zeilen neben einem UML-Diagramm fehlten (28. November 2026). Mit
+    schritt ohne ?druck - druckVorbereiten() stellt sonst auch die gezeigte
+    Folie auf ihren letzten Schritt, und -s 3 sah aus wie -s 6."""
+    marke = "#%d.%s" % (folie, str(schritt) if schritt is not None else "99")
+    frage = ""
     # Nur der Ordnername: Ein absoluter Pfad oder ../.. als vortrag liess
     # os.path.join das Ziel verwerfen - die Bilder landeten neben dem
     # Vortrag, im Ordner des Nutzers (27. November 2026)
