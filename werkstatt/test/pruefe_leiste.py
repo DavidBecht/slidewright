@@ -194,6 +194,26 @@ def main():
             b.ruhe(0.4)
 
             print("== Die Seitenleisten (27. November 2026)")
+            # Die Eigenschaften gehen erst mit einer Auswahl auf (28. November 2026)
+            pruefe("ohne Auswahl: Eigenschaften zu, kein Aufklapper",
+                   b.js("document.body.classList.contains('rechtszu') && "
+                        "document.getElementById('b-rechts-auf').hidden && "
+                        "document.getElementById('felder').offsetWidth === 0"))
+            b.js("document.getElementById('b-wahl').click()")
+            b.ruhe(0.3)
+            b.js_rahmen("document.querySelector('.folie.aktiv h1, .folie.aktiv h2, .folie.aktiv p')"
+                        ".dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}))")
+            b.warte("!document.body.classList.contains('rechtszu')", 10)
+            pruefe("mit Auswahl: Eigenschaften auf, Werkzeuge frei",
+                   b.js("document.getElementById('felder').offsetWidth > 100 && "
+                        "!document.getElementById('b-wahl-weg').disabled"))
+            b.js("document.getElementById('b-wahl-los').click()")
+            b.ruhe(0.3)
+            pruefe("Auswahl geloest: wieder zu, Entfernen gesperrt",
+                   b.js("document.body.classList.contains('rechtszu') && document.getElementById('b-wahl-weg').disabled"))
+            b.js("document.getElementById('b-wahl').click()")
+            b.js("document.getElementById('b-rechts-auf').click()")      # fuer die Messungen hier: auf
+            b.ruhe(0.3)
             # Ein hoher Chat: die Leisten werden kuerzer, nichts verschwindet darunter
             taste(b, "End")
             unter_kante = b.js("Math.round(document.getElementById('unten').getBoundingClientRect().top)")

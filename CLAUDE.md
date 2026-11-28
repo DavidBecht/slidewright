@@ -170,7 +170,10 @@ nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
    Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
    Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
    bekommt keinen eigenen. Geschrieben wird nur in `host/lokal/ablage.py`,
-   und nur in Vortragsordnern (siehe *Projekte*). **Bei einem neuen
+   und nur in Vortragsordnern (siehe *Projekte*) — mit einer Ausnahme auf
+   Wunsch des Nutzers (28. November 2026): *Datei → Neuer Ordner* legt im
+   Projekt einen **leeren** Ordner an (`ablage.ordner_anlegen`), nie eine
+   Datei, nie in einem Vortrag. **Bei einem neuen
    Vortrag** ist der Diff das Durchblättern der byte-genau zu schreibenden
    Fassung: jede Folie im Probelauf geprüft, mit Befund, ihr Quelltext
    einsehbar, ein Klick *Alle übernehmen* (entschieden am 24. November
@@ -549,7 +552,7 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 | --- | --- | --- |
 | was | Ordner mit Unterlagen: Skripten, Übungen, andere Vorträge | Ordner **im Teilbaum des Projekts** mit `index.html`, `folien.js`, `kern/`, `README.md`, `.slidewright/` |
 | Modell | darf lesen (Vertrauen, Regel 6) — auch andere Vorträge, als Vorbild | schreibt nie selbst — nur Vorschlag → Prüfung → Klick (Regel 7) |
-| Werkstatt | schreibt dort **nie** | schreibt nur dort, nur über `ablage.py` |
+| Werkstatt | schreibt dort **nie** (Ausnahme: *Neuer Ordner* legt einen leeren Ordner an) | schreibt nur dort, nur über `ablage.py` |
 
 - **Ein Projekt hat mehrere Vorträge.** Ein Vortrag ist ein Ordner mit
   `index.html` und `folien.js` (keine Markerdatei). Gefunden wird er beim
@@ -1697,6 +1700,56 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   nichts Untergeschobenes) und `pruefe_ki_oberflaeche.py` (ein ganzer
   Lauf: Klicks, Karten, Runden stehen darin — Projektpfad, Token,
   Schlüssel, Wunsch und Folientext nicht).
+- **Eine eigene Oberleiste statt der Leiste von Edge** (Nutzer, 28.
+  November 2026). In der Hülle: links Marke, Menü (*Datei*: Projekt
+  öffnen oder anlegen, Neuer Vortrag, Neuer Ordner, Veröffentlichen,
+  Verlauf, Vorschau neu laden, Projekt schließen, Beenden; *Bauteile*;
+  *Einstellungen*) und daneben die offenen Vorträge als Reiter; in der
+  Mitte der Weg zum Modell als Text mit Punkt (grün = bereit); rechts
+  Minimieren, Maximieren, Schließen. Die Kopfleiste der Rahmen fällt in
+  der Hülle weg (`body.eingebettet`); jeder Menüpunkt ist ein Befehl an
+  den sichtbaren Rahmen (`postMessage {art: 'befehl'}`), der dieselben
+  Wege nimmt wie seine Knöpfe — nichts ist doppelt gebaut. Der Rahmen
+  meldet mit seinem Zustand den KI-Stand und welche Befehle gerade gehen.
+  **Das Fenster** (`host/lokal/fenster.py`, nur Windows, nur wenn die
+  Werkstatt ihr Fenster selbst geöffnet hat): Edge zeichnet seine Leiste
+  selbst, ein anderer Fensterstil ändert nichts (gemessen). Ein
+  Fensterbereich (`SetWindowRgn`) umfasst genau die Seite — die Hülle
+  meldet `innerWidth/Height × devicePixelRatio`, der Prozess ist dafür
+  DPI-bewusst (bei 125 % rechnete Windows sonst um, den Bereich aber
+  nicht). Gefunden wird das Fenster über eine zufällige Marke, die die
+  Hülle kurz als Titel setzt. Ziehen und Größe ändern: Eine gepostete
+  `WM_NCLBUTTONDOWN` wirkt über Prozessgrenzen nicht (gemessen); die
+  Hülle meldet den Druck samt Zeigerposition, ein Faden im Dienst folgt
+  dem Zeiger, bis die Taste losgelassen ist. Kanten zum Ziehen ersetzen
+  den Größenrahmen. **Eigenes Edge-Profil** (`%APPDATA%\Slidewright\edge`,
+  sicherheits-pruefer 0.6.9, M1): Am Titel allein traf `finden` auch einen
+  normalen Browser, in dem jemand die Hülle öffnete. Jetzt ist das Fenster
+  ein eigener Edge-Prozess, `finden` verlangt genau die Marke als Titel und
+  diesen Prozess, und ein gefundenes Fenster wird nie umgebunden. Ein
+  frisches Profil meldete sich auf einem Rechner mit Schulkonto von selbst
+  an und legte einen Sync-Dialog über die Werkstatt — die Schalter in
+  `fenster.EDGE_SCHALTER` verhindern das (geprüft: genau ein Fenster).
+  Ohne eigenes Fenster (`--kein-fenster`, andere
+  Gehäuse) gibt es `/api/fenster` nicht (404), und die Leiste des
+  Browsers bleibt. Geprüft in `pruefe_fenster.py` (mit echtem
+  Edge-Fenster; in der Prüfreihe `--still`) und `pruefe_reiter.py`.
+  **Verbindung zum Modell:** ein Blatt mit jedem Weg — Claude Code
+  (Verwenden, Anmelden, Neu anmelden, Abmelden), Anthropic-API
+  (Verwenden, Schlüssel eintragen/ändern) und ChatGPT, Codex, Gemini als
+  „kommt noch“ (siehe *Weitere Wege*; gebaut ist keiner).
+  **Werkzeugkasten** am rechten Rand der Bühne wie im Zielbild: wählen,
+  eine Stelle nach vorn/hinten, entfernen (gesperrt ohne Auswahl).
+  **Eigenschaften** gehen nur mit einer Auswahl auf und mit dem Lösen
+  wieder zu. **Markierung** (Wörter einfärben) ist entfernt — niemand
+  fand sie, sie wirkte nur auf ein vorher markiertes Feld.
+  **Neuer Ordner** (`ablage.ordner_anlegen`, `tun: "ordner_neu"`): die
+  einzige Stelle, an der die Werkstatt im Projekt außerhalb eines
+  Vortrags etwas anlegt — nur einen leeren Ordner, mit den Prüfungen
+  eines neuen Vortrags (Namen, kein Verweis, nicht im Programm, nicht in
+  einem Vortrag, nicht `kern`). Ausnahme zu „schreibt dort nie“ auf
+  Wunsch des Nutzers. **Projekt schließen** (`tun: "schliessen"`): alle
+  Reiter zu, Proben weg, Startseite.
 - **Mehrere Folien in einer Anfrage** (Nutzer, 28. November 2026: „ich
   wollte über den Chat mehrere Folien ändern, das hat er nicht
   zugelassen“). Die Antwort hat `weitere: [{nr, folie}]` (Pflicht, meist

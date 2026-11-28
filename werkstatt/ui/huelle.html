@@ -8,16 +8,68 @@
 </head>
 <body class="huelle">
 
-<!-- Die Huelle mit Reitern (Fahrplan 6d): oben die offenen Vortraege des
-     Projekts wie in einer Entwicklungsumgebung, darunter ein Rahmen je
-     Vortrag mit der ganzen Werkstatt (index.html?eingebettet=1). Ein
-     Wechsel zwischen Reitern laedt nichts neu - Ungespeichertes und
-     laufende Fragen bleiben. Nur ein Projektwechsel laedt die Huelle neu.
+<!-- Die Huelle mit Reitern (Fahrplan 6d), seit 28. November 2026 mit
+     eigener Oberleiste: Marke, Menue (Datei, Bauteile, Einstellungen), die
+     offenen Vortraege daneben, in der Mitte der Weg zum Modell, rechts
+     Minimieren, Maximieren, Schliessen. Darunter ein Rahmen je Vortrag mit
+     der ganzen Werkstatt (index.html?eingebettet=1). Ein Wechsel zwischen
+     Reitern laedt nichts neu - Ungespeichertes und laufende Fragen bleiben.
+
+     Die Fensterknoepfe gibt es nur, wenn die Werkstatt ihr Fenster selbst
+     geoeffnet hat (host/lokal/fenster.py) - sonst bleibt die Leiste des
+     Browsers, und die eigenen Knoepfe sind weg.
 
      Die eingefrorenen Gehaeuse (vscode, tauri) laden index.html ohne Huelle. -->
 
-<nav id="reiterleiste" role="tablist" aria-label="Offene Vorträge"></nav>
+<header id="oberleiste">
+  <div class="ol-links">
+    <span class="marke">Slidewright</span>
+    <nav id="menue" aria-label="Menü">
+      <div class="menue">
+        <button id="m-datei" class="menueknopf" aria-haspopup="menu" aria-expanded="false" aria-controls="m-datei-liste">Datei</button>
+        <div id="m-datei-liste" class="menueliste" role="menu" hidden>
+          <button role="menuitem" data-befehl="projekt-oeffnen">Projekt öffnen oder anlegen …</button>
+          <button role="menuitem" data-befehl="vortrag-neu" data-braucht="vortrag">Neuer Vortrag …</button>
+          <button role="menuitem" data-befehl="ordner-neu" data-braucht="vortrag">Neuer Ordner …</button>
+          <hr>
+          <button role="menuitem" data-befehl="veroeffentlichen" data-braucht="veroeffentlichen">Veröffentlichen …</button>
+          <button role="menuitem" data-befehl="verlauf" data-braucht="verlauf">Verlauf …</button>
+          <button role="menuitem" data-befehl="neu-laden" data-braucht="neuladen">Vorschau neu laden</button>
+          <hr>
+          <button role="menuitem" data-befehl="projekt-schliessen" data-braucht="schliessen">Projekt schließen</button>
+          <button role="menuitem" id="m-beenden" data-befehl="beenden" hidden>Beenden</button>
+        </div>
+      </div>
+      <button id="m-bauteile" class="menueknopf" data-befehl="bauteile" data-braucht="bauteile">Bauteile</button>
+      <button id="m-einstellungen" class="menueknopf" data-befehl="einstellungen" data-braucht="einstellungen">Einstellungen</button>
+    </nav>
+    <nav id="reiterleiste" role="tablist" aria-label="Offene Vorträge"></nav>
+  </div>
+  <div class="ol-mitte">
+    <button id="ki-stand" title="Verbindung zum Modell — ansehen, wechseln, anmelden">
+      <i id="ki-punkt" class="ki-punkt"></i><span id="ki-text">…</span>
+    </button>
+  </div>
+  <div class="ol-rechts">
+    <span id="fensterknoepfe" hidden>
+      <button id="f-min" class="fensterknopf" title="Minimieren" aria-label="Minimieren">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg></button>
+      <button id="f-max" class="fensterknopf" title="Maximieren" aria-label="Maximieren">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" /></svg></button>
+      <button id="f-zu" class="fensterknopf zu" title="Schließen" aria-label="Schließen">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg></button>
+    </span>
+  </div>
+</header>
 <div id="reiterrahmen"></div>
+
+<!-- Ohne die Leiste des Browsers fehlt sein Groessenrahmen: Kanten zum Ziehen -->
+<div id="kanten" hidden>
+  <i class="kante" data-kante="l"></i><i class="kante" data-kante="r"></i>
+  <i class="kante" data-kante="u"></i><i class="kante" data-kante="o"></i>
+  <i class="kante ecke" data-kante="lu"></i><i class="kante ecke" data-kante="ru"></i>
+  <i class="kante ecke" data-kante="lo"></i><i class="kante ecke" data-kante="ro"></i>
+</div>
 
 <script src="huelle.js"></script>
 <script src="protokoll.js"></script>

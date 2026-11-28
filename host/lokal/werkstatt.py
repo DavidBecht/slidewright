@@ -37,7 +37,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.6.8"
+VERSION = "0.6.9"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -52,6 +52,7 @@ import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
 import css_regeln as CSS                                       # noqa: E402
 import protokoll as PR                                         # noqa: E402
+import fenster as FE                                           # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
@@ -884,6 +885,19 @@ def vorschau_starten():
     VORSCHAU_PORT, VORSCHAU_SERVER = (haupt["port"], haupt["server"]) if haupt else (None, None)
 
 
+def projekt_schliessen():
+    """Kein Projekt mehr offen: alle Vortraege zu, ihre Vorschauen und Proben
+    weg - die Werkstatt zeigt die Startseite."""
+    global PROJEKT
+    for alt in list(OFFEN.values()):
+        _vorschau_zu(alt)
+    OFFEN.clear()
+    PROBEN.clear()
+    PROJEKT = None
+    A.projekt_setzen(None)                # nichts zeigt mehr auf das alte (N3)
+    vorschau_starten()
+
+
 def projekt_wechseln(ordner, vortrag=None):
     """Ein anderes Projekt oder einen anderen Vortrag oeffnen: neue Kennung,
     neuer Vorschau-Port, alte Proben weg. Liefert die neue Adresse."""
@@ -1375,6 +1389,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._folien_lesen()
             if pfad == "/api/css":
                 return self._css_lesen()
+            if pfad == "/api/fenster":
+                return self._json(FE.stand())
             if pfad == "/api/waehlen":
                 return self._waehlen()
             if pfad == "/api/vortraege":
@@ -1568,6 +1584,19 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 nicht_im_programm(os.path.join(eltern, "x"))
                 ziel = PJ.neu_ordner(eltern, daten.get("name"))
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ziel))})
+            if tun == "schliessen":
+                # Projekt schliessen (Nutzer, 28.11.): zur Startseite, alle Reiter zu
+                with WECHSEL:
+                    runden_anhalten()
+                    projekt_schliessen()
+                    return self._json({"adresse": werkstatt_adresse()})
+            if tun == "ordner_neu":
+                # Unter derselben Sperre wie ein Wechsel: nie im eben verlassenen Projekt (N3)
+                with WECHSEL:
+                    if not PROJEKT:
+                        raise PJ.ProjektFehler("Kein Projekt offen.")
+                    ziel = A.ordner_anlegen(str(daten.get("rel") or ""), PROJEKT["ordner"])
+                    return self._json({"ordner": os.path.relpath(ziel, PROJEKT["ordner"]).replace(os.sep, "/")})
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
                     raise PJ.ProjektFehler("Kein Projekt offen.")
@@ -2236,6 +2265,36 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(daten)
 
+    def _fenster(self):
+        """Das eigene Fenster (fenster.py): {tun: finden|bereich|min|max|zu|ziehen,
+        marke, b, h, art}. Nur, wenn die Werkstatt ihr Fenster selbst
+        geoeffnet hat - sonst 404, und die Huelle zeigt keine Fensterknoepfe."""
+        if not FE.verfuegbar():
+            self.send_error(404, "Kein eigenes Fenster.")
+            return
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(laenge, 2000)).decode("utf-8") or "{}")
+            tun = d.get("tun") if isinstance(d, dict) else None
+        except ValueError:
+            tun = None
+        if tun == "finden":
+            ok = FE.finden(d.get("marke"))
+        elif tun == "bereich":
+            ok = FE.bereich(d.get("b"), d.get("h"))
+        elif tun == "min":
+            ok = FE.minimieren()
+        elif tun == "max":
+            ok = FE.maximieren()
+        elif tun == "zu":
+            ok = FE.schliessen()
+        elif tun == "ziehen":
+            ok = FE.ziehen(d.get("art") if isinstance(d.get("art"), str) else "bewegen", d.get("start"))
+        else:
+            self.send_error(400, "Erwartet: tun = finden, bereich, min, max, zu oder ziehen")
+            return
+        return self._json(dict(FE.stand(), ok=bool(ok)))
+
     def _protokoll_nehmen(self):
         """Was die Oberflaeche ins Protokoll gibt: {ereignisse: [...]}, nur
         ihre Arten, gefiltert wie alles (protokoll.py)."""
@@ -2381,6 +2440,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._quellen_schreiben()
         if pfad == "/api/css":
             return self._css_anhaengen()
+        if pfad == "/api/fenster":
+            return self._fenster()
         if pfad == "/api/protokoll":
             return self._protokoll_nehmen()
         if pfad != "/api/folien":
@@ -2612,7 +2673,22 @@ def mit_fenster_enden():
 def fenster_oeffnen(adresse):
     for p in BROWSER:
         if os.path.isfile(p):
-            subprocess.Popen([p, "--app=" + adresse, "--window-size=1500,950"])
+            # Ein eigenes Profil im Benutzerordner: So ist das Fenster ein
+            # eigener Edge-Prozess, und fenster.py fasst nur dessen Fenster an
+            # (sicherheits-pruefer, 0.6.9, M1) - nie den Browser des Nutzers
+            profil = os.path.join(S.ordner(), "edge")
+            try:
+                os.makedirs(profil, exist_ok=True)        # ablage: kein Projekt (Benutzerordner)
+                argumente = [p, "--app=" + adresse, "--window-size=1500,950",
+                             "--user-data-dir=" + profil] + FE.EDGE_SCHALTER
+            except OSError:
+                profil, argumente = None, [p, "--app=" + adresse, "--window-size=1500,950"]
+            prozess = subprocess.Popen(argumente)
+            # Eigenes App-Fenster: die Huelle darf es ohne die Leiste von Edge
+            # zeigen und selbst minimieren, maximieren, schliessen (fenster.py) -
+            # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
+            if profil:
+                FE.erlauben(True, prozess.pid)
             return os.path.basename(p)
     webbrowser.open(adresse)
     return "Standardbrowser"

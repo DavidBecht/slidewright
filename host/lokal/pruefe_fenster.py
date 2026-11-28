@@ -1,0 +1,174 @@
+"""pruefe_fenster.py -- fenster.py: das eigene Fenster ohne die Leiste von Edge.
+
+    python host/lokal/pruefe_fenster.py           # mit echtem Edge-Fenster (kurz sichtbar,
+                                                  # bewegt einmal den Mauszeiger)
+    python host/lokal/pruefe_fenster.py --still   # nur, was ohne Fenster geht
+
+Ohne --still: ein Edge-App-Fenster mit eigenem Profil, gefunden ueber eine
+Marke im Titel; der Fensterbereich schneidet die Leiste von Edge ab und
+umfasst genau die Seite; Maximieren, Wiederherstellen, Minimieren; Ziehen
+folgt dem Mauszeiger; Groesse an der rechten unteren Ecke; Schliessen.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+import fenster as FE   # noqa: E402
+
+FEHLER = []
+
+
+def pruefe(name, ist, soll=True):
+    if ist == soll:
+        print("OK   " + name)
+    else:
+        print("FEHL %s: %r statt %r" % (name, ist, soll))
+        FEHLER.append(name)
+
+
+def still():
+    print("== Ohne Fenster")
+    FE._erlaubt, FE._hwnd = False, None
+    pruefe("ohne erlauben: nicht verfuegbar", FE.verfuegbar(), False)
+    pruefe("... und finden tut nichts", FE.finden("a" * 20), False)
+    FE.erlauben(True)
+    pruefe("erlaubt (unter Windows): verfuegbar", FE.verfuegbar(), os.name == "nt")
+    for marke in ("", "kurz", "a" * 65, "mit leerzeichen und mehr", None, 3, "ab-cd" * 5):
+        pruefe("Marke %r: abgelehnt, ohne zu suchen" % (marke,), FE.finden(marke), False)
+    pruefe("ohne gefundenes Fenster: nichts geht", (FE.bereich(800, 600), FE.minimieren(), FE.maximieren(),
+                                                  FE.schliessen(), FE.ziehen("bewegen")), (False,) * 5)
+    pruefe("unbekannte Kante: abgelehnt", FE.ziehen("quer"), False)
+    pruefe("Start als Unsinn: kein Absturz ohne Fenster", FE.ziehen("bewegen", ["a", True]), False)
+    pruefe("Stand ohne Fenster", FE.stand(), {"verfuegbar": os.name == "nt", "gefunden": False, "maximiert": False})
+    FE.erlauben(True, "123")
+    pruefe("eine PID als Text gilt nicht", FE._pid, None)
+    FE._erlaubt = False
+
+
+def echt():
+    import ctypes
+    import ctypes.wintypes as W
+    u = ctypes.windll.user32
+    g = ctypes.windll.gdi32
+    edge = [p for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe") if os.path.isfile(p)]
+    if not edge:
+        print("     (kein Edge - uebersprungen)")
+        return
+    print("== Mit echtem Edge-Fenster")
+    profil = tempfile.mkdtemp(prefix="sw-fenster-")
+    marke = "swpruefe" + str(os.getpid()) + "abcdefgh"
+    seite = ("data:text/html,<title>%s</title><body style='margin:0;background:%%23123'>"
+             "<div style='height:38px;background:orange'></div></body>" % marke)
+    p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=900,600"]
+                         + FE.EDGE_SCHALTER)
+    try:
+        FE.erlauben(True, p.pid)
+        frist = time.time() + 20
+        while time.time() < frist and not FE.finden(marke):
+            pass
+        pruefe("gefunden ueber die Marke im Titel, im eigenen Edge-Prozess", FE.gefunden(), True)
+        if not FE.gefunden():
+            return
+        time.sleep(3)
+        pruefe("frisches Profil: kein Anmelde- oder Sync-Dialog, nur das eine Fenster",
+               len(FE.eigene_fenster()), 1)
+        h0 = FE._hwnd
+        pruefe("ein zweites finden bindet nicht um", (FE.finden("swandere" + "x" * 12), FE._hwnd), (True, h0))
+        FE._pid = p.pid + 1
+        pruefe("ein Fenster eines anderen Prozesses gilt nicht", FE.gefunden(), False)
+        FE._pid = p.pid
+        time.sleep(1.0)
+        c = W.RECT()
+        u.GetClientRect(FE._hwnd, ctypes.byref(c))
+        # Die Seite ist die Client-Flaeche ohne die Leiste von Edge: hier
+        # rechnet die Pruefung mit 40 px Leiste wie die Huelle mit innerHeight
+        innen_b, innen_h = c.right, c.bottom - 40
+        pruefe("Bereich setzen", FE.bereich(innen_b, innen_h), True)
+        rgn = g.CreateRectRgn(0, 0, 0, 0)
+        art = u.GetWindowRgn(FE._hwnd, rgn)
+        box = W.RECT()
+        g.GetRgnBox(rgn, ctypes.byref(box))
+        r = W.RECT()
+        u.GetWindowRect(FE._hwnd, ctypes.byref(r))
+        pkt = W.POINT(0, 0)
+        u.ClientToScreen(FE._hwnd, ctypes.byref(pkt))
+        pruefe("der Bereich ist genau die Seite: unten in der Client-Flaeche, so breit wie sie",
+               (art != 0, box.right - box.left, box.bottom - box.top, box.top, box.left),
+               (True, innen_b, innen_h, pkt.y - r.top + 40, pkt.x - r.left))
+        pruefe("Unsinn als Masse: kein Bereich", (FE.bereich(10, 10), FE.bereich("x", 5), FE.bereich(99999, 600)),
+               (False, False, False))
+        FE.maximieren()
+        time.sleep(0.6)
+        pruefe("maximieren", FE.maximiert(), True)
+        FE.maximieren()
+        time.sleep(0.6)
+        pruefe("... und wiederherstellen", FE.maximiert(), False)
+        FE.minimieren()
+        time.sleep(0.6)
+        pruefe("minimieren", bool(u.IsIconic(FE._hwnd)), True)
+        u.ShowWindow(FE._hwnd, 9)
+        time.sleep(0.6)
+        # Ziehen: Taste druecken, ziehen() folgt, Zeiger bewegen, loslassen
+        u.GetWindowRect(FE._hwnd, ctypes.byref(r))
+        vor = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+        x, y = r.left + 300, r.top + 60
+        u.SetCursorPos(x, y)
+        time.sleep(0.1)
+        u.mouse_event(0x0002, 0, 0, 0, 0)
+        pruefe("ziehen beginnt", FE.ziehen("bewegen", [x, y]), True)
+        pruefe("... ein zweites Ziehen zugleich: nein", FE.ziehen("bewegen"), False)
+        for k in range(1, 11):
+            u.SetCursorPos(x + 6 * k, y + 4 * k)
+            time.sleep(0.03)
+        time.sleep(0.1)
+        u.mouse_event(0x0004, 0, 0, 0, 0)
+        time.sleep(0.3)
+        u.GetWindowRect(FE._hwnd, ctypes.byref(r))
+        pruefe("das Fenster ist dem Zeiger gefolgt, gleich gross",
+               (abs(r.left - vor[0] - 60) <= 2, abs(r.top - vor[1] - 40) <= 2, r.right - r.left, r.bottom - r.top),
+               (True, True, vor[2], vor[3]))
+        # Groesse an der Ecke rechts unten
+        x, y = r.right - 2, r.bottom - 2
+        u.SetCursorPos(x, y)
+        u.mouse_event(0x0002, 0, 0, 0, 0)
+        FE.ziehen("ru", [x, y])
+        for k in range(1, 9):
+            u.SetCursorPos(x + 10 * k, y + 5 * k)
+            time.sleep(0.03)
+        time.sleep(0.1)
+        u.mouse_event(0x0004, 0, 0, 0, 0)
+        time.sleep(0.3)
+        r2 = W.RECT()
+        u.GetWindowRect(FE._hwnd, ctypes.byref(r2))
+        pruefe("an der Ecke: groesser, Ecke oben links bleibt",
+               (r2.left, r2.top, abs((r2.right - r2.left) - (r.right - r.left) - 80) <= 2,
+                abs((r2.bottom - r2.top) - (r.bottom - r.top) - 40) <= 2), (r.left, r.top, True, True))
+        print("     vorher %d x %d, nachher %d x %d, Bildschirm %d" % (r.right - r.left, r.bottom - r.top, r2.right - r2.left, r2.bottom - r2.top, u.GetSystemMetrics(0)))
+        h = FE._hwnd
+        pruefe("schliessen", FE.schliessen(), True)
+        time.sleep(1.5)
+        pruefe("... das Fenster ist weg", bool(u.IsWindow(h)), False)
+    finally:
+        FE._erlaubt, FE._hwnd = False, None
+        p.kill()
+        time.sleep(0.5)
+        shutil.rmtree(profil, ignore_errors=True)
+
+
+def main():
+    still()
+    if "--still" not in sys.argv and os.name == "nt":
+        echt()
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not FEHLER else "%d FEHL" % len(FEHLER)))
+    return 1 if FEHLER else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

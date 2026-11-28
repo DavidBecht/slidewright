@@ -126,7 +126,10 @@
 
   function leisteSetzen(seite, zu) {
     document.body.classList.toggle(LEISTEN[seite], zu);
-    E('b-' + seite + '-auf').hidden = !zu;
+    // Rechts kein Aufklapper: die Eigenschaften gehen mit einer Auswahl auf
+    // (Nutzer, 28. November 2026), nicht von Hand
+    E('b-' + seite + '-auf').hidden = seite === 'rechts' || !zu;
+    if (seite === 'rechts') return;
     try { localStorage.setItem('slidewright.' + LEISTEN[seite], zu ? '1' : ''); } catch (e) { /* egal */ }
   }
 
@@ -138,7 +141,8 @@
     Object.keys(LEISTEN).forEach(function (seite) {
       var zu = false;
       try { zu = localStorage.getItem('slidewright.' + LEISTEN[seite]) === '1'; } catch (e) { /* egal */ }
-      leisteSetzen(seite, zu);
+      // Die Eigenschaften sind zu, bis etwas gewaehlt ist
+      leisteSetzen(seite, seite === 'rechts' ? !gewaehlt : zu);
       var b = null;
       try { b = parseInt(localStorage.getItem('slidewright.breite.' + seite), 10); } catch (e) { /* egal */ }
       if (isFinite(b) && b > 0) breiteSetzen(seite, b, false);
@@ -389,6 +393,7 @@
     var weg = E('b-wahl-weg');
     weg.classList.remove('sicher');
     weg.lastChild.textContent = 'Entfernen';
+    weg.setAttribute('aria-label', 'Entfernen');
   }
 
   function auswahlEntfernen() {
@@ -398,6 +403,7 @@
     if (!weg.classList.contains('sicher')) {
       weg.classList.add('sicher');
       weg.lastChild.textContent = 'Entfernen?';
+      weg.setAttribute('aria-label', 'Entfernen? Noch einmal klicken');
       // Woertlich, was wegfiele - die Auswahl kommt aus der Vorschau, und
       // die koennte etwas anderes zeigen, als sie meldet
       melden('Entfernt würde: „' + kuerzen(gewaehlt.merkmal.text || gewaehlt.merkmal.tag, 80) +
@@ -692,6 +698,12 @@
 
   function auswahlZeigen(d, fest) {
     if (fest || !d) sendezeileSetzen();
+    // Eigenschaften auf, solange etwas gewaehlt ist; Werkzeuge nur dann
+    if (fest && d) leisteSetzen('rechts', false);
+    if (!d && !gewaehlt) {
+      leisteSetzen('rechts', true);
+      ['b-wahl-hoch', 'b-wahl-runter', 'b-wahl-weg'].forEach(function (id) { E(id).disabled = true; });
+    }
     var falte = E('a-auswahl');
     falte.hidden = !d;
     kontextSetzen();
@@ -859,80 +871,6 @@
       }
       kasten.appendChild(div);
     });
-  }
-
-  /* ------------------------------------------------------- Hervorheben */
-
-  /* Ein markiertes Stueck Text bekommt <span class="ROLLE"> darum - oder
-     verliert ihn, wenn es schon genau so umschlossen ist. Das ist eine
-     Textaenderung wie jede andere: Sie loest das input-Ereignis des Feldes
-     aus und geht von dort den bekannten Weg (Schnappschuss, schreiben).
-     Eine Klasse an einem Element zu setzen, ist bewusst nicht dabei - dazu
-     der Bericht des architekt: Wo Farbe Bedeutung traegt (Karten aus
-     Listen, Bauteile), gibt es keine eindeutige Stelle im Quelltext. */
-
-  var ROLLEN = ['hervor', 'gut', 'schlecht', 'warn'];
-  var HTML_FELDER = ['kicker', 'titel', 'lead', 'fuss'];
-  var letztesFeld = null;
-
-  function hervorhebbar(el) {
-    if (!el || el.readOnly || el.disabled) return false;
-    if (el.id === 'auswahltextfeld') return true;
-    if (el.closest && el.closest('#auswahlstuecke')) return true;
-    var feld = el.closest && el.closest('.feld');
-    return !!(feld && HTML_FELDER.indexOf(feld.dataset.feld) >= 0);
-  }
-
-  function hervorhebenStand() {
-    var an = hervorhebbar(letztesFeld) && document.body.contains(letztesFeld);
-    var markiert = an && letztesFeld.selectionStart !== letztesFeld.selectionEnd;
-    Array.prototype.forEach.call(document.querySelectorAll('#hervorheben button'), function (b) {
-      b.disabled = !markiert;
-    });
-    E('hervorheben').title = !an
-      ? 'In ein Textfeld der Auswahl oder des Folienkopfs klicken und Text markieren'
-      : (markiert ? '' : 'Text im Feld markieren');
-  }
-
-  function hervorheben(rolle) {
-    var el = letztesFeld;
-    if (!hervorhebbar(el)) return;
-    var a = el.selectionStart, z = el.selectionEnd;
-    var wert = el.value;
-    var stueck = wert.slice(a, z);
-    if (!stueck.trim()) { melden('Erst Text im Feld markieren.'); return; }
-    if (/[<>]/.test(stueck)) {
-      melden('Die Markierung enthält HTML. Nur reinen Text markieren — ' +
-             'Auszeichnung darin ändert die KI.', 'schlecht');
-      return;
-    }
-    var auf = '<span class="' + rolle + '">';
-    var zu = '</span>';
-    var neu, start, ende;
-    if (wert.slice(a - auf.length, a) === auf && wert.slice(z, z + zu.length) === zu) {
-      // Schon so umschlossen: wieder herausnehmen
-      neu = wert.slice(0, a - auf.length) + stueck + wert.slice(z + zu.length);
-      start = a - auf.length;
-      ende = start + stueck.length;
-    } else {
-      // In einem anderen span anzufangen, gaebe verschachtelte Farben -
-      // erst den alten entfernen
-      var davor = wert.slice(0, a);
-      var offenesSpan = davor.lastIndexOf('<span') > davor.lastIndexOf('</span>');
-      if (offenesSpan) {
-        melden('Das steht schon in einer Hervorhebung. Die erst entfernen: ' +
-               'genau ihren Text markieren und dieselbe Farbe noch einmal drücken.', 'schlecht');
-        return;
-      }
-      neu = wert.slice(0, a) + auf + stueck + zu + wert.slice(z);
-      start = a + auf.length;
-      ende = start + stueck.length;
-    }
-    el.value = neu;
-    el.focus();
-    el.setSelectionRange(start, ende);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    hervorhebenStand();
   }
 
   /* ----------------------------------------------------- Selbst speichern */
@@ -1884,6 +1822,7 @@
      bleibt es die eine Pille von frueher. */
 
   var schluesselDa = false;      // nur ob - der Wert kommt nie hierher
+  var schluesselEndung = '';     // die letzten vier Zeichen, sonst nichts
 
   function kannAbo() {
     return !!(HOST.kiWeg && HOST.aboStand && kiStand && kiStand.abo &&
@@ -1918,6 +1857,7 @@
       else if (weg === 'abo') schl.title = 'Auf den API-Schlüssel umstellen';
     }
     aboStandZeigen(kiStand && kiStand.abo);
+    if (!E('verbindungsfeld').hidden) verbindungenZeichnen();
   }
 
   /** Umstellen. Ist der neue Weg noch nicht bereit, geht gleich sein Blatt auf. */
@@ -1987,6 +1927,115 @@
         abofeld(false);
       }
     }).catch(function (e) { melden('Anmeldestand nicht lesbar: ' + e, 'schlecht'); });
+  }
+
+  /* Die Verbindung zum Modell (Nutzer, 28. November 2026): ein Blatt fuer
+     alle Wege - der gewaehlte, die anderen zum Wechseln, und die, die es
+     noch nicht gibt, ehrlich als „kommt noch“. Die Oberleiste der Huelle
+     zeigt nur den gewaehlten (kiStatus). */
+  var WEITERE_WEGE = [
+    { name: 'ChatGPT', unter: 'OpenAI-API' },
+    { name: 'Codex', unter: 'ChatGPT-Abo' },
+    { name: 'Gemini', unter: 'Google-API oder Gemini CLI' }
+  ];
+
+  function kiStatus() {
+    if (!kiStand) return { text: 'Kein Modell', ok: false };
+    if (wegGewaehlt() === 'abo') {
+      var a = kiStand.abo || {};
+      return { text: 'Claude Code · claude.ai-Abo', ok: !!a.angemeldet,
+               warum: a.angemeldet ? '' : 'nicht angemeldet' };
+    }
+    return { text: 'Anthropic-API' + (schluesselDa ? ' ••••' + schluesselEndung : ''), ok: schluesselDa,
+             warum: schluesselDa ? '' : 'kein Schlüssel' };
+  }
+
+  function verbindungKnopf(text, was, art) {
+    var b = document.createElement('button');
+    b.textContent = text;
+    if (art) b.className = art;
+    b.addEventListener('click', was);
+    return b;
+  }
+
+  function verbindungenZeichnen() {
+    var ul = E('verbindungsliste');
+    ul.innerHTML = '';
+    var weg = wegGewaehlt();
+    var zeile = function (name, unter, stand, ok, aktiv, knoepfe, aus) {
+      var li = document.createElement('li');
+      li.className = (aktiv ? 'aktiv ' : '') + (aus ? 'aus' : '');
+      var kopf = document.createElement('div');
+      kopf.className = 'vb-kopf';
+      var punkt = document.createElement('i');
+      punkt.className = 'vb-punkt' + (ok ? ' ok' : '');
+      var n = document.createElement('b');
+      n.textContent = name;
+      var u = document.createElement('span');
+      u.className = 'vb-unter';
+      u.textContent = unter;
+      kopf.appendChild(punkt);
+      kopf.appendChild(n);
+      kopf.appendChild(u);
+      if (aktiv) {
+        var g = document.createElement('span');
+        g.className = 'vb-gewaehlt';
+        g.textContent = 'gewählt';
+        kopf.appendChild(g);
+      }
+      var st = document.createElement('div');
+      st.className = 'vb-stand';
+      st.textContent = stand;
+      var kn = document.createElement('div');
+      kn.className = 'vb-knoepfe';
+      knoepfe.forEach(function (k) { kn.appendChild(k); });
+      li.appendChild(kopf);
+      li.appendChild(st);
+      li.appendChild(kn);
+      ul.appendChild(li);
+    };
+    // Claude Code
+    if (kannAbo()) {
+      var a = (kiStand && kiStand.abo) || {};
+      var kn = [];
+      if (weg !== 'abo') kn.push(verbindungKnopf('Verwenden', function () { wegWechseln('abo'); }, 'speichern'));
+      if (a.angemeldet) {
+        kn.push(verbindungKnopf('Neu anmelden', function () { aboTun('anmelden'); }));
+        kn.push(verbindungKnopf('Abmelden', function () { aboTun('abmelden'); }));
+      } else {
+        kn.push(verbindungKnopf(a.laeuft ? 'Anmeldung läuft …' : 'Im Browser anmelden', function () { aboTun('anmelden'); }));
+      }
+      zeile('Claude Code', 'claude.ai-Abo', a.angemeldet ? 'Angemeldet' + (a.art ? ' (' + a.art + ')' : '') + '.'
+            : a.laeuft ? 'Die Anmeldung läuft im Browser.' : 'Nicht angemeldet.', !!a.angemeldet, weg === 'abo', kn);
+    } else {
+      zeile('Claude Code', 'claude.ai-Abo', 'Claude Code ist auf diesem Rechner nicht installiert.', false, false, [], true);
+    }
+    // Anthropic-API
+    var kns = [];
+    if (weg !== 'api' && kannAbo()) kns.push(verbindungKnopf('Verwenden', function () { wegWechseln('api'); }, 'speichern'));
+    if (kannSchluessel()) {
+      kns.push(verbindungKnopf(schluesselDa ? 'Schlüssel ändern …' : 'Schlüssel eintragen …', function () {
+        verbindungsfeld(false);
+        schluesselfeld(true);
+      }));
+    }
+    zeile('Anthropic-API', 'eigener API-Schlüssel', schluesselDa ? 'Schlüssel hinterlegt (••••' + schluesselEndung + ').'
+          : 'Kein Schlüssel hinterlegt.', schluesselDa, weg === 'api', kns);
+    // Was es noch nicht gibt
+    WEITERE_WEGE.forEach(function (w) {
+      var k = verbindungKnopf('Kommt noch', function () {});
+      k.disabled = true;
+      k.title = 'Noch nicht angebunden - geplant als eigener Weg, wie Claude Code und die API.';
+      zeile(w.name, w.unter, 'Noch nicht angebunden.', false, false, [k], true);
+    });
+  }
+
+  function verbindungsfeld(auf) {
+    E('verbindungsfeld').hidden = !auf;
+    if (!auf) return;
+    verbindungenZeichnen();
+    var erster = E('verbindungsliste').querySelector('button:not([disabled])') || E('b-verbindung-zu');
+    erster.focus();
   }
 
   function aboTun(tun) {
@@ -2436,6 +2485,7 @@
   function schluesselStandZeigen(stand) {
     // Ein neuer oder entfernter Schluessel aendert, ob gesendet werden kann
     schluesselDa = !!stand.da;
+    schluesselEndung = stand.da ? String(stand.endung || '') : '';
     if (kiStand && wegGewaehlt() === 'api' && kiStand.schluessel !== schluesselDa) kiLaden();
     var knopf = E('b-schluessel');
     knopf.hidden = false;
@@ -3016,20 +3066,6 @@
   E('b-weiter').addEventListener('click', function () { anVorschau({ sw: 'weiter' }); });
   E('b-zurueck').addEventListener('click', function () { anVorschau({ sw: 'zurueck' }); });
 
-  // Welches Feld zuletzt benutzt wurde - die Knoepfe nehmen den Fokus,
-  // also muss das vorher festgehalten sein
-  E('felder').addEventListener('focusin', function (ev) {
-    if (ev.target.matches('textarea, input')) { letztesFeld = ev.target; hervorhebenStand(); }
-  });
-  document.addEventListener('selectionchange', hervorhebenStand);
-  E('felder').addEventListener('keyup', hervorhebenStand);
-  E('felder').addEventListener('mouseup', hervorhebenStand);
-  Array.prototype.forEach.call(document.querySelectorAll('#hervorheben button'), function (b) {
-    // mousedown nicht weiterreichen: sonst verliert das Feld Fokus und Markierung
-    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
-    b.addEventListener('click', function () { hervorheben(b.dataset.rolle); });
-  });
-
   E('b-links-zu').addEventListener('click', function () { leisteSetzen('links', true); });
   E('b-links-auf').addEventListener('click', function () { leisteSetzen('links', false); });
   E('b-rechts-zu').addEventListener('click', function () { leisteSetzen('rechts', true); });
@@ -3453,7 +3489,7 @@
       melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
       return Promise.resolve();
     }
-    var wechsel = daten.tun === 'oeffnen' || daten.tun === 'neu';
+    var wechsel = daten.tun === 'oeffnen' || daten.tun === 'neu' || daten.tun === 'schliessen';
     // In der Huelle schliesst ein Projektwechsel alle Reiter - vorher fragen,
     // ob in einem anderen noch etwas ungespeichert ist oder arbeitet
     var frei = EINGEBETTET && wechsel ? huelleFragen('wechsel?') : Promise.resolve({ frei: true });
@@ -3480,6 +3516,32 @@
       if (r.gezeigt) melden('Im Explorer geöffnet. Was du dort löschst, landet im Papierkorb.', 'gut');
     }).catch(function (e) { melden('Das ging nicht: ' + e, 'schlecht'); });
   }
+
+  function ordnerfeld(auf) {
+    E('ordnerfeld').hidden = !auf;
+    if (!auf) return;
+    E('ordnerneuort').value = baumWahl ? baumWahl + '/' : '';
+    E('ordnerneuort').focus();
+  }
+
+  function ordnerAnlegen() {
+    var rel = E('ordnerneuort').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!rel) { melden('Erst einen Namen eingeben.', 'schlecht'); return; }
+    HOST.projektTun({ tun: 'ordner_neu', rel: rel }).then(function (r) {
+      if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
+      ordnerfeld(false);
+      melden('Ordner „' + r.ordner + '“ angelegt.', 'gut');
+      if (typeof baumNeu === 'function') baumNeu();
+    }).catch(function (e) { melden('Nicht angelegt: ' + (e.message || e), 'schlecht'); });
+  }
+
+  E('b-ordner-anlegen').addEventListener('click', ordnerAnlegen);
+  E('b-ordner-zu').addEventListener('click', function () { ordnerfeld(false); });
+  E('ordnerneuort').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); ordnerAnlegen(); }
+    if (ev.key === 'Escape') ordnerfeld(false);
+  });
+  E('b-verbindung-zu').addEventListener('click', function () { verbindungsfeld(false); });
 
   E('b-vortrag-neu').addEventListener('click', function () { vortragfeld(true); });
   E('b-start-vortrag').addEventListener('click', function () { vortragfeld(true); });
@@ -3528,6 +3590,8 @@
     E('rueckfeld').hidden = true;
     E('vortragfeld').hidden = true;
     E('einstellfeld').hidden = true;
+    E('verbindungsfeld').hidden = true;
+    E('ordnerfeld').hidden = true;
   });
 
   /* ------------------------------------------- Ganzer Vortrag (6b) */
@@ -4321,11 +4385,38 @@
   }
 
   function reiterZustand() {
+    var da = function (id) { return !!E(id) && !E(id).hidden; };
     return {
       ungespeichert: E('speicherstand').classList.contains('offen'),
       arbeitet: !!(kiLaeuft || (bau && bau.laeuft)),
-      bau: !!(bau && bau.laeuft)
+      bau: !!(bau && bau.laeuft),
+      // Fuer die Oberleiste der Huelle: der Weg zum Modell und was geht
+      ki: kiStatus(),
+      befehle: {
+        // Ein Projekt ist offen - auch auf seiner Startseite ohne Vortrag
+        projekt: kannProjekte(), vortrag: kannProjekte() && !!(projektStand && projektStand.offen),
+        schliessen: kannProjekte() && !!(projektStand && projektStand.offen),
+        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'),
+        bauteile: da('b-bauteile'), einstellungen: da('b-einstellungen'),
+        neuladen: !document.body.classList.contains('ohneprojekt')
+      }
     };
+  }
+
+  /** Ein Befehl aus der Oberleiste der Huelle (Menue Datei, Bauteile,
+      Einstellungen, die Verbindung). Dieselben Wege wie die Knoepfe hier. */
+  function befehl(was) {
+    var klick = function (id) { if (E(id) && !E(id).hidden && !E(id).disabled) E(id).click(); };
+    if (was === 'projekt-oeffnen') projektTun({ tun: 'oeffnen' });
+    else if (was === 'projekt-schliessen') projektTun({ tun: 'schliessen' });
+    else if (was === 'vortrag-neu') vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
+    else if (was === 'ordner-neu') ordnerfeld(true);
+    else if (was === 'veroeffentlichen') klick('b-export');
+    else if (was === 'verlauf') klick('b-verlauf');
+    else if (was === 'neu-laden') klick('b-neu');
+    else if (was === 'bauteile') klick('b-bauteile');
+    else if (was === 'einstellungen') klick('b-einstellungen');
+    else if (was === 'verbindungen') verbindungsfeld(true);
   }
 
   if (EINGEBETTET) {
@@ -4338,6 +4429,8 @@
         var f = huelleWarte[d.id];
         delete huelleWarte[d.id];
         f({ frei: !!d.frei, grund: typeof d.grund === 'string' ? d.grund : '' });
+      } else if (d.art === 'befehl' && typeof d.was === 'string') {
+        befehl(d.was);
       } else if (d.art === 'neu?') {
         // Ein anderer Reiter hat einen Vortrag angelegt oder geoeffnet
         if (kannProjekte()) projekteLaden();
@@ -4374,7 +4467,6 @@
   kiLaden();
   // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)
   E('b-export').hidden = !HOST.exportieren;
-  hervorhebenStand();
   chatLeer();
   chatLaden();
   bauFortsetzenAnbieten();
