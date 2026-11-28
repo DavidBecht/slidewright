@@ -125,7 +125,7 @@ WECHSEL = threading.Lock()
 # koennte eine praeparierte Folie die Werkstatt-API rufen. Die Kennung ist
 # zufaellig, je Start neu und nach acht Proben weg.
 PROBEN = {}
-PROBEN_MAX = 8
+PROBEN_MAX = 32          # nur, was auf seinen Probelauf wartet (danach weg)
 
 # Der Port dieses Laufs - fuer die Pruefung des Host-Kopfs
 PORT = None
@@ -2145,16 +2145,21 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"ok": False, "fehler": [str(e)]})
         beginn = time.monotonic()
+        mit_css = probe_css(nr) is not None
         try:
             ergebnis = P.laufen(PORT, self._probe_adresse(vortrag, nr), folie)
         except Exception as e:
             PR.ausnahme("probelauf", e)
             return self._json({"ok": False,
                                "fehler": ["Probelauf nicht moeglich (%s)." % type(e).__name__]})
+        finally:
+            # Eine Probe gilt fuer genau einen Probelauf. Liegen gelassen,
+            # verdraengte sie unter Last eine, deren Lauf noch wartete - und
+            # eine gute Folie galt als gescheitert („window.FOLIEN fehlt“, 28.11.)
+            PROBEN.pop(nr, None)
         ergebnis["ok"] = True
         PR.ereignis("probelauf", dauer=round(time.monotonic() - beginn, 1),
-                    fehler=len(ergebnis.get("fehler") or []), bild=bool(ergebnis.get("bild")),
-                    mit_css=probe_css(nr) is not None)
+                    fehler=len(ergebnis.get("fehler") or []), bild=bool(ergebnis.get("bild")), mit_css=mit_css)
         return self._json(ergebnis)
 
     def _probe_seite(self):

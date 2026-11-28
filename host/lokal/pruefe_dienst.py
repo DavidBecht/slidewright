@@ -780,6 +780,8 @@ def main():
         if gelandet:
             os.remove(ziel)
         pruefe("ein Download aus dem Probelauf landet nicht in ~/Downloads", gelandet, False)
+        pruefe("eine Probe gilt fuer genau einen Probelauf - danach ist sie weg",
+               "gibt es nicht" in d.ruf("/api/probelauf", extra={"probe": nr, "folie": "1"}, frist=60)[1], True)
         pruefe("die echte folien.js bleibt, wie sie ist",
                io.open(datei, encoding="utf-8", newline="").read() == vorher, True)
         pruefe("Probe ablegen ohne Token",
