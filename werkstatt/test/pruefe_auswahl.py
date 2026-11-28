@@ -56,6 +56,22 @@ FOLIEN = r"""(function () {
     },
     notizen: 'Zum Pruefen.'
   });
+  // Entfernen und Verschieben (28. November 2026): so, wie das Modell baut
+  folien.push({
+    titel: 'Struktur',
+    lead: 'Ein Lead zum Leeren',
+    inhalt: function () {
+      return '<div class="spalten zwei"><div id="links">' +
+        '<div class="merkzeile" id="m1">Eins</div>' +
+        '<div class="merkzeile" id="m2">Zwei</div>' +
+        '<div class="merkzeile" id="m3">Drei</div>' +
+        '</div><div id="rechts">' +
+        '<div class="merkzeile" id="r1">Rechts oben</div>' +
+        ['Aus dem Code'].map(function (t) { return '<div class="merkzeile" id="gen">' + t + '</div>'; }).join('') +
+        '</div></div>';
+    },
+    notizen: 'Zum Pruefen.'
+  });
   window.FOLIEN = folien;
 })();
 """
@@ -200,6 +216,104 @@ def main():
             gleich("mit Auszeichnung geschrieben",
                    welt.text(), vorher.replace("Hans\\' Hut &amp; Mantel",
                                                "Anns Hut &amp; <span class=\"gut\">Mantel</span>"))
+
+            print("== Entfernen und Verschieben (28. November 2026)")
+            b.js("document.querySelectorAll('#folienliste li')[1].click()")
+            b.warte_rahmen("document.getElementById('m1') && document.querySelector('.folie.aktiv #m1')", 20)
+            b.ruhe(0.8)
+
+            def zeilen():
+                t = welt.text()
+                return [z.strip() for z in t.split("\n") if "merkzeile" in z or "lead:" in z]
+
+            def knopf(id_):
+                return b.js("(function(){var k=document.getElementById('%s');"
+                            "return [k.disabled, k.title, k.offsetHeight > 0];})()" % id_)
+
+            waehlen(b, "m2")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            pruefe("die Auswahlleiste hat nach vorn, nach hinten und Entfernen",
+                   all(knopf(k)[2] for k in ("b-wahl-hoch", "b-wahl-runter", "b-wahl-weg")))
+            b.bild(os.path.join(tempfile.gettempdir(), "slidewright-auswahl-struktur.png"))
+            print("     Bild: " + os.path.join(tempfile.gettempdir(), "slidewright-auswahl-struktur.png"))
+            pruefe("... und alle drei sind frei", not any(knopf(k)[0] for k in ("b-wahl-hoch", "b-wahl-runter", "b-wahl-weg")),
+                   [knopf(k) for k in ("b-wahl-hoch", "b-wahl-runter", "b-wahl-weg")])
+            vorher = welt.text()
+            b.js("document.getElementById('b-wahl-hoch').click()")
+            b.warte("!document.getElementById('speicherstand') || true", 2)
+            b.ruhe(2)
+            z = zeilen()
+            pruefe("nach vorn: Zwei steht jetzt vor Eins, als eigene Zeile",
+                   z.index("'<div class=\"merkzeile\" id=\"m2\">Zwei</div>' +") <
+                   z.index("'<div class=\"merkzeile\" id=\"m1\">Eins</div>' +"), z)
+            pruefe("... sonst Byte fuer Byte gleich (nur zwei Zeilen getauscht)",
+                   sorted(vorher.split("\n")) == sorted(welt.text().split("\n")))
+            b.warte_rahmen("document.querySelector('.folie.aktiv #m1')", 20)
+            b.ruhe(1)
+
+            waehlen(b, "gen")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            weg = knopf("b-wahl-weg")
+            pruefe("ein Element aus dem Code: Entfernen gesperrt, mit Grund", weg[0] and "Code" in weg[1], weg)
+
+            waehlen(b, "m1")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            vorher = welt.text()
+            b.js("document.getElementById('b-wahl-weg').click()")
+            b.ruhe(0.5)
+            pruefe("der erste Klick fragt nur", welt.text() == vorher and
+                   "Entfernen?" in b.js("document.getElementById('b-wahl-weg').textContent"))
+            b.js("document.getElementById('b-wahl-weg').click()")
+            b.ruhe(2)
+            pruefe("der zweite entfernt die Zeile ganz", "id=\"m1\"" not in welt.text() and
+                   len(welt.text().split("\n")) == len(vorher.split("\n")) - 1, zeilen())
+            b.warte_rahmen("document.querySelector('.folie.aktiv #m2') && !document.querySelector('.folie.aktiv #m1')", 20)
+            b.ruhe(1)
+
+            # Ziehen mit echten Mausereignissen: Drei in die rechte Spalte, unter „Rechts oben“
+            waehlen(b, "m3")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+
+            def mitte(id_, dy=0.5):
+                r = b.js("document.getElementById('vorschau').getBoundingClientRect().toJSON()")
+                i = b.js_rahmen("(function(){var r=document.querySelector('.folie.aktiv #%s').getBoundingClientRect();"
+                                "return [r.left, r.top, r.width, r.height];})()" % id_)
+                s_ = r["width"] / 1280
+                return r["left"] + (i[0] + i[2] / 2) * s_, r["top"] + (i[1] + i[3] * dy) * s_
+
+            vorher = welt.text()
+            x0, y0 = mitte("m3")
+            x1, y1 = mitte("r1", 0.85)
+            for art, x, y, knoepfe in (("mouseMoved", x0, y0, 0), ("mousePressed", x0, y0, 1)):
+                b.ruf("Input.dispatchMouseEvent", type=art, x=x, y=y, button="left", buttons=knoepfe, clickCount=1)
+            for k in range(1, 9):
+                b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=x0 + (x1 - x0) * k / 8,
+                      y=y0 + (y1 - y0) * k / 8, button="left", buttons=1)
+                b.ruhe(0.05)
+            pruefe("beim Ziehen zeigt ein Strich, wo es landet",
+                   b.js_rahmen("!!document.querySelector('.folie.aktiv #r1.sw-ziel-nach')"))
+            b.ruf("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", buttons=0, clickCount=1)
+            b.ruhe(2.5)
+            t = welt.text()
+            pruefe("gezogen: Drei steht jetzt rechts, hinter „Rechts oben“",
+                   t.index("id=\"r1\"") < t.index("id=\"m3\"") < t.index("['Aus dem Code']"), zeilen())
+            pruefe("... und links nicht mehr", t.index("id=\"m3\"") > t.index("</div><div id=\"rechts\">"))
+            b.warte_rahmen("document.querySelector('.folie.aktiv #m3')", 20)
+            b.ruhe(1)
+
+            waehlen(b, "m2")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            pruefe("ganz vorn: nach vorn gesperrt, mit Grund",
+                   knopf("b-wahl-hoch")[0] and "Ende" in knopf("b-wahl-hoch")[1], knopf("b-wahl-hoch"))
+
+            b.js_rahmen("document.querySelector('.folie.aktiv p.lead').id = 'derlead'")
+            waehlen(b, "derlead")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            pruefe("der Lead: entfernen geht (das Feld wird leer), verschieben nicht",
+                   not knopf("b-wahl-weg")[0] and knopf("b-wahl-hoch")[0], (knopf("b-wahl-weg"), knopf("b-wahl-hoch")))
+            b.js("document.getElementById('b-wahl-weg').click(); document.getElementById('b-wahl-weg').click()")
+            b.ruhe(2)
+            pruefe("... und der Lead ist leer", "lead: ''" in welt.text(), zeilen())
 
             gleich("keine Ausnahme in der Werkstatt", b.ausnahmen, [])
     finally:

@@ -92,6 +92,9 @@
     text: '<path d="M4 20h4L18.5 9.5l-4-4L4 16z"/><path d="M13 7l4 4"/>',
     ki: '<path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
     zu: '<path d="M7 7l10 10M17 7L7 17"/>',
+    hoch: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+    runter: '<path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/>',
+    weg: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
     links: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
     rechts: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>'
   };
@@ -328,6 +331,7 @@
     var etikett = elementName(d);
     if (d.schrittAb) etikett += ' · ab Schritt ' + d.schrittAb;
     E('wahletikett').textContent = etikett;
+    strukturKnoepfe(d);
     var knopf = E('b-wahl-text');
     knopf.disabled = !auswahlAenderbar();
     knopf.title = auswahlAenderbar()
@@ -338,6 +342,76 @@
   function auswahlLoesen() {
     gewaehlt = null;
     auswahlZeigen(null, false);
+  }
+
+  /* Entfernen und Verschieben (Nutzer, 28. November 2026). Struktur, keine
+     Pixel (Regel 4): Geaendert wird die Reihenfolge bzw. der Bestand im
+     Quelltext (FQ.elementEntfernen/-Verschieben), mit Schnappschuss wie
+     jede Aenderung von Hand. Was im Code entsteht, ist nicht greifbar -
+     der Knopf sagt das und verweist auf den Chat. */
+
+  /** Warum ein Element nicht greifbar ist - oder null. */
+  function elementHindernis(m, nr) {
+    if (!m) return 'Diese Vorschau kennt das noch nicht (älteres kern/ - links „kern/ aktualisieren“).';
+    if (m.feld) return null;
+    return FQ.elementGrund(quelltext, nr, m);
+  }
+
+  function strukturKnoepfe(d) {
+    var nr = d.folie - 1;
+    var weg = E('b-wahl-weg');
+    var grund = elementHindernis(d.merkmal, nr);
+    weg.disabled = !!grund;
+    weg.title = grund || (d.merkmal && d.merkmal.feld ? 'Das Feld leeren - es verschwindet von der Folie'
+                                                      : 'Das Element aus der Folie entfernen (zweimal klicken)');
+    entfernenZurueck();
+    [['b-wahl-hoch', d.vorher, 'davor', 'nach vorn'], ['b-wahl-runter', d.nachher, 'danach', 'nach hinten']]
+      .forEach(function (x) {
+        var k = E(x[0]);
+        var g = grund || (d.merkmal && d.merkmal.feld ? 'Kicker, Titel, Lead und Fußzeile haben ihren festen Platz.' : null) ||
+          (!x[1] ? 'Hier ist das Ende - weiter ' + x[3] + ' geht es nicht.' : elementHindernis(x[1], nr));
+        k.disabled = !!g;
+        k.title = g ? 'Eine Stelle ' + x[3] + ': ' + g : 'Eine Stelle ' + x[3];
+      });
+  }
+
+  var entfernenUhr = null;
+  function entfernenZurueck() {
+    clearTimeout(entfernenUhr);
+    var weg = E('b-wahl-weg');
+    weg.classList.remove('sicher');
+    weg.lastChild.textContent = 'Entfernen';
+  }
+
+  function auswahlEntfernen() {
+    if (!gewaehlt || !gewaehlt.merkmal) return;
+    var weg = E('b-wahl-weg');
+    // Erst fragen: der zweite Klick entfernt
+    if (!weg.classList.contains('sicher')) {
+      weg.classList.add('sicher');
+      weg.lastChild.textContent = 'Entfernen?';
+      entfernenUhr = setTimeout(entfernenZurueck, 4000);
+      return;
+    }
+    entfernenZurueck();
+    var m = gewaehlt.merkmal, nr = gewaehlt.folie - 1, text;
+    try { text = m.feld ? FQ.feldSetzen(quelltext, nr, m.feld, '') : FQ.elementEntfernen(quelltext, nr, m); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    auswahlLoesen();
+    anwenden(text, 'hand', 'Entfernt: ' + kuerzen(m.text || m.tag, 50));
+  }
+
+  function elementVerschieben(von, nach, wo, nr) {
+    var text;
+    try { text = FQ.elementVerschieben(quelltext, nr, von, nach, wo); }
+    catch (e) { melden(String(e.message || e), 'schlecht'); return; }
+    auswahlLoesen();
+    anwenden(text, 'hand', 'Verschoben: ' + kuerzen(von.text || von.tag, 50));
+  }
+
+  function kuerzen(t, n) {
+    t = String(t || '');
+    return t.length > n ? t.slice(0, n - 1) + '…' : t;
   }
 
   window.addEventListener('resize', einpassen);
@@ -427,6 +501,12 @@
 
     } else if (d.sw === 'ueber') {
       if (!gewaehlt) auswahlZeigen(d.leer ? null : d, false);
+
+    } else if (d.sw === 'ziehen') {
+      // Nur in der Folie, die gerade bearbeitet wird, und nur mit Merkmalen
+      if (d.folie - 1 === jetzt && d.von && d.nach && (d.wo === 'davor' || d.wo === 'danach')) {
+        elementVerschieben(d.von, d.nach, d.wo, jetzt);
+      }
 
     } else if (d.sw === 'wahl') {
       gewaehlt = d;
@@ -2681,6 +2761,13 @@
       : E('auswahlstuecke').querySelector('textarea:not([readonly])');
     feld.focus();
     feld.select();
+  });
+  E('b-wahl-weg').addEventListener('click', auswahlEntfernen);
+  E('b-wahl-hoch').addEventListener('click', function () {
+    if (gewaehlt && gewaehlt.vorher) elementVerschieben(gewaehlt.merkmal, gewaehlt.vorher, 'davor', gewaehlt.folie - 1);
+  });
+  E('b-wahl-runter').addEventListener('click', function () {
+    if (gewaehlt && gewaehlt.nachher) elementVerschieben(gewaehlt.merkmal, gewaehlt.nachher, 'danach', gewaehlt.folie - 1);
   });
   E('b-wahl-ki').addEventListener('click', function () {
     reiterWaehlen('chat');

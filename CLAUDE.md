@@ -1590,6 +1590,29 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Entfernen und Verschieben von Hand** (Nutzer, 28. November 2026:
+  „texte ändern, aber nicht löschen“, „geht verschieben über drag and
+  drop?“). An der Auswahl *↑ · ↓ · Entfernen* (zweiter Klick), und im
+  Wahlmodus lässt sich das gewählte Element vor oder hinter ein anderes
+  **ziehen** — auch in die andere Spalte; ein Strich zeigt, wo es landet.
+  Regel 4 bleibt: Es ändert sich die **Reihenfolge im Quelltext**, keine
+  Position. `FQ.elementEntfernen`/`elementVerschieben` arbeiten auf
+  **Ketten** (Zeichenketten, nur mit `+` verbunden): deren Wert ist HTML,
+  darin die Elemente samt Stelle im Quelltext. Greifbar ist nur, was ganz
+  in einer Kette steht; was Code zusammensetzt (`H.…`, `BAUTEIL.…`,
+  Schleifen, Schablonen mit `${}`), nicht — der Knopf sagt das und
+  verweist auf den Chat. Welches Element gemeint ist, sagt ein Merkmal
+  aus der Vorschau (`merkmalVon` in `vortrag.js`: Tag, Text, das
+  wievielte unter gleichen); stimmt die Zahl in Quelltext und Vorschau
+  nicht, wird nicht geraten. Ganz geleerte Zeilen fallen samt `+` weg,
+  Verschobenes wird eine eigene Zeile mit der Einrückung des Nachbarn.
+  Kicker, Titel, Lead, Fußzeile: Entfernen leert das Feld, verschieben
+  nicht. Selbstprüfung: gleiche Folienzahl, außerhalb der Folie
+  byte-gleich, Klammern stimmen. Geschrieben wird wie jede Änderung von
+  Hand, mit Schnappschuss. Geprüft in `test.html` (Ränder) und
+  `pruefe_auswahl.py` (echte Klicks, echtes Ziehen über zwei Spalten).
+  Ändert `kern/vortrag.js` und `kern/stil.css` — ältere Vorträge
+  bekommen es über „kern/ aktualisieren“.
 - **Eine Folie gehört zu einem Vortrag** (Nutzer, 28. November 2026: „wie
   bei den anderen folien anordnen“ — das Modell antwortete, es sehe nur
   Folie 2 und finde die anderen nicht). Jede Anfrage zu einer Folie

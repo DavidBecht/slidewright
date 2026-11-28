@@ -690,6 +690,343 @@
     return { gut: true, folien: anzahl };
   }
 
+  /* ======================================================== Elemente ===
+
+     Ein Element einer Folie entfernen oder verschieben (Nutzer, 28.
+     November 2026: „man kann texte aendern aber nicht loeschen“, „geht
+     verschieben ueber drag and drop?“). Struktur, keine Pixel (Regel 4):
+     Verschieben aendert die Reihenfolge im Quelltext.
+
+     Gearbeitet wird auf **Ketten**: Zeichenketten der Folie, die nur mit
+     `+` verbunden sind. Ihr Wert ist HTML; darin werden die Elemente samt
+     ihrer Stelle im Quelltext erkannt. Ein Element ist nur dann greifbar,
+     wenn es ganz in einer Kette steht - was Code zusammensetzt (H.…,
+     BAUTEIL.…, Schleifen), bleibt unberuehrt; dafuer gibt es den Chat.
+
+     Welches Element gemeint ist, sagt ein Merkmal aus der Vorschau:
+     {tag, text, index, anzahl} - Tag und Text, und unter den gleichen das
+     wievielte. Gezaehlt wird in Quelltext und Vorschau; stimmt die Zahl
+     nicht ueberein (eines entsteht im Code), wird nicht geraten. */
+
+  var LEER_TAGS = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
+
+  /** Die Zeichenketten zwischen von und bis: [{s (oeffnendes Zeichen),
+      e (schliessendes), q, schablone (mit ${)}]. Wie zeichenketten(). */
+  function literaleIn(text, von, bis) {
+    var maske = codeMaske(text);
+    var aus = [];
+    for (var i = von; i <= bis; i++) {
+      var c = text[i];
+      // Wie zeichenketten(): Das oeffnende Zeichen gehoert schon zur
+      // Zeichenkette (maske false), das davor ist Code
+      if ((c !== "'" && c !== '"' && c !== '`') || maske[i] !== false) continue;
+      if (i > 0 && maske[i - 1] === false) continue;
+      var j = i + 1, tiefe = 0, schablone = false;
+      while (j < text.length) {
+        var d = text[j];
+        if (tiefe === 0 && d === c) break;
+        if (d === '\\' && tiefe === 0) { j += 2; continue; }
+        if (c === '`' && tiefe === 0 && d === '$' && text[j + 1] === '{') { tiefe = 1; schablone = true; j += 2; continue; }
+        if (tiefe > 0) { if (d === '{') tiefe++; else if (d === '}') tiefe--; }
+        j++;
+      }
+      if (j > bis) break;
+      aus.push({ s: i, e: j, q: c, schablone: schablone });
+      i = j;
+    }
+    return aus;
+  }
+
+  /** Den Wert einer Zeichenkette lesen, mit der Stelle jedes Zeichens im
+      Quelltext: [{z, rs, re}]. null bei einer Form, die wir nicht kennen. */
+  function literalLesen(text, lit) {
+    var aus = [];
+    var i = lit.s + 1;
+    while (i < lit.e) {
+      var c = text[i];
+      if (c !== '\\') { aus.push({ z: c, rs: i, re: i + 1 }); i++; continue; }
+      var d = text[i + 1];
+      var einfach = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', '0': '\0' };
+      if (Object.prototype.hasOwnProperty.call(einfach, d) && !(d === '0' && /[0-9]/.test(text[i + 2] || ''))) {
+        aus.push({ z: einfach[d], rs: i, re: i + 2 }); i += 2; continue;
+      }
+      var m;
+      if (d === 'x' && (m = /^[0-9a-fA-F]{2}/.exec(text.slice(i + 2, i + 4)))) {
+        aus.push({ z: String.fromCharCode(parseInt(m[0], 16)), rs: i, re: i + 4 }); i += 4; continue;
+      }
+      if (d === 'u' && (m = /^[0-9a-fA-F]{4}/.exec(text.slice(i + 2, i + 6)))) {
+        aus.push({ z: String.fromCharCode(parseInt(m[0], 16)), rs: i, re: i + 6 }); i += 6; continue;
+      }
+      if (d === '\n' || d === 'u' || d === 'x' || /[1-9]/.test(d)) return null;   // selten, lieber nicht
+      aus.push({ z: d, rs: i, re: i + 2 }); i += 2;                               // \' \" \\ \` …
+    }
+    return aus;
+  }
+
+  /** Die Ketten einer Folie: [{lits, html, karte}], karte[k] = {lit, rs, re}. */
+  function ketten(text, b) {
+    var lits = literaleIn(text, b.start, b.ende);
+    var aus = [];
+    var jetzt = null;
+    lits.forEach(function (lit) {
+      var zeichen = lit.schablone ? null : literalLesen(text, lit);
+      var verbunden = jetzt && /^\s*\+\s*$/.test(text.slice(jetzt.lits[jetzt.lits.length - 1].e + 1, lit.s));
+      if (!zeichen) { jetzt = null; return; }
+      if (!verbunden) { jetzt = { lits: [], html: '', karte: [] }; aus.push(jetzt); }
+      var nr = jetzt.lits.length;
+      jetzt.lits.push(lit);
+      zeichen.forEach(function (z) {
+        jetzt.html += z.z;
+        jetzt.karte.push({ lit: nr, rs: z.rs, re: z.re });
+      });
+    });
+    return aus;
+  }
+
+  function entitaetenLesen(s) {
+    return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp|shy);/g, function (_, e) {
+      if (e[0] === '#') {
+        var n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        try { return String.fromCodePoint(n); } catch (x) { return ''; }
+      }
+      return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', shy: '­' }[e];
+    });
+  }
+
+  /** Wie textContent, zum Vergleichen: Tags weg, Entitaeten gelesen,
+      Leerraum zu einem Leerzeichen. */
+  function normText(s) {
+    return String(s).replace(/\s+/g, ' ').trim();
+  }
+
+  /** Die Elemente im HTML einer Kette: [{tag, start, ende, text}] - nur
+      solche, die in der Kette auch enden (ende > start). */
+  function elementeIn(html) {
+    var aus = [];
+    var stapel = [];
+    var i = 0, n = html.length;
+    while (i < n) {
+      var p = html.indexOf('<', i);
+      if (p < 0) break;
+      if (html.startsWith('<!--', p)) {
+        var k = html.indexOf('-->', p + 4);
+        i = k < 0 ? n : k + 3;
+        continue;
+      }
+      var m = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(p, p + 40));
+      if (!m) { i = p + 1; continue; }
+      // Ende des Tags, Anfuehrungszeichen in Attributen beachten
+      var j = p + m[0].length, q = null;
+      while (j < n) {
+        var c = html[j];
+        if (q) { if (c === q) q = null; }
+        else if (c === '"' || c === "'") q = c;
+        else if (c === '>') break;
+        j++;
+      }
+      if (j >= n) break;                                    // Tag laeuft in Code hinein
+      var tag = m[2].toLowerCase();
+      if (m[1]) {
+        for (var s = stapel.length - 1; s >= 0; s--) {
+          if (stapel[s].tag === tag) {
+            stapel[s].ende = j + 1;
+            stapel[s].innenEnde = p;
+            aus.push(stapel[s]);
+            stapel.length = s;
+            break;
+          }
+        }
+      } else if (LEER_TAGS.test(tag) || html[j - 1] === '/') {
+        aus.push({ tag: tag, start: p, ende: j + 1, innenStart: j + 1, innenEnde: j + 1 });
+      } else {
+        stapel.push({ tag: tag, start: p, innenStart: j + 1 });
+      }
+      i = j + 1;
+    }
+    aus.sort(function (a, b) { return a.start - b.start; });
+    aus.forEach(function (e) {
+      e.text = normText(entitaetenLesen(html.slice(e.innenStart, e.innenEnde).replace(/<[^>]*>/g, '')));
+    });
+    return aus;
+  }
+
+  /** Das Element zum Merkmal: {kette, element} oder {grund}. */
+  function elementSuchen(text, folieNr, merkmal) {
+    var b = bloecke(text)[folieNr];
+    if (!b || !merkmal || typeof merkmal.tag !== 'string') return { grund: 'fehlt' };
+    var tag = merkmal.tag.toLowerCase();
+    var soll = normText(merkmal.text || '');
+    var funde = [];
+    ketten(text, b).forEach(function (k) {
+      elementeIn(k.html).forEach(function (e) {
+        if (e.tag === tag && e.text === soll) funde.push({ kette: k, element: e });
+      });
+    });
+    if (!funde.length) return { grund: 'code' };
+    var anzahl = merkmal.anzahl | 0, index = merkmal.index | 0;
+    if (funde.length === anzahl && index >= 0 && index < anzahl) return funde[index];
+    return { grund: 'mehrfach', anzahl: funde.length };
+  }
+
+  var ELEMENT_GRUND = {
+    fehlt: 'Dieses Element gibt es in der Folie nicht.',
+    code: 'Dieses Element entsteht im Code (etwa ein Bauteil oder ein Helfer) - entfernen oder verschieben geht über den Chat.',
+    mehrfach: 'Dieses Element steht mehrfach gleich da oder entsteht teils im Code - welches gemeint ist, lässt sich nicht sicher sagen. Über den Chat geht es.'
+  };
+
+  /** Von wo bis wo im Quelltext ein Stueck [a, b) des HTML einer Kette
+      steht - je Zeichenkette ein Bereich, ganz geleerte Zeichenketten
+      samt ihrem `+` (die einzige bleibt als ''). */
+  function bereicheFuer(text, k, a, b) {
+    var je = {};
+    for (var p = a; p < b; p++) {
+      var z = k.karte[p];
+      var x = je[z.lit] || (je[z.lit] = { von: z.rs, bis: z.re });
+      x.von = Math.min(x.von, z.rs);
+      x.bis = Math.max(x.bis, z.re);
+    }
+    var voll = k.lits.map(function (lit, i) {
+      var x = je[i];
+      return !!x && x.von === lit.s + 1 && x.bis === lit.e;
+    });
+    if (voll.every(function (v) { return v; })) {
+      return [{ von: k.lits[0].s, bis: k.lits[k.lits.length - 1].e + 1, neu: k.lits[0].q + k.lits[0].q }];
+    }
+    var aus = [];
+    k.lits.forEach(function (lit, i) {
+      var x = je[i];
+      if (!x) return;
+      if (!voll[i]) { aus.push({ von: x.von, bis: x.bis, neu: '' }); return; }
+      // Ganz leer: die Zeichenkette und ein `+` weg - das folgende, beim
+      // letzten das davor. Stand sie allein auf ihrer Zeile, die ganze Zeile.
+      if (i < k.lits.length - 1) {
+        var zeile = zeileVon(text, lit);
+        if (zeile) aus.push(zeile);
+        else aus.push({ von: lit.s, bis: k.lits[i + 1].s, neu: '' });
+      } else aus.push({ von: k.lits[i - 1].e + 1, bis: lit.e + 1, neu: '' });
+    });
+    return aus;
+  }
+
+  /** Steht eine Zeichenkette allein auf ihrer Zeile ('…' +), der Bereich
+      der ganzen Zeile samt Umbruch - sonst null. */
+  function zeileVon(text, lit) {
+    var anfang = text.lastIndexOf('\n', lit.s - 1) + 1;
+    if (!/^[ \t]*$/.test(text.slice(anfang, lit.s))) return null;
+    var m = /^[ \t]*\+[ \t]*\r?\n/.exec(text.slice(lit.e + 1, lit.e + 40));
+    return m ? { von: anfang, bis: lit.e + 1 + m[0].length, neu: '' } : null;
+  }
+
+  /** Die Einrueckung der Zeile, in der eine Zeichenkette beginnt. */
+  function einzugVon(text, lit) {
+    var anfang = text.lastIndexOf('\n', lit.s - 1) + 1;
+    var vor = text.slice(anfang, lit.s);
+    return /^[ \t]*$/.test(vor) ? vor : null;
+  }
+
+  /** Aenderungen anwenden: von hinten nach vorn, Ueberlappungen vereint. */
+  function anwendenAuf(text, aenderungen) {
+    var liste = aenderungen.slice().sort(function (x, y) { return x.von - y.von || x.bis - y.bis; });
+    var vereint = [];
+    liste.forEach(function (x) {
+      var l = vereint[vereint.length - 1];
+      if (l && x.von < l.bis && x.bis > l.von && !l.neu && !x.neu) {
+        l.bis = Math.max(l.bis, x.bis);
+      } else vereint.push({ von: x.von, bis: x.bis, neu: x.neu });
+    });
+    for (var i = vereint.length - 1; i >= 0; i--) {
+      var x = vereint[i];
+      text = text.slice(0, x.von) + x.neu + text.slice(x.bis);
+    }
+    return text;
+  }
+
+  /** Die Selbstpruefung: dieselbe Zahl Folien, ausserhalb der Folie alles
+      byte-gleich, die Klammern stimmen. */
+  function elementPruefen(alt, neu, folieNr) {
+    var ba = bloecke(alt), bn = bloecke(neu);
+    if (ba.length !== bn.length) throw new Error('Danach stimmte die Zahl der Folien nicht - nichts geändert.');
+    var a = ba[folieNr], n = bn[folieNr];
+    if (alt.slice(0, a.start) !== neu.slice(0, n.start) || alt.slice(a.ende) !== neu.slice(n.ende)) {
+      throw new Error('Die Änderung reichte über die Folie hinaus - nichts geändert.');
+    }
+    var p = pruefen(neu, ba.length);
+    if (!p.gut) throw new Error('Danach stimmte der Quelltext nicht (' + p.grund + ') - nichts geändert.');
+  }
+
+  /** Ob ein Element greifbar ist: null oder ein Satz, warum nicht. */
+  function elementGrund(text, folieNr, merkmal) {
+    var f = elementSuchen(text, folieNr, merkmal);
+    return f.element ? null : ELEMENT_GRUND[f.grund] || ELEMENT_GRUND.fehlt;
+  }
+
+  /** Ein Element entfernen. Wirft mit Satz, wenn es nicht eindeutig geht. */
+  function elementEntfernen(text, folieNr, merkmal) {
+    var f = elementSuchen(text, folieNr, merkmal);
+    if (!f.element) throw new Error(ELEMENT_GRUND[f.grund] || ELEMENT_GRUND.fehlt);
+    var neu = anwendenAuf(text, bereicheFuer(text, f.kette, f.element.start, f.element.ende));
+    elementPruefen(text, neu, folieNr);
+    return neu;
+  }
+
+  /**
+   * Ein Element vor oder hinter ein anderes setzen (wo: 'davor' | 'danach').
+   * Beide muessen greifbar sein; das Ziel darf nicht im Element liegen.
+   */
+  function elementVerschieben(text, folieNr, merkmal, ziel, wo) {
+    var f = elementSuchen(text, folieNr, merkmal);
+    if (!f.element) throw new Error(ELEMENT_GRUND[f.grund] || ELEMENT_GRUND.fehlt);
+    var z = elementSuchen(text, folieNr, ziel);
+    if (!z.element) throw new Error('Das Ziel: ' + (ELEMENT_GRUND[z.grund] || ELEMENT_GRUND.fehlt));
+    // Dieselbe Kette? Jede Suche baut ihre Ketten neu - also an ihrer Stelle
+    // im Quelltext erkennen, nicht am Objekt
+    var gleich = z.kette.lits[0].s === f.kette.lits[0].s;
+    if (gleich && z.element.start >= f.element.start && z.element.ende <= f.element.ende) {
+      throw new Error('Ein Element lässt sich nicht in sich selbst verschieben.');
+    }
+    var stueck = f.kette.html.slice(f.element.start, f.element.ende);
+    var p = wo === 'davor' ? z.element.start : z.element.ende;
+    var k = z.kette, stelle, q, einfuegen = null;
+    if (p < k.html.length) { stelle = k.karte[p].rs; q = k.lits[k.karte[p].lit].q; }
+    else { stelle = k.lits[k.lits.length - 1].e; q = k.lits[k.lits.length - 1].q; }
+    // Liegt die Stelle an der Grenze einer Zeichenkette, die allein auf
+    // ihrer Zeile steht: das Element als eigene Zeile mit der Einrueckung
+    // des Nachbarn - statt angeklebt an ihn
+    var vorLit = p < k.html.length ? k.lits[k.karte[p].lit] : null;
+    var nachLit = p > 0 ? k.lits[k.karte[p - 1].lit] : null;
+    var eigen = function (lit) { return lit.q + maskieren(stueck, lit.q).replace(/\n/g, '\\n') + lit.q; };
+    var zeilenAnfang = function (lit) { return text.lastIndexOf('\n', lit.s - 1) + 1; };
+    // An der Grenze zweier Zeichenketten passen beide - „danach“ richtet sich
+    // nach dem Ziel davor, „davor“ nach dem Ziel danach
+    var amAnfang = vorLit && k.karte[p].rs === vorLit.s + 1 && einzugVon(text, vorLit) !== null && vorLit.q !== '`';
+    var amEnde = nachLit && k.karte[p - 1].re === nachLit.e && einzugVon(text, nachLit) !== null && nachLit.q !== '`';
+    if (amAnfang && (wo === 'davor' || !amEnde)) {
+      einfuegen = { von: zeilenAnfang(vorLit), bis: zeilenAnfang(vorLit),
+                    neu: einzugVon(text, vorLit) + eigen(vorLit) + ' +\n' };
+    } else if (amEnde) {
+      var ni = k.lits.indexOf(nachLit);
+      if (ni < k.lits.length - 1 && einzugVon(text, k.lits[ni + 1]) !== null) {
+        einfuegen = { von: zeilenAnfang(k.lits[ni + 1]), bis: zeilenAnfang(k.lits[ni + 1]),
+                      neu: einzugVon(text, nachLit) + eigen(nachLit) + ' +\n' };
+      } else if (ni === k.lits.length - 1) {
+        einfuegen = { von: nachLit.e + 1, bis: nachLit.e + 1, neu: ' +\n' + einzugVon(text, nachLit) + eigen(nachLit) };
+      }
+    }
+    if (einfuegen) stelle = einfuegen.von;
+    if (gleich && p > f.element.start && p < f.element.ende) {
+      throw new Error('Ein Element lässt sich nicht in sich selbst verschieben.');
+    }
+    var aenderungen = bereicheFuer(text, f.kette, f.element.start, f.element.ende);
+    // Die Einfuegestelle darf nicht in einem Bereich liegen, der wegfaellt
+    aenderungen.forEach(function (x) {
+      if (stelle > x.von && stelle < x.bis) throw new Error('Diese Stelle lässt sich nicht sicher treffen - über den Chat geht es.');
+    });
+    aenderungen.push(einfuegen || { von: stelle, bis: stelle, neu: maskieren(stueck, q).replace(/\n/g, '\\n') });
+    var neu = anwendenAuf(text, aenderungen);
+    elementPruefen(text, neu, folieNr);
+    return neu;
+  }
+
   var FQ = {
     codeMaske: codeMaske,
     bloecke: bloecke,
@@ -703,6 +1040,11 @@
     einfuegen: einfuegen,
     loeschen: loeschen,
     pruefen: pruefen,
+    ketten: ketten,
+    elementeIn: elementeIn,
+    elementGrund: elementGrund,
+    elementEntfernen: elementEntfernen,
+    elementVerschieben: elementVerschieben,
     TEXTFELDER: TEXTFELDER
   };
 
