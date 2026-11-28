@@ -10,6 +10,7 @@ einen Cent und ohne Schluessel. Rueckgabewert 0, wenn alles besteht.
 
 import os
 import sys
+import threading
 import types
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -276,6 +277,47 @@ def main():
         pruefe("unbekannte Ausnahme laeuft weiter", True, True)
     except K.KiFehler:
         pruefe("unbekannte Ausnahme laeuft weiter", False, True)
+
+    print("")
+    print("== Ausprobieren: das Modell sieht seine Folie (28. November 2026)")
+    gerufen = []
+
+    def probieren(e):
+        gerufen.append(e)
+        return "Probelauf: passt.", "QUJD"
+
+    c = Folge(Nachschlagen(("ausprobieren", {"folie": "{ titel: 'x' }"})),
+              Nachricht('{"antwort": "ok", "folie": "{}"}'))
+    e = K.anfragen("S", "n", SCHEMA, client=c, probieren=probieren)
+    pruefe("ohne Projekt, mit probieren: nur das Werkzeug ausprobieren",
+           [w["name"] for w in c.aufrufe[0]["tools"]], ["ausprobieren"])
+    pruefe("das Werkzeug bekommt den Entwurf", gerufen, [{"folie": "{ titel: 'x' }"}])
+    erg = c.aufrufe[1]["messages"][-1]["content"][0]
+    pruefe("zurueck gehen Befund und Bild", [b["type"] for b in erg["content"]], ["text", "image"])
+    pruefe("... das Bild als PNG", erg["content"][1]["source"],
+           {"type": "base64", "media_type": "image/png", "data": "QUJD"})
+    pruefe("... und es ist kein Fehler", erg["is_error"], False)
+    pruefe("die Antwort kommt danach an", e["antwort"]["antwort"], "ok")
+    c = Folge(Nachschlagen(("ausprobieren", {"folie": "{}"})), Nachricht('{"antwort": "ok", "folie": "{}"}'))
+    K.anfragen("S", "n", SCHEMA, client=c, probieren=lambda e: ("Nicht ausprobiert: zu oft.", None))
+    erg = c.aufrufe[1]["messages"][-1]["content"][0]
+    pruefe("ohne Bild: nur Text, als Fehler markiert", ([b["type"] for b in erg["content"]], erg["is_error"]),
+           (["text"], True))
+    c = Folge(Nachricht('{"antwort": "ok", "folie": "{}"}'))
+    K.anfragen("S", "n", SCHEMA, client=c)
+    pruefe("ohne probieren und ohne Projekt: kein einziges Werkzeug", "tools" in c.aufrufe[0], False)
+    import threading as faden              # main() importiert threading weiter unten selbst
+    halt = faden.Event()
+    halt.set()
+
+    def nie(e):
+        raise AssertionError("darf nicht laufen")
+    try:
+        K.anfragen("S", "n", SCHEMA, client=Folge(Nachschlagen(("ausprobieren", {"folie": "{}"}))),
+                   probieren=nie, halt=halt)
+        pruefe("angehalten: nicht ausprobiert", False, True)
+    except K.KiFehler as f:
+        pruefe("angehalten: nicht ausprobiert", f.art, "angehalten")
 
     print("")
     print("== Nachschlagen im Projekt (Werkzeugschleife)")

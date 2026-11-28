@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import tempfile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -398,6 +399,63 @@ def main():
         pruefe("Nachbar mit gleichem Anfang", W.unterhalb(profil + "x", profil), False)
         pruefe("darueber", W.unterhalb(os.path.dirname(profil), profil), False)
         W.PROJEKT = None
+
+        print("== Ausprobieren: Rahmen, Befund, Grenze (28. November 2026)")
+        M = W.PROBE_MARKE
+        halt = threading.Event()
+        ereignisse = []
+        pruefe("ohne Marke kein Werkzeug", W.probierer("k", "folien.push({});", 1, ereignisse.append, halt), None)
+        pruefe("zwei Marken: kein Werkzeug", W.probierer("k", M + M, 1, ereignisse.append, halt), None)
+        pruefe("Folie 0: kein Werkzeug", W.probierer("k", M, 0, ereignisse.append, halt), None)
+        pruefe("Folie True: kein Werkzeug", W.probierer("k", M, True, ereignisse.append, halt), None)
+        pruefe("kein Text: kein Werkzeug", W.probierer("k", None, 1, ereignisse.append, halt), None)
+        pruefe("zu gross: kein Werkzeug", W.probierer("k", M + "x" * 5_000_001, 1, ereignisse.append, halt), None)
+        gesehen = []
+        alt_laufen = W.P.laufen
+
+        def laufen(port, seite, folie):
+            nr = seite.split("probe=")[1]
+            gesehen.append((W.PROBEN.get(nr), folie))
+            return {"befunde": [{"ueberstand": 12, "ueberKopf": "3", "ueberFuss": "x", "leer": False}],
+                    "fehler": ["ReferenceError: H.gibts"], "bild": "data:image/png;base64,QUJD"}
+        W.P.laufen = laufen
+        try:
+            pr = W.probierer("kenn", "folien.push(" + M + ");", 1, ereignisse.append, halt)
+            text, bild = pr({"folie": "{ titel: 'Probe' }"})
+            pruefe("der Entwurf steht an der Marke, die Probe gehoert zum Vortrag",
+                   gesehen[0], (("kenn", "folien.push({ titel: 'Probe' });"), 1))
+            pruefe("... und ist danach weg", any(v and v[0] == "kenn" for v in W.PROBEN.values()), False)
+            pruefe("der Befund: Fehler, Ueberstand, Ragen - Zahlen als Zahlen, Unsinn faellt weg",
+                   ("wirft: ReferenceError" in text, "12 px unten" in text, "3 px in Titel" in text,
+                    "Fusszeile" in text), (True, True, True, False))
+            pruefe("das Bild ohne data:-Vorspann", bild, "QUJD")
+            pruefe("ein Ereignis fuer die Leseliste, ohne Zeichen", (ereignisse[-1]["art"], ereignisse[-1]["zeichen"]),
+                   ("ausprobiert", 0))
+            pr({"folie": "{}"})
+            pr({"folie": "{}"})
+            text, bild = pr({"folie": "{}"})
+            pruefe("hoechstens dreimal je Runde", (text.startswith("Nicht ausprobiert"), bild, len(gesehen)),
+                   (True, None, 3))
+            pruefe("... und das steht als abgelehnt in der Liste", ereignisse[-1]["art"], "abgelehnt")
+            pr2 = W.probierer("kenn", M, 1, ereignisse.append, halt)
+            pruefe("ohne folie: nicht ausprobiert", pr2({})[0].startswith("Nicht ausprobiert"), True)
+            pruefe("zu lange folie: nicht ausprobiert", pr2({"folie": "x" * 60001})[0].startswith("Nicht ausprobiert"), True)
+            halt.set()
+            pruefe("angehalten: nicht ausprobiert", pr2({"folie": "{}"})[0], "Nicht ausprobiert: angehalten.")
+            halt.clear()
+
+            def kaputt(port, seite, folie):
+                raise OSError("weg")
+            W.P.laufen = kaputt
+            pruefe("Probelauf geht nicht: ein Satz, kein Absturz",
+                   pr2({"folie": "{}"})[0], "Nicht ausprobiert: Probelauf nicht moeglich (OSError).")
+            pruefe("ohne Befund: baut sich nicht auf",
+                   "baut sich nicht auf" in W.probe_befund({"befunde": None}, 1), True)
+            pruefe("alles gut: passt",
+                   W.probe_befund({"befunde": [{"ueberstand": 0, "ueberKopf": 0, "ueberFuss": 0}]}, 1).startswith(
+                       "Probelauf: laeuft, passt"), True)
+        finally:
+            W.P.laufen = alt_laufen
 
         print("== Der gemerkte Weg zum Modell")
         datei = os.path.join(W.S.ordner(), W.WEG_DATEI)

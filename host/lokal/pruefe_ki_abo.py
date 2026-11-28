@@ -102,6 +102,8 @@ if mcp is not None:
         aus({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "mcp__slidewright__" + aufruf["name"], "input": aufruf["eingabe"]}]}})
         antwort = rufen("tools/call", {"name": aufruf["name"], "arguments": aufruf["eingabe"]})
+        with open(os.environ["SW_ABO_MITSCHRIFT"] + ".werkzeuge", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"name": aufruf["name"], "antwort": antwort}) + "\n")
         aus({"type": "user", "message": {"content": [{"type": "tool_result", "content":
             antwort["result"]["content"][0]["text"][:200]}]}})
         time.sleep(float(aufruf.get("pause", 0)))
@@ -232,6 +234,36 @@ def main():
     pruefe("API-Schluessel statt Abo -> verworfen", r is None and "Abo" in (f or ""), f)
     r, f, _ = fall("abgelehnt")
     pruefe("abgelehnte Rechte -> verworfen", r is None and "abgelehnt" in (f or ""), f)
+
+    print("== Ausprobieren ueber MCP (28. November 2026)")
+    # Ohne Projekt, nur ausprobieren: der MCP-Server laeuft mit --probieren,
+    # die Anfrage geht als Datei an den Dienst, das Bild kommt zurueck
+    probiert = []
+
+    def probieren(e):
+        probiert.append(e)
+        return "Probelauf: passt.", "QUJD"
+    os.environ["SW_ABO_FALL"] = "gut"
+    os.environ["SW_ABO_LESEN"] = json.dumps([{"name": "ausprobieren", "eingabe": {"folie": "{ titel: 'x' }"}}])
+    werkzeugdatei = mitschrift + ".werkzeuge"
+    if os.path.exists(werkzeugdatei):
+        os.remove(werkzeugdatei)
+    try:
+        r = KA.anfragen("SYSTEM-ANLEITUNG", "<wunsch>kuerzer</wunsch>", schema, probieren=probieren)
+    except K.KiFehler as e:
+        r = None
+        print("     Fehler: " + str(e))
+    a = json.load(open(mitschrift, encoding="utf-8"))["args"]
+    pruefe("erlaubt ist genau das Werkzeug ausprobieren",
+           a[a.index("--allowedTools") + 1] == "mcp__slidewright__ausprobieren", a)
+    pruefe("die Antwort kommt an", r and r["antwort"]["antwort"] == "Gekuerzt.", r)
+    pruefe("der Dienst hat den Entwurf bekommen", probiert, [{"folie": "{ titel: 'x' }"}])
+    zeilen = [json.loads(z) for z in open(werkzeugdatei, encoding="utf-8")] if os.path.exists(werkzeugdatei) else []
+    inhalt = zeilen[0]["antwort"]["result"]["content"] if zeilen else []
+    pruefe("Claude Code bekommt Befund und Bild ueber MCP",
+           [(c["type"], c.get("text") or c.get("mimeType")) for c in inhalt],
+           [("text", "Probelauf: passt."), ("image", "image/png")])
+    os.environ["SW_ABO_LESEN"] = "[]"
 
     print("== Fehlerformen")
     r, f, _ = fall("nicht_angemeldet")

@@ -1590,6 +1590,29 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Das Modell sieht seine Folie** (Nutzer, 28. November 2026: „claude code
+  erzeugt bessere folien“ — dasselbe Modell, aber Claude Code rendert,
+  sieht das Bild und bessert nach; Slidewright gab eine Antwort ab und sah
+  nie, wie sie aussieht). Werkzeug **`ausprobieren(folie)`**
+  (`lesen.AUSPROBIEREN`, eine Definition für beide Wege): Die Oberfläche
+  schickt mit jeder Runde einen **Rahmen** (`probe_rahmen`: die folien.js
+  bzw. beim Bau der Satz, mit `PROBE_MARKE` an der Stelle der Folie);
+  `werkstatt.probierer` setzt den Entwurf ein, legt eine Probe ab, lässt
+  sie im Probelauf laufen (Chrome ohne Netz) und gibt Befund und **PNG**
+  zurück — höchstens 3-mal je Runde, Zahlen aus dem Befund als Zahlen.
+  API-Weg: Bild-Block im `tool_result`. Abo-Weg: `lesen_mcp.py
+  --probieren <Ordner der Runde>` legt die Anfrage als Datei ab,
+  `ki_abo._probieren_bedienen` antwortet daneben — kein Token, kein Port.
+  Jedes Ausprobieren steht in der Liste der Runde („ausprobiert — Folie N
+  — Befund“). Geschrieben wird nichts (Regel 7). Der Prompt (Regel 9/10
+  bzw. 12 beim Bau) verlangt, jede Folie auszuprobieren, deren Aussehen
+  sich ändert. Geprüft in `pruefe_ki.py`, `pruefe_werkstatt.py`,
+  `pruefe_ki_abo.py` (über MCP und Dateien bis zurück) und
+  `pruefe_ki_oberflaeche.py` (echter Probelauf, echtes PNG zum Modell).
+- **Ein Knopf zum Senden** (Nutzer, 28. November 2026: „verwirrend“). Den
+  Knopf *Ganzer Vortrag* gibt es nicht mehr: Ein neuer Vortrag entsteht
+  über „+“ und ist leer — dann baut Senden ihn ganz; sonst ändert Senden
+  die Folie.
 - **Ein Schreibweg ohne Diff braucht ein Netz, das Code sieht**
   (sicherheits-pruefer, 0.6.7). Entfernen machte in einer Schablone aus
   `$<b>weg</b>{alert()}` ein ausführbares `${alert()}`; ein „String“

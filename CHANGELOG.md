@@ -1,5 +1,22 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Neu: Das Modell sieht seine Folie, bevor es antwortet
+
+Das Modell kann einen Entwurf **ausprobieren**: Die Werkstatt zeichnet ihn
+auf der echten Bühne und gibt ihm das Bild und den Befund zurück
+(läuft hinaus, ragt in Titel oder Fußzeile, Fehler). Es bessert nach,
+bevor ein Vorschlag zu dir kommt — höchstens dreimal je Anfrage, beim
+Bauen eines ganzen Vortrags je Folie. Geschrieben wird dabei nichts; jedes
+Ausprobieren steht in der Liste der Runde.
+
+### Geändert: Nur noch ein Knopf zum Senden
+
+Den Knopf *Ganzer Vortrag* gibt es nicht mehr. Ein neuer Vortrag entsteht
+über „+“; in einem leeren Vortrag baut *Senden* ihn ganz, sonst ändert es
+die Folie.
+
 ## 0.6.7 — 28. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

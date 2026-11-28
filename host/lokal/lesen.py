@@ -92,6 +92,26 @@ WERKZEUGE = [
 ]
 
 
+# Kein Lesen, aber ein Werkzeug fuer beide Wege (Nutzer, 28. November 2026:
+# „ausprobieren mit Bild“): Die Werkstatt zeichnet einen Entwurf im
+# abgeschotteten Probelauf und gibt Bild und Befund zurueck - so sieht das
+# Modell, was es gebaut hat, und bessert nach, bevor es antwortet.
+# Geschrieben wird nichts (Regel 7). Ausgefuehrt im Dienst (werkstatt.py).
+AUSPROBIEREN = {
+    "name": "ausprobieren",
+    "beschreibung": "Zeichnet einen Entwurf der Folie auf der Buehne (1280 x 720, alle Schritte "
+                    "sichtbar) und gibt ein Bild und den Befund zurueck: laeuft sie unten hinaus, "
+                    "ragt Inhalt in Titel oder Fusszeile, wirft sie einen Fehler. Geschrieben wird "
+                    "nichts. Hoechstens 3 Mal je Anfrage - nutze es, bevor du antwortest, und "
+                    "bessere nach, was Bild und Befund zeigen.",
+    "parameter": {"type": "object",
+                  "properties": {"folie": {"type": "string",
+                                           "description": "Das ganze Folienobjekt als JavaScript-Text, "
+                                                          "genau so, wie es im Feld folie der Antwort "
+                                                          "stuende: { titel: ..., inhalt: ... }"}},
+                  "required": ["folie"]}}
+
+
 class Abgelehnt(Exception):
     """Ein Lesen, das nicht stattfindet - mit Grund fuer Protokoll und Modell."""
 

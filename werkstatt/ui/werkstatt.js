@@ -1548,9 +1548,14 @@
       vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
       ablage: ablagePfad,
       lesen: lesenAn(),
+      probieren: kannProbieren(),
       quellen: quellen
     });
   }
+
+  /** Das Modell darf seine Folie zeichnen lassen (ausprobieren) - wo das
+      Gehaeuse Runden kann, denn dort laeuft der Probelauf. */
+  function kannProbieren() { return !!(HOST.kiRunde && HOST.kiRundeStand); }
 
   /* Fahrplan 5b: Das Modell darf im offenen Projekt nachschlagen. Das
      Vertrauen in den Ordner ist die Zustimmung (Regel 6); die Sendezeile
@@ -1610,7 +1615,8 @@
     return !!(HOST.kiRunde && HOST.kiRundeStand && kannProjekte() && projektName);
   }
 
-  var ART_TEXT = { liste: 'Ordner angesehen', lesen: 'gelesen', suchen: 'gesucht', abgelehnt: 'nicht gelesen' };
+  var ART_TEXT = { liste: 'Ordner angesehen', lesen: 'gelesen', suchen: 'gesucht', abgelehnt: 'nicht gelesen',
+                   ausprobiert: 'ausprobiert' };
 
   /** Eine Zeile der Leseliste: Art, Pfad (und Grund), Zeichen. */
   function leseZeile(e) {
@@ -1647,6 +1653,7 @@
     if (n.lesen) teile.push(n.lesen + (n.lesen === 1 ? ' Datei' : ' Dateien') + ' gelesen');
     if (n.suchen) teile.push(n.suchen + (n.suchen === 1 ? ' Suche' : ' Suchen'));
     if (n.liste) teile.push(n.liste + (n.liste === 1 ? ' Ordner' : ' Ordner') + ' angesehen');
+    if (n.ausprobiert) teile.push(n.ausprobiert + '× ausprobiert');
     var text = (teile.join(', ') || 'nichts gelesen') + ' · ' + zahl(zeichen) + ' Zeichen';
     if (n.abgelehnt) text += ' · ' + n.abgelehnt + ' nicht gelesen';
     return text;
@@ -1671,6 +1678,8 @@
     var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
+    // Ausprobieren: der Rahmen geht an den Dienst, der damit zeichnet
+    if (anfrage.probeRahmen) { daten.probe_rahmen = anfrage.probeRahmen; daten.probe_folie = anfrage.probeFolie; }
     if (zusatz && zusatz.bau) daten.bau = zusatz.bau;     // fuer die Lesegrenze je Vortrag
     var ul = document.createElement('ul');
     ul.className = 'leseliste-live';
@@ -1735,7 +1744,9 @@
             (lesenGrenzen.lesen_anfrage ? ' / ' + zahl(lesenGrenzen.lesen_anfrage) : '') + ' Zeichen';
           if (st.fertig) {
             var r = st.ergebnis || { ok: false, fehler: 'Keine Antwort.' };
-            if (!r.gelesen) r.gelesen = gesehen;
+            // Was die Runde gemeldet hat, ist die vollstaendige Liste - der
+            // API-Weg nennt in gelesen nur das Lesen, nicht das Ausprobieren
+            if (!r.gelesen || gesehen.length > r.gelesen.length) r.gelesen = gesehen;
             return r;
           }
           return nachfragen();
@@ -2567,8 +2578,9 @@
         '20 Minuten, aus skripten/“. Die Werkstatt baut ihn ganz.'
       : 'Was soll geändert werden?';
     E('b-chat').textContent = leer ? 'Vortrag bauen' : 'Senden';
-    // Der eigene Knopf „Ganzer Vortrag“ ist bei einem leeren Vortrag doppelt
-    E('b-bau').hidden = leer || !kannBauen();
+    // Einen eigenen Knopf „Ganzer Vortrag“ gibt es nicht mehr (Nutzer, 28.
+    // November 2026: „verwirrend“): Ein neuer Vortrag entsteht ueber „+“ und
+    // ist leer - dann baut Senden ihn ganz; sonst aendert Senden die Folie.
     var hinweis = E('chatverlauf').querySelector('p.leer:not(.geladen)');
     if (hinweis) {
       hinweis.textContent = leer
@@ -2825,7 +2837,6 @@
   E('b-unten').addEventListener('click', untenUmschalten);
 
   E('b-chat').addEventListener('click', chatSenden);
-  E('b-bau').addEventListener('click', bauStarten);
   E('b-folie-neu').addEventListener('click', folieNeu);
   if (E('schaufenster') && window.BAUTEIL && typeof BAUTEIL.beispiel === 'function') {
     ['b-bauteile', 'b-folie-bauteil'].forEach(function (id) {
@@ -3565,7 +3576,6 @@
   function bauLaeuft(an) {
     kiLaeuft = an;
     E('b-chat').disabled = an;
-    E('b-bau').disabled = an;
   }
 
   function quellenText(f) {
@@ -3726,7 +3736,7 @@
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
                                      bauteile: ort.bauteile, quellen: quellen,
-                                     lesen: lesenAn(), bisher: bisher || '' });
+                                     lesen: lesenAn(), probieren: kannProbieren(), bisher: bisher || '' });
     sendezeileAus(anfrage, true);
     // Je laufende Folie eine Wartezeile - mehrere laufen zugleich
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
@@ -4241,7 +4251,6 @@
   hervorhebenStand();
   chatLeer();
   chatLaden();
-  E('b-bau').hidden = !kannBauen();
   bauFortsetzenAnbieten();
   auswahlZeigen(null, false);
   einpassen();

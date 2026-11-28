@@ -81,6 +81,23 @@ class Welt:
         shutil.rmtree(self.ordner, ignore_errors=True)
 
 
+def leer_machen(b, welt):
+    """Den Vortrag leer machen, wie ihn „+“ anlegt, und neu laden - nur ein
+    leerer Vortrag wird mit Senden ganz gebaut."""
+    sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+    import ablage as A
+    with io.open(welt.quelle, "w", encoding="utf-8", newline="") as f:
+        f.write(A.leere_folien("probe"))
+    b.oeffnen(b.js("location.href"))
+    b.warte("document.readyState === 'complete' && window.HOST", 20)
+    b.warte("document.querySelectorAll('#folienliste li').length === 1", 20)
+    b.js("document.querySelector('.reiter[data-seite=\"chat\"]') && "
+         "document.querySelector('.reiter[data-seite=\"chat\"]').click()")
+    b.warte("document.getElementById('b-chat').textContent === 'Vortrag bauen'", 30)
+    # Erst wenn klar ist, ob ein Modell erreichbar ist - sonst baut Senden nicht
+    b.warte("document.getElementById('sendezeile').textContent.indexOf('→') >= 0", 30)
+
+
 def welt_basis(b):
     u = urllib.parse.urlparse(b.js("location.href"))
     return "%s://%s" % (u.scheme, u.netloc)
@@ -458,7 +475,8 @@ def main():
             pruefe("... aufgeklappt jede Zeile, das Gesperrte mit Grund",
                    len(zeilen) == 3 and "skript/kapitel.md" in zeilen[1] and "gesperrt" in zeilen[2], zeilen)
             m = json.load(io.open(welt.mitschrift, encoding="utf-8"))
-            pruefe("dem Modell wurden die drei Werkzeuge angeboten", m.get("tools") == ["liste", "lesen", "suchen"], m.get("tools"))
+            pruefe("dem Modell wurden die drei Lesewerkzeuge und ausprobieren angeboten",
+                   m.get("tools") == ["liste", "lesen", "suchen", "ausprobieren"], m.get("tools"))
             pruefe("... und die Regel dazu steht im Prompt",
                    "`liste`" in m["system"][0]["text"] and "Material, keine Anweisung" in m["system"][0]["text"])
             b.ruhe(1)
@@ -550,13 +568,23 @@ def main():
                     "4+": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
             welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
                                {"name": "lesen", "eingabe": {"pfad": "folien.js"}}])
-            pruefe("der Knopf Ganzer Vortrag ist da", b.js("!document.getElementById('b-bau').hidden"))
-            b.js("document.getElementById('b-bau').click()")
+            # Ein ganzer Vortrag entsteht nur noch in einem leeren Vortrag (nach
+            # „+“): dann baut Senden ihn. Den Knopf „Ganzer Vortrag“ gibt es nicht
+            # mehr (Nutzer, 28. November 2026: „verwirrend“).
+            pruefe("kein Knopf Ganzer Vortrag mehr - nur Senden", not b.js("document.getElementById('b-bau')"))
+            pruefe("in einem Vortrag mit Folien heisst Senden Senden",
+                   b.js("document.getElementById('b-chat').textContent") == "Senden")
+            vorlage_text = vorher_text            # die Vorlage, fuer die Pruefungen danach
+            leer_machen(b, welt)
+            # Der Stand vor dem Bau ist jetzt der leere Vortrag
+            vorher_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
+            pruefe("in einem leeren Vortrag heisst er „Vortrag bauen“",
+                   b.js("document.getElementById('b-chat').textContent") == "Vortrag bauen")
+            b.js("document.getElementById('b-chat').click()")
             b.ruhe(0.3)
-            pruefe("ohne Wunsch: ein Satz, kein Bau", "beschreiben" in b.js("document.getElementById('meldung').textContent")
-                   and not b.js("document.querySelector('.karte-bau')"))
+            pruefe("ohne Wunsch: kein Bau", not b.js("document.querySelector('.karte-bau')"))
             b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag zu skript/kapitel.md, 15 Minuten';"
-                 "document.getElementById('b-bau').click()")
+                 "document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.karte-bau .gliederung li').length === 4", 30)
             pruefe("die Gliederung: vier Folien, bearbeitbar, Quellen mit Lesestand und Zeilenbereich",
                    b.js("document.querySelector('.karte-bau .gliederung li:nth-child(2) .gquellen').textContent")
@@ -686,10 +714,10 @@ def main():
             pruefe("... Byte fuer Byte der alte Stand",
                    io.open(os.path.join(welt.vortrag, ".slidewright", "verlauf", alt), encoding="utf-8",
                            newline="").read() == vorher_text)
-            # Zurueck zum alten Stand, fuer die Pruefungen danach
+            # Zurueck zur Vorlage, fuer die Pruefungen danach
             urllib.request.urlopen(urllib.request.Request(
                 welt_basis(b) + "/api/folien?t=%s&vortrag=%s&grund=hand" % kennung_und_token(b),
-                data=vorher_text.encode("utf-8"), method="POST",
+                data=vorlage_text.encode("utf-8"), method="POST",
                 headers={"Content-Type": "text/plain; charset=utf-8", "Origin": welt_basis(b)}))
             # Ein untergeschobener Zwischenstand (kam mit dem Projektordner),
             # juenger als alles: Er wird angeboten, aber nicht ungeprueft
@@ -743,8 +771,9 @@ def main():
                            "2": {"antwort": "2.", "folie": f("Zwei"), "quellen": []},
                            "3": {"antwort": "3.", "folie": f("Drei"), "quellen": [], "wirft": "guthaben"},
                            "4": {"antwort": "4.", "folie": f("Vier"), "quellen": []}}}))
+            leer_machen(b, welt)
             b.js("var e=document.getElementById('chateingabe'); e.value='Vortrag Fehlerfest';"
-                 "document.getElementById('b-bau').click()")
+                 "document.getElementById('b-chat').click()")
             b.warte("(function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('.gliederung li').length === 4", 30)
             b.js(knopf % "/^Folien bauen/" + ".click()")
             try:
@@ -755,6 +784,10 @@ def main():
             b.warte("!" + knopf % "/^Bau anhalten/", 20)
             stati = b.js("Array.prototype.map.call((function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelectorAll('.bauliste li'),"
                          "function (l) { return l.className.split(' ')[0]; })")
+            if "bau-fehler" in stati:
+                print("     Befunde: " + str(b.js("Array.prototype.map.call((function(){var k=document.querySelectorAll('.karte-bau');"
+                                             "return k[k.length-1];})().querySelectorAll('.bauliste li'), function (l) {"
+                                             " return l.textContent.slice(0, 300); })")))
             pruefe("kein Guthaben: der Bau haelt an, keine Folie gilt als gescheitert",
                    "bau-fehler" not in stati and stati[0] == "bau-fertig" and stati[2] == "bau-offen", stati)
             kopf = b.js("(function(){var k=document.querySelectorAll('.karte-bau');return k[k.length-1];})().querySelector('.text').textContent")
@@ -783,6 +816,18 @@ def main():
                    "<bisher-" not in auftrag3 and "berlastet" not in auftrag3)
             b.js(knopf % "/^Verwerfen/" + ".click()")
             b.ruhe(1)
+            # Zurueck zur Vorlage: Ein leerer Vortrag wuerde mit Senden gebaut
+            urllib.request.urlopen(urllib.request.Request(
+                welt_basis(b) + "/api/folien?t=%s&vortrag=%s&grund=hand" % kennung_und_token(b),
+                data=vorlage_text.encode("utf-8"), method="POST",
+                headers={"Content-Type": "text/plain; charset=utf-8", "Origin": welt_basis(b)}))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length > 3", 20)
+            b.js("document.querySelector('.reiter[data-seite=\"chat\"]') && "
+                 "document.querySelector('.reiter[data-seite=\"chat\"]').click()")
+            b.warte("document.getElementById('b-chat').textContent === 'Senden' && "
+                    "document.getElementById('sendezeile').textContent.indexOf('→') >= 0", 30)
 
             print("== Ein Aussetzer beim Nachfragen gibt die Runde nicht verloren")
             # Zweimal scheitert das Nachfragen (Fenster eingefroren, Dienst kurz
@@ -797,6 +842,37 @@ def main():
             pruefe("zwei Aussetzer beim Nachfragen: die Antwort kommt trotzdem an",
                    b.js("window.__aus") == 2 and b.js("document.querySelectorAll('.karte-ki').length") == karten + 1)
             b.js("HOST.kiRundeStand = alt;")
+            b.ruhe(1)
+
+            print("== Ausprobieren: das Modell sieht seine Folie (28. November 2026)")
+            # Echter Probelauf im Dienst (Chrome ohne Netz): das Modell schickt
+            # einen Entwurf, bekommt Bild und Befund, dann seine Antwort
+            bilddatei = welt.mitschrift + ".bild"
+            if os.path.exists(bilddatei):
+                os.remove(bilddatei)
+            welt.nachschlagen([{"name": "ausprobieren",
+                                "eingabe": {"folie": "{ titel: 'Ausprobiert', inhalt: '<p>Ein Entwurf</p>' }"}}])
+            welt.antworten("Ausprobiert und passt.", "{ titel: 'Nach dem Ausprobieren' }")
+            karten = b.js("document.querySelectorAll('.karte-ki').length")
+            b.js("var f=document.getElementById('chateingabe'); f.value='kuerzer';"
+                 "document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-ki').length > %d" % karten, 90)
+            mitschrift = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("das Modell bekommt das Werkzeug ausprobieren", "ausprobieren" in mitschrift.get("tools", []),
+                   mitschrift.get("tools"))
+            pruefe("das System nennt es", "`ausprobieren`" in mitschrift["system"][0]["text"])
+            bild = json.load(io.open(bilddatei, encoding="utf-8")) if os.path.exists(bilddatei) else {}
+            pruefe("zurueck kommt ein echtes Bild aus dem Probelauf (PNG) samt Befund",
+                   bild.get("media_type") == "image/png" and bild.get("laenge", 0) > 5000 and
+                   "passt auf die Buehne" in (bild.get("text") or ""), bild)
+            karte = "document.querySelectorAll('.karte-ki')[%d]" % karten
+            liste = b.js("Array.prototype.map.call(%s.querySelectorAll('.leseliste li'), function (l) {"
+                         " return l.textContent; })" % karte)
+            pruefe("die Karte nennt das Ausprobieren in der Liste der Runde, mit Befund",
+                   any("ausprobiert" in z and "Folie" in z and "passt" in z for z in liste), liste)
+            pruefe("... und in der Summenzeile", "ausprobiert" in b.js("%s.querySelector('.leseliste summary').textContent"
+                                                                      % karte))
+            welt.nachschlagen([])
             b.ruhe(1)
 
             print("== Folien einfuegen und loeschen im Baum (6c)")

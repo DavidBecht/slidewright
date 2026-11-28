@@ -204,7 +204,7 @@ def main():
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
             b.warte("/claude-opus/.test(document.getElementById('sendezeile').textContent)", 60)
             b.js("var e=document.getElementById('chateingabe'); e.value=%s;"
-                 "document.getElementById('b-bau').click()" % json.dumps(wunsch))
+                 "document.getElementById('b-chat').click()" % json.dumps(wunsch))
             print("[mess] Gliederung …")
             b.warte("document.querySelectorAll('.karte-bau .gliederung li').length > 0 || "
                     "/^Keine Gliederung|Das Gehäuse/.test(document.querySelector('.karte-bau .text').textContent)", 900)
