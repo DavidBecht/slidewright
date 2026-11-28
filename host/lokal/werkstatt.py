@@ -2687,8 +2687,9 @@ def fenster_oeffnen(adresse):
             # Eigenes App-Fenster: die Huelle darf es ohne die Leiste von Edge
             # zeigen und selbst minimieren, maximieren, schliessen (fenster.py) -
             # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
-            if profil:
-                FE.erlauben(True, prozess.pid)
+            pid = getattr(prozess, "pid", None)
+            if profil and isinstance(pid, int):
+                FE.erlauben(True, pid)
             return os.path.basename(p)
     webbrowser.open(adresse)
     return "Standardbrowser"
