@@ -1,6 +1,37 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.8 — 28. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Eine neue Klasse konnte mit `~` oder `+` alle späteren Folien treffen
+  (`.neu ~ .folie`) — diese Verbinder sind jetzt gesperrt.
+- Der Stand von `eigen.css` vor einem Anhang lag zwar im Ordner, stand
+  aber nicht im Verlauf und ließ sich nicht zurücknehmen.
+- Das Protokoll ließ Pfade mit Leerzeichen (OneDrive), relative Pfade mit
+  `\` und fremde Dateinamen teilweise stehen.
+- Zwei Stellen, an denen ein unerwarteter Wert eine Runde beenden konnte.
+
+Offen für später (niedrig): strengere Zeichenprüfung im CSS, negative
+Abstände, Fehlerantworten fremder Anfragen bündeln, `HEAD` auf dem
+Hauptport.
+
+### Behoben: Über das Abo sah das Modell seine neuen Klassen nie
+
+Beim Ausprobieren über Claude Code ging nur die Folie an die Werkstatt,
+nicht das CSS — das Modell hielt den Weg für wirkungslos und machte die
+Schrift kleiner oder brach Zeilen um. Im Vergleich mit Claude Code im
+Vortragsordner danach: dieselbe Aufgabe in 55 statt 110 Sekunden, mit
+einem Bruchteil der Token, und die bessere Folie.
+
+### Behoben: Eine gute Folie galt beim Bau als gescheitert
+
+Unter Last (drei Folien zugleich) wurde eine Probe verdrängt, deren
+Probelauf noch wartete — die Folie meldete „baut sich nicht auf“. Jetzt
+gilt eine Probe für genau ihren Probelauf, und ein leerer Probelauf ohne
+Fehler wird einmal wiederholt.
+
 
 ### Neu: Das Modell darf eigene Klassen für eine Folie anlegen
 
