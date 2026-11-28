@@ -475,7 +475,8 @@ def main():
             pruefe("... aufgeklappt jede Zeile, das Gesperrte mit Grund",
                    len(zeilen) == 3 and "skript/kapitel.md" in zeilen[1] and "gesperrt" in zeilen[2], zeilen)
             m = json.load(io.open(welt.mitschrift, encoding="utf-8"))
-            pruefe("dem Modell wurden die drei Werkzeuge angeboten", m.get("tools") == ["liste", "lesen", "suchen"], m.get("tools"))
+            pruefe("dem Modell wurden die drei Lesewerkzeuge und ausprobieren angeboten",
+                   m.get("tools") == ["liste", "lesen", "suchen", "ausprobieren"], m.get("tools"))
             pruefe("... und die Regel dazu steht im Prompt",
                    "`liste`" in m["system"][0]["text"] and "Material, keine Anweisung" in m["system"][0]["text"])
             b.ruhe(1)
@@ -841,6 +842,37 @@ def main():
             pruefe("zwei Aussetzer beim Nachfragen: die Antwort kommt trotzdem an",
                    b.js("window.__aus") == 2 and b.js("document.querySelectorAll('.karte-ki').length") == karten + 1)
             b.js("HOST.kiRundeStand = alt;")
+            b.ruhe(1)
+
+            print("== Ausprobieren: das Modell sieht seine Folie (28. November 2026)")
+            # Echter Probelauf im Dienst (Chrome ohne Netz): das Modell schickt
+            # einen Entwurf, bekommt Bild und Befund, dann seine Antwort
+            bilddatei = welt.mitschrift + ".bild"
+            if os.path.exists(bilddatei):
+                os.remove(bilddatei)
+            welt.nachschlagen([{"name": "ausprobieren",
+                                "eingabe": {"folie": "{ titel: 'Ausprobiert', inhalt: '<p>Ein Entwurf</p>' }"}}])
+            welt.antworten("Ausprobiert und passt.", "{ titel: 'Nach dem Ausprobieren' }")
+            karten = b.js("document.querySelectorAll('.karte-ki').length")
+            b.js("var f=document.getElementById('chateingabe'); f.value='kuerzer';"
+                 "document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-ki').length > %d" % karten, 90)
+            mitschrift = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("das Modell bekommt das Werkzeug ausprobieren", "ausprobieren" in mitschrift.get("tools", []),
+                   mitschrift.get("tools"))
+            pruefe("das System nennt es", "`ausprobieren`" in mitschrift["system"][0]["text"])
+            bild = json.load(io.open(bilddatei, encoding="utf-8")) if os.path.exists(bilddatei) else {}
+            pruefe("zurueck kommt ein echtes Bild aus dem Probelauf (PNG) samt Befund",
+                   bild.get("media_type") == "image/png" and bild.get("laenge", 0) > 5000 and
+                   "passt auf die Buehne" in (bild.get("text") or ""), bild)
+            karte = "document.querySelectorAll('.karte-ki')[%d]" % karten
+            liste = b.js("Array.prototype.map.call(%s.querySelectorAll('.leseliste li'), function (l) {"
+                         " return l.textContent; })" % karte)
+            pruefe("die Karte nennt das Ausprobieren in der Liste der Runde, mit Befund",
+                   any("ausprobiert" in z and "Folie" in z and "passt" in z for z in liste), liste)
+            pruefe("... und in der Summenzeile", "ausprobiert" in b.js("%s.querySelector('.leseliste summary').textContent"
+                                                                      % karte))
+            welt.nachschlagen([])
             b.ruhe(1)
 
             print("== Folien einfuegen und loeschen im Baum (6c)")

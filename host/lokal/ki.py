@@ -123,14 +123,15 @@ def _pruefen(system, nachricht, schema):
 WERKZEUG_RUNDEN_MAX = 25
 
 
-def _werkzeuge_api():
+def _werkzeuge_api(lesen=True, probieren=False):
     import lesen as L
+    liste = (L.WERKZEUGE if lesen else []) + ([L.AUSPROBIEREN] if probieren else [])
     return [{"name": w["name"], "description": w["beschreibung"], "input_schema": w["parameter"]}
-            for w in L.WERKZEUGE]
+            for w in liste]
 
 
 def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None, halt=None,
-             obergrenze=None, ausnehmen=None):
+             obergrenze=None, ausnehmen=None, probieren=None):
     """Schickt eine Anfrage und liefert die Antwort als Objekt.
 
     Rueckgabe: {antwort: dict, nutzung: {...}, modell, stop, anfrage_id, gelesen}
@@ -142,6 +143,10 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
     Antwort nach Schema gibt. `ereignis(e)` bekommt jedes Lesen sofort,
     `halt` (threading.Event) haelt an - vor dem naechsten Aufruf und vor
     dem naechsten Lesen.
+
+    `probieren(eingabe)` -> (text, png_base64 oder None): das Werkzeug
+    „ausprobieren“ - die Werkstatt zeichnet einen Entwurf und gibt das Bild
+    zurueck. Ohne probieren gibt es das Werkzeug nicht.
 
     `client` nur fuer die Pruefung (pruefe_ki.py), sonst None.
     """
@@ -175,14 +180,14 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
     for _ in range(WERKZEUG_RUNDEN_MAX + 1):
         if halt is not None and halt.is_set():
             raise KiFehler("Angehalten.", "angehalten")
-        fertig = _ein_aufruf(anthropic, client, system, verlauf, schema,
-                             _werkzeuge_api() if leser else None, halt)
+        werkzeuge = _werkzeuge_api(lesen=leser is not None, probieren=probieren is not None) or None
+        fertig = _ein_aufruf(anthropic, client, system, verlauf, schema, werkzeuge, halt)
         n = fertig.usage
         summe["ein"] += getattr(n, "input_tokens", 0) or 0
         summe["aus"] += getattr(n, "output_tokens", 0) or 0
         summe["cache_gelesen"] += getattr(n, "cache_read_input_tokens", 0) or 0
         summe["cache_geschrieben"] += getattr(n, "cache_creation_input_tokens", 0) or 0
-        if fertig.stop_reason != "tool_use" or leser is None:
+        if fertig.stop_reason != "tool_use" or (leser is None and probieren is None):
             break
         # Das Modell will nachsehen: ausfuehren, Ergebnis zurueck, weiter.
         # Die Bloecke der Antwort gehen unveraendert zurueck - auch das
@@ -192,7 +197,19 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
         for b in fertig.content:
             if getattr(b, "type", "") != "tool_use":
                 continue
-            text = leser.ausfuehren(b.name, b.input)
+            if b.name == "ausprobieren" and probieren is not None:
+                if halt is not None and halt.is_set():
+                    raise KiFehler("Angehalten.", "angehalten")
+                text, bild = probieren(b.input if isinstance(b.input, dict) else {})
+                inhalt = [{"type": "text", "text": text}]
+                if bild:
+                    inhalt.append({"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                               "data": bild}})
+                ergebnisse.append({"type": "tool_result", "tool_use_id": b.id, "content": inhalt,
+                                   "is_error": text.startswith("Nicht ausprobiert")})
+                continue
+            text = (leser.ausfuehren(b.name, b.input) if leser is not None
+                    else "Nicht gelesen: Lesen ist fuer diese Anfrage aus.")
             ergebnisse.append({"type": "tool_result", "tool_use_id": b.id, "content": text,
                                "is_error": text.startswith("Nicht gelesen")})
         if not ergebnisse:

@@ -317,7 +317,8 @@
       '10. Es gibt im Dateikopf nur `F` (= H.F) und `folien`. Akte (`akt`) und die ' +
       'Landkarte (`karte`) setzt du als Zeichenketten bzw. lässt sie weg.',
       QUELLEN_REGEL(11)
-    ].concat(KI.bauteileAbschnitt(o.bauteile) ? ['', KI.bauteileAbschnitt(o.bauteile).trim()] : []).concat([
+    ].concat(o.probieren && KI.probierRegel ? [KI.probierRegel(12)] : [])
+     .concat(KI.bauteileAbschnitt(o.bauteile) ? ['', KI.bauteileAbschnitt(o.bauteile).trim()] : []).concat([
       '',
       '## Das Format (aus der Anleitung des Projekts)',
       '',
@@ -343,7 +344,13 @@
           '`ab_zeile` und `bis_zeile`), nicht die ganze Datei - die Gliederung hat sie schon ' +
           'gelesen und den Abschnitt gewählt.' : '') +
       (o.wunsch ? '\nWunsch des Nutzers für den ganzen Vortrag: ' + o.wunsch : ''))]);
-    return anfrage(k, system, stuecke, SCHEMA_FOLIE, o.lesen !== false, o.bauteile);
+    var aus = anfrage(k, system, stuecke, SCHEMA_FOLIE, o.lesen !== false, o.bauteile);
+    if (o.probieren && KI.PROBE_MARKE) {
+      // Ausprobiert wird im Satz mit genau dieser einen Folie - wie der Probelauf danach
+      aus.probeRahmen = rahmenText(g.titel, g.dauer || 20, [KI.PROBE_MARKE]);
+      aus.probeFolie = 1;
+    }
+    return aus;
   }
 
   /* ------------------------------------------------- Ein leerer Vortrag */

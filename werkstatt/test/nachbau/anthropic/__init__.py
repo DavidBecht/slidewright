@@ -83,6 +83,16 @@ class _Strom:
         return False
 
     def get_final_message(self):
+        # Kam ein Bild zurueck (Werkzeug ausprobieren)? Fuer die Pruefung mitschreiben
+        for m in self.k["messages"]:
+            if isinstance(m.get("content"), list):
+                for b in m["content"]:
+                    inhalt = b.get("content") if isinstance(b, dict) else None
+                    if isinstance(inhalt, list) and any(isinstance(x, dict) and x.get("type") == "image" for x in inhalt):
+                        bild = [x for x in inhalt if x.get("type") == "image"][0]["source"]
+                        with open(os.environ["SW_NACHBAU_MITSCHRIFT"] + ".bild", "w", encoding="utf-8") as f:
+                            json.dump({"text": inhalt[0].get("text"), "media_type": bild.get("media_type"),
+                                       "laenge": len(bild.get("data") or "")}, f)
         plan = []
         datei = os.environ.get("SW_NACHBAU_LESEN")
         if datei and os.path.isfile(datei) and self.k.get("tools"):

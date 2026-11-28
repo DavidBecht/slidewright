@@ -48,6 +48,7 @@ FRIST = 600                       # Sekunden, dann wird der Prozess beendet
 ERLAUBT = {"StructuredOutput"}    # das einzige Werkzeug: die Antwortform
 # Mit einem Projekt dazu genau die Lesewerkzeuge aus lesen_mcp.py
 LESE_WERKZEUGE = {"mcp__slidewright__liste", "mcp__slidewright__lesen", "mcp__slidewright__suchen"}
+PROBIER_WERKZEUG = "mcp__slidewright__ausprobieren"
 MCP_NAME = "slidewright"
 
 # Was Claude Code nebenbei schicken wuerde, soweit es sich abschalten laesst
@@ -201,7 +202,7 @@ def _python_fuer_mcp():
     return exe
 
 
-def _mcp_einrichten(ablage, projekt, obergrenze, ausnehmen=None):
+def _mcp_einrichten(ablage, projekt, obergrenze, ausnehmen=None, probieren=False):
     """Die MCP-Konfiguration fuer lesen_mcp.py - in der Ablage, nie im
     Arbeitsordner. Liefert (Konfigdatei, Protokolldatei, Haltdatei)."""
     protokoll = os.path.join(ablage, "lesen.jsonl")
@@ -212,13 +213,15 @@ def _mcp_einrichten(ablage, projekt, obergrenze, ausnehmen=None):
         json.dump({"mcpServers": {MCP_NAME: {
             "command": _python_fuer_mcp(),
             "args": ["-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesen_mcp.py"),
-                     "--projekt", projekt, "--protokoll", protokoll,
+                     "--protokoll", protokoll,
                      "--obergrenze", str(int(obergrenze or 0)), "--halt", halt]
+            + (["--projekt", projekt] if projekt else [])
+            + (["--probieren", ablage] if probieren else [])
             + [x for rel in (ausnehmen or []) for x in ("--ausnehmen", rel)]}}}, f)
     return cfg, protokoll, halt
 
 
-def _befehl(systemdatei, schema, mcp=None):
+def _befehl(systemdatei, schema, mcp=None, erlaubt=None):
     """mcp: die Konfigdatei der Lesewerkzeuge - oder None (ohne Lesen).
 
     Ohne Lesen --safe-mode: schaltet alles ab, auch MCP. Mit Lesen geht das
@@ -227,7 +230,7 @@ def _befehl(systemdatei, schema, mcp=None):
     Start prueft Werkzeuge, MCP-Server und Plugins."""
     if mcp:
         abschirmung = ["--restricted", "--tools", "", "--strict-mcp-config", "--mcp-config", mcp,
-                       "--allowedTools", " ".join(sorted(LESE_WERKZEUGE))]
+                       "--allowedTools", " ".join(sorted(erlaubt if erlaubt is not None else LESE_WERKZEUGE))]
     else:
         abschirmung = ["--safe-mode", "--tools", "", "--strict-mcp-config"]
     return _aufruf() + ["-p"] + abschirmung + [
@@ -248,7 +251,7 @@ def _abbrechen(p):
 
 
 def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
-             obergrenze=None, ausnehmen=None):
+             obergrenze=None, ausnehmen=None, probieren=None):
     """Wie ki.anfragen(), dieselbe Rueckgabe, dieselben Fehlerklassen.
 
     Mit projekt darf das Modell darin lesen (lesen_mcp.py). ereignis(e)
@@ -265,13 +268,15 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         with open(systemdatei, "w", encoding="utf-8") as f:
             f.write(system)
         mcp = protokoll = haltdatei = None
-        if projekt:
-            import lesen as L
+        # Mit Lesen die drei Lesewerkzeuge, mit Ausprobieren dessen Werkzeug -
+        # beides ueber unseren MCP-Server, sonst gar keins
+        erlaubt_mcp = (LESE_WERKZEUGE if projekt else set()) | ({PROBIER_WERKZEUG} if probieren else set())
+        if projekt or probieren:
             mcp, protokoll, haltdatei = _mcp_einrichten(
-                ablage, projekt, obergrenze, ausnehmen)
+                ablage, projekt, obergrenze, ausnehmen, probieren=bool(probieren))
         try:
             p = subprocess.Popen(
-                _befehl(systemdatei, schema, mcp), cwd=arbeit, env=_umgebung(),
+                _befehl(systemdatei, schema, mcp, erlaubt_mcp), cwd=arbeit, env=_umgebung(),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
                 errors="replace",
@@ -291,6 +296,9 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         if halt is not None:
             threading.Thread(target=_halt_weitergeben, args=(halt, haltdatei, p, fertig),
                              daemon=True).start()
+        if probieren:
+            threading.Thread(target=_probieren_bedienen, args=(ablage, probieren, fertig),
+                             daemon=True).start()
         fehler_text = []
         threading.Thread(target=_fehler_lesen, args=(p, fehler_text), daemon=True).start()
         try:
@@ -300,7 +308,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
             except OSError:
                 pass
             sonst = []
-            ergebnis, verstoss = _lesen(p, lesen=bool(projekt), sonst=sonst)
+            ergebnis, verstoss = _lesen(p, lesen=bool(mcp), sonst=sonst, erlaubt_mcp=erlaubt_mcp)
         finally:
             fertig.set()
             uhr.cancel()
@@ -402,15 +410,44 @@ def _halt_weitergeben(halt, haltdatei, p, fertig):
             return
 
 
+def _probieren_bedienen(ablage, probieren, fertig):
+    """Die Anfragen von lesen_mcp.py zum Ausprobieren: als Datei im Ordner
+    der Runde. probieren() zeichnet im Dienst; das Ergebnis kommt daneben,
+    erst geschrieben, dann umbenannt (der Server liest nie eine halbe Datei)."""
+    while not fertig.wait(0.2):
+        try:
+            namen = [n for n in os.listdir(ablage) if n.startswith("probe-") and n.endswith(".anfrage.json")]
+        except OSError:
+            return
+        for n in sorted(namen):
+            stamm = os.path.join(ablage, n[:-len(".anfrage.json")])
+            try:
+                with open(stamm + ".anfrage.json", encoding="utf-8") as f:
+                    eingabe = json.load(f)
+                os.remove(stamm + ".anfrage.json")
+            except (OSError, ValueError):
+                continue
+            try:
+                text, bild = probieren(eingabe if isinstance(eingabe, dict) else {})
+            except Exception as e:              # noqa: BLE001
+                text, bild = "Nicht ausprobiert: %s." % type(e).__name__, None
+            try:
+                with open(stamm + ".erg.tmp", "w", encoding="utf-8") as f:
+                    json.dump({"text": text, "bild": bild}, f)
+                os.replace(stamm + ".erg.tmp", stamm + ".ergebnis.json")
+            except OSError:
+                pass
+
+
 def _plugin_eingebaut(pl):
     return "@builtin" in str(pl.get("source", "")) or pl.get("path") == "builtin"
 
 
-def _lesen(p, lesen=False, sonst=None):
+def _lesen(p, lesen=False, sonst=None, erlaubt_mcp=None):
     """Liest den Strom. Rueckgabe (Ergebnis-Ereignis oder None, Verstoss oder None).
     Zeilen ohne JSON (manche Fehler schreibt Claude Code so) landen in
     sonst - die letzten zehn, gekuerzt."""
-    erlaubt = ERLAUBT | (LESE_WERKZEUGE if lesen else set())
+    erlaubt = ERLAUBT | ((LESE_WERKZEUGE if erlaubt_mcp is None else erlaubt_mcp) if lesen else set())
     ergebnis = None
     for zeile in p.stdout:
         zeile = zeile.strip()

@@ -497,6 +497,11 @@ def runde_starten(daten, kennung):
                     mehr = {"halt": r["halt"]}
             elif "halt" in weg.anfragen.__code__.co_varnames:
                 mehr = {"halt": r["halt"]}
+            if "probieren" in weg.anfragen.__code__.co_varnames:
+                pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
+                               ereignis, r["halt"])
+                if pr:
+                    mehr["probieren"] = pr
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
@@ -573,6 +578,87 @@ def runde_erlaubt(daten, kennung):
                 return ("Im Reiter „%s“ wird gerade ein Vortrag gebaut - gebaut wird in einem "
                         "Reiter zur Zeit." % (v["name"] if v else "?"))
     return None
+
+
+# Ausprobieren (Nutzer, 28. November 2026: „ausprobieren mit Bild“): Die
+# Oberflaeche schickt mit der Runde einen Rahmen - die folien.js (bzw. beim
+# Bau den Satz) mit dieser Marke an der Stelle der Folie. Das Werkzeug setzt
+# den Entwurf des Modells dort ein, legt eine Probe ab und laesst sie im
+# Probelauf laufen (abgeschottet, ohne Netz). Zurueck gehen Befund und Bild.
+# Geschrieben wird nichts.
+PROBE_MARKE = "/*__slidewright_probe__*/null"
+AUSPROBIEREN_MAX = 3
+
+
+def _zahl(x):
+    """Eine Zahl aus dem Befund - der kommt von der Folienseite selbst."""
+    try:
+        return max(0, min(100000, int(x)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def probe_befund(erg, folie):
+    """Der Befund eines Probelaufs als ein Satz fuer das Modell."""
+    teile = []
+    fehler = [str(f)[:200] for f in (erg.get("fehler") or [])][:3]
+    if fehler:
+        teile.append("wirft: " + " · ".join(fehler))
+    liste = erg.get("befunde")
+    b = liste[folie - 1] if isinstance(liste, list) and len(liste) >= folie and isinstance(liste[folie - 1], dict) else None
+    if b is None:
+        teile.append("die Folie baut sich nicht auf")
+    else:
+        if _zahl(b.get("ueberstand")):
+            teile.append("laeuft %d px unten aus der Buehne (1280 x 720)" % _zahl(b.get("ueberstand")))
+        if _zahl(b.get("ueberKopf")):
+            teile.append("Inhalt ragt %d px in Titel und Lead" % _zahl(b.get("ueberKopf")))
+        if _zahl(b.get("ueberFuss")):
+            teile.append("Inhalt ragt %d px in die Fusszeile" % _zahl(b.get("ueberFuss")))
+        if b.get("leer") is True:
+            teile.append("die Folie zeigt nichts an")
+    if not teile:
+        return "Probelauf: laeuft, passt auf die Buehne, ragt nirgends hinein. Das Bild zeigt alle Schritte."
+    return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."
+
+
+def probierer(kennung, rahmen, folie, ereignis, halt):
+    """Das Werkzeug ausprobieren fuer eine Runde - oder None, wenn der
+    Rahmen nicht taugt (genau eine Marke, Groessen begrenzt)."""
+    if (not isinstance(rahmen, str) or rahmen.count(PROBE_MARKE) != 1 or len(rahmen) > 5_000_000
+            or not isinstance(folie, int) or isinstance(folie, bool) or not 1 <= folie <= 500):
+        return None
+    zaehler = [0]
+
+    def probieren(eingabe):
+        if halt.is_set():
+            return "Nicht ausprobiert: angehalten.", None
+        zaehler[0] += 1
+        if zaehler[0] > AUSPROBIEREN_MAX:
+            ereignis({"art": "abgelehnt", "wollte": "ausprobieren", "pfad": "Folie %d" % folie, "zeichen": 0,
+                      "grund": "hoechstens %d Mal je Anfrage" % AUSPROBIEREN_MAX})
+            return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
+                    % AUSPROBIEREN_MAX), None
+        entwurf = eingabe.get("folie")
+        if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
+            return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
+        nr = secrets.token_urlsafe(9)
+        PROBEN[nr] = (kennung, rahmen.replace(PROBE_MARKE, entwurf, 1))
+        while len(PROBEN) > PROBEN_MAX:
+            PROBEN.pop(next(iter(PROBEN)))
+        try:
+            erg = P.laufen(PORT, PROJEKT_PRAEFIX + "index.html?probe=" + nr, folie)
+        except Exception as e:                  # noqa: BLE001
+            return "Nicht ausprobiert: Probelauf nicht moeglich (%s)." % type(e).__name__, None
+        finally:
+            PROBEN.pop(nr, None)
+        befund = probe_befund(erg, folie)
+        ereignis({"art": "ausprobiert", "pfad": "Folie %d" % folie, "zeichen": 0, "grund": befund[10:210]})
+        bild = erg.get("bild") or ""
+        bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
+        return befund + ("" if bild else " (Kein Bild.)"), bild
+
+    return probieren
 
 
 def probe_gilt(nr, kennung=None):
