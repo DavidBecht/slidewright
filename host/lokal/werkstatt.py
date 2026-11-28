@@ -50,6 +50,7 @@ import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
 import css_regeln as CSS                                       # noqa: E402
+import protokoll as PR                                         # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
@@ -437,6 +438,32 @@ class RundeAbgelehnt(Exception):
     """Diese Runde darf jetzt nicht starten - mit Satz (runde_erlaubt)."""
 
 
+def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
+    """Eine Runde im Protokoll: Weg, Dauer, Token, wie viel gelesen und
+    ausprobiert wurde, ob und woran sie scheiterte - nie, was gefragt,
+    gelesen oder geantwortet wurde."""
+    try:
+        ev = list(r["ereignisse"])
+        nutzung = (ergebnis or {}).get("nutzung") or {}
+        antwort = (ergebnis or {}).get("antwort")
+        PR.ereignis(
+            "runde", weg="abo" if weg is KA else "api", bau=bool(bau), lesen=bool(daten.get("lesen")),
+            probieren=isinstance(daten.get("probe_rahmen"), str),
+            ok=bool((ergebnis or {}).get("ok")), fehlerart=(ergebnis or {}).get("art"),
+            fehler=None if (ergebnis or {}).get("ok") else (ergebnis or {}).get("fehler"),
+            dauer=round(dauer, 1), token_ein=nutzung.get("ein"), token_aus=nutzung.get("aus"),
+            token_cache=nutzung.get("cache_gelesen"),
+            gelesen=sum(e.get("zeichen") or 0 for e in ev if e.get("art") != "abgelehnt"),
+            lesevorgaenge=sum(1 for e in ev if e.get("art") in ("gelesen", "gesucht", "liste", "ordner")),
+            abgelehnt=sum(1 for e in ev if e.get("art") == "abgelehnt"),
+            ausprobiert=sum(1 for e in ev if e.get("art") == "ausprobiert"),
+            antwortart=antwort.get("art") if isinstance(antwort, dict) and isinstance(antwort.get("art"), str) else None,
+            mit_css=bool(isinstance(antwort, dict) and isinstance(antwort.get("css"), str) and antwort["css"].strip()),
+            stop=(ergebnis or {}).get("stop"))
+    except Exception:                                    # noqa: BLE001 - nie wegen des Protokolls
+        pass
+
+
 def runde_starten(daten, kennung):
     """Startet eine Anfrage in einem eigenen Thread. Liefert ihre Nummer.
 
@@ -478,6 +505,8 @@ def runde_starten(daten, kennung):
             r["bescheid"].notify_all()
 
     def laufen():
+        beginn = time.monotonic()
+        weg = MODELLWEG
         try:
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
@@ -521,7 +550,9 @@ def runde_starten(daten, kennung):
             # Anmeldung) oder ob es gleich noch einmal geht (Verbindung)
             ergebnis = {"ok": False, "fehler": str(e), "art": getattr(e, "art", None)}
         except Exception as e:                  # noqa: BLE001
+            PR.ausnahme("runde", e)
             ergebnis = {"ok": False, "fehler": "Unerwarteter Fehler (%s)." % type(e).__name__}
+        runde_protokollieren(weg, daten, bau, r, ergebnis, time.monotonic() - beginn)
         with r["bescheid"]:
             r["ergebnis"] = ergebnis
             r["fertig"] = True
@@ -1024,6 +1055,19 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def log_message(self, form, *args):
         pass                                   # das Terminal bleibt ruhig
 
+    def send_error(self, code, message=None, explain=None):
+        # Ins Protokoll: welcher Endpunkt, welcher Code - nie die Adresse
+        # selbst (Token, Dateinamen aus dem Projekt) und kein 404 fuer Dateien
+        try:
+            pfad = urllib.parse.urlparse(self.path).path
+            if code >= 400 and (pfad.startswith("/api/") or code != 404):
+                PR.ereignis("http_fehler", code=code, methode=self.command,
+                            endpunkt=pfad[5:].replace("/", ".") if re.match(r"^/api/[a-z/]{1,30}$", pfad)
+                            else "statisch", nachricht=message)
+        except Exception:                                # noqa: BLE001
+            pass
+        return super().send_error(code, message, explain)
+
     def _abbildung(self, pfad):
         """(Basis, voller Pfad) fuer eine Adresse - oder None.
 
@@ -1230,7 +1274,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if pfad == "/api/ki":
                 return self._json(modellstand())
             if pfad == "/api/einstellungen":
-                return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX))
+                return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(),
+                                       protokoll_tage=PR.TAGE, protokoll_ordner=PR.ordner()))
             if pfad == "/api/abo":
                 if not KA.programm():
                     self.send_error(404, "Claude Code ist nicht installiert")
@@ -1866,16 +1911,28 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
-            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN for k in daten):
+            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN + ("protokoll",) for k in daten):
+                raise ValueError
+            if "protokoll" in daten and not isinstance(daten["protokoll"], bool):
                 raise ValueError
         except ValueError:
-            self.send_error(400, "Erwartet: lesen_anfrage und/oder lesen_bau")
+            self.send_error(400, "Erwartet: lesen_anfrage, lesen_bau und/oder protokoll")
             return
+        if "protokoll" in daten:
+            an = daten.pop("protokoll")
+            if not an:
+                PR.ereignis("ende", grund="Protokoll abgeschaltet")
+            PR.anschalten(an)
+            einstellung_setzen({"protokoll": an})
+            if an:
+                PR.ereignis("start", version=VERSION, grund="protokoll_an")
         if not all(grenze_taugt(w) for w in daten.values()):
             self.send_error(400, "Eine Grenze ist null oder eine ganze Zahl von %d bis %d." % (LESEN_MIN, LESEN_MAX))
             return
-        einstellung_setzen(daten)
-        return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX))
+        if daten:
+            einstellung_setzen(daten)
+        return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(),
+                               protokoll_tage=PR.TAGE, protokoll_ordner=PR.ordner()))
 
     def _kiweg(self):
         """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
@@ -2030,12 +2087,17 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("Diese Probe gibt es nicht (mehr).")
         except Exception as e:
             return self._json({"ok": False, "fehler": [str(e)]})
+        beginn = time.monotonic()
         try:
             ergebnis = P.laufen(PORT, self._probe_adresse(vortrag, nr), folie)
         except Exception as e:
+            PR.ausnahme("probelauf", e)
             return self._json({"ok": False,
                                "fehler": ["Probelauf nicht moeglich (%s)." % type(e).__name__]})
         ergebnis["ok"] = True
+        PR.ereignis("probelauf", dauer=round(time.monotonic() - beginn, 1),
+                    fehler=len(ergebnis.get("fehler") or []), bild=bool(ergebnis.get("bild")),
+                    mit_css=probe_css(nr) is not None)
         return self._json(ergebnis)
 
     def _probe_seite(self):
@@ -2076,6 +2138,21 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(daten)
 
+    def _protokoll_nehmen(self):
+        """Was die Oberflaeche ins Protokoll gibt: {ereignisse: [...]}, nur
+        ihre Arten, gefiltert wie alles (protokoll.py)."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 100_000:
+                raise ValueError("Zu gross.")
+            daten = json.loads(self.rfile.read(laenge).decode("utf-8") or "{}")
+        except ValueError:
+            self.send_error(400, "Erwartet: {ereignisse: [...]}")
+            return
+        PR.aus_oberflaeche(daten.get("ereignisse") if isinstance(daten, dict) else None)
+        self.send_response(204)
+        self.end_headers()
+
     def _css_lesen(self):
         """Die eigen.css des Vortrags und die Klassen, die es schon gibt -
         fuer die Anfrage ans Modell und die Pruefung auf der Karte."""
@@ -2109,6 +2186,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             marke = "%s-%03d-css" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
             A.schreiben(ordner, ".slidewright/verlauf/%s.css" % marke, alt)
             A.schreiben(ordner, "eigen.css", CSS.anhaengen(alt, anhang))
+            PR.ereignis("schreiben", ziel="css", grund="ki")
         except Exception as e:
             self.send_error(400, str(e))
             return
@@ -2206,6 +2284,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._quellen_schreiben()
         if pfad == "/api/css":
             return self._css_anhaengen()
+        if pfad == "/api/protokoll":
+            return self._protokoll_nehmen()
         if pfad != "/api/folien":
             self.send_error(404)
             return
@@ -2245,6 +2325,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Erst daneben schreiben, dann umbenennen: Ein Abbruch mitten im
             # Schreiben darf keine halbe folien.js hinterlassen.
             A.schreiben(ordner, "folien.js", text)
+            PR.ereignis("schreiben", ziel="folien", grund=grund if re.match(r"^[a-z]{1,20}$", grund or "") else None)
         except Exception as e:
             self.send_error(400, str(e))
             return
@@ -2369,6 +2450,17 @@ def sollte_enden(jetzt, letztes, abschied, start, arbeit=None, arbeitet=False,
     return None
 
 
+class ProtokollServer(http.server.ThreadingHTTPServer):
+    """Wie ThreadingHTTPServer, aber eine Ausnahme in einem Handler landet
+    im Protokoll (ohne Pfade) - abgebrochene Verbindungen nicht."""
+
+    def handle_error(self, request, client_address):
+        fehler = sys.exc_info()[1]
+        if not isinstance(fehler, (ConnectionError, TimeoutError)):
+            PR.ausnahme("dienst", fehler)
+        super().handle_error(request, client_address)
+
+
 def ende_protokollieren(grund):
     """Warum der Dienst endete - in werkstatt.log im Benutzerordner von
     Slidewright, nie im Projekt. Nur Zeit, Fassung, Grund; nichts sonst."""
@@ -2386,6 +2478,7 @@ def ende_protokollieren(grund):
             f.write("%s  Slidewright %s  beendet: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), VERSION, grund))
     except OSError:
         pass
+    PR.ereignis("ende", grund=grund)
 
 
 def runde_laeuft():
@@ -2472,8 +2565,12 @@ def main():
     gemerkt = weg_gemerkt()
     if a.abo or (gemerkt == "abo" and KA.programm()):
         MODELLWEG = KA
+    PR.einrichten(S.ordner(), einstellungen_datei().get("protokoll", True) is not False)
+    PR.ereignis("start", version=VERSION, weg="abo" if MODELLWEG is KA else "api",
+                portabel=os.path.isdir(os.path.join(WURZEL, "python")), fenster=not a.kein_fenster,
+                pruefmodus=bool(PRUEFMODUS), projekt=bool(PROJEKT), betriebssystem=sys.platform)
     PORT = freier_port()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Dienst)
+    server = ProtokollServer(("127.0.0.1", PORT), Dienst)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vorschau_starten()
     adresse = werkstatt_adresse()

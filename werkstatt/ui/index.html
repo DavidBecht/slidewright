@@ -363,6 +363,14 @@
       Skript las rund 53 000 Zeichen, also etwa 10 000 je Folie — das Modell liest pro Folie
       neu nach, auch andere Vorträge im Projekt als Vorbild.</p>
     <p class="hinweis">Gilt für alle Projekte auf diesem Rechner und steht nie in einem Vortrag.</p>
+    <div class="grenzzeile" id="protokollzeile" hidden>
+      <label><input type="checkbox" id="protokoll-an"> Protokoll führen</label>
+    </div>
+    <p class="hinweis" id="protokollhinweis" hidden>Nur auf diesem Rechner, je Tag eine Datei, nach
+      30 Tagen gelöscht — damit sich Fehler finden lassen und sich zeigt, was in der Werkstatt
+      benutzt wird. Darin stehen Knöpfe, Dauern, Zahlen und Fehlermeldungen, nie Folientext,
+      Prompt, Antwort, Dateinamen oder Pfade aus dem Projekt. Es wird nirgends hingeschickt.
+      <span class="zahl" id="protokollort"></span></p>
     <div class="knoepfe">
       <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
       <button id="b-einstellungen-zu">Abbrechen</button>
@@ -448,6 +456,7 @@
      Gehaeuse), gibt es eben keine Bauteile. -->
 <script src="../../kern/bauteile.js"></script>
 <script src="host.js"></script>
+<script src="protokoll.js"></script>
 <script src="werkstatt.js"></script>
 </body>
 </html>
