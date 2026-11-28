@@ -1,6 +1,15 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.6 — 28. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+- Ein PlantUML-Text mit einer sehr langen Zeile ließ das Bauteil
+  `klassen` fast zwei Minuten rechnen — die Vorschau hing. Jetzt in
+  Millisekunden, und Zeilen über 200 Zeichen sind ein Befund.
+- Bauteil-Optionen namens `__proto__`, `constructor` oder `toString`
+  galten als bekannt; jetzt sind sie eine unbekannte Option.
+- Behoben: Die Karte eines Vorschlags nannte „ragt … px“ doppelt.
 
 ### Neu: `BAUTEIL.klassen` — UML-Klassendiagramme aus PlantUML
 
