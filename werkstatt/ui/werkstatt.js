@@ -2056,7 +2056,6 @@
       if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
       if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
       teile.push.apply(teile, ragtText(b));
-    teile.push.apply(teile, ragtText(b));
       if (b.leer) teile.push('zeigt nichts an');
       befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
       // Der Befund kommt von der Folienseite selbst - eine Folie koennte ihn

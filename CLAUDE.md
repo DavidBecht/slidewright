@@ -1590,6 +1590,19 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Drei Gruppen, die sich Zeichen teilen, sind kubisch**
+  (sicherheits-pruefer, 0.6.6). `KL_BEZ` in `klassen` (Name, Pfeil als
+  `\S+?`, Name) brauchte für eine Zeile aus 4000 Wortzeichen 112 s — die
+  Vorschau, jeder Export und jedes PDF hingen, bei jedem Laden. Jetzt
+  beginnt der Pfeil mit einem Nicht-Wortzeichen (oder `o` vor `-`/`.`),
+  und Zeilen über 200 Zeichen sind vorher ein Befund: 1 ms. Ebenso
+  gefunden: `props[k]` in der Schemaprüfung ließ `__proto__`,
+  `constructor`, `toString` als bekannte Option durch — jetzt
+  `hasOwnProperty`, und der Zwischenspeicher von `klassen` liegt in einer
+  `WeakMap` statt am Optionsobjekt. Offen und nicht im Zip:
+  `werkstatt/test/fern.html` setzt `rahmen.src` aus `?vortrag=` auf dem
+  Hauptport (`javascript:` liefe in der Herkunft der Werkstatt, ohne
+  Token).
 - **CSS schlägt SVG-Attribute.** `kern/stil.css` setzt für jedes
   SVG-`text` `fill` und `font-size: 13px`. Damit war in **allen**
   Bauteilen jede Schrift 13 px und jede Hervorhebung einer Beschriftung

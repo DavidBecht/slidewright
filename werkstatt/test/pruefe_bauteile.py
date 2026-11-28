@@ -531,6 +531,22 @@ def klassen(b, tmp):
            p("class A", "{belege: [{klasse: 'A', erwartet: true}]}") == ["Beleg zu „A“: genau eines von hat und erbtVon"])
     pruefe("Belege: privat geerbt heisst nicht hat",
            p("class A {\n - x: int\n}\nclass B extends A", "{belege: [{klasse: 'B', hat: 'x', erwartet: false}]}") == [])
+    # sicherheits-pruefer, 0.6.6: KL_BEZ brauchte fuer 4000 Wortzeichen 112 s
+    lang = b.js("(function(){var t=Date.now(); var f=BAUTEIL.pruefen('klassen', {plantuml: 'class A {\\n}\\n' +"
+                " 'a'.repeat(3980) + '!'}); return [Date.now()-t, f];})()")
+    pruefe("eine boesartig lange Zeile: Befund in unter 200 ms, kein Haengen",
+           lang[0] < 200 and lang[1] == ["Zeile 3: länger als 200 Zeichen"], lang)
+    knapp = b.js("(function(){var t=Date.now(); var f=BAUTEIL.pruefen('klassen', {plantuml: 'class A {\\n}\\n' +"
+                 " 'a'.repeat(199) + '!'}); return [Date.now()-t, f];})()")
+    pruefe("... genau an der Grenze (200 Zeichen): ein normaler Befund, schnell",
+           knapp[0] < 200 and knapp[1] == ["Zeile 3: „" + "a" * 38 + " …“ wird nicht unterstützt"], knapp)
+    proto = b.js("(function(){var o = JSON.parse('{\"plantuml\": \"class A\", \"__proto__\": {\"__kl\": 1}}');"
+                 " return [BAUTEIL.pruefen('klassen', o), /<img/.test(BAUTEIL.klassen(o))];})()")
+    pruefe("ein eigener Schluessel __proto__ ist eine unbekannte Option, kein Prototyp",
+           proto[0] == ["klassen: unbekannte Option „__proto__“"] and not proto[1], proto)
+    pruefe("constructor und toString gelten nicht als bekannte Option",
+           b.js("BAUTEIL.pruefen('zeitstrahl', {ereignisse: [{zeit: 1, titel: 'a'}, {zeit: 2, titel: 'b'}],"
+                " constructor: 1, toString: 2}).length") == 2)
     pruefe("Namen wie toString gelten nicht als Klasse",
            p("class A\nA <|-- toString") == ["Zeile 2: Klasse „toString“ ist nirgends als class/interface angelegt"],
            p("class A\nA <|-- toString"))

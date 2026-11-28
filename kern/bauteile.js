@@ -209,7 +209,9 @@ window.BAUTEIL = (function () {
         if (!(k in w)) aus.push(pfad + ': „' + k + '“ fehlt');
       });
       Object.keys(w).forEach(function (k) {
-        if (props[k]) schemaPruefen(w[k], props[k], pfad + '.' + k, aus);
+        // Nur eigene Eintraege: sonst galt „__proto__“, „constructor“ oder
+        // „toString“ als bekannte Option (sicherheits-pruefer, 0.6.6)
+        if (Object.prototype.hasOwnProperty.call(props, k)) schemaPruefen(w[k], props[k], pfad + '.' + k, aus);
         else if (s.additionalProperties === false) aus.push(pfad + ': unbekannte Option „' + k + '“');
       });
     }
@@ -219,8 +221,11 @@ window.BAUTEIL = (function () {
   /** Eine Kopie mit Vorgaben - die Optionen der Folie bleiben unberuehrt. */
   function mitVorgaben(w, s) {
     if (typVon(w) === 'object' && s.properties) {
+      // Ein eigener Schluessel „__proto__“ setzt hier keinen Prototyp
       var o = {};
-      Object.keys(w).forEach(function (k) { o[k] = w[k]; });
+      Object.keys(w).forEach(function (k) {
+        if (k !== '__proto__') o[k] = w[k];
+      });
       Object.keys(s.properties).forEach(function (k) {
         var p = s.properties[k];
         if (!(k in o) && p['default'] !== undefined) o[k] = JSON.parse(JSON.stringify(p['default']));
@@ -1576,8 +1581,12 @@ window.BAUTEIL = (function () {
     '(\\s*<[^<>{}]{1,30}>)?(?:\\s+<<[^<>]{1,30}>>)?' +
     '(?:\\s+extends\\s+(' + KL_NAME + '(?:\\s*,\\s*' + KL_NAME + ')*))?' +
     '(?:\\s+implements\\s+(' + KL_NAME + '(?:\\s*,\\s*' + KL_NAME + ')*))?\\s*(\\{\\s*\\}?)?\\s*$');
-  var KL_BEZ = new RegExp('^(' + KL_NAME + ')\\s*(?:"([^"]{0,12})"\\s*)?(\\S+?)\\s*(?:"([^"]{0,12})"\\s*)?' +
+  var KL_BEZ = new RegExp('^(' + KL_NAME + ')\\s*(?:"([^"]{0,12})"\\s*)?((?:o(?=[-.])|[^\\w\\s"])\\S{0,24}?)\\s*(?:"([^"]{0,12})"\\s*)?' +
     '(' + KL_NAME + ')\\s*(?::\\s*(.{0,40}))?$');
+  // Laenger als jede vernuenftige Zeile: vor allen Ausdruecken ablehnen.
+  // KL_BEZ brauchte fuer 4000 Wortzeichen ohne Treffer 112 s (sicherheits-
+  // pruefer, 0.6.6) - die Vorschau hing, bei jedem Laden.
+  var KL_ZEILE_MAX = 200;
   var KL_PFEIL = /^(<\||<|\*|o)?(-+|\.+)(?:(?:up|down|left|right|u|d|l|r)(-+|\.+))?(\|>|>|\*|o)?$/;
   var KL_UEBERGEHEN = /^(@startuml|@enduml|skinparam\b|scale\b|hide\b|show\b|title\b|left to right direction|top to bottom direction|set\b|header\b|footer\b|caption\b|!)/i;
 
@@ -1619,6 +1628,7 @@ window.BAUTEIL = (function () {
       if (fehler.length > 8) return;
       if (block) { if (block.test(z)) block = null; return; }
       if (!z || z.charAt(0) === '\'') return;
+      if (z.length > KL_ZEILE_MAX) { fehler.push('Zeile ' + nr + ': länger als ' + KL_ZEILE_MAX + ' Zeichen'); return; }
       if (offen) {
         if (z === '}') { offen = null; return; }
         if (/^(-{2,}|\.{2,}|={2,}|_{2,})/.test(z)) return;
@@ -1668,11 +1678,19 @@ window.BAUTEIL = (function () {
     return { klassen: klassen, bez: bez, fehler: fehler, nach: nach };
   }
 
+  // Zwischenspeicher je Optionsobjekt - nicht am Objekt selbst: Ein
+  // geerbtes __kl haette sonst ungepruefte Klassen untergeschoben
+  // (sicherheits-pruefer, 0.6.6)
+  var KL_MODELL = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var KL_LAGEN = typeof WeakMap === 'function' ? new WeakMap() : null;
+
   function klModell(o) {
-    if (!o.__kl) {
-      Object.defineProperty(o, '__kl', { value: klLesen(o.plantuml), enumerable: false });
+    var m = KL_MODELL && KL_MODELL.get(o);
+    if (!m) {
+      m = klLesen(o.plantuml);
+      if (KL_MODELL) KL_MODELL.set(o, m);
     }
-    return o.__kl;
+    return m;
   }
 
   /** Die direkten Eltern je Klasse (erbt und implementiert), als Indizes. */
@@ -1722,7 +1740,8 @@ window.BAUTEIL = (function () {
 
   /** Lage jeder Klasse: Ebenen von oben (Basisklassen) nach unten. */
   function klLagen(o) {
-    if (o.__lagen) return o.__lagen;
+    var gemerkt = KL_LAGEN && KL_LAGEN.get(o);
+    if (gemerkt) return gemerkt;
     var M = klModell(o), eltern = klEltern(M), n = M.klassen.length;
     var ebene = [];
     function tiefe(k, weg) {
@@ -1780,7 +1799,7 @@ window.BAUTEIL = (function () {
       y += hoch + KL.lueckeY;
     });
     var L = { pos: pos, reihenfolge: reihenfolge, eltern: eltern };
-    Object.defineProperty(o, '__lagen', { value: L, enumerable: false });
+    if (KL_LAGEN) KL_LAGEN.set(o, L);
     return L;
   }
 
@@ -1870,7 +1889,7 @@ window.BAUTEIL = (function () {
       var y = p.y + 29;
       if (p.stereo) {
         g += '<text x="' + r1(p.x + p.b / 2) + '" y="' + (p.y + 20) + '" text-anchor="middle" font-size="14" ' +
-             'fill="' + farbe('leise') + '">«' + (c.art === 'abstrakt' ? 'abstract' : c.art) + '»</text>';
+             'fill="' + farbe('leise') + '">«' + esc(c.art === 'abstrakt' ? 'abstract' : c.art) + '»</text>';
         y += p.stereo;
       }
       g += '<text x="' + r1(p.x + p.b / 2) + '" y="' + y + '" text-anchor="middle" font-size="' + KL.name + '" ' +
