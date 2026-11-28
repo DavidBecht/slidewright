@@ -552,6 +552,45 @@ def klassen(b, tmp):
            p("class A\nA <|-- toString"))
 
     print("")
+    print("== klassen: Mitglied fuer Mitglied, Trennstriche (28. November 2026)")
+    # Eine einzelne Klasse hatte keinen einzigen Klick - der Nutzer sah „nur
+    # ein Bild“ und bekam auf Nachfrage immer wieder dasselbe
+    zeig = b.js(r"""(function () {
+      var d = document.createElement('div');
+      document.querySelectorAll('.folie')[0].appendChild(d);
+      var uml = ['class A {', ' + x: int', ' + y: int', ' --', ' + A()', ' --', ' + f()', '}',
+                 'class B extends A {', ' + g()', '}'].join('\n');
+      d.innerHTML = BAUTEIL.klassen({ plantuml: uml, aufdecken: 'mitglieder' });
+      var w = d.querySelector('[data-bauteil]');
+      var marken = d.querySelectorAll('.bt-marke').length;
+      function stand(n) {
+        BAUTEIL.schritt(d, n);
+        return Array.prototype.map.call(w.querySelectorAll('[data-bt-teil^=c]'), function (g) {
+          return g.getAttribute('opacity') + ':' + Array.prototype.filter.call(g.querySelectorAll('[data-bt-glied]'),
+            function (t) { return t.getAttribute('opacity') !== '0'; }).length;
+        }).join(' ');
+      }
+      var aus = { marken: marken, s0: stand(0), s2: stand(2), s4: stand(4), s5: stand(5), s6: stand(6),
+                  zurueck2: stand(2),
+                  linien: w.querySelector('[data-bt-teil=c0]').querySelectorAll('line').length,
+                  einzeln: (function () {
+                    var e = document.createElement('div');
+                    e.innerHTML = BAUTEIL.klassen({ plantuml: 'class C {\n + a: int\n + b()\n}', aufdecken: 'mitglieder' });
+                    return e.querySelectorAll('.bt-marke').length; })() };
+      d.remove();
+      return aus;
+    })()""")
+    pruefe("mitglieder: ein Klick je Mitglied plus einer je weiterer Klasse (4 + 1 + 1 = 6)", zeig["marken"] == 6, zeig)
+    pruefe("... eine einzelne Klasse mit zwei Mitgliedern: zwei Klicks (vorher keiner)", zeig["einzeln"] == 2, zeig)
+    pruefe("Schritt 0: die erste Klasse leer, die zweite noch nicht", zeig["s0"] == "1:0 0:0", zeig)
+    pruefe("Schritt 2: zwei Mitglieder", zeig["s2"] == "1:2 0:0", zeig)
+    pruefe("Schritt 4: alle vier, die zweite Klasse noch nicht", zeig["s4"] == "1:4 0:0", zeig)
+    pruefe("Schritt 5: der Kasten der zweiten Klasse, leer", zeig["s5"] == "1:4 1:0", zeig)
+    pruefe("Schritt 6: alles", zeig["s6"] == "1:4 1:1", zeig)
+    pruefe("zurueck auf 2: wie frisch", zeig["zurueck2"] == "1:2 0:0", zeig)
+    pruefe("zwei Trennstriche im Text: unter dem Namen plus zwei Linien", zeig["linien"] == 3, zeig)
+
+    print("")
     print("== klassen: Schritte rein, Bedienung")
     sichtbar = ("Array.prototype.map.call(document.querySelectorAll('.folie')[0].querySelectorAll('[data-bt-teil^=c]'),"
                 " function (g) { return g.getAttribute('opacity'); }).join()")

@@ -1441,6 +1441,7 @@
       // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
       // und sagt dem Modell nichts
       vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
+      ablage: ablagePfad,
       lesen: lesenAn(),
       quellen: quellen
     });
@@ -2835,6 +2836,7 @@
 
   var projektStand = null;
   var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
+  var ablagePfad = null;         // aus HOST.lage(): wo der Vortrag im Projekt liegt
 
   function projekteLaden() {
     if (!kannProjekte()) return Promise.resolve();
@@ -4011,6 +4013,7 @@
   if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
     HOST.lage().then(function (l) {
       projektName = l.projekt || l.name || '';
+      ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);
       kernHinweisZeigen();

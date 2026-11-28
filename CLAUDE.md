@@ -1590,6 +1590,21 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Eine Folie gehört zu einem Vortrag** (Nutzer, 28. November 2026: „wie
+  bei den anderen folien anordnen“ — das Modell antwortete, es sehe nur
+  Folie 2 und finde die anderen nicht). Jede Anfrage zu einer Folie
+  bekommt jetzt `<nachbarn-K>`: den Quelltext von bis zu zwei Folien
+  davor und danach (je höchstens 3 500, zusammen 10 000 Zeichen), als
+  Vorbild für Aufbau und Anordnung, eigener Teil in der Sendezeile; und
+  mit Lesen den Pfad der `folien.js` im Projekt (`lage().ablage`).
+  Geändert wird weiter nur die eine Folie.
+- **„Nur ein Bild“ hieß: keine Klicks** (Nutzer, 28. November 2026). Das
+  Modell hatte `BAUTEIL.klassen` benutzt, aber eine einzelne Klasse hatte
+  keinen Schritt, und kleine Diagramme wurden auf die volle Höhe
+  aufgeblasen. Jetzt `aufdecken: "mitglieder"` (ein Klick je Mitglied,
+  das neue leuchtet), Trennstriche aus dem PlantUML als Linien, nie
+  größer als gezeichnet, und die Beschreibung sagt ausdrücklich: eine
+  UML-Klasse nie selbst als SVG, auch nicht für „animiert“.
 - **Ein Fehler des Modellwegs hat eine Art** (Nutzer, 28. November 2026:
   „re-login, weekly usage aufgebraucht, daily usage aufgebraucht,
   verbindungsabbrüche“). `KiFehler(text, art)`: `anmeldung`,

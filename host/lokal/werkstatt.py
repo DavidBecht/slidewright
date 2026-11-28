@@ -1670,6 +1670,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             "projekt": PROJEKT["name"],
             "projektordner": PROJEKT["ordner"],
             "ordner": ordner,
+            # Wo der Vortrag im Projekt liegt, relativ - damit das Modell
+            # seine folien.js findet ("" = die Projektwurzel selbst)
+            "ablage": (v.get("vortrag") or "").replace("\\", "/"),
             # Die Vorschau liegt auf ihrem eigenen Port - eine Adresse auf
             # dem Hauptport gibt es dafuer mit Absicht nicht
             "vorschau": vorschau_adresse(vortrag),

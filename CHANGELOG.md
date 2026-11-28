@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Geändert: Das Modell sieht die Nachbarfolien
+
+Bei einer Änderung an einer Folie bekommt das Modell jetzt auch die
+Folien davor und danach mit — „wie bei den anderen Folien“ funktioniert.
+Die Sendezeile nennt sie als eigenen Teil.
+
+### Geändert: UML Mitglied für Mitglied
+
+`BAUTEIL.klassen` kann eine Klasse Zeile für Zeile aufdecken
+(`aufdecken: "mitglieder"`), zeichnet die Trennstriche aus dem PlantUML
+(etwa um den Konstruktor) und bläst eine einzelne Klasse nicht mehr auf.
+
 ### Behoben: Limits, Anmeldung und Verbindungsabbrüche
 
 - Ist das Limit des claude.ai-Abos aufgebraucht (5 Stunden oder Woche),
