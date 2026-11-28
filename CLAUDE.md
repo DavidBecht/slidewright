@@ -77,6 +77,27 @@ Hält eine davon nicht, fehlt dem Produkt der Grund. Das ist eine Annahme,
 keine Tatsache — und die erste, die eine Vorführung bestätigen oder
 widerlegen muss.
 
+**Erster Vergleich** (28. November 2026, `werkstatt/test/messlauf_vergleich.py`,
+beide über das claude.ai-Abo, `claude-opus-5-5`, ein Lauf je Seite): der
+OOP-Vortrag des Nutzers, Folie 2, Wunsch „UML als `BAUTEIL.klassen`,
+Mitglied für Mitglied, wie die anderen Folien anordnen, nichts überlappt“.
+
+| | Slidewright (mit *ausprobieren*) | Claude Code im Projektordner |
+| --- | --- | --- |
+| Dauer | 49 s | 108 s |
+| Token hin / zurück | 78 000 (49 000 Cache) / 5 400 | 1,48 Mio. (1,38 Mio. Cache) / 7 000 |
+| Vorgehen | eine Anfrage, 2× ausprobiert | 22 Runden, selbst gerendert |
+| Ergebnis | richtig, passt, Mitglied für Mitglied | richtig, passt, Mitglied für Mitglied |
+
+Beide fanden dasselbe Problem (die Code-Zeile `Angreifen(…)` rechts
+abgeschnitten) — Slidewright im Bild des Ausprobierens. Gelöst haben sie
+es verschieden: Claude Code gab dem Code in `eigen.css` eine eigene
+Spaltenaufteilung und behielt die Schriftgröße; Slidewright darf nur
+`folien.js` schreiben und machte die Schrift kleiner. **Das ist der
+verbliebene Unterschied:** Was sich nur mit eigenem CSS gut lösen lässt,
+löst Slidewright schlechter. Ein Lauf ist kein Beweis; vor *ausprobieren*
+und den Nachbarfolien war der Abstand nach Eindruck des Nutzers größer.
+
 ## Die sieben harten Regeln
 
 1. **`kern/` wird nie für einen einzelnen Vortrag oder Kunden geändert.** Was

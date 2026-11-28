@@ -11,6 +11,13 @@ bevor ein Vorschlag zu dir kommt — höchstens dreimal je Anfrage, beim
 Bauen eines ganzen Vortrags je Folie. Geschrieben wird dabei nichts; jedes
 Ausprobieren steht in der Liste der Runde.
 
+### Behoben: `vorschau.py` zeigte ohne `-s` ein Mischbild
+
+Ohne Schrittangabe stellte es Bauteile auf ihren Endstand, alles mit
+`data-ab` blieb aber unsichtbar - etwa die Code-Zeilen neben einem
+UML-Diagramm. Jetzt der echte Endstand mit allen Schritten. Der
+PDF-Export war nicht betroffen.
+
 ### Geändert: Nur noch ein Knopf zum Senden
 
 Den Knopf *Ganzer Vortrag* gibt es nicht mehr. Ein neuer Vortrag entsteht
