@@ -111,7 +111,9 @@ class Server:
         self.probe_nr += 1
         stamm = os.path.join(self.probieren_ordner, "probe-%d" % self.probe_nr)
         with open(stamm + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"folie": argumente.get("folie")}, f)
+            # Alles, was das Werkzeug kennt - css fehlte, und das Modell sah
+            # seine neuen Klassen auf dem Abo-Weg nie (Vergleich, 28.11.)
+            json.dump({k: argumente.get(k) for k in ("folie", "css") if k in argumente}, f)
         os.replace(stamm + ".tmp", stamm + ".anfrage.json")
         ende = time.time() + PROBIEREN_FRIST
         while time.time() < ende:

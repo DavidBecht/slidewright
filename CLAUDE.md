@@ -98,6 +98,22 @@ verbliebene Unterschied:** Was sich nur mit eigenem CSS gut lösen lässt,
 löst Slidewright schlechter. Ein Lauf ist kein Beweis; vor *ausprobieren*
 und den Nachbarfolien war der Abstand nach Eindruck des Nutzers größer.
 
+**Weitere Läufe** (28. November 2026, derselbe Wunsch, je ein Lauf pro
+Zeile; seit dem ersten Lauf darf Slidewright neue Klassen an `eigen.css`
+hängen):
+
+| Stand | Slidewright | Claude Code | Urteil |
+| --- | --- | --- | --- |
+| CSS erlaubt | 64 s, 114 000 Token hin | 140 s, 1,77 Mio., 33 Runden | Claude Code vorn: Slidewright brach die Code-Zeile um statt Platz zu schaffen |
+| Regel: auch kein Umbruch | 81 s | 121 s, 1,47 Mio. | gleich gut, beide mit breiterer Spalte — aber Slidewright konnte die CSS-Fassung nicht ansehen |
+| `css` erreicht *ausprobieren* auch auf dem Abo-Weg | **55 s, 83 000** (54 000 Cache) | 110 s, 1,47 Mio., 23 Runden, ≈ 1,22 $ | **Slidewright vorn**: eigene Spalte, Code in voller Größe; Claude Code verkleinerte diesmal die Schrift |
+
+Was den Unterschied machte, waren zwei Fehler, keine Fähigkeit: Der
+MCP-Server des Abo-Wegs gab `css` beim Ausprobieren nicht weiter (das
+Modell hielt den CSS-Weg deshalb für wirkungslos), und die Regel nannte
+nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
+`werkstatt/test/messlauf_vergleich.py` ist da, um weiter zu messen.
+
 ## Die sieben harten Regeln
 
 1. **`kern/` wird nie für einen einzelnen Vortrag oder Kunden geändert.** Was
