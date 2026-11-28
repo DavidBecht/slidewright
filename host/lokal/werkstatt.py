@@ -24,6 +24,7 @@ import argparse
 import codecs
 import hashlib
 import http.server
+import difflib
 import json
 import os
 import re
@@ -626,7 +627,27 @@ def runde_erlaubt(daten, kennung):
 # Probelauf laufen (abgeschottet, ohne Netz). Zurueck gehen Befund und Bild.
 # Geschrieben wird nichts.
 PROBE_MARKE = "/*__slidewright_probe__*/null"
-AUSPROBIEREN_MAX = 5      # 3 reichten im Vergleich nicht, um die CSS-Fassung noch anzusehen
+# Wie oft je Anfrage (Nutzer, 28. November 2026: 10, einstellbar). 3 reichten
+# im Vergleich mit Claude Code nicht, um eine CSS-Fassung noch anzusehen.
+AUSPROBIEREN_VORGABE = 10
+AUSPROBIEREN_MIN, AUSPROBIEREN_MAX = 1, 30
+
+
+def ausprobieren_taugt(w):
+    return isinstance(w, int) and not isinstance(w, bool) and AUSPROBIEREN_MIN <= w <= AUSPROBIEREN_MAX
+
+
+def einstellungen_antwort():
+    """Was GET und POST /api/einstellungen liefern."""
+    return dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(), protokoll_tage=PR.TAGE,
+                protokoll_ordner=PR.ordner(), ausprobieren=ausprobieren_grenze(),
+                ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX)
+
+
+def ausprobieren_grenze():
+    """Aus den Einstellungen im Benutzerordner - nie aus der Anfrage."""
+    w = einstellungen_datei().get("ausprobieren")
+    return w if ausprobieren_taugt(w) else AUSPROBIEREN_VORGABE
 
 
 def _zahl(x):
@@ -668,16 +689,17 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
             or not isinstance(folie, int) or isinstance(folie, bool) or not 1 <= folie <= 500):
         return None
     zaehler = [0]
+    grenze = ausprobieren_grenze()          # einmal je Runde
 
     def probieren(eingabe):
         if halt.is_set():
             return "Nicht ausprobiert: angehalten.", None
         zaehler[0] += 1
-        if zaehler[0] > AUSPROBIEREN_MAX:
+        if zaehler[0] > grenze:
             ereignis({"art": "abgelehnt", "wollte": "ausprobieren", "pfad": "Folie %d" % folie, "zeichen": 0,
-                      "grund": "hoechstens %d Mal je Anfrage" % AUSPROBIEREN_MAX})
+                      "grund": "hoechstens %d Mal je Anfrage" % grenze})
             return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
-                    % AUSPROBIEREN_MAX), None
+                    % grenze), None
         entwurf = eingabe.get("folie")
         if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
             return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
@@ -725,6 +747,25 @@ def css_bekannt(eigen):
         except OSError:
             pass
     return bekannt
+
+
+def css_schnappschuss(ordner, alt):
+    """Der Stand von eigen.css vor einer Aenderung, im Verlauf als „eigen.css“
+    - zuruecknehmbar wie jeder andere Stand (Regel 7)."""
+    marke = "%s-%03d-css" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
+    A.schreiben(ordner, ".slidewright/verlauf/%s.css" % marke, alt)
+    V.aufraeumen(ordner)
+    return marke
+
+
+def css_stand(ordner, marke):
+    """Der Text eines Stands von eigen.css - Marke wie selbst erzeugt."""
+    if not V.MARKE.match(marke or "") or not marke.endswith("-css"):
+        raise ValueError("Unzulaessige Marke.")
+    rel = ".slidewright/verlauf/%s.css" % marke
+    if not os.path.isfile(os.path.join(ordner, ".slidewright", "verlauf", marke + ".css")):
+        raise ValueError("Diesen Stand gibt es nicht.")
+    return A.lesen(ordner, rel, CSS_GROESSE)
 
 
 def probe_css(nr):
@@ -1276,8 +1317,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if pfad == "/api/ki":
                 return self._json(modellstand())
             if pfad == "/api/einstellungen":
-                return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(),
-                                       protokoll_tage=PR.TAGE, protokoll_ordner=PR.ordner()))
+                return self._json(einstellungen_antwort())
             if pfad == "/api/abo":
                 if not KA.programm():
                     self.send_error(404, "Claude Code ist nicht installiert")
@@ -1794,6 +1834,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json({"marke": marke, "art": "kern", "unterschied": [
                     ("  " if z == "gleich" else "~ ") + rel + ": " + worte[z]
                     for rel, z in A.kern_vergleich(ordner, marke[:-5])]})
+            if marke.endswith("-css"):
+                alt = css_stand(ordner, marke).splitlines(keepends=True)
+                jetzt = (A.lesen(ordner, "eigen.css", CSS_GROESSE) or "").splitlines(keepends=True)
+                return self._json({"marke": marke, "art": "css", "unterschied": [
+                    z.rstrip("\n") for z in difflib.unified_diff(alt, jetzt, fromfile=marke, tofile="jetzt", n=3)]})
             if marke:
                 return self._json({"marke": marke,
                                    "unterschied": V.unterschied(ordner, marke)})
@@ -1815,6 +1860,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             marke = str((daten or {}).get("marke", ""))
             if marke.endswith("-kern"):
                 return self._kern_zurueck(ordner, marke[:-5])
+            if marke.endswith("-css"):
+                alt = css_stand(ordner, marke)
+                css_schnappschuss(ordner, A.lesen(ordner, "eigen.css", CSS_GROESSE) or "")
+                A.schreiben(ordner, "eigen.css", alt)
+                PR.ereignis("schreiben", ziel="css", grund="zurueck")
+                return self._json({"verlauf": V.liste(ordner)})
             text = V.lesen(ordner, marke)
             if not text.strip():
                 raise ValueError("Der Schnappschuss ist leer.")
@@ -1913,13 +1964,18 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
-            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN + ("protokoll",) for k in daten):
+            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN + ("protokoll", "ausprobieren") for k in daten):
                 raise ValueError
             if "protokoll" in daten and not isinstance(daten["protokoll"], bool):
                 raise ValueError
+            if "ausprobieren" in daten and not ausprobieren_taugt(daten["ausprobieren"]):
+                raise ValueError
         except ValueError:
-            self.send_error(400, "Erwartet: lesen_anfrage, lesen_bau und/oder protokoll")
+            self.send_error(400, "Erwartet: lesen_anfrage, lesen_bau, protokoll oder ausprobieren "
+                                 "(ganze Zahl von %d bis %d)" % (AUSPROBIEREN_MIN, AUSPROBIEREN_MAX))
             return
+        if "ausprobieren" in daten:
+            einstellung_setzen({"ausprobieren": daten.pop("ausprobieren")})
         if "protokoll" in daten:
             an = daten.pop("protokoll")
             if not an:
@@ -1933,8 +1989,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if daten:
             einstellung_setzen(daten)
-        return self._json(dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(),
-                               protokoll_tage=PR.TAGE, protokoll_ordner=PR.ordner()))
+        return self._json(einstellungen_antwort())
 
     def _kiweg(self):
         """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
@@ -2185,8 +2240,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             fehler = CSS.pruefen(anhang, css_bekannt(alt))
             if fehler or not anhang.strip():
                 return self._json({"ok": False, "fehler": fehler or ["Leerer Anhang."]})
-            marke = "%s-%03d-css" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
-            A.schreiben(ordner, ".slidewright/verlauf/%s.css" % marke, alt)
+            css_schnappschuss(ordner, alt)
             A.schreiben(ordner, "eigen.css", CSS.anhaengen(alt, anhang))
             PR.ereignis("schreiben", ziel="css", grund="ki")
         except Exception as e:

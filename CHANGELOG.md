@@ -7,7 +7,8 @@
 Braucht eine Folie eine Anordnung, die es noch nicht gibt (eigene
 Spalten, eine Breite, ein Abstand), schlägt das Modell neue Klassen für
 `eigen.css` mit vor — auf der Karte als eigener Abschnitt, im Probelauf
-schon wirksam, beim Übernehmen angehängt (mit Schnappschuss). Bestehende
+schon wirksam, beim Übernehmen angehängt. Der alte Stand steht im
+Verlauf als „eigen.css“ und lässt sich zurücknehmen. Bestehende
 Regeln ändert es nie, und jede neue Klasse gilt nur für diese Folie.
 Pixelpositionen (`position: absolute`, `top`/`left`, `transform`) sind
 gesperrt — vorher wurde in solchen Fällen nur die Schrift kleiner.
@@ -26,7 +27,8 @@ und welche Knöpfe nie benutzt werden.
 Das Modell kann einen Entwurf **ausprobieren**: Die Werkstatt zeichnet ihn
 auf der echten Bühne und gibt ihm das Bild und den Befund zurück
 (läuft hinaus, ragt in Titel oder Fußzeile, Fehler). Es bessert nach,
-bevor ein Vorschlag zu dir kommt — höchstens fünfmal je Anfrage, beim
+bevor ein Vorschlag zu dir kommt — von Haus aus höchstens zehnmal je
+Anfrage, einstellbar unter *Einstellungen* (1 bis 30), beim
 Bauen eines ganzen Vortrags je Folie. Geschrieben wird dabei nichts; jedes
 Ausprobieren steht in der Liste der Runde.
 

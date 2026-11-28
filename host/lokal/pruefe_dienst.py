@@ -281,6 +281,19 @@ def main():
                                                            encoding="utf-8")).get("protokoll"), False)
         pruefe("wieder an", json.loads(d.ruf("/api/einstellungen", daten=json.dumps({"protokoll": True}))[1])
                .get("protokoll"), True)
+
+        print("== Ausprobieren je Anfrage (28. November 2026)")
+        g = json.loads(d.ruf("/api/einstellungen")[1])
+        pruefe("Vorgabe 10, Grenzen 1 bis 30",
+               (g.get("ausprobieren"), g.get("ausprobieren_min"), g.get("ausprobieren_max")), (10, 1, 30))
+        for gut in (1, 30, 7):
+            pruefe("ausprobieren %d: gesetzt" % gut, json.loads(d.ruf(
+                "/api/einstellungen", daten=json.dumps({"ausprobieren": gut}))[1]).get("ausprobieren"), gut)
+        for unsinn in (0, 31, "7", True, 7.5, None):
+            pruefe("ausprobieren %r: abgelehnt" % (unsinn,),
+                   d.ruf("/api/einstellungen", daten=json.dumps({"ausprobieren": unsinn}))[0], 400)
+        pruefe("... und es bleibt 7", json.loads(d.ruf("/api/einstellungen")[1]).get("ausprobieren"), 7)
+        d.ruf("/api/einstellungen", daten=json.dumps({"ausprobieren": 10}))
         for unsinn in ({"lesen_anfrage": 999}, {"lesen_anfrage": 10000001}, {"lesen_anfrage": "5000"},
                        {"lesen_anfrage": True}, {"lesen_anfrage": 5000.5}, {"andere": 1}, {}, []):
             pruefe("Unsinn abgelehnt: %s" % json.dumps(unsinn),
@@ -330,6 +343,13 @@ def main():
         code, roh = d.ruf("/api/ki", frist=40)
         pruefe("Modellstand: Schluessel da, Wert nicht",
                (json.loads(roh)["schluessel"], erfunden[6:20] in roh), (True, False))
+        # Das Protokoll ist ein neuer Weg nach draussen (sicherheits-pruefer, N9)
+        d.ruf("/api/schluessel", daten=json.dumps({"schluessel": erfunden + " kaputt"}))
+        ptext = "".join(io.open(os.path.join(profil, "Slidewright", "protokoll", n), encoding="utf-8").read()
+                        for n in os.listdir(os.path.join(profil, "Slidewright", "protokoll")))
+        pruefe("der Schluessel steht nicht im Protokoll, auch kein Stueck",
+               (erfunden in ptext, erfunden[:20] in ptext, erfunden[-12:] in ptext, len(ptext) > 0),
+               (False, False, False, True))
 
         pruefe("leerer Schluessel wird abgelehnt",
                d.ruf("/api/schluessel", daten=json.dumps({"schluessel": ""}))[0], 400)
@@ -473,6 +493,23 @@ def main():
                 code, roh = d.ruf("/api/css", daten=".dienst-neu { gap: 2px; }",
                                   kopf={"X-Basis": json.loads(d.ruf("/api/css")[1])["summe"]})
                 pruefe("dieselbe Klasse ein zweites Mal: jetzt bekannt, abgelehnt", json.loads(roh)["ok"], False)
+                # Zuruecknehmbar wie jeder Stand (sicherheits-pruefer, M2)
+                stand = [e for e in json.loads(d.ruf("/api/verlauf")[1])["verlauf"] if e["art"] == "css"]
+                pruefe("der Stand von eigen.css steht im Verlauf", len(stand), 1)
+                unterschied = json.loads(d.ruf("/api/verlauf", extra={"marke": stand[0]["marke"]})[1])
+                pruefe("... mit Unterschied zum Jetzt",
+                       (unterschied.get("art"), any(z.startswith("+.dienst-neu") for z in unterschied["unterschied"])),
+                       ("css", True))
+                code, roh = d.ruf("/api/verlauf", daten=json.dumps({"marke": stand[0]["marke"]}))
+                pruefe("... und laesst sich zuruecknehmen", (code, io.open(eigen, encoding="utf-8", newline="").read()
+                                                             if os.path.isfile(eigen) else ""), (200, eigen_vorher or ""))
+                pruefe("... das Zuruecknehmen hat selbst einen Stand", len([
+                    e for e in json.loads(roh)["verlauf"] if e["art"] == "css"]), 2)
+                for marke in ("20260101-000000-000-css", "../x-css", "20261128-120000-000-hand"):
+                    pruefe("Marke %s: nicht als eigen.css" % marke,
+                           d.ruf("/api/verlauf", daten=json.dumps({"marke": marke}))[0] == 400 or
+                           io.open(eigen, encoding="utf-8", newline="").read() == (eigen_vorher or ""), True)
+                css_alt = [n for n in os.listdir(os.path.join(ablage, ".slidewright", "verlauf")) if n.endswith("-css.css")]
                 for n in css_alt:
                     os.remove(os.path.join(ablage, ".slidewright", "verlauf", n))
             finally:

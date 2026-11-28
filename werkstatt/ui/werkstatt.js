@@ -1601,6 +1601,9 @@
       E('grenze-' + z[0]).value = w || z[2];
       E('grenze-' + z[0]).disabled = !E('grenze-' + z[0] + '-an').checked;
     });
+    var mitProbe = typeof lesenGrenzen.ausprobieren === 'number';
+    E('ausprobierzeile').hidden = E('ausprobierhinweis').hidden = !mitProbe;
+    if (mitProbe) E('ausprobieren').value = lesenGrenzen.ausprobieren;
     var mitProtokoll = typeof lesenGrenzen.protokoll === 'boolean';
     E('protokollzeile').hidden = E('protokollhinweis').hidden = !mitProtokoll;
     if (mitProtokoll) {
@@ -1623,6 +1626,15 @@
     });
     if (fehler) { melden(fehler, 'schlecht'); return; }
     if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
+    if (typeof lesenGrenzen.ausprobieren === 'number') {
+      var n = parseInt(E('ausprobieren').value, 10);
+      if (!(n >= lesenGrenzen.ausprobieren_min && n <= lesenGrenzen.ausprobieren_max)) {
+        melden('Ausprobieren: eine ganze Zahl von ' + lesenGrenzen.ausprobieren_min + ' bis ' +
+               lesenGrenzen.ausprobieren_max + '.', 'schlecht');
+        return;
+      }
+      neu.ausprobieren = n;
+    }
     HOST.einstellungenSetzen(neu).then(function (g) {
       lesenGrenzen = g;
       einstellfeld(false);
@@ -2237,7 +2249,7 @@
       und ein Bild der Folie - kein laufender Code. */
   function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css) {
     befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
-    HOST.probe(neuText, folieNr + 1, css).then(function (r) {
+    probeSicher(neuText, folieNr + 1, css).then(function (r) {
       if (r.bild) {
         var img = document.createElement('img');
         img.alt = 'Folie ' + (folieNr + 1) + ' mit diesem Vorschlag';
@@ -2316,7 +2328,7 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = e.art === 'kern' ? 'kern/' : (e.grund || '—');
+      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : (e.grund || '—');
       li.appendChild(zeit);
       li.appendChild(grund);
       li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
@@ -2363,13 +2375,14 @@
 
   function verlaufZurueck() {
     if (!verlaufWahl) return;
-    var kern = /-kern$/.test(verlaufWahl);
+    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
       verlauffeld(false);
-      melden((kern ? 'kern/ wiederhergestellt.' : 'Stand wiederhergestellt.') +
+      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : 'Stand wiederhergestellt.') +
         ' Auch das lässt sich zurücknehmen.', 'gut');
+      if (css) return cssLaden().then(vorschauLaden);
       if (!kern) return neuLesen().then(vorschauLaden);
       // kern/ und index.html geaendert: Stand neu fragen, Vorschau neu laden
       return (HOST.lage ? HOST.lage().then(function (l) {
@@ -3848,7 +3861,7 @@
                                            gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });
       if (p.fehler) return fehlschlag(p.fehler);
-      return HOST.probe(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1).then(function (pr) {
+      return probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1).then(function (pr) {
         var befund = probeBefund(pr, 0);
         if (befund.art === 'schlecht') return fehlschlag('Probelauf: ' + befund.text);
         // Ein Bauteil mit falschen Optionen zeigt einen Befund statt sich selbst -
@@ -3933,6 +3946,20 @@
     if (b.ueberKopf > 0) t.push('ragt ' + b.ueberKopf + ' px in Titel und Lead');
     if (b.ueberFuss > 0) t.push('ragt ' + b.ueberFuss + ' px in die Fußzeile');
     return t;
+  }
+
+  /** HOST.probe, aber ein Probelauf ohne Befund und ohne Fehler wird
+      einmal wiederholt: Dann hat sich Chrome unter Last nicht rechtzeitig
+      gemeldet, die Folie ist nicht schuld (gesehen 28.11. beim Bau mit drei
+      Folien zugleich - eine gute Folie galt als gescheitert). */
+  function probeSicher(text, folie, css) {
+    var leer = function (r) { return r && r.ok && !r.befunde && !(r.fehler || []).length; };
+    return HOST.probe(text, folie, css).then(function (r) {
+      if (!leer(r)) return r;
+      return new Promise(function (fertig) { setTimeout(fertig, 1000); }).then(function () {
+        return HOST.probe(text, folie, css);
+      });
+    });
   }
 
   /** Befund aus dem Probelauf, wie bei der Karte eines Vorschlags. */
@@ -4052,7 +4079,7 @@
 
   function bildNeu(i) {
     var f = bau.folien[i];
-    HOST.probe(BAU.satzBauen(bau.titel, bau.dauer, [f.objekt]), 1).then(function (r) {
+    probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [f.objekt]), 1).then(function (r) {
       f.bild = r.bild || '';
       bauUebersicht();
     }).catch(function (e) { melden('Kein Bild: ' + e, 'schlecht'); });
@@ -4098,7 +4125,7 @@
     bauLaeuft(true);
     bau.kopf.textContent = 'Der ganze Satz läuft einmal im Probelauf …';
     // Der Gesamtsatz einmal im Probelauf: alle Folien da, keine wirft
-    HOST.probe(text, 1).then(function (r) {
+    probeSicher(text, 1).then(function (r) {
       var fehler = (r.fehler || []).map(String);
       if (!r.ok || !r.befunde || r.befunde.length !== objekte.length || fehler.length) {
         throw new Error('Der ganze Satz läuft nicht: ' + (fehler.join(' · ') ||

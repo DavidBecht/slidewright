@@ -1631,8 +1631,11 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   bzw. beim Bau der Satz, mit `PROBE_MARKE` an der Stelle der Folie);
   `werkstatt.probierer` setzt den Entwurf ein, legt eine Probe ab, lässt
   sie im Probelauf laufen (Chrome ohne Netz) und gibt Befund und **PNG**
-  zurück — höchstens 5-mal je Runde (bis 28.11. 3-mal: zu wenig, um nach
-  einer CSS-Änderung noch einmal nachzusehen), Zahlen aus dem Befund als Zahlen.
+  zurück — von Haus aus höchstens 10-mal je Anfrage, einstellbar von 1
+  bis 30 im Blatt *Einstellungen* (`ausprobieren` in `einstellungen.json`;
+  Nutzer, 28. November 2026 — 3 reichten im Vergleich nicht, um nach einer
+  CSS-Änderung noch einmal nachzusehen). Der Prompt nennt keine Zahl, das
+  Werkzeug sagt, wenn es reicht. Zahlen aus dem Befund als Zahlen.
   API-Weg: Bild-Block im `tool_result`. Abo-Weg: `lesen_mcp.py
   --probieren <Ordner der Runde>` legt die Anfrage als Datei ab,
   `ki_abo._probieren_bedienen` antwortet daneben — kein Token, kein Port.
@@ -1663,7 +1666,10 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   `bereinigt`: feste Arten, Felder nur Zahl, Wahrheitswert oder Kennung
   (`[a-z0-9_.>:-]`), Freitext nur in benannten Feldern und dann durch
   `entschaerfen` (Pfade, Dateinamen, Schlüssel, Mail, lokale Adressen und
-  alles in Anführungszeichen ersetzt). Die Oberfläche darf nur ihre
+  alles in Anführungszeichen ersetzt; Laufwerkspfade bis zum Trenner,
+  weil OneDrive-Pfade Leerzeichen haben, jedes Wort mit `/` oder `\`,
+  Dateinamen außer denen der Werkstatt selbst — sicherheits-pruefer
+  0.6.8, M3). Die Oberfläche darf nur ihre
   Arten schicken — kein untergeschobenes `start` oder `runde`.
   Auswerten: `python werkzeug/protokoll_auswerten.py` (`--ordner`,
   `--tage`, `--json`) — Fehler gruppiert, Runden je Weg mit Median von
@@ -1695,7 +1701,12 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   /api/css`, mit `X-Basis`, Schnappschuss `<marke>-css.css`), dann wird
   die Folie geschrieben — scheitert die, bleibt eine unbenutzte Klasse.
   Bestehende Regeln ändert das Modell nie; der Bau ganzer Vorträge hat
-  das Feld noch nicht.
+  das Feld noch nicht. Der alte Stand steht im Verlauf als „eigen.css“,
+  mit Diff, und lässt sich zurücknehmen (selbst wieder mit Stand). Kein
+  `+` und `~` im Selektor: Alle Folien sind Geschwister, `.neu ~ .folie`
+  träfe jede spätere (sicherheits-pruefer, 0.6.8, M1/M2). Im Vergleich
+  nahm das Modell den Weg erst, als die Regel sagte, dass auch ein Umbruch
+  mitten in einer Code-Zeile keine Lösung ist.
 - **Ein Knopf zum Senden** (Nutzer, 28. November 2026: „verwirrend“). Den
   Knopf *Ganzer Vortrag* gibt es nicht mehr: Ein neuer Vortrag entsteht
   über „+“ und ist leer — dann baut Senden ihn ganz; sonst ändert Senden

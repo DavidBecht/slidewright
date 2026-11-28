@@ -180,7 +180,8 @@
       'einen Befund zurück (läuft hinaus, ragt in Titel oder Fußzeile, Fehler). ' +
       'Probiere jede Folie aus, deren Aussehen sich ändert, sieh dir das Bild an und ' +
       'bessere nach - Überlappung, zu kleine oder zu große Schrift, leere Flächen, ' +
-      'schlechte Aufteilung. Höchstens fünfmal; antworte mit der Fassung, die passt.';
+      'schlechte Aufteilung. Wie oft, begrenzt die Werkstatt - sie sagt es dir, wenn es reicht; ' +
+      'antworte dann mit der Fassung, die passt.';
   }
 
   var GRENZE_NACHBAR = 3500;    // je Nachbarfolie
