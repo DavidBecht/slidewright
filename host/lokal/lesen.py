@@ -102,8 +102,9 @@ AUSPROBIEREN = {
     "beschreibung": "Zeichnet einen Entwurf der Folie auf der Buehne (1280 x 720, alle Schritte "
                     "sichtbar) und gibt ein Bild und den Befund zurueck: laeuft sie unten hinaus, "
                     "ragt Inhalt in Titel oder Fusszeile, wirft sie einen Fehler. Geschrieben wird "
-                    "nichts. Hoechstens 3 Mal je Anfrage - nutze es, bevor du antwortest, und "
-                    "bessere nach, was Bild und Befund zeigen.",
+                    "nichts. Wie oft, begrenzt die Werkstatt - sie sagt es, wenn es reicht. Nutze es, "
+                    "bevor du antwortest, und bessere nach, was Bild und Befund zeigen. Mit weitere "
+                    "zeichnet es auch andere Folien, die du aenderst (je ein Bild).",
     "parameter": {"type": "object",
                   "properties": {"folie": {"type": "string",
                                            "description": "Das ganze Folienobjekt als JavaScript-Text, "
@@ -111,7 +112,13 @@ AUSPROBIEREN = {
                                                           "stuende: { titel: ..., inhalt: ... }"},
                                  "css": {"type": "string",
                                          "description": "Neue Klassen fuer eigen.css, wie im Feld css der "
-                                                        "Antwort - leer, wenn keine"}},
+                                                        "Antwort - leer, wenn keine"},
+                                 "weitere": {"type": "array", "maxItems": 8,
+                                             "description": "Weitere Folien, wie im Feld weitere der Antwort",
+                                             "items": {"type": "object",
+                                                       "properties": {"nr": {"type": "integer"},
+                                                                      "folie": {"type": "string"}},
+                                                       "required": ["nr", "folie"]}}},
                   "required": ["folie"]}}
 
 

@@ -467,7 +467,32 @@ def main():
             pruefe("eine eingestellte 2 gilt fuer die naechste Runde",
                    (pr3({"folie": "{}"})[0][:40], len(gesehen)), ("Nicht ausprobiert: hoechstens 2 Mal je A", 2))
             W.einstellung_setzen({"ausprobieren": None})
-            pruefe("... und das steht als abgelehnt in der Liste", ereignisse[-1]["art"], "abgelehnt")
+
+            # Weitere Folien (28. November 2026): jede an ihrer Stelle, je ein Befund und ein Bild
+            orig = {"1": "{ titel: 'Eins' }", "2": "{ titel: 'Zwei' }", "3": "{ titel: 'Drei' }"}
+            R = "folien.push(%s);\nfolien.push(%s);\nfolien.push(%s);" % (orig["1"], W.PROBE_MARKE, orig["3"])
+            gesehen.clear()
+            pr4 = W.probierer("kenn", R, 2, ereignisse.append, halt, None, orig)
+            text, bild = pr4({"folie": "{ titel: 'NeuZwei' }", "weitere": [{"nr": 3, "folie": "{ titel: 'NeuDrei' }"}]})
+            pruefe("weitere: ein Text je Folie, zwei Bilder", (text.count("Folie 2:"), text.count("Folie 3:"),
+                                                              isinstance(bild, list) and len(bild)), (1, 1, 2))
+            pruefe("... gezeichnet wurde Folie 2 und 3, mit beiden Entwuerfen und Folie 1 wie sie war",
+                   [(g[1], "NeuZwei" in g[0][1] and "NeuDrei" in g[0][1] and "Eins" in g[0][1]) for g in gesehen],
+                   [(2, True), (3, True)])
+            gesehen.clear()
+            text, _ = pr4({"folie": "", "weitere": [{"nr": 1, "folie": "{ titel: 'NeuEins' }"}]})
+            pruefe("nur weitere: diese Folie bleibt, wie sie ist",
+                   [("Zwei" in g[0][1] and "NeuEins" in g[0][1]) for g in gesehen], [True, True])
+            for unsinn, satz in (([{"nr": 2, "folie": "{}"}], "andere Folie"), ([{"nr": 9, "folie": "{}"}], "einsetzen"),
+                                 ([{"nr": "3", "folie": "{}"}], "andere Folie"), ([{"nr": 3}], "andere Folie"),
+                                 ([{"nr": 3, "folie": "{}"}] * 2, "andere Folie"),
+                                 ([{"nr": 1, "folie": "{}"}] * 9, "hoechstens 8")):
+                pruefe("weitere %s: nicht ausprobiert" % json.dumps(unsinn)[:50],
+                       satz in pr4({"folie": "{}", "weitere": unsinn})[0], True)
+            pr5 = W.probierer("kenn", R, 2, ereignisse.append, halt, None, None)
+            pruefe("ohne Originale: weitere geht nicht", "einsetzen" in pr5({"folie": "{}", "weitere": [{"nr": 3, "folie": "{}"}]})[0], True)
+            pruefe("... und das steht als abgelehnt in der Liste",
+                   any(e["art"] == "abgelehnt" and "hoechstens" in e.get("grund", "") for e in ereignisse), True)
             pr2 = W.probierer("kenn", M, 1, ereignisse.append, halt)
             pruefe("ohne folie: nicht ausprobiert", pr2({})[0].startswith("Nicht ausprobiert"), True)
             pruefe("zu lange folie: nicht ausprobiert", pr2({"folie": "x" * 60001})[0].startswith("Nicht ausprobiert"), True)

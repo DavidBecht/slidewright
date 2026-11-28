@@ -284,8 +284,35 @@ def main():
                 return r["left"] + (i[0] + i[2] / 2) * s_, r["top"] + (i[1] + i[3] * dy) * s_
 
             vorher = welt.text()
-            x0, y0 = mitte("m3")
+            # Aus der Mitte heraus wird nicht gezogen - nur am Rand (28.11.)
+            xm, ym = mitte("m3")
             x1, y1 = mitte("r1", 0.85)
+            for art, x, y, knoepfe in (("mouseMoved", xm, ym, 0), ("mousePressed", xm, ym, 1)):
+                b.ruf("Input.dispatchMouseEvent", type=art, x=x, y=y, button="left", buttons=knoepfe, clickCount=1)
+            pruefe("in der Mitte: kein Griff, kein Verschiebe-Zeiger",
+                   b.js_rahmen("!document.body.classList.contains('sw-rand')"))
+            for k in range(1, 9):
+                b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=xm + (x1 - xm) * k / 8,
+                      y=ym + (y1 - ym) * k / 8, button="left", buttons=1)
+                b.ruhe(0.05)
+            b.ruf("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", buttons=0, clickCount=1)
+            b.ruhe(0.8)
+            pruefe("... und aus der Mitte gezogen: keine Frage, nichts geschrieben",
+                   (b.js("document.getElementById('ziehfrage').hidden"), welt.text() == vorher), (True, True))
+            waehlen(b, "m3")
+            b.warte("!document.getElementById('wahlleiste').hidden", 10)
+            r_ = b.js("document.getElementById('vorschau').getBoundingClientRect().toJSON()")
+            i_ = b.js_rahmen("(function(){var r=document.querySelector('.folie.aktiv #m3').getBoundingClientRect();"
+                             "return [r.left, r.top, r.width, r.height];})()")
+            s_ = r_["width"] / 1280
+            x0 = r_["left"] + (i_[0] + i_[2] / 2) * s_          # Mitte der Oberkante, knapp darueber
+            y0 = r_["top"] + i_[1] * s_ - 3
+            b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=x0, y=y0, button="none", buttons=0)
+            b.ruhe(0.3)
+            pruefe("am Rand: er leuchtet, der Zeiger wird zum Verschiebe-Symbol",
+                   b.js_rahmen("document.body.classList.contains('sw-rand') && "
+                               "!!document.querySelector('.folie.aktiv #m3.sw-griff') && "
+                               "getComputedStyle(document.querySelector('.folie.aktiv #m3')).cursor === 'move'"))
             for art, x, y, knoepfe in (("mouseMoved", x0, y0, 0), ("mousePressed", x0, y0, 1)):
                 b.ruf("Input.dispatchMouseEvent", type=art, x=x, y=y, button="left", buttons=knoepfe, clickCount=1)
             for k in range(1, 9):

@@ -260,6 +260,18 @@ def main():
     pruefe("die Antwort kommt an", r and r["antwort"]["antwort"] == "Gekuerzt.", r)
     pruefe("der Dienst hat den Entwurf bekommen, samt CSS",
            probiert, [{"folie": "{ titel: 'x' }", "css": ".x-raster { gap: 1px }"}])
+    # Mehrere Bilder (weitere Folien) kommen als mehrere Bildbloecke an
+    import lesen_mcp as LM
+    stamm = os.path.join(tempfile.mkdtemp(prefix="sw-mcp-"), "")
+    srv = LM.Server.__new__(LM.Server)
+    srv.probieren_ordner, srv.probe_nr, srv.halt_datei = stamm, 0, None
+    with open(os.path.join(stamm, "probe-1.ergebnis.json"), "w", encoding="utf-8") as f:
+        json.dump({"text": "Folie 2: passt", "bild": ["QUJD", "REVG"]}, f)
+    inhalt = srv.ausprobieren({"folie": "{}", "weitere": [{"nr": 3, "folie": "{}"}]})["content"]
+    weiter = json.load(open(os.path.join(stamm, "probe-1.anfrage.json"), encoding="utf-8"))
+    pruefe("MCP: weitere geht an die Werkstatt, je Bild ein Block",
+           (weiter.get("weitere"), [(c["type"], c.get("data")) for c in inhalt]),
+           ([{"nr": 3, "folie": "{}"}], [("text", None), ("image", "QUJD"), ("image", "REVG")]))
     zeilen = [json.loads(z) for z in open(werkzeugdatei, encoding="utf-8")] if os.path.exists(werkzeugdatei) else []
     inhalt = zeilen[0]["antwort"]["result"]["content"] if zeilen else []
     pruefe("Claude Code bekommt Befund und Bild ueber MCP",

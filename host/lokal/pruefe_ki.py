@@ -303,6 +303,13 @@ def main():
     erg = c.aufrufe[1]["messages"][-1]["content"][0]
     pruefe("ohne Bild: nur Text, als Fehler markiert", ([b["type"] for b in erg["content"]], erg["is_error"]),
            (["text"], True))
+    c = Folge(Nachschlagen(("ausprobieren", {"folie": "{}", "weitere": [{"nr": 3, "folie": "{}"}]})),
+              Nachricht('{"antwort": "ok", "folie": "{}"}'))
+    K.anfragen("S", "n", SCHEMA, client=c, probieren=lambda e: ("Folie 2: passt\nFolie 3: passt", ["QUJD", "REVG"]))
+    erg = c.aufrufe[1]["messages"][-1]["content"][0]
+    pruefe("weitere Folien: ein Bild je Folie (28.11.)",
+           [(b["type"], b.get("source", {}).get("data")) for b in erg["content"]],
+           [("text", None), ("image", "QUJD"), ("image", "REVG")])
     c = Folge(Nachricht('{"antwort": "ok", "folie": "{}"}'))
     K.anfragen("S", "n", SCHEMA, client=c)
     pruefe("ohne probieren und ohne Projekt: kein einziges Werkzeug", "tools" in c.aufrufe[0], False)

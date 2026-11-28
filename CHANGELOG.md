@@ -1,5 +1,30 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Neu: Mehrere Folien in einer Anfrage
+
+„Folie 3 ordnen, Folie 2 ein privates Property, Folie 5 klarer“ geht
+jetzt in einem Wunsch: Das Modell bekommt die genannten Folien mit und
+schlägt alle Änderungen auf einer Karte vor — je Folie ein Abschnitt im
+Diff und ein Bild aus dem Probelauf, übernommen mit einem Klick.
+
+### Geändert: Ziehen am Rand
+
+Ein gewähltes Element verschiebst du, indem du seinen Rand greifst: Er
+leuchtet auf, und der Zeiger wird zum Verschiebe-Symbol.
+
+### Geändert: „2× ausprobiert“ heißt jetzt, was es ist
+
+„Entwurf 2× auf der Bühne angesehen · nichts aus dem Projekt gelesen“ —
+das Modell hat seinen Entwurf gezeichnet und das Bild angesehen, bevor es
+antwortete.
+
+### Behoben: Das Modell hörte nach drei Versuchen auf
+
+Die Beschreibung des Werkzeugs sagte ihm noch „höchstens 3 Mal“ — gilt
+jetzt die Einstellung (Vorgabe 10).
+
 ## 0.6.8 — 28. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)
