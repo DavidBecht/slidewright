@@ -244,7 +244,8 @@ def main():
         probiert.append(e)
         return "Probelauf: passt.", "QUJD"
     os.environ["SW_ABO_FALL"] = "gut"
-    os.environ["SW_ABO_LESEN"] = json.dumps([{"name": "ausprobieren", "eingabe": {"folie": "{ titel: 'x' }"}}])
+    os.environ["SW_ABO_LESEN"] = json.dumps([{"name": "ausprobieren",
+                                              "eingabe": {"folie": "{ titel: 'x' }", "css": ".x-raster { gap: 1px }"}}])
     werkzeugdatei = mitschrift + ".werkzeuge"
     if os.path.exists(werkzeugdatei):
         os.remove(werkzeugdatei)
@@ -257,7 +258,8 @@ def main():
     pruefe("erlaubt ist genau das Werkzeug ausprobieren",
            a[a.index("--allowedTools") + 1] == "mcp__slidewright__ausprobieren", a)
     pruefe("die Antwort kommt an", r and r["antwort"]["antwort"] == "Gekuerzt.", r)
-    pruefe("der Dienst hat den Entwurf bekommen", probiert, [{"folie": "{ titel: 'x' }"}])
+    pruefe("der Dienst hat den Entwurf bekommen, samt CSS",
+           probiert, [{"folie": "{ titel: 'x' }", "css": ".x-raster { gap: 1px }"}])
     zeilen = [json.loads(z) for z in open(werkzeugdatei, encoding="utf-8")] if os.path.exists(werkzeugdatei) else []
     inhalt = zeilen[0]["antwort"]["result"]["content"] if zeilen else []
     pruefe("Claude Code bekommt Befund und Bild ueber MCP",
