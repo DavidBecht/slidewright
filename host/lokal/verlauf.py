@@ -70,6 +70,9 @@ def liste(vortragsordner):
         # ueber ablage.kern_zurueck, nicht ueber folien.js
         if name.endswith("-kern.json"):
             marke, art = name[:-5], "kern"
+        elif name.endswith("-css.css"):
+            # Stand von eigen.css vor einem Anhang (28.11., sicherheits-pruefer M2)
+            marke, art = name[:-4], "css"
         elif name.endswith(".js"):
             marke, art = name[:-3], "folien"
         else:
@@ -116,8 +119,8 @@ def schnappschuss(vortragsordner, grund="hand"):
             pass
 
     grund = (re.sub(r"[^a-z]", "", (grund or "hand").lower()) or "hand")[:20]
-    if grund == "kern":
-        grund = "hand"            # "-kern" heisst: ein Stand von kern/ (7c)
+    if grund in ("kern", "css"):
+        grund = "hand"            # "-kern"/"-css" heissen: ein Stand von kern/ bzw. eigen.css
     jetzt = time.localtime()
     marke = "%s-%03d-%s" % (time.strftime("%Y%m%d-%H%M%S", jetzt),
                             int((time.time() % 1) * 1000), grund)

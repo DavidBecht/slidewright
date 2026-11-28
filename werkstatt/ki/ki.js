@@ -68,7 +68,7 @@
      host/lokal/css_regeln.py - beide werden mit denselben Faellen geprueft. */
   var CSS_MAX = 4000, CSS_REGELN_MAX = 15;
   var CSS_TEIL = '(?:\\.[a-z][a-z0-9-]{0,40})+(?::(?:hover|focus|first-child|last-child|nth-child\\((?:\\d{1,3}|odd|even)\\)))?';
-  var CSS_SELEKTOR = new RegExp('^' + CSS_TEIL + '(?:\\s*[>+~]\\s*' + CSS_TEIL + '|\\s+' + CSS_TEIL + '){0,4}$');
+  var CSS_SELEKTOR = new RegExp('^' + CSS_TEIL + '(?:\\s*>\\s*' + CSS_TEIL + '|\\s+' + CSS_TEIL + '){0,4}$');
   var CSS_FUNKTIONEN = ['var', 'calc', 'minmax', 'repeat', 'min', 'max', 'clamp', 'fit-content'];
   var CSS_VERBOTEN = ['top', 'left', 'right', 'bottom', 'inset', 'inset-block', 'inset-inline',
     'inset-block-start', 'inset-block-end', 'inset-inline-start', 'inset-inline-end',
@@ -168,7 +168,10 @@
       'kein position absolute/fixed, kein top/left/right/bottom/inset, kein transform; keine ' +
       'Farben als Wert, nur die Rollen var(--…); kein @, kein url(), keine Anführungszeichen, ' +
       'keine Kommentare, kein !important. Lieber erst die vorhandenen Klassen nutzen (siehe ' +
-      '<eigencss-K> und die Anleitung); eine kleinere Schrift ist keine Lösung, wenn Platz das Problem ist.';
+      '<eigencss-K> und die Anleitung). Fehlt Platz - eine Code-Zeile wird abgeschnitten oder müsste ' +
+      'umbrechen, eine Spalte ist zu schmal -, dann ist eine kleinere Schrift oder ein Umbruch mitten in ' +
+      'einer Zeile keine Lösung: gib der Spalte mit einer neuen Klasse mehr Breite (etwa ' +
+      '`.folie2-paar { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; }`).';
   }
 
   function probierRegel(nr) {
@@ -177,7 +180,8 @@
       'einen Befund zurück (läuft hinaus, ragt in Titel oder Fußzeile, Fehler). ' +
       'Probiere jede Folie aus, deren Aussehen sich ändert, sieh dir das Bild an und ' +
       'bessere nach - Überlappung, zu kleine oder zu große Schrift, leere Flächen, ' +
-      'schlechte Aufteilung. Höchstens dreimal; antworte mit der Fassung, die passt.';
+      'schlechte Aufteilung. Wie oft, begrenzt die Werkstatt - sie sagt es dir, wenn es reicht; ' +
+      'antworte dann mit der Fassung, die passt.';
   }
 
   var GRENZE_NACHBAR = 3500;    // je Nachbarfolie

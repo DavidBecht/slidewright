@@ -450,11 +450,23 @@ def main():
             pruefe("das Bild ohne data:-Vorspann", bild, "QUJD")
             pruefe("ein Ereignis fuer die Leseliste, ohne Zeichen", (ereignisse[-1]["art"], ereignisse[-1]["zeichen"]),
                    ("ausprobiert", 0))
-            pr({"folie": "{}"})
-            pr({"folie": "{}"})
+            pruefe("von Haus aus 10 je Anfrage", W.ausprobieren_grenze(), 10)
+            for _ in range(W.ausprobieren_grenze() - 1):
+                pr({"folie": "{}"})
             text, bild = pr({"folie": "{}"})
-            pruefe("hoechstens dreimal je Runde", (text.startswith("Nicht ausprobiert"), bild, len(gesehen)),
-                   (True, None, 3))
+            pruefe("hoechstens 10 je Runde", (text.startswith("Nicht ausprobiert"), bild, len(gesehen)),
+                   (True, None, 10))
+            for w, soll in ((3, 3), (1, 1), (30, 30), (0, 10), (31, 10), ("5", 10), (True, 10), (4.0, 10)):
+                W.einstellung_setzen({"ausprobieren": w})
+                pruefe("Einstellung %r -> %d" % (w, soll), W.ausprobieren_grenze(), soll)
+            W.einstellung_setzen({"ausprobieren": 2})
+            pr3 = W.probierer("kenn", M, 1, ereignisse.append, halt)
+            gesehen.clear()
+            pr3({"folie": "{}"})
+            pr3({"folie": "{}"})
+            pruefe("eine eingestellte 2 gilt fuer die naechste Runde",
+                   (pr3({"folie": "{}"})[0][:40], len(gesehen)), ("Nicht ausprobiert: hoechstens 2 Mal je A", 2))
+            W.einstellung_setzen({"ausprobieren": None})
             pruefe("... und das steht als abgelehnt in der Liste", ereignisse[-1]["art"], "abgelehnt")
             pr2 = W.probierer("kenn", M, 1, ereignisse.append, halt)
             pruefe("ohne folie: nicht ausprobiert", pr2({})[0].startswith("Nicht ausprobiert"), True)

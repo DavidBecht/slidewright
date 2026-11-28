@@ -516,9 +516,24 @@ def main():
             pruefe("das Blatt zeigt die gesetzte Grenze",
                    b.js("document.getElementById('grenze-anfrage-an').checked && "
                         "document.getElementById('grenze-anfrage').value === '1000'"))
-            b.js("var c=document.getElementById('grenze-anfrage-an'); c.checked=false; c.dispatchEvent(new Event('change'));"
+            pruefe("das Blatt zeigt Ausprobieren, Vorgabe 10",
+                   b.js("!document.getElementById('ausprobierzeile').hidden && "
+                        "document.getElementById('ausprobieren').value === '10'"))
+            b.js("document.getElementById('ausprobieren').value='99';"
+                 "document.getElementById('b-einstellungen-speichern').click()")
+            b.ruhe(0.5)
+            pruefe("Ausprobieren 99: nicht gespeichert, das Blatt bleibt offen",
+                   (b.js("!document.getElementById('einstellfeld').hidden"),
+                    json.load(io.open(os.path.join(welt.ordner, "profil", "Slidewright", "einstellungen.json"),
+                                      encoding="utf-8")).get("ausprobieren")), (True, None))
+            b.js("document.getElementById('ausprobieren').value='4';"
+                 "var c=document.getElementById('grenze-anfrage-an'); c.checked=false; c.dispatchEvent(new Event('change'));"
                  "document.getElementById('b-einstellungen-speichern').click()")
             b.warte("document.getElementById('einstellfeld').hidden", 5)
+            pruefe("Ausprobieren 4: gespeichert im Benutzerordner",
+                   json.load(io.open(os.path.join(welt.ordner, "profil", "Slidewright", "einstellungen.json"),
+                                     encoding="utf-8")).get("ausprobieren"), 4)
+            b.js("HOST.einstellungenSetzen({ausprobieren: 10})")
             welt.nachschlagen([])
             b.ruhe(0.5)
 

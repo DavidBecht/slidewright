@@ -14,6 +14,8 @@ window.CSS_FAELLE = [
   {"css": "p { color: red; }", "meldet": "nur Klassen"},
   {"css": ".Neu { gap: 1px }", "meldet": "nur Klassen"},
   {"css": "#id { gap: 1px }", "meldet": "#"},
+  {"css": ".neu ~ .folie { display: none }", "meldet": "nur Klassen"},
+  {"css": ".neu + .folie { display: none }", "meldet": "nur Klassen"},
   {"css": "* { gap: 1px }", "meldet": "nur Klassen"},
   {"css": ".neu:not(.a) { gap: 1px }", "meldet": "nur Klassen"},
   {"css": ".neu { position: absolute; }", "meldet": "position"},

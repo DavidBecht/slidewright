@@ -45,13 +45,21 @@ def main():
     try:
         print("== entschaerfen")
         e = PR.entschaerfen
-        pruefe("Windows-Pfad", e(r"kann C:\Users\anna\Schule\geheim.md nicht lesen"), "kann <pfad> nicht lesen")
-        pruefe("Netzwerkpfad", e(r"\\server\share\x.txt fehlt"), "<pfad> fehlt")
+        pruefe("Windows-Pfad: bis zum Trenner weg", e(r"kann C:\Users\anna\Schule\geheim.md nicht lesen: x"),
+               "kann <pfad>: x")
+        pruefe("OneDrive-Pfad mit Leerzeichen (M3)",
+               e(r"C:\Users\BED\OneDrive - HTL-Rankweil\Allgemein\Pruefung 3AHIF\angabe.docx"), "<pfad>")
+        pruefe("relativer Pfad mit Backslash (M3)", e(r"skript\kapitel3.md fehlt"), "<pfad> fehlt")
+        pruefe("APPDATA-Pfad (M3)", e(r"%APPDATA%\Slidewright\anthropic.schluessel"), "<pfad>")
+        pruefe("fremde .html und .json sind Dateinamen (M3)", e("loesung.html und noten-3ahif.json"),
+               "<datei> und <datei>")
+        pruefe("Netzwerkpfad", e(r"\\server\share\x.txt, fehlt"), "<pfad>, fehlt")
         pruefe("Pfad mit Schraegstrichen", "<pfad>" in e("C:/Users/anna/a.md"), True)
         pruefe("Git-Bash-Pfad", "anna" in e("/c/Users/anna/x"), False)
         pruefe("relativer Pfad aus dem Projekt", e("skript/kapitel3.md fehlt"), "<pfad> fehlt")
         pruefe("Dateiname aus dem Projekt", e("loesung.pdf ist zu gross"), "<datei> ist zu gross")
-        pruefe("... eigene Dateien bleiben lesbar", e("folien.js und eigen.css"), "folien.js und eigen.css")
+        pruefe("... eigene Dateien bleiben lesbar", e("folien.js und eigen.css, werkstatt.py:12"),
+               "folien.js und eigen.css, werkstatt.py:12")
         pruefe("... Zahlen mit Punkt auch", e("nach 0.5 s"), "nach 0.5 s")
         pruefe("Schluessel", e("sk-ant-api03-abcDEF_123-x ungueltig"), "<schluessel> ungueltig")
         pruefe("Token in einer Adresse", "geheim123" in e("/api/lage?vortrag=x&t=geheim123"), False)

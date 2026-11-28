@@ -104,21 +104,41 @@ def aufraeumen(heute=None):
     return weg
 
 
+# Dateinamen, die zur Werkstatt selbst gehoeren und lesbar bleiben duerfen
+# (Stapel, eigene Meldungen) - jeder andere Name mit Endung wird <datei>
+EIGENE_DATEIEN = {
+    "folien.js", "eigen.css", "index.html", "bilder.js", "readme.md", "stil.css", "vortrag.js", "helfer.js",
+    "bauteile.js", "werkstatt.js", "host.js", "ki.js", "bau.js", "protokoll.js", "huelle.js", "huelle.html",
+    "folien_quelle.js", "schaufenster.html", "einstellungen.json", "chat.json", "quellen.json",
+    "projekte.json", "werkstatt.json", "werkstatt.log",
+}
+try:
+    EIGENE_DATEIEN |= {n.lower() for n in os.listdir(os.path.dirname(os.path.abspath(__file__)))
+                       if n.endswith(".py")}
+except OSError:
+    pass
+
+
+def _datei(m):
+    return m.group(0) if m.group(0).lower() in EIGENE_DATEIEN else "<datei>"
+
+
 _ERSETZEN = [
     (re.compile(r"sk-ant-[A-Za-z0-9_\-]+"), "<schluessel>"),
     (re.compile(r"(?i)\b(t|token|geheim)=[A-Za-z0-9_\-%]+"), r"\1=<token>"),
     (re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]+"), "<mail>"),
-    (re.compile(r"(?i)\b[a-z]:[\\/][^\s\"'<>|]*"), "<pfad>"),
-    (re.compile(r"\\\\[^\s\"'<>|]+"), "<pfad>"),
-    (re.compile(r"(?<![\w.])/(?:c|d|e|home|users|mnt|tmp|var|private)/[^\s\"'<>|]*", re.I), "<pfad>"),
     (re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?::\d+)?/[^\s\"'<>]*"), "<lokal>"),
+    # Laufwerk und Netzwerk bis zum Ende der Zeile oder einem Trenner -
+    # Pfade unter OneDrive haben Leerzeichen (sicherheits-pruefer, M3)
+    (re.compile(r"(?i)(?<![\w])[a-z]:[\\/][^\n:,;)\"'<>|]*"), "<pfad>"),
+    (re.compile(r"\\\\[^\n:,;)\"'<>|]+"), "<pfad>"),
+    (re.compile(r"%[A-Za-z_]+%[^\n:,;)\"'<>|]*"), "<pfad>"),
     (re.compile(r"„[^“\n]{0,2000}“"), "„…“"),
     (re.compile(r"\"[^\"\n]{0,2000}\""), "\"…\""),
     (re.compile(r"'[^'\n]{0,2000}'"), "'…'"),
-    # Relative Pfade und Dateinamen aus dem Projekt - die eigenen Dateien
-    # der Werkstatt (.js .css .html .json .py) bleiben lesbar
-    (re.compile(r"(?<![\w<])[\w\-]+(?:/[\w\-.]+)+"), "<pfad>"),
-    (re.compile(r"(?<![\w<])[\w\-]+\.(?!(?:js|css|html|json|py)\b)[A-Za-z][A-Za-z0-9]{0,4}\b"), "<datei>"),
+    # Jedes Wort mit / oder \ ist ein Pfad (auch relativ, auch /c/Users/...)
+    (re.compile(r"[^\s\"'<>|]*[\\/][^\s\"'<>|]*"), "<pfad>"),
+    (re.compile(r"(?<![\w<])[\w\-]+\.[A-Za-z][A-Za-z0-9]{0,4}\b"), _datei),
 ]
 
 
@@ -211,8 +231,11 @@ def stapel(fehler=None):
 def ausnahme(ort, fehler):
     """Eine Ausnahme, die niemand erwartet hat: Typ, entschaerfte Meldung,
     Stapel ohne Pfade."""
-    return ereignis("ausnahme", ort=ort, typ=type(fehler).__name__.lower(),
-                    nachricht=str(fehler), stapel=stapel(fehler))
+    try:                                   # nie werfen - sonst stirbt die Runde (N8)
+        return ereignis("ausnahme", ort=ort, typ=type(fehler).__name__.lower(),
+                        nachricht=str(fehler), stapel=stapel(fehler))
+    except Exception:                      # noqa: BLE001
+        return False
 
 
 def aus_oberflaeche(liste):
