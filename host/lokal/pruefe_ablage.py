@@ -181,6 +181,28 @@ def main():
         A.projekt_setzen(projekt)
         pruefe("ein Name mit Umlaut und Leerzeichen geht", A.name_taugt("Übung 4 – Pipeline"))
 
+        print("== Neuer Ordner im Projekt (28. November 2026, sicherheits-pruefer 0.6.9 N4)")
+        o = A.ordner_anlegen("unterlagen/kapitel4")
+        pruefe("ein leerer Ordner, fehlende davor entstehen mit",
+               os.path.isdir(o) and not os.listdir(o) and os.path.isdir(os.path.join(projekt, "unterlagen")))
+        abgelehnt("gibt es schon", lambda: A.ordner_anlegen("unterlagen/kapitel4"), "schon")
+        abgelehnt("eine Datei als Zwischenordner", lambda: A.ordner_anlegen("eine_datei/x"), "Datei")
+        abgelehnt("in einem Vortrag", lambda: A.ordner_anlegen("vortraege/pipelining/material"), "Vortrag")
+        abgelehnt("tief in einem Vortrag", lambda: A.ordner_anlegen("vortraege/pipelining/a/b"), "Vortrag")
+        for name in ("..", "../x", ".versteckt", "NUL", "con.txt", "kern", "KERN", "a\u202eb", "a\u200bb", "x.",
+                     "x ", "a:b", "a*b", "", "a" * 81, "C:\\x", "\\\\host\\share", "/abs"):
+            abgelehnt("Name %r" % name, lambda n=name: A.ordner_anlegen("unterlagen/" + n), "")
+        abgelehnt("absolut", lambda: A.ordner_anlegen("C:/Windows/x"), "")
+        abgelehnt("zu tief", lambda: A.ordner_anlegen("a/b/c/d/e"), "tief")
+        pruefe("Tiefe 4 geht noch", os.path.isdir(A.ordner_anlegen("t1/t2/t3/t4")))
+        if os.path.isdir(os.path.join(projekt, "hinaus")):
+            abgelehnt("ueber eine Junction nach draussen", lambda: A.ordner_anlegen("hinaus/neu2"), "Verweis")
+            pruefe("... draussen nichts entstanden", not os.path.exists(os.path.join(draussen, "neu2")))
+        A.projekt_setzen(None)
+        abgelehnt("ohne Projekt", lambda: A.ordner_anlegen("x"), "Kein Projekt")
+        A.projekt_setzen(projekt)
+        pruefe("draussen nie etwas angelegt", not os.path.exists(os.path.join(os.path.dirname(projekt), "x")))
+
         print("== Vortraege im Projekt finden")
         funde = [f["rel"] for f in A.vortraege_finden(projekt)]
         pruefe("gefunden: alle drei, nicht skript/ und nicht der Verweis",

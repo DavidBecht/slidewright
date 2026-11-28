@@ -37,7 +37,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.6.8"
+VERSION = "0.6.9"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -894,6 +894,7 @@ def projekt_schliessen():
     OFFEN.clear()
     PROBEN.clear()
     PROJEKT = None
+    A.projekt_setzen(None)                # nichts zeigt mehr auf das alte (N3)
     vorschau_starten()
 
 
@@ -1590,10 +1591,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     projekt_schliessen()
                     return self._json({"adresse": werkstatt_adresse()})
             if tun == "ordner_neu":
-                if not PROJEKT:
-                    raise PJ.ProjektFehler("Kein Projekt offen.")
-                ziel = A.ordner_anlegen(str(daten.get("rel") or ""), PROJEKT["ordner"])
-                return self._json({"ordner": os.path.relpath(ziel, PROJEKT["ordner"]).replace(os.sep, "/")})
+                # Unter derselben Sperre wie ein Wechsel: nie im eben verlassenen Projekt (N3)
+                with WECHSEL:
+                    if not PROJEKT:
+                        raise PJ.ProjektFehler("Kein Projekt offen.")
+                    ziel = A.ordner_anlegen(str(daten.get("rel") or ""), PROJEKT["ordner"])
+                    return self._json({"ordner": os.path.relpath(ziel, PROJEKT["ordner"]).replace(os.sep, "/")})
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
                     raise PJ.ProjektFehler("Kein Projekt offen.")
@@ -2670,10 +2673,22 @@ def mit_fenster_enden():
 def fenster_oeffnen(adresse):
     for p in BROWSER:
         if os.path.isfile(p):
-            subprocess.Popen([p, "--app=" + adresse, "--window-size=1500,950"])
+            # Ein eigenes Profil im Benutzerordner: So ist das Fenster ein
+            # eigener Edge-Prozess, und fenster.py fasst nur dessen Fenster an
+            # (sicherheits-pruefer, 0.6.9, M1) - nie den Browser des Nutzers
+            profil = os.path.join(S.ordner(), "edge")
+            try:
+                os.makedirs(profil, exist_ok=True)        # ablage: kein Projekt (Benutzerordner)
+                argumente = [p, "--app=" + adresse, "--window-size=1500,950",
+                             "--user-data-dir=" + profil] + FE.EDGE_SCHALTER
+            except OSError:
+                profil, argumente = None, [p, "--app=" + adresse, "--window-size=1500,950"]
+            prozess = subprocess.Popen(argumente)
             # Eigenes App-Fenster: die Huelle darf es ohne die Leiste von Edge
-            # zeigen und selbst minimieren, maximieren, schliessen (fenster.py)
-            FE.erlauben(True)
+            # zeigen und selbst minimieren, maximieren, schliessen (fenster.py) -
+            # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
+            if profil:
+                FE.erlauben(True, prozess.pid)
             return os.path.basename(p)
     webbrowser.open(adresse)
     return "Standardbrowser"

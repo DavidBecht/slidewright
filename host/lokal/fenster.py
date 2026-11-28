@@ -47,14 +47,25 @@ if AN:
 
 _hwnd = None
 _erlaubt = False
+_pid = None          # der Edge-Prozess, den die Werkstatt selbst gestartet hat
 _zug = threading.Lock()
 MIN_B, MIN_H = 720, 480
 
 
-def erlauben(an=True):
-    """Die Werkstatt hat ihr Fenster selbst geoeffnet - nur dann."""
-    global _erlaubt
+def erlauben(an=True, pid=None):
+    """Die Werkstatt hat ihr Fenster selbst geoeffnet - nur dann. pid: der
+    Edge-Prozess mit eigenem Profil; nur seine Fenster gelten (ein Fenster
+    nur am Titel zu erkennen, traf auch einen normalen Browser, in dem
+    jemand die Huelle geoeffnet hatte - sicherheits-pruefer, 0.6.9, M1)."""
+    global _erlaubt, _pid
     _erlaubt = bool(an) and AN
+    _pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
+
+
+def _prozess(h):
+    p = W.DWORD()
+    _u.GetWindowThreadProcessId(h, ctypes.byref(p))
+    return p.value
 
 
 def verfuegbar():
@@ -62,7 +73,10 @@ def verfuegbar():
 
 
 def gefunden():
-    return bool(_hwnd) and AN and bool(_u.IsWindow(_hwnd))
+    # Auch der Prozess muss noch stimmen: Ein Handle kann nach dem Schliessen
+    # neu vergeben werden (N1)
+    return (bool(_hwnd) and AN and bool(_u.IsWindow(_hwnd)) and
+            (_pid is None or _prozess(_hwnd) == _pid))
 
 
 def finden(marke):
@@ -71,6 +85,8 @@ def finden(marke):
     global _hwnd
     if not (_erlaubt and isinstance(marke, str) and 16 <= len(marke) <= 64 and marke.isalnum()):
         return False
+    if gefunden():
+        return True                           # einmal gebunden, nie umgebunden
     treffer = []
 
     def rueckruf(h, _):
@@ -78,7 +94,9 @@ def finden(marke):
         if n and _u.IsWindowVisible(h):
             b = ctypes.create_unicode_buffer(n + 1)
             _u.GetWindowTextW(h, b, n + 1)
-            if marke in b.value:
+            # Genau die Marke (Edge im App-Modus zeigt nur den Seitentitel),
+            # und nur ein Fenster des eigenen Edge-Prozesses
+            if b.value == marke and (_pid is None or _prozess(h) == _pid):
                 treffer.append(h)
         return True
 
@@ -144,6 +162,28 @@ def schliessen():
     return bool(_u.PostMessageW(_hwnd, 0x0010, 0, 0))     # WM_CLOSE
 
 
+# Ein frisches Edge-Profil meldet sich auf einem Rechner mit Schul- oder
+# Firmenkonto von selbst an und legt einen Sync-Dialog ueber die Werkstatt
+# (gesehen am 28. November 2026). Diese Schalter verhindern das - das Profil
+# der Werkstatt soll nichts synchronisieren.
+EDGE_SCHALTER = ["--no-first-run", "--no-default-browser-check",
+                 "--disable-features=msImplicitSignin,msEdgeSyncConsent,msSigninFirstRun"]
+
+
+def eigene_fenster():
+    """Alle sichtbaren Fenster des eigenen Edge-Prozesses (fuer die Pruefung)."""
+    if not (AN and _pid):
+        return []
+    aus = []
+
+    def rueckruf(h, _):
+        if _u.IsWindowVisible(h) and _prozess(h) == _pid:
+            aus.append(h)
+        return True
+    _u.EnumWindows(_ENUM(rueckruf), 0)
+    return aus
+
+
 KANTEN = ("bewegen", "l", "r", "o", "u", "lo", "ro", "lu", "ru")
 
 
@@ -200,7 +240,11 @@ def ziehen(art="bewegen", start=None):
         finally:
             _zug.release()
 
-    threading.Thread(target=folgen, daemon=True).start()
+    try:
+        threading.Thread(target=folgen, daemon=True).start()
+    except BaseException:
+        _zug.release()                        # sonst bliebe die Sperre fuer immer belegt (N2)
+        raise
     return True
 
 

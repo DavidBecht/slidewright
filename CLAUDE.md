@@ -170,7 +170,10 @@ nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
    Änderung von Hand.** Vorschlag → Prüfung im versteckten iframe → Diff →
    Schnappschuss → schreiben. Es gibt genau einen Schreibweg, und das Modell
    bekommt keinen eigenen. Geschrieben wird nur in `host/lokal/ablage.py`,
-   und nur in Vortragsordnern (siehe *Projekte*). **Bei einem neuen
+   und nur in Vortragsordnern (siehe *Projekte*) — mit einer Ausnahme auf
+   Wunsch des Nutzers (28. November 2026): *Datei → Neuer Ordner* legt im
+   Projekt einen **leeren** Ordner an (`ablage.ordner_anlegen`), nie eine
+   Datei, nie in einem Vortrag. **Bei einem neuen
    Vortrag** ist der Diff das Durchblättern der byte-genau zu schreibenden
    Fassung: jede Folie im Probelauf geprüft, mit Befund, ihr Quelltext
    einsehbar, ein Klick *Alle übernehmen* (entschieden am 24. November
@@ -549,7 +552,7 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 | --- | --- | --- |
 | was | Ordner mit Unterlagen: Skripten, Übungen, andere Vorträge | Ordner **im Teilbaum des Projekts** mit `index.html`, `folien.js`, `kern/`, `README.md`, `.slidewright/` |
 | Modell | darf lesen (Vertrauen, Regel 6) — auch andere Vorträge, als Vorbild | schreibt nie selbst — nur Vorschlag → Prüfung → Klick (Regel 7) |
-| Werkstatt | schreibt dort **nie** | schreibt nur dort, nur über `ablage.py` |
+| Werkstatt | schreibt dort **nie** (Ausnahme: *Neuer Ordner* legt einen leeren Ordner an) | schreibt nur dort, nur über `ablage.py` |
 
 - **Ein Projekt hat mehrere Vorträge.** Ein Vortrag ist ein Ordner mit
   `index.html` und `folien.js` (keine Markerdatei). Gefunden wird er beim
@@ -1719,7 +1722,15 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   `WM_NCLBUTTONDOWN` wirkt über Prozessgrenzen nicht (gemessen); die
   Hülle meldet den Druck samt Zeigerposition, ein Faden im Dienst folgt
   dem Zeiger, bis die Taste losgelassen ist. Kanten zum Ziehen ersetzen
-  den Größenrahmen. Ohne eigenes Fenster (`--kein-fenster`, andere
+  den Größenrahmen. **Eigenes Edge-Profil** (`%APPDATA%\Slidewright\edge`,
+  sicherheits-pruefer 0.6.9, M1): Am Titel allein traf `finden` auch einen
+  normalen Browser, in dem jemand die Hülle öffnete. Jetzt ist das Fenster
+  ein eigener Edge-Prozess, `finden` verlangt genau die Marke als Titel und
+  diesen Prozess, und ein gefundenes Fenster wird nie umgebunden. Ein
+  frisches Profil meldete sich auf einem Rechner mit Schulkonto von selbst
+  an und legte einen Sync-Dialog über die Werkstatt — die Schalter in
+  `fenster.EDGE_SCHALTER` verhindern das (geprüft: genau ein Fenster).
+  Ohne eigenes Fenster (`--kein-fenster`, andere
   Gehäuse) gibt es `/api/fenster` nicht (404), und die Leiste des
   Browsers bleibt. Geprüft in `pruefe_fenster.py` (mit echtem
   Edge-Fenster; in der Prüfreihe `--still`) und `pruefe_reiter.py`.

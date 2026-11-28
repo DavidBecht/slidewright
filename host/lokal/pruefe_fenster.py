@@ -46,6 +46,8 @@ def still():
     pruefe("unbekannte Kante: abgelehnt", FE.ziehen("quer"), False)
     pruefe("Start als Unsinn: kein Absturz ohne Fenster", FE.ziehen("bewegen", ["a", True]), False)
     pruefe("Stand ohne Fenster", FE.stand(), {"verfuegbar": os.name == "nt", "gefunden": False, "maximiert": False})
+    FE.erlauben(True, "123")
+    pruefe("eine PID als Text gilt nicht", FE._pid, None)
     FE._erlaubt = False
 
 
@@ -64,16 +66,24 @@ def echt():
     marke = "swpruefe" + str(os.getpid()) + "abcdefgh"
     seite = ("data:text/html,<title>%s</title><body style='margin:0;background:%%23123'>"
              "<div style='height:38px;background:orange'></div></body>" % marke)
-    p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=900,600",
-                          "--no-first-run", "--no-default-browser-check"])
+    p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=900,600"]
+                         + FE.EDGE_SCHALTER)
     try:
-        FE.erlauben(True)
+        FE.erlauben(True, p.pid)
         frist = time.time() + 20
         while time.time() < frist and not FE.finden(marke):
             pass
-        pruefe("gefunden ueber die Marke im Titel", FE.gefunden(), True)
+        pruefe("gefunden ueber die Marke im Titel, im eigenen Edge-Prozess", FE.gefunden(), True)
         if not FE.gefunden():
             return
+        time.sleep(3)
+        pruefe("frisches Profil: kein Anmelde- oder Sync-Dialog, nur das eine Fenster",
+               len(FE.eigene_fenster()), 1)
+        h0 = FE._hwnd
+        pruefe("ein zweites finden bindet nicht um", (FE.finden("swandere" + "x" * 12), FE._hwnd), (True, h0))
+        FE._pid = p.pid + 1
+        pruefe("ein Fenster eines anderen Prozesses gilt nicht", FE.gefunden(), False)
+        FE._pid = p.pid
         time.sleep(1.0)
         c = W.RECT()
         u.GetClientRect(FE._hwnd, ctypes.byref(c))

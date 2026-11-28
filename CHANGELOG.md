@@ -1,6 +1,25 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.6.9 — 28. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Das Fenster der Werkstatt war nur am Titel zu erkennen — wer die
+  Werkstatt in einem normalen Browser öffnete, hätte dessen Fenster
+  zuschneiden oder schließen können. Jetzt hat das Fenster ein eigenes
+  Edge-Profil, und nur Fenster genau dieses Prozesses gelten.
+- „Projekt schließen“ ließ einen Verweis auf das alte Projekt stehen,
+  „Neuer Ordner“ lief nicht unter der Sperre eines Projektwechsels.
+- Fehlende Prüfungen für „Neuer Ordner“ (Verweise, in einem Vortrag,
+  Steuerzeichen, Tiefe).
+
+### Behoben: Kein Sync-Dialog von Edge
+
+Das Fenster der Werkstatt hat ein eigenes Edge-Profil, das sich nicht
+von selbst mit einem Schul- oder Firmenkonto anmeldet und nichts
+synchronisiert.
+
 
 ### Neu: Eine eigene Oberleiste
 
