@@ -36,7 +36,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.6.6"
+VERSION = "0.6.7"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)

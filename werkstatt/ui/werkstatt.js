@@ -341,6 +341,7 @@
 
   function auswahlLoesen() {
     gewaehlt = null;
+    if (typeof ziehFrageZu === 'function' && E('ziehfrage')) ziehFrageZu();
     auswahlZeigen(null, false);
   }
 
@@ -390,7 +391,11 @@
     if (!weg.classList.contains('sicher')) {
       weg.classList.add('sicher');
       weg.lastChild.textContent = 'Entfernen?';
-      entfernenUhr = setTimeout(entfernenZurueck, 4000);
+      // Woertlich, was wegfiele - die Auswahl kommt aus der Vorschau, und
+      // die koennte etwas anderes zeigen, als sie meldet
+      melden('Entfernt würde: „' + kuerzen(gewaehlt.merkmal.text || gewaehlt.merkmal.tag, 80) +
+             '“ - zum Entfernen noch einmal klicken.');
+      entfernenUhr = setTimeout(entfernenZurueck, 6000);
       return;
     }
     entfernenZurueck();
@@ -399,6 +404,21 @@
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     auswahlLoesen();
     anwenden(text, 'hand', 'Entfernt: ' + kuerzen(m.text || m.tag, 50));
+  }
+
+  var ziehOffen = null;
+
+  function ziehFrage(d) {
+    ziehOffen = { von: d.von, nach: d.nach, wo: d.wo, nr: jetzt };
+    E('ziehtext').textContent = '„' + kuerzen(d.von.text || d.von.tag, 40) + '“ ' +
+      (d.wo === 'davor' ? 'vor' : 'hinter') + ' „' + kuerzen(d.nach.text || d.nach.tag, 40) + '“ setzen?';
+    E('ziehfrage').hidden = false;
+    E('b-zieh-ja').focus();
+  }
+
+  function ziehFrageZu() {
+    ziehOffen = null;
+    E('ziehfrage').hidden = true;
   }
 
   function elementVerschieben(von, nach, wo, nr) {
@@ -503,9 +523,14 @@
       if (!gewaehlt) auswahlZeigen(d.leer ? null : d, false);
 
     } else if (d.sw === 'ziehen') {
-      // Nur in der Folie, die gerade bearbeitet wird, und nur mit Merkmalen
-      if (d.folie - 1 === jetzt && d.von && d.nach && (d.wo === 'davor' || d.wo === 'danach')) {
-        elementVerschieben(d.von, d.nach, d.wo, jetzt);
+      // Die Vorschau ist nicht vertrauenswuerdig - eine Folie konnte per
+      // Nachricht folien.js in einer Schleife umschreiben und so alle
+      // Schnappschuesse verdraengen (sicherheits-pruefer, 0.6.7, M2). Jetzt:
+      // nur im Wahlmodus der Werkstatt, nur mit fester Auswahl, und
+      // geschrieben wird erst nach einem Klick hier im Werkstattfenster.
+      if (wahlAn && gewaehlt && d.folie - 1 === jetzt && d.von && d.nach &&
+          (d.wo === 'davor' || d.wo === 'danach')) {
+        ziehFrage(d);
       }
 
     } else if (d.sw === 'wahl') {
@@ -2763,6 +2788,15 @@
     feld.select();
   });
   E('b-wahl-weg').addEventListener('click', auswahlEntfernen);
+  E('b-zieh-ja').addEventListener('click', function () {
+    var z = ziehOffen;
+    ziehFrageZu();
+    if (z && z.nr === jetzt) elementVerschieben(z.von, z.nach, z.wo, z.nr);
+  });
+  E('b-zieh-nein').addEventListener('click', ziehFrageZu);
+  E('ziehfrage').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { ev.stopPropagation(); ziehFrageZu(); }
+  });
   E('b-wahl-hoch').addEventListener('click', function () {
     if (gewaehlt && gewaehlt.vorher) elementVerschieben(gewaehlt.merkmal, gewaehlt.vorher, 'davor', gewaehlt.folie - 1);
   });

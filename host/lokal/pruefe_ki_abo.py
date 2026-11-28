@@ -251,6 +251,12 @@ def main():
                r is None and arten.get(name) == art and muss in (f or ""), (arten.get(name), f))
     r, f, _ = fall("woche")
     pruefe("Wochenlimit nennt, wann es wieder geht", "Mon 9am" in (f or ""), f)
+    # sicherheits-pruefer, 0.6.7, N3: nur eine Zeit, nie ein Pfad aus stderr
+    for zeit, soll in (("3pm", True), ("Mon 9am", True), ("14:00", True), ("3pm (Europe/Vienna)", True),
+                       (r"C:\Users\BED\AppData\x", False), ("../../geheim", False), ("tomorrow", False)):
+        f = KA.abo_fehler("weekly limit reached · resets " + zeit)
+        pruefe("Limit-Zeitpunkt „%s“ %s" % (zeit, "steht da" if soll else "faellt weg"),
+               (zeit in str(f)) == soll and f.art == "limit", str(f))
     r, f, _ = fall("kein_json")
     pruefe("Prosa statt Schema -> Fehler", f and "JSON" in f, f)
     r, f, _ = fall("stumm")

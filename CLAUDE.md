@@ -1590,6 +1590,25 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein Fehler im Löschen-Diff (die Einrückung stand am Ende statt am
   Anfang). Jetzt: Rückgabewert lesen; eine Ausnahme in einer Gruppe wird
   ein FEHL statt einer Seite, die auf „läuft“ stehen bleibt.
+- **Ein Schreibweg ohne Diff braucht ein Netz, das Code sieht**
+  (sicherheits-pruefer, 0.6.7). Entfernen machte in einer Schablone aus
+  `$<b>weg</b>{alert()}` ein ausführbares `${alert()}`; ein „String“
+  hinter einem `/`, den `codeMaske` für Division hielt, war in Wahrheit
+  ein regulärer Ausdruck. Jetzt: Schablonen und Ketten hinter `/` sind nie
+  greifbar, und `elementPruefen` verlangt, dass das **Gerüst** der Folie
+  (alles außer dem Inhalt der Zeichenketten) gleich bleibt, und parst das
+  Ergebnis (`new Function`, ohne Ausführung). `` und die
+  Unicode-Zeilentrenner werden beim Einsetzen Escapes. Grenzen je Kette
+  (100 000 Zeichen, 3 000 Elemente, Tiefe 100) gegen quadratische
+  Laufzeit.
+- **Eine Nachricht der Vorschau ist keine Handlung des Nutzers**
+  (sicherheits-pruefer, 0.6.7). `ziehen` schrieb sofort — eine Folie
+  konnte folien.js in einer Schleife umsortieren und so alle 40
+  Schnappschüsse verdrängen. Jetzt nur im Wahlmodus der Werkstatt, mit
+  fester Auswahl, und geschrieben wird erst nach „Verschieben“ im
+  Werkstattfenster (`#ziehfrage`). Entfernen nennt beim ersten Klick
+  wörtlich, was wegfiele. Ebenso: Die Uhrzeit eines Limits aus stderr
+  nur in Zeitform, stderr auf das letzte Megabyte begrenzt.
 - **Entfernen und Verschieben von Hand** (Nutzer, 28. November 2026:
   „texte ändern, aber nicht löschen“, „geht verschieben über drag and
   drop?“). An der Auswahl *↑ · ↓ · Entfernen* (zweiter Klick), und im

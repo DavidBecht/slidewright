@@ -133,6 +133,13 @@
            hinein: Rahmen und Etikett gehoeren dem Werkzeug. Keine Griffe -
            es gibt nichts zu ziehen (Regel 4). -->
       <div id="wahlrahmen" hidden><span id="wahletikett"></span></div>
+      <!-- Ziehen in der Vorschau fragt hier nach - im Fenster der Werkstatt,
+           in das keine Folie klicken kann (sicherheits-pruefer, 0.6.7, M2) -->
+      <div id="ziehfrage" hidden role="dialog" aria-label="Verschieben bestätigen">
+        <span id="ziehtext"></span>
+        <button id="b-zieh-ja" class="speichern">Verschieben</button>
+        <button id="b-zieh-nein">Abbrechen</button>
+      </div>
       <div id="wahlleiste" hidden>
         <button id="b-wahl-text" data-sym="text">Text bearbeiten</button>
         <button id="b-wahl-ki" class="speichern" data-sym="ki">Mit KI anpassen</button>

@@ -1658,3 +1658,11 @@ body.ziehenquer iframe { pointer-events: none; }
 
 /* Entfernen fragt beim ersten Klick nach */
 #b-wahl-weg.sicher { border-color: var(--warn); color: var(--warn); }
+
+/* Ziehen fragt im Werkstattfenster nach (M2): oben ueber der Buehne */
+#ziehfrage { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9;
+             display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px;
+             background: var(--hebung); border: 1px solid var(--primaer-rand); border-radius: 8px;
+             font-size: 13px; color: var(--tinte); max-width: calc(100% - 40px); }
+#ziehfrage[hidden] { display: none; }
+#ziehtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
