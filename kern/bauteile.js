@@ -97,10 +97,11 @@ window.BAUTEIL = (function () {
     '.bauteil-klassen svg { max-height: 330px; }',
     '.bauteil-klassen svg text.bt-kl-fest { font-family: var(--fest); }',
     '.bauteil svg [role="button"]:focus-visible [data-bt-kasten] { stroke-width: 4; }',
-    '.bt-kl-text { font-size: 15px; line-height: 1.4; color: var(--tinte); height: 5.6em; overflow-y: auto; flex: 1; }',
+    '.bt-kl-text { font-size: 15px; line-height: 1.4; color: var(--tinte); height: 4.2em; overflow-y: auto; flex: 1; }',
     '.bt-kl-gut { color: var(--gut); font-weight: 600; } .bt-kl-geerbt { color: var(--primaer); font-weight: 600; }',
     '.bt-kl-warn { color: var(--warn); font-weight: 600; } .bt-kl-leise { color: var(--leise); }',
     '.bt-kl-schlecht { color: var(--schlecht); font-weight: 600; }',
+    '.bt-kl-fest-text { font-family: var(--fest); }',
     '@media print { .bt-bedienung { visibility: hidden; } }'
   ].join('\n');
 
@@ -1619,7 +1620,7 @@ window.BAUTEIL = (function () {
     function klasse(name, art, zeile) {
       if (nach[name] !== undefined) { fehler.push('Zeile ' + zeile + ': Klasse „' + name + '“ steht doppelt'); return null; }
       nach[name] = klassen.length;
-      var k = { name: name, anzeige: name, art: art, glieder: [], zeile: zeile };
+      var k = { name: name, anzeige: name, art: art, glieder: [], folge: [], zeile: zeile };
       klassen.push(k);
       return k;
     }
@@ -1631,9 +1632,12 @@ window.BAUTEIL = (function () {
       if (z.length > KL_ZEILE_MAX) { fehler.push('Zeile ' + nr + ': länger als ' + KL_ZEILE_MAX + ' Zeichen'); return; }
       if (offen) {
         if (z === '}') { offen = null; return; }
-        if (/^(-{2,}|\.{2,}|={2,}|_{2,})/.test(z)) return;
+        // Ein Trenner (--, .., ==, __) beginnt ein neues Abteil - so steht im
+        // Skriptum z. B. der Konstruktor zwischen Feldern und Methoden
+        if (/^(-{2,}|\.{2,}|={2,}|_{2,})/.test(z)) { offen.folge.push(null); return; }
         if (z.length > 70) { fehler.push('Zeile ' + nr + ': Mitglied länger als 70 Zeichen'); return; }
         if (offen.glieder.length >= 12) { fehler.push('Zeile ' + nr + ': höchstens 12 Mitglieder je Klasse'); return; }
+        offen.folge.push(offen.glieder.length);
         offen.glieder.push(klGlied(z));
         return;
       }
@@ -1736,6 +1740,28 @@ window.BAUTEIL = (function () {
              ueberschreibt: ueberschreibt, verlangt: verlangt };
   }
 
+  /** Die Abteile einer Klasse unter dem Namen: Listen von Mitglieds-
+      Indizes. Mit Trennern im Text genau so, sonst Felder | Methoden.
+      Leere Abteile durch doppelte Trenner fallen weg. */
+  function klAbteile(c) {
+    if (c.folge.indexOf(null) >= 0) {
+      var ab = [[]];
+      c.folge.forEach(function (x) {
+        if (x === null) { if (ab[ab.length - 1].length) ab.push([]); } else ab[ab.length - 1].push(x);
+      });
+      if (!ab[ab.length - 1].length && ab.length > 1) ab.pop();
+      return ab;
+    }
+    var felder = [], methoden = [];
+    c.glieder.forEach(function (g, i) { (g.methode ? methoden : felder).push(i); });
+    return [felder, methoden];
+  }
+
+  /** Die Mitglieder in der Reihenfolge, in der sie im Kasten stehen. */
+  function klReihe(c) {
+    return [].concat.apply([], klAbteile(c));
+  }
+
   function klBreite(t, groesse, fest) { return Array.from(String(t)).length * groesse * (fest ? 0.6 : 0.58); }
 
   /** Lage jeder Klasse: Ebenen von oben (Basisklassen) nach unten. */
@@ -1756,13 +1782,13 @@ window.BAUTEIL = (function () {
     }
     for (var k = 0; k < n; k++) tiefe(k, {});
     var masse = M.klassen.map(function (c) {
-      var felder = c.glieder.filter(function (g) { return !g.methode; }).length;
-      var methoden = c.glieder.length - felder;
       var b = Math.max(150, klBreite(c.anzeige, KL.name) + 32,
         Math.max.apply(null, [0].concat(c.glieder.map(function (g) { return klBreite(g.text, KL.glied, true); }))) + 30);
       var stereo = c.art !== 'klasse' ? KL.stereo : 0;
-      var h = KL.kopf + stereo + (felder ? felder * KL.zeile + 10 : 12) + (methoden ? methoden * KL.zeile + 10 : 12);
-      return { b: Math.round(b), h: h, stereo: stereo, felder: felder };
+      var h = KL.kopf + stereo + klAbteile(c).reduce(function (s2, a) {
+        return s2 + (a.length ? a.length * KL.zeile + 10 : 12);
+      }, 0);
+      return { b: Math.round(b), h: h, stereo: stereo };
     });
     var ebenen = [];
     for (k = 0; k < n; k++) (ebenen[ebene[k]] = ebenen[ebene[k]] || []).push(k);
@@ -1789,8 +1815,7 @@ window.BAUTEIL = (function () {
       var x = -gesamt / 2, hoch = 0;
       liste.forEach(function (k2, j) {
         if (j) x += luecke(liste[j - 1], k2) - KL.lueckeX;
-        pos[k2] = { x: x, y: y, b: masse[k2].b, h: masse[k2].h, stereo: masse[k2].stereo,
-                    felder: masse[k2].felder, ebene: e };
+        pos[k2] = { x: x, y: y, b: masse[k2].b, h: masse[k2].h, stereo: masse[k2].stereo, ebene: e };
         x += masse[k2].b + KL.lueckeX;
         hoch = Math.max(hoch, masse[k2].h);
         reihenfolge.push(k2);
@@ -1898,28 +1923,34 @@ window.BAUTEIL = (function () {
       var oben = p.y + KL.kopf + p.stereo;
       g += '<line x1="' + r1(p.x) + '" y1="' + oben + '" x2="' + r1(p.x + p.b) + '" y2="' + oben + '" stroke="' +
            farbe('linie') + '" stroke-width="1.4"/>';
-      var felder = c.glieder.filter(function (x) { return !x.methode; });
-      var methoden = c.glieder.filter(function (x) { return x.methode; });
-      var zy = oben + 23;
-      var glied = function (x) {
-        var gi = c.glieder.indexOf(x);
+      var zy;
+      var glied = function (gi) {
+        var x = c.glieder[gi];
         var s = '<text x="' + r1(p.x + 14) + '" y="' + zy + '" font-size="' + KL.glied + '" class="bt-kl-fest" ' +
           'fill="' + farbe('tinte') + '" data-bt-glied="' + gi + '"' + (x.abstrakt ? ' font-style="italic"' : '') +
           (x.statisch ? ' text-decoration="underline"' : '') + '>' + esc(x.text) + '</text>';
         zy += KL.zeile;
         return s;
       };
-      felder.forEach(function (x) { g += glied(x); });
-      var mitte = oben + (felder.length ? felder.length * KL.zeile + 10 : 12);
-      g += '<line x1="' + r1(p.x) + '" y1="' + mitte + '" x2="' + r1(p.x + p.b) + '" y2="' + mitte + '" stroke="' +
-           farbe('linie') + '" stroke-width="1.4"/>';
-      zy = mitte + 23;
-      methoden.forEach(function (x) { g += glied(x); });
+      var unten = oben;
+      klAbteile(c).forEach(function (a, ai) {
+        if (ai) {
+          g += '<line x1="' + r1(p.x) + '" y1="' + unten + '" x2="' + r1(p.x + p.b) + '" y2="' + unten +
+               '" stroke="' + farbe('linie') + '" stroke-width="1.4"/>';
+        }
+        zy = unten + 23;
+        a.forEach(function (gi) { g += glied(gi); });
+        unten += a.length ? a.length * KL.zeile + 10 : 12;
+      });
       t.push(g + '</g>');
     });
     var rand = 14;
     var vb = [r1(k.x0 - rand), r1(k.y0 - rand), r1(k.x1 - k.x0 + 2 * rand), r1(k.y1 - k.y0 + 2 * rand)];
-    t.unshift('<svg viewBox="' + vb.join(' ') + '" role="img" aria-label="' +
+    // Nie groesser als gezeichnet (eine Einheit ~ ein Pixel der Buehne): Eine
+    // einzelne Klasse wurde sonst auf die ganze Hoehe aufgeblasen und drueckte
+    // die Folie in Lead und Fusszeile
+    t.unshift('<svg viewBox="' + vb.join(' ') + '" style="max-width:' + Math.round(k.x1 - k.x0 + 2 * rand) +
+              'px;margin:0 auto" role="img" aria-label="' +
               esc('Klassendiagramm mit ' + M.klassen.length + ' Klassen') + '"' +
               (o.bedienung ? ' class="kein-klick"' : '') + '>');
     t.push('</svg>');
@@ -1935,10 +1966,35 @@ window.BAUTEIL = (function () {
   function klassenStand(w, o, n, spiel) {
     var M = klModell(o), L = klLagen(o), anzahl = M.klassen.length;
     var wahl = typeof spiel.wahl === 'number' && spiel.wahl >= 0 && spiel.wahl < anzahl ? spiel.wahl : null;
-    var zahl = wahl !== null || !o.aufbau ? anzahl : Math.min(anzahl, n + 1);
+    var alles = wahl !== null || !o.aufbau;
     var da = Object.create(null);
-    L.reihenfolge.slice(0, zahl).forEach(function (i) { da[i] = true; });
-    var neu = o.aufbau && wahl === null && n > 0 && zahl <= anzahl ? L.reihenfolge[zahl - 1] : null;
+    var zeig = Object.create(null);           // je Klasse: so viele Mitglieder sichtbar
+    var neu = null, neuGlied = null;          // was zuletzt dazukam - es leuchtet
+    if (alles || o.aufdecken !== 'mitglieder') {
+      var zahl = alles ? anzahl : Math.min(anzahl, n + 1);
+      L.reihenfolge.slice(0, zahl).forEach(function (i) { da[i] = true; zeig[i] = Infinity; });
+      if (!alles && n > 0) neu = L.reihenfolge[zahl - 1];
+    } else {
+      // Mitglied fuer Mitglied: die erste Klasse steht leer da, jede weitere
+      // kostet einen Klick fuer ihren Kasten, dann einen je Mitglied
+      var rest = n;
+      L.reihenfolge.forEach(function (i, j) {
+        if (rest < 0) return;
+        if (j > 0) {
+          if (rest === 0) { rest = -1; return; }
+          rest--;
+          neu = i; neuGlied = null;
+        }
+        da[i] = true;
+        var reihe = klReihe(M.klassen[i]);
+        var m = Math.min(rest, reihe.length);
+        zeig[i] = m;
+        rest -= m;
+        if (m > 0) { neu = i; neuGlied = reihe[m - 1]; }
+        if (m < reihe.length) rest = -1;
+      });
+      if (n === 0) neu = null;
+    }
     var info = wahl !== null ? klInfo(M, wahl) : null;
     var verwandt = Object.create(null);
     if (info) {
@@ -1956,19 +2012,24 @@ window.BAUTEIL = (function () {
       var rolle = verwandt[i];
       g.setAttribute('opacity', !da[i] ? '0' : (info && !rolle ? '0.3' : '1'));
       var r = g.querySelector('[data-bt-kasten]');
-      var heiss = rolle === 'selbst' || i === neu;
+      var heiss = rolle === 'selbst' || (i === neu && neuGlied === null);
       r.setAttribute('stroke', heiss || rolle ? farbe('primaer') : farbe('tinte'));
       r.setAttribute('stroke-width', heiss ? '3.4' : rolle ? '2.4' : '1.6');
       r.setAttribute('fill', rolle === 'selbst' && window.H && window.H.weich ? window.H.weich(farbe('primaer'))
                                                                              : farbe('karte'));
+      var reihe = klReihe(c);
       Array.prototype.forEach.call(g.querySelectorAll('[data-bt-glied]'), function (t) {
-        var x = c.glieder[parseInt(t.getAttribute('data-bt-glied'), 10)];
+        var gi = parseInt(t.getAttribute('data-bt-glied'), 10);
+        var x = c.glieder[gi];
+        var sichtbar = reihe.indexOf(gi) < (zeig[i] === undefined ? 0 : zeig[i]);
         var ton = 'tinte';
         if (rolle === 'selbst') ton = x.methode && ueber[x.name] ? 'warn' : 'gut';
         else if (rolle === 'vorfahr') ton = x.sicht === '-' ? 'leise' : 'primaer';
         else if (rolle === 'schnitt') ton = 'primaer';
+        if (i === neu && gi === neuGlied) ton = 'primaer';
         t.setAttribute('fill', farbe(ton));
-        t.setAttribute('opacity', spiel.aussen && x.sicht && x.sicht !== '+' ? '0.18' : '1');
+        t.setAttribute('font-weight', i === neu && gi === neuGlied ? '700' : '400');
+        t.setAttribute('opacity', !sichtbar ? '0' : spiel.aussen && x.sicht && x.sicht !== '+' ? '0.18' : '1');
       });
     });
     M.bez.forEach(function (b, bi) {
@@ -2039,6 +2100,9 @@ window.BAUTEIL = (function () {
                klNamen(versteckt.map(function (x) { return { glied: x }; }));
         }
       }
+    } else if (neu !== null && neuGlied !== null) {
+      h = '<b>' + esc(M.klassen[neu].anzeige) + '</b> · <span class="bt-kl-fest-text">' +
+          esc(M.klassen[neu].glieder[neuGlied].text) + '</span>';
     } else if (neu !== null) {
       var nc = M.klassen[neu];
       var eltern = L.eltern[neu].map(function (p) { return M.klassen[p]; });
@@ -2105,12 +2169,16 @@ window.BAUTEIL = (function () {
         'selbst hat (grün), was sie erbt (violett), was sie überschreibt (Bernstein) und was ein ' +
         'Interface verlangt; ein Haken zeigt nur, was von außen sichtbar ist. Das rechnet das ' +
         'Bauteil aus dem Diagramm - nie das Modell. Steht das Diagramm im Material als PlantUML, ' +
-        'übernimm es WÖRTLICH, statt Kästen als SVG zu zeichnen.',
+        'übernimm es WÖRTLICH. Zeichne eine UML-Klasse NIE selbst als SVG oder als Text-Kasten - ' +
+        'auch nicht, wenn der Wunsch „animiert“ oder „zum Durchklicken“ sagt: dafür gibt es ' +
+        '`aufdecken: "mitglieder"`. Trennstriche (--) aus dem PlantUML erscheinen als Linie.',
       passt: 'Vererbung, abstrakte Klassen, Interfaces, Kapselung (+ - #), Überschreiben, ' +
         'Komposition und Aggregation in OOP; Klassendiagramme aus dem Skriptum.',
       passtNicht: 'Sequenz-, Aktivitäts-, Zustands- und Use-Case-Diagramme, Pakete, mehr als 8 ' +
         'Klassen oder 12 Mitglieder je Klasse (dann auf mehrere Folien aufteilen), Objektdiagramme.',
-      schritte: 'mit `aufbau: true` (Vorgabe) ein Klick je weiterer Klasse, Basisklassen zuerst; die ' +
+      schritte: 'mit `aufbau: true` (Vorgabe) ein Klick je weiterer Klasse, Basisklassen zuerst; mit ' +
+        '`aufdecken: "mitglieder"` ein Klick je Mitglied - nimm das für eine einzelne Klasse, die ' +
+        'Zeile für Zeile erklärt wird (sonst hat sie keinen einzigen Klick); die ' +
         'Engine zählt sie selbst - setze kein `schritte:`. Hat die Folie schon eigene data-ab-Stufen, ' +
         'verschiebt `ab` den ersten Schritt.',
       bedienung: 'mit `bedienung: true` (Vorgabe) wählt das Publikum eine Klasse an (eigen, geerbt, ' +
@@ -2124,7 +2192,10 @@ window.BAUTEIL = (function () {
             'abstract class, interface, enum, extends/implements, Mitglieder mit + - # ~, {abstract}, ' +
             '{static}, Trenner --, Beziehungen <|-- <|.. --|> ..|> *-- o-- --> ..> -- mit "1" "0..*" ' +
             'und ": Text"; @startuml, skinparam, scale, note werden übergangen. Alles andere ist ein Befund' },
-        aufbau: { type: 'boolean', 'default': true, description: 'Klick für Klick eine Klasse, Basisklassen zuerst' },
+        aufbau: { type: 'boolean', 'default': true, description: 'Klick für Klick aufbauen (false: alles sofort)' },
+        aufdecken: { type: 'string', enum: ['klassen', 'mitglieder'], 'default': 'klassen',
+          description: 'klassen: ein Klick je Klasse; mitglieder: ein Klick je Mitglied, Zeile für Zeile - ' +
+            'auch bei einer einzigen Klasse, zum Durchgehen und Erklären' },
         bedienung: { type: 'boolean', 'default': true },
         belege: { type: 'array', maxItems: 12,
           description: 'Aussagen aus dem Material: das Bauteil rechnet jede nach und meldet, wenn sie nicht ' +
@@ -2196,7 +2267,12 @@ window.BAUTEIL = (function () {
       });
       return f;
     },
-    stufen: function (o) { return o.aufbau ? Math.max(0, klModell(o).klassen.length - 1) : 0; },
+    stufen: function (o) {
+      if (!o.aufbau) return 0;
+      var M = klModell(o);
+      if (o.aufdecken !== 'mitglieder') return Math.max(0, M.klassen.length - 1);
+      return M.klassen.reduce(function (s2, c) { return s2 + c.glieder.length; }, 0) + M.klassen.length - 1;
+    },
     zeichne: klassenZeichnen,
     spielNeu: function () { return { wahl: null, aussen: false }; },
     stand: klassenStand,

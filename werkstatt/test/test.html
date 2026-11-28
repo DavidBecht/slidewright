@@ -792,14 +792,23 @@
               bilder: [], vortrag: 'probe', kennung: 'kk' };
     var a = KI.anfrageBauen(o);
     pruefe('Anfrage nennt die Folie', a.nachricht.indexOf("titel: 'Zweite'") >= 0);
-    pruefe('Anfrage enthaelt die andere Folie nicht', a.nachricht.indexOf("inhalt: '<p>Hallo") < 0);
+    // Seit 28.11. kommt die andere Folie mit - nur als Nachbar, als Vorbild
+    // („wie bei den anderen Folien“), nicht als Folie zum Aendern
+    var nb = a.nachricht.slice(a.nachricht.indexOf('<nachbarn-kk>'), a.nachricht.indexOf('</nachbarn-kk>'));
+    pruefe('die andere Folie steht nur in <nachbarn>, mit Nummer und Titel',
+           nb.indexOf("inhalt: '<p>Hallo") > 0 && nb.indexOf('// Folie 1: Erste') > 0 &&
+           a.nachricht.split("inhalt: '<p>Hallo").length === 2, nb);
+    pruefe('Nachbarn stehen vor der Folie', a.nachricht.indexOf('<nachbarn-kk>') < a.nachricht.indexOf('<folie-kk'));
+    pruefe('System: Nachbarn sind Vorbild, geaendert wird nur <folie>',
+           /<nachbarn-K> zeigt die Folien davor und danach/.test(a.system) && /Ändern darfst du nur/.test(a.system));
     pruefe('Gliederung markiert die Folie', /2\. Zweite\s+<- diese/.test(a.nachricht), a.nachricht);
     pruefe('Dateikopf ist dabei', a.nachricht.indexOf('var TEILE = 1') >= 0);
     pruefe('Auswahl ist dabei', a.nachricht.indexOf('Element: p.lead') >= 0);
     pruefe('Anleitung nur der Formatteil', a.system.indexOf('FORMAT') >= 0 && a.system.indexOf('NICHT') < 0);
     pruefe('Helferliste steht im System', a.system.indexOf('F, kasten') >= 0);
     pruefe('Teile summieren sich', a.teile.reduce(function (s, x) { return s + x.zeichen; }, 0) > 0 &&
-           a.teile.map(function (x) { return x.was; }).join() === 'Anleitung,Gliederung (2 Titel),Dateikopf,Folie 2,Auswahl,Wunsch',
+           a.teile.map(function (x) { return x.was; }).join() ===
+             'Anleitung,Gliederung (2 Titel),Dateikopf,Nachbarfolien (1),Folie 2,Auswahl,Wunsch',
            a.teile.map(function (x) { return x.was; }).join());
     o.bisher = [{ folieNr: 1, wunsch: 'Fetter', antwort: 'Gemacht.', ergebnis: 'verworfen' },
                 { folieNr: 0, wunsch: 'ANDERE FOLIE', antwort: 'x' }];
@@ -817,6 +826,39 @@
     pruefe('Kennung in der ersten Zeile und in den Abschnitten',
            a.nachricht.indexOf('Kennung dieser Anfrage: kk') === 0 &&
            a.nachricht.indexOf('<folie-kk nr="2">') > 0);
+    // Bis zu zwei Nachbarn je Seite, naehere zuerst, gekuerzt
+    var viele = '(function () {\n  var folien = [];\n';
+    for (var vi = 1; vi <= 7; vi++) {
+      viele += "  folien.push({\n    titel: 'F" + vi + "',\n    inhalt: '" + (vi === 3 ? new Array(5001).join('x') : 'i' + vi) +
+               "'\n  });\n";
+    }
+    viele += '  window.FOLIEN = folien;\n})();\n';
+    var av = KI.anfrageBauen({ quelltext: viele, folieNr: 3, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
+                               vortrag: 'v', kennung: 'nn' });
+    var nbv = av.nachricht.slice(av.nachricht.indexOf('<nachbarn-nn>'), av.nachricht.indexOf('</nachbarn-nn>'));
+    pruefe('Nachbarn: zwei davor, zwei danach, in Reihenfolge, die ferneren nicht',
+           /Folie 2: F2[\s\S]*Folie 3: F3[\s\S]*Folie 5: F5[\s\S]*Folie 6: F6/.test(nbv) &&
+           nbv.indexOf('Folie 1: F1') < 0 && nbv.indexOf('Folie 7: F7') < 0 && nbv.indexOf("'i4'") < 0, nbv.slice(0, 400));
+    pruefe('... eine lange Nachbarfolie wird gekuerzt', /x{3000}[\s\S]{0,40}… gekürzt/.test(nbv) && nbv.length < 12000);
+    var erste = KI.anfrageBauen({ quelltext: viele, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
+                                  vortrag: 'v', kennung: 'nn' });
+    pruefe('... bei der ersten Folie nur danach', erste.teile.some(function (x) { return x.was === 'Nachbarfolien (2)'; }));
+    var allein = KI.anfrageBauen({ quelltext: "folien.push({ titel: 'A' });\n", folieNr: 0, wunsch: 'w', anleitung: '',
+                                   helfer: [], bilder: [], vortrag: 'v', kennung: 'nn' });
+    pruefe('... ohne andere Folie kein Abschnitt', allein.nachricht.indexOf('<nachbarn-') < 0);
+    // Wo die ganze folien.js liegt - nur mit Lesen, nur ein sauberer relativer Pfad
+    var mitPfad = function (ablage, lesen) {
+      return KI.anfrageBauen({ quelltext: viele, folieNr: 3, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
+                               vortrag: 'v', kennung: 'nn', ablage: ablage, lesen: lesen }).nachricht.split('\n')[1];
+    };
+    pruefe('der Pfad der folien.js steht da, wenn gelesen werden darf',
+           /in vortraege\/OOP\/folien\.js/.test(mitPfad('vortraege/OOP', true)), mitPfad('vortraege/OOP', true));
+    pruefe('... in der Projektwurzel nur folien.js', /in folien\.js - nachlesen/.test(mitPfad('', true)), mitPfad('', true));
+    pruefe('... ohne Lesen nicht', mitPfad('vortraege/OOP', false).indexOf('folien.js') < 0);
+    pruefe('... kein Pfad mit .., Laufwerk oder Spitzklammern',
+           mitPfad('../x', true).indexOf('folien.js') < 0 && mitPfad('C:/x', true).indexOf('folien.js') < 0 &&
+           mitPfad('a<b', true).indexOf('folien.js') < 0);
+
     delete o.kennung;
     var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
     pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
