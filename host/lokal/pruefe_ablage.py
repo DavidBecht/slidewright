@@ -90,7 +90,9 @@ def main():
         abgelehnt("folien.js laesst sich nicht entfernen", lambda: A.entfernen(pip, "folien.js"), "entfernt")
 
         print("== Was nie geschrieben wird")
-        for rel in ("index.html", "eigen.css", "kern/vortrag.js", "../skript/kapitel3.md", "werkstatt.json",
+        # eigen.css ist seit 28.11. ein Ziel (neue Klassen, nur ueber
+        # werkstatt._css_anhaengen) - Schreibweisen daneben bleiben zu
+        for rel in ("index.html", "EIGEN.CSS ", "eigen.css.", "eigen.css:zone", "kern/stil.css", "kern/vortrag.js", "../skript/kapitel3.md", "werkstatt.json",
                     "README.MD", "folien.js ", "folien.js.", "folien.js:zone", ".slidewright/verlauf/x.js",
                     ".slidewright/../folien.js", "folien.js/../index.html", "", None, 3,
                     ".slidewright/bau/../../index.html", "/folien.js", "sub/folien.js"):

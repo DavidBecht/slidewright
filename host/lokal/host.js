@@ -103,6 +103,27 @@
       }).then(function () {});
     },
 
+    /** Die eigen.css des Vortrags: {text, summe, klassen} - klassen sind
+        die, die es schon gibt (stil.css, Bauteile, eigen.css). */
+    css: function () {
+      return api('css').then(alsJson).then(function (d) {
+        if (d.fehler) throw new Error(d.fehler);
+        return d;
+      });
+    },
+
+    /** Neue Klassen an eigen.css anhaengen (nur das, geprueft im Dienst).
+        summe: die Pruefsumme der eigen.css, auf der gerechnet wurde. */
+    cssAnhaengen: function (anhang, summe) {
+      return api('css', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/css; charset=utf-8', 'X-Basis': summe || '' },
+        body: anhang
+      }).then(alsJson).then(function (d) {
+        if (!d.ok) throw new Error((d.fehler || ['Nicht angehängt.']).join(' '));
+      });
+    },
+
     /* ------------------------------------------------------ Verlauf */
 
     /** Die Schnappschuesse, neueste zuerst. */
@@ -297,11 +318,13 @@
         im Gehaeuse laufen - in einem eigenen Chrome ohne Netz, nicht in
         der Werkstatt. Liefert {ok, befunde, fehler, bild (data:-PNG)}.
         folie ist einsbasiert. */
-    probe: function (text, folie) {
+    probe: function (text, folie, css) {
+      // Mit css (die ganze eigen.css der Probe) als JSON, sonst wie bisher
+      var mitCss = typeof css === 'string';
       return api('probe', '', {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: text
+        headers: { 'Content-Type': mitCss ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8' },
+        body: mitCss ? JSON.stringify({ folien: text, css: css }) : text
       }).then(alsJson).then(function (d) {
         return api('probelauf', '&probe=' + encodeURIComponent(d.probe) +
                    '&folie=' + encodeURIComponent(folie)).then(alsJson);

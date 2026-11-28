@@ -403,6 +403,51 @@ def main():
             for n in alte:
                 os.remove(os.path.join(ablage, ".slidewright", "verlauf", n))
             os.remove(readme)
+            # Neue Klassen an eigen.css (28. November 2026)
+            eigen = os.path.join(ablage, "eigen.css")
+            eigen_vorher = io.open(eigen, encoding="utf-8", newline="").read() if os.path.isfile(eigen) else None
+            try:
+                code, roh = d.ruf("/api/css")
+                stand = json.loads(roh)
+                pruefe("eigen.css lesen: Text, Summe, bekannte Klassen",
+                       code == 200 and stand["text"] == (eigen_vorher or "") and len(stand["summe"]) == 64 and
+                       "buehnenbild" in stand["klassen"], True)
+                css_kopf = {"Content-Type": "text/css", "X-Basis": stand["summe"]}
+                pruefe("anhaengen ohne Basis: 409", d.ruf("/api/css", daten=".dienst-neu { gap: 1px; }")[0], 409)
+                pruefe("anhaengen mit falscher Basis: 409",
+                       d.ruf("/api/css", daten=".dienst-neu { gap: 1px; }",
+                             kopf={"X-Basis": "0" * 64})[0], 409)
+                code, roh = d.ruf("/api/css", daten=".buehnenbild { gap: 1px; }", kopf=css_kopf)
+                pruefe("eine bestehende Klasse aendern: abgelehnt, mit Grund",
+                       code == 200 and json.loads(roh)["ok"] is False and "neue Klasse" in roh, True)
+                code, roh = d.ruf("/api/css", daten=".dienst-neu { position: absolute; top: 3px; }", kopf=css_kopf)
+                pruefe("Pixelposition: abgelehnt", json.loads(roh)["ok"], False)
+                pruefe("... und eigen.css unveraendert",
+                       io.open(eigen, encoding="utf-8", newline="").read() if os.path.isfile(eigen) else None,
+                       eigen_vorher)
+                code, roh = d.ruf("/api/css", daten=".dienst-neu { display: grid; gap: 7px; }", kopf=css_kopf)
+                pruefe("gute Klasse: angehaengt", (code, json.loads(roh)), (200, {"ok": True}))
+                nachher = io.open(eigen, encoding="utf-8", newline="").read()
+                pruefe("... die alte eigen.css steht Byte fuer Byte vorn",
+                       nachher.startswith((eigen_vorher or "").rstrip("\n")) and
+                       nachher.endswith(".dienst-neu { display: grid; gap: 7px; }\n"), True)
+                css_alt = [n for n in os.listdir(os.path.join(ablage, ".slidewright", "verlauf")) if n.endswith("-css.css")]
+                pruefe("... der alte Stand liegt im Verlauf",
+                       [io.open(os.path.join(ablage, ".slidewright", "verlauf", n), encoding="utf-8",
+                                newline="").read() for n in css_alt], [eigen_vorher or ""])
+                pruefe("noch einmal mit der alten Basis: 409",
+                       d.ruf("/api/css", daten=".dienst-zwei { gap: 1px; }", kopf=css_kopf)[0], 409)
+                code, roh = d.ruf("/api/css", daten=".dienst-neu { gap: 2px; }",
+                                  kopf={"X-Basis": json.loads(d.ruf("/api/css")[1])["summe"]})
+                pruefe("dieselbe Klasse ein zweites Mal: jetzt bekannt, abgelehnt", json.loads(roh)["ok"], False)
+                for n in css_alt:
+                    os.remove(os.path.join(ablage, ".slidewright", "verlauf", n))
+            finally:
+                if eigen_vorher is None:
+                    if os.path.isfile(eigen):
+                        os.remove(eigen)
+                else:
+                    io.open(eigen, "w", encoding="utf-8", newline="").write(eigen_vorher)
             geheim = os.path.join(profil, "geheim.schluessel")
             io.open(geheim, "w", encoding="utf-8").write("sk-ant-api03-GEHEIM-hardlink")
             try:

@@ -72,10 +72,10 @@ class Welt:
     def text(self):
         return io.open(self.quelle, encoding="utf-8", newline="").read()
 
-    def antworten(self, satz, folie, art=None):
+    def antworten(self, satz, folie, art=None, css=None):
         with io.open(self.antwort, "w", encoding="utf-8") as f:
-            json.dump(dict({"antwort": satz, "folie": folie}, **({"art": art} if art else {})), f,
-                      ensure_ascii=False)
+            json.dump(dict({"antwort": satz, "folie": folie}, **({"art": art} if art else {}),
+                           **({"css": css} if css is not None else {})), f, ensure_ascii=False)
 
     def weg(self):
         shutil.rmtree(self.ordner, ignore_errors=True)
@@ -1169,6 +1169,46 @@ def main():
             k = chat_vorschlag("Füge etwas ein")
             pruefe("einfuegen ohne Objekt: abgelehnt mit Grund, kein Knopf",
                    "fehlt das Objekt" in b.js(k + ".textContent") and not b.js("!!" + k + ".querySelector('.knoepfe .speichern')"))
+            welt.antworten("Fertig.", "", "nichts")
+
+            print("== Neue Klassen in eigen.css, mit der Folie (28. November 2026)")
+            eigen = os.path.join(welt.vortrag, "eigen.css")
+            eigen0 = io.open(eigen, encoding="utf-8", newline="").read()
+            text0 = io.open(quelle, encoding="utf-8", newline="").read()
+            b.js("document.querySelectorAll('#folienliste li')[1].click()")
+            b.ruhe(0.5)
+            alt2 = stand_obj()
+            neu2 = alt2.replace("titel:", "kicker: '<span class=\\\"probe-raster\\\">R</span>',\n    titel:", 1)
+            welt.antworten("Mit eigenem Raster.", neu2, "aendern", ".karte { gap: 1px; }")
+            k = chat_vorschlag("Ordne es in einem eigenen Raster an")
+            pruefe("eine bestehende Klasse aendern: abgelehnt mit Grund, kein Knopf",
+                   "neue Klasse" in b.js(k + ".textContent") and not b.js("!!" + k + ".querySelector('.knoepfe .speichern')"),
+                   b.js(k + ".textContent")[:300])
+            welt.antworten("Mit eigenem Raster.", neu2, "aendern", ".probe-raster { display: grid; gap: 31px; }")
+            k = chat_vorschlag("Ordne es in einem eigenen Raster an")
+            mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("die jetzige eigen.css ging als Material mit",
+                   bool(re.search(r"<eigencss-\w+>", mit["messages"][0]["content"])) and
+                   "im Feld `css`" in mit["system"][0]["text"])
+            pruefe("die Karte zeigt den Anhang an eigen.css, nur Plus",
+                   "eigen.css" in b.js(k + ".querySelector('.kidiffkopf').textContent") and
+                   b.js(k + ".querySelectorAll('.kidiff')[1].textContent").find(".probe-raster") >= 0)
+            pruefe("... Probelauf ohne Fehler", "ohne Fehler" in b.js(k + ".querySelector('.befund').textContent"),
+                   b.js(k + ".querySelector('.befund').textContent"))
+            pruefe("vor dem Klick: beide Dateien unveraendert",
+                   io.open(eigen, encoding="utf-8", newline="").read() == eigen0 and
+                   io.open(quelle, encoding="utf-8", newline="").read() == text0)
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("%s.querySelector('.erledigt') !== null" % k, 15)
+            b.ruhe(1)
+            pruefe("uebernommen: eigen.css bekam genau die Klasse angehaengt",
+                   io.open(eigen, encoding="utf-8", newline="").read(),
+                   eigen0.rstrip("\n") + "\n\n.probe-raster { display: grid; gap: 31px; }\n")
+            pruefe("... und folien.js die Folie", "probe-raster" in io.open(quelle, encoding="utf-8", newline="").read())
+            pruefe("... der alte Stand von eigen.css liegt im Verlauf",
+                   any(n.endswith("-css.css") for n in os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))))
+            # Zurueck fuer die folgenden Faelle
+            io.open(eigen, "w", encoding="utf-8", newline="").write(eigen0)
             welt.antworten("Fertig.", "", "nichts")
 
             print("== Der Weg zum Modell")

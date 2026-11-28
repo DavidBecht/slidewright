@@ -400,6 +400,25 @@ def main():
         pruefe("darueber", W.unterhalb(os.path.dirname(profil), profil), False)
         W.PROJEKT = None
 
+        print("== Neue Klassen in eigen.css: dieselben Faelle wie test.html (28. November 2026)")
+        import css_regeln as C
+        roh = io.open(os.path.join(os.path.dirname(os.path.dirname(HIER)), "werkstatt", "test", "css_faelle.js"),
+                      encoding="utf-8").read()
+        faelle = json.loads(roh[roh.index("= [") + 2:roh.rindex("]") + 1])
+        bekannt = {"buehnenbild", "karte", "spalten"}
+        falsch = []
+        for f in faelle:
+            m = C.pruefen(f["css"], bekannt)
+            if (f.get("ok") and m) or (not f.get("ok") and not any(f["meldet"] in x for x in m)):
+                falsch.append((f["css"][:50], m))
+        pruefe("alle %d Faelle wie in der Oberflaeche" % len(faelle), falsch, [])
+        pruefe("anhaengen: alt, Leerzeile, neu", C.anhaengen(".a { }\n\n\n", " .b { } "), ".a { }\n\n.b { }\n")
+        pruefe("anhaengen an Leeres: nur neu", C.anhaengen("", ".b { }"), ".b { }\n")
+        pruefe("Steuerzeichen: abgelehnt", bool(C.pruefen(".neu { gap: 1px;" + chr(0x202E) + " }", set())), True)
+        pruefe("bekannt: stil.css und Bauteile der Werkstatt",
+               {"buehnenbild", "bauteil"} <= W.css_bekannt(""), True)
+        pruefe("... und die eigen.css", "folie9-x" in W.css_bekannt(".folie9-x { gap: 1px }"), True)
+
         print("== Ausprobieren: Rahmen, Befund, Grenze (28. November 2026)")
         M = W.PROBE_MARKE
         halt = threading.Event()
@@ -423,7 +442,7 @@ def main():
             pr = W.probierer("kenn", "folien.push(" + M + ");", 1, ereignisse.append, halt)
             text, bild = pr({"folie": "{ titel: 'Probe' }"})
             pruefe("der Entwurf steht an der Marke, die Probe gehoert zum Vortrag",
-                   gesehen[0], (("kenn", "folien.push({ titel: 'Probe' });"), 1))
+                   gesehen[0], (("kenn", "folien.push({ titel: 'Probe' });", None), 1))
             pruefe("... und ist danach weg", any(v and v[0] == "kenn" for v in W.PROBEN.values()), False)
             pruefe("der Befund: Fehler, Ueberstand, Ragen - Zahlen als Zahlen, Unsinn faellt weg",
                    ("wirft: ReferenceError" in text, "12 px unten" in text, "3 px in Titel" in text,

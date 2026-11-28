@@ -1666,3 +1666,6 @@ body.ziehenquer iframe { pointer-events: none; }
              font-size: 13px; color: var(--tinte); max-width: calc(100% - 40px); }
 #ziehfrage[hidden] { display: none; }
 #ziehtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Der Diff der neuen Klassen in eigen.css - eine Zeile Kopf darueber */
+.kidiffkopf { margin: 8px 0 2px; font-family: var(--fest); font-size: 11.5px; color: var(--leise); }
