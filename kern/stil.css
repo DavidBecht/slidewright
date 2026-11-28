@@ -866,6 +866,14 @@ body.nacht-chrome.wahlmodus .sw-ueber {
 /* SVG-Teile tragen kein background, dafuer faellt der Umriss staerker aus */
 body.wahlmodus svg .sw-ueber, body.wahlmodus .sw-ueber svg { background: none; }
 
+/* Beim Ziehen: ein Strich, wo das Element landet - oben/unten, bei
+   schmalen Nachbarn (Spalten) links/rechts. Ein Schatten verschiebt nichts. */
+body.wahlmodus .sw-ziel-vor { box-shadow: 0 -4px 0 0 var(--primaer); }
+body.wahlmodus .sw-ziel-nach { box-shadow: 0 4px 0 0 var(--primaer); }
+body.wahlmodus .sw-quer.sw-ziel-vor { box-shadow: -4px 0 0 0 var(--primaer); }
+body.wahlmodus .sw-quer.sw-ziel-nach { box-shadow: 4px 0 0 0 var(--primaer); }
+body.sw-zieht, body.sw-zieht * { cursor: grabbing !important; user-select: none; }
+
 /* ------------------------------------------------------------------ Druck */
 
 @media print {

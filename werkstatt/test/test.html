@@ -779,6 +779,93 @@
       FQ.loeschen("folien.push({ titel: 'A' }); /* x\n*/\nfolien.push({ titel: 'B' });\n", 0); });
   }
 
+  function elementFaelle() {
+    zeilen.push('');
+    zeilen.push('== Elemente entfernen und verschieben (28. November 2026)');
+    var mk = function (inhalt) {
+      return "(function () {\n  var folien = [];\n  folien.push({ titel: 'A', inhalt: 'a' });\n" +
+        "  folien.push({\n    titel: 'B',\n    inhalt: " + inhalt + ",\n    notizen: 'n'\n  });\n" +
+        "  folien.push({ titel: 'C', inhalt: '<p>Eins</p>' });\n  window.FOLIEN = folien;\n})();\n";
+    };
+    var m = function (tag, text, index, anzahl) { return { tag: tag, text: text, index: index || 0, anzahl: anzahl || 1 }; };
+    // Der Wert von inhalt der Folie B, ohne die Anfuehrungszeichen - inhalt ist
+    // kein Textfeld von FQ.lesen
+    var inhalt = function (q) {
+      var marke = "titel: 'B',\n    inhalt: ";
+      var a = q.indexOf(marke) + marke.length;
+      return q.slice(a + 1, q.indexOf(',\n    notizen', a) - 1);
+    };
+    var vorher, nachher;
+
+    // Eine Zeichenkette mit mehreren Elementen
+    vorher = mk("'<ul><li>Eins</li><li>Zwei</li><li>Drei</li></ul>'");
+    nachher = FQ.elementEntfernen(vorher, 1, m('li', 'Zwei'));
+    pruefe('in einer Zeichenkette: nur das Element faellt weg', inhalt(nachher) === '<ul><li>Eins</li><li>Drei</li></ul>',
+           inhalt(nachher));
+    pruefe('... die anderen Folien bleiben Byte fuer Byte', nachher.indexOf("folien.push({ titel: 'C', inhalt: '<p>Eins</p>' });") > 0);
+    nachher = FQ.elementVerschieben(vorher, 1, m('li', 'Drei'), m('li', 'Eins'), 'davor');
+    pruefe('verschieben in einer Zeichenkette', inhalt(nachher) === '<ul><li>Drei</li><li>Eins</li><li>Zwei</li></ul>',
+           inhalt(nachher));
+    nachher = FQ.elementVerschieben(vorher, 1, m('li', 'Eins'), m('li', 'Drei'), 'danach');
+    pruefe('... auch nach hinten', inhalt(nachher) === '<ul><li>Zwei</li><li>Drei</li><li>Eins</li></ul>', inhalt(nachher));
+    // Die einzige Zeichenkette ganz leer: '' bleibt stehen
+    nachher = FQ.elementEntfernen(mk("'<p>Allein</p>'"), 1, m('p', 'Allein'));
+    pruefe('die einzige Zeichenkette ganz leer: es bleibt ein leeres', /inhalt: '',/.test(nachher), nachher);
+    // Doppelte Anfuehrungszeichen, Escapes, Entitaeten
+    nachher = FQ.elementEntfernen(mk('"<p class=\\"a\\">Hans\' Hut &amp; Stock</p><p>Rest</p>"'), 1, m('p', "Hans' Hut & Stock"));
+    pruefe('doppelte Anfuehrungszeichen, \\" und &amp;', /inhalt: "<p>Rest<\/p>"/.test(nachher), nachher);
+    nachher = FQ.elementEntfernen(mk("'<p>Zeile\\\\nzwei</p><p>x\\u00e4</p>'"), 1, m('p', 'xä'));
+    pruefe('\\u-Escape wird gelesen, der Rest bleibt wie geschrieben', /inhalt: '<p>Zeile\\\\nzwei<\/p>',/.test(nachher), nachher);
+    // Leere Elemente, selbstschliessend, Kommentare
+    nachher = FQ.elementEntfernen(mk("'<p>a<br>b</p><!-- <p>alt</p> --><img src=\"x.svg\"><svg><circle r=\"3\"/></svg>'"), 1,
+                                  m('img', ''));
+    pruefe('ein leeres Element (img) und ein Kommentar daneben',
+           inhalt(nachher) === '<p>a<br>b</p><!-- <p>alt</p> --><svg><circle r="3"/></svg>', inhalt(nachher));
+    pruefe('... was im Kommentar steht, ist kein Element', FQ.elementGrund(mk("'<!-- <p>alt</p> --><p>neu</p>'"), 1, m('p', 'alt')) !== null);
+    nachher = FQ.elementEntfernen(mk("'<svg><circle r=\"3\"/><rect/></svg>'"), 1, m('rect', ''));
+    pruefe('selbstschliessend im SVG', inhalt(nachher) === '<svg><circle r="3"/></svg>', inhalt(nachher));
+    // Verschachtelt, gleicher Tag
+    nachher = FQ.elementEntfernen(mk("'<div><div>innen</div>aussen</div>'"), 1, m('div', 'innen'));
+    pruefe('verschachtelt, gleicher Tag: das innere', inhalt(nachher) === '<div>aussen</div>', inhalt(nachher));
+    // Gleich mehrfach: nur mit stimmender Zahl
+    vorher = mk("'<p>Gleich</p><p>Gleich</p>'");
+    nachher = FQ.elementEntfernen(vorher, 1, m('p', 'Gleich', 1, 2));
+    pruefe('zweimal gleich, Zahl stimmt: das zweite', inhalt(nachher) === '<p>Gleich</p>', inhalt(nachher));
+    pruefe('... Zahl stimmt nicht (eines entsteht im Code): abgelehnt',
+           /mehrfach/.test(FQ.elementGrund(vorher, 1, m('p', 'Gleich', 0, 3))));
+    // Ueber Code hinweg: nicht greifbar - die Teile davor und danach schon
+    vorher = mk("'<div class=\"k\">' + H.kasten() + '</div><p>Danach</p>'");
+    pruefe('ein Element, das ueber Code reicht, ist nicht greifbar', /Code/.test(FQ.elementGrund(vorher, 1, m('div', ''))));
+    pruefe('... was ganz in einer Kette steht, schon', FQ.elementGrund(vorher, 1, m('p', 'Danach')) === null);
+    pruefe('Schablone mit ${}: nicht greifbar', FQ.elementGrund(mk('`<p>${x}</p><p>fest</p>`'), 1, m('p', 'fest')) !== null);
+    pruefe('Schablone ohne ${}: greifbar', FQ.elementGrund(mk('`<p>fest</p>`'), 1, m('p', 'fest')) === null);
+    // Ueber mehrere Zeichenketten: ganze Zeilen fallen weg, Einrueckung bleibt
+    vorher = mk("'<ul>' +\n      '<li>A</li>' +\n      '<li>B</li>' +\n    '</ul>'");
+    nachher = FQ.elementEntfernen(vorher, 1, m('li', 'A'));
+    pruefe('eine ganze Zeile weg, samt +', nachher.indexOf("inhalt: '<ul>' +\n      '<li>B</li>' +\n    '</ul>',") > 0, nachher);
+    nachher = FQ.elementVerschieben(vorher, 1, m('li', 'A'), m('li', 'B'), 'danach');
+    pruefe('verschieben ueber Zeilen: eigene Zeile, gleiche Einrueckung',
+           nachher.indexOf("inhalt: '<ul>' +\n      '<li>B</li>' +\n      '<li>A</li>' +\n    '</ul>',") > 0, nachher);
+    nachher = FQ.elementEntfernen(vorher, 1, m('ul', 'AB'));
+    pruefe('alle Zeichenketten der Kette leer: eine leere bleibt', /inhalt: '',/.test(nachher), nachher);
+    nachher = FQ.elementVerschieben(mk("'<p>Ende</p><p>X</p>' +\n      '<p>Letzte</p>'"), 1, m('p', 'X'), m('p', 'Letzte'), 'danach');
+    pruefe('hinter die letzte Zeichenkette: neue Zeile mit +',
+           nachher.indexOf("'<p>Ende</p>' +\n      '<p>Letzte</p>' +\n      '<p>X</p>',") > 0, nachher);
+    // Was nicht geht, wirft mit Satz
+    wirft('in sich selbst verschieben', function () {
+      FQ.elementVerschieben(mk("'<ul><li>A</li></ul>'"), 1, m('ul', 'A'), m('li', 'A'), 'danach'); });
+    wirft('ein Element, das es nicht gibt', function () { FQ.elementEntfernen(mk("'<p>A</p>'"), 1, m('p', 'B')); });
+    wirft('eine Folie, die es nicht gibt', function () { FQ.elementEntfernen(mk("'<p>A</p>'"), 7, m('p', 'A')); });
+    pruefe('ohne Merkmal: nicht greifbar', FQ.elementGrund(mk("'<p>A</p>'"), 1, null) !== null);
+    // Text ausserhalb von Tags mit < (a < b): bricht nichts
+    nachher = FQ.elementEntfernen(mk("'<p>a &lt; b</p><p>weg</p>'"), 1, m('p', 'weg'));
+    pruefe('&lt; im Text stoert nicht', inhalt(nachher) === '<p>a &lt; b</p>', inhalt(nachher));
+    // Ein Anfuehrungszeichen im verschobenen Element, in eine andere Art Zeichenkette
+    nachher = FQ.elementVerschieben(mk("'<p>Hans\\' Hut</p>' +\n      \"<p>Ziel</p>\""), 1, m('p', "Hans' Hut"), m('p', 'Ziel'), 'danach');
+    pruefe('verschoben in eine Zeichenkette mit anderen Anfuehrungszeichen: richtig maskiert',
+           nachher.indexOf("\"<p>Ziel</p>\" +\n      \"<p>Hans' Hut</p>\"") > 0 && FQ.pruefen(nachher, 3).gut, nachher);
+  }
+
   function kiFaelle() {
     zeilen.push('');
     zeilen.push('== KI: Anfrage bauen und Antwort pruefen');
@@ -1343,6 +1430,7 @@
     textFaelle();
     umbruchFaelle();
     markdownFaelle();
+    elementFaelle();
     kiFaelle();
     bauFaelle();
     einfuegenFaelle();

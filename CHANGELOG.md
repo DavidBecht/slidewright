@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Neu: Elemente entfernen und verschieben
+
+An einem gewählten Element stehen jetzt *↑*, *↓* und *Entfernen*. Im
+Wahlmodus lässt sich das gewählte Element auch ziehen — vor oder hinter
+ein anderes, auch in die andere Spalte; ein Strich zeigt, wo es landet.
+Geändert wird die Reihenfolge im Quelltext, nicht eine Position auf der
+Folie. Was im Code entsteht (Bauteile, Helfer), geht über den Chat.
+Ältere Vorträge bekommen das über „kern/ aktualisieren“.
+
 ### Geändert: Das Modell sieht die Nachbarfolien
 
 Bei einer Änderung an einer Folie bekommt das Modell jetzt auch die

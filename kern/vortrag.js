@@ -493,6 +493,44 @@
    * einzelnen Stuecke aber sehr wohl. Die Werkstatt sucht sich daraus
    * das laengste, das eindeutig ist.
    */
+  function textVon(el) {
+    return (el && el.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  /** Woran die Werkstatt ein Element im Quelltext wiederfindet (28.
+      November 2026: Entfernen, Verschieben): Tag, Text, und unter den
+      gleichen das wievielte - und ob es ein Feld der Folie ist (Kicker,
+      Titel, Lead, Fusszeile stehen nicht als HTML im Quelltext). */
+  function merkmalVon(el) {
+    var s = el && el.closest && el.closest('.folie');
+    if (!s) return null;
+    var tag = el.tagName.toLowerCase();
+    var text = textVon(el);
+    var gleiche = Array.prototype.filter.call(s.querySelectorAll(tag), function (x) {
+      return textVon(x) === text;
+    });
+    var feld = null;
+    if (el.parentElement === s) {
+      var f = folien[knoten.indexOf(s)] || {};
+      var art = el.matches('p.kicker') ? 'kicker' : el.matches('h1') ? 'titel' :
+                el.matches('p.lead') ? 'lead' : el.matches('p.fuss') ? 'fuss' : null;
+      var wert = art && typeof f[art] === 'string'
+        ? f[art].replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+        : null;
+      if (art && wert === text) feld = art;
+    }
+    return { tag: tag, text: text.slice(0, 20000), index: gleiche.indexOf(el), anzahl: gleiche.length, feld: feld };
+  }
+
+  /** Das Element davor bzw. danach - fuer „eine Stelle nach vorn/hinten“. */
+  function nachbarVon(el, richtung) {
+    var n = el;
+    while ((n = richtung < 0 ? n.previousElementSibling : n.nextElementSibling)) {
+      if (!n.matches('.bt-marke, script, style, template') && n.getClientRects().length) return n;
+    }
+    return null;
+  }
+
   function beschreibe(el) {
     var texte = [];
     var laeufer = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
@@ -515,9 +553,64 @@
       stuecke: stuecke,
       html: (el.innerHTML || '').slice(0, 4000),
       schrittAb: el.hasAttribute && el.hasAttribute('data-ab')
-        ? parseInt(el.getAttribute('data-ab'), 10) : null
+        ? parseInt(el.getAttribute('data-ab'), 10) : null,
+      merkmal: merkmalVon(el),
+      vorher: nachbarVon(el, -1) ? merkmalVon(nachbarVon(el, -1)) : null,
+      nachher: nachbarVon(el, 1) ? merkmalVon(nachbarVon(el, 1)) : null
     };
   }
+
+  /* Ziehen (28. November 2026): Im Wahlmodus laesst sich das gewaehlte
+     Element vor oder hinter ein anderes ziehen. Kein freies Positionieren
+     (Regel 4) - die Werkstatt aendert nur die Reihenfolge im Quelltext. Ein
+     Strich zeigt, wo es landet: oben/unten, bei schmalen Nachbarn (Spalten,
+     Karten nebeneinander) links/rechts. */
+  var zug = null;
+  var klickSchlucken = false;
+
+  function zugZiel(t, e) {
+    if (zug.ziel) zug.ziel.classList.remove('sw-ziel-vor', 'sw-ziel-nach', 'sw-quer');
+    zug.ziel = t;
+    zug.wo = null;
+    if (!t) return;
+    var r = t.getBoundingClientRect();
+    var eltern = t.parentElement && t.parentElement.getBoundingClientRect();
+    var quer = !!eltern && r.width < eltern.width * 0.6;
+    var vor = quer ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
+    zug.wo = vor ? 'davor' : 'danach';
+    t.classList.add(vor ? 'sw-ziel-vor' : 'sw-ziel-nach');
+    if (quer) t.classList.add('sw-quer');
+  }
+
+  document.addEventListener('pointerdown', function (e) {
+    if (!wahlmodus || !gewaehltEl || e.button !== 0 || !gewaehltEl.contains(e.target)) return;
+    zug = { el: gewaehltEl, x: e.clientX, y: e.clientY, aktiv: false, ziel: null, wo: null };
+  }, true);
+
+  document.addEventListener('pointermove', function (e) {
+    if (!zug) return;
+    if (!zug.aktiv) {
+      if (Math.abs(e.clientX - zug.x) + Math.abs(e.clientY - zug.y) < 8) return;
+      zug.aktiv = true;
+      document.body.classList.add('sw-zieht');
+    }
+    e.preventDefault();
+    var t = waehlbaresBei(document.elementFromPoint(e.clientX, e.clientY));
+    if (t && (zug.el.contains(t) || t.contains(zug.el))) t = null;
+    zugZiel(t, e);
+  }, true);
+
+  document.addEventListener('pointerup', function () {
+    if (!zug) return;
+    var z = zug;
+    zug = null;
+    document.body.classList.remove('sw-zieht');
+    if (z.ziel) z.ziel.classList.remove('sw-ziel-vor', 'sw-ziel-nach', 'sw-quer');
+    if (!z.aktiv) return;
+    klickSchlucken = true;                 // der Klick danach waehlt nicht neu
+    if (!z.ziel || !z.wo) return;
+    hinaus({ sw: 'ziehen', folie: jetzt + 1, von: merkmalVon(z.el), nach: merkmalVon(z.ziel), wo: z.wo });
+  }, true);
 
   function zeigerMerken(el) {
     if (el === unterZeiger) return;
@@ -544,6 +637,7 @@
     if (!wahlmodus) return;
     e.preventDefault();
     e.stopPropagation();
+    if (klickSchlucken) { klickSchlucken = false; return; }
     var el = waehlbaresBei(e.target) || e.target;
     var d = beschreibe(el);
     d.sw = 'wahl';

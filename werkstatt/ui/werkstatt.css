@@ -1655,3 +1655,6 @@ body.ziehenquer iframe { pointer-events: none; }
            gap: 6px 14px; font-size: 13px; }
 #sf-text dt { color: var(--leise); font-family: var(--fest); font-size: 11.5px; padding-top: 2px; }
 #sf-text dd { margin: 0; color: var(--tinte-weich); line-height: 1.45; }
+
+/* Entfernen fragt beim ersten Klick nach */
+#b-wahl-weg.sicher { border-color: var(--warn); color: var(--warn); }
