@@ -536,8 +536,13 @@ def runde_starten(daten, kennung):
                         eigen = A.lesen(v["ablage"], "eigen.css", CSS_GROESSE) or ""
                     except Exception:            # noqa: BLE001 - dann eben ohne CSS
                         eigen = None
+                originale = daten.get("probe_originale")
+                if not (isinstance(originale, dict) and len(originale) <= 500 and
+                        all(isinstance(k, str) and isinstance(v, str) for k, v in originale.items()) and
+                        sum(len(v) for v in originale.values()) <= 6_000_000):
+                    originale = None
                 pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
-                               ereignis, r["halt"], eigen)
+                               ereignis, r["halt"], eigen, originale)
                 if pr:
                     mehr["probieren"] = pr
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -682,7 +687,7 @@ def probe_befund(erg, folie):
     return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."
 
 
-def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
+def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None):
     """Das Werkzeug ausprobieren fuer eine Runde - oder None, wenn der
     Rahmen nicht taugt (genau eine Marke, Groessen begrenzt)."""
     if (not isinstance(rahmen, str) or rahmen.count(PROBE_MARKE) != 1 or len(rahmen) > 5_000_000
@@ -701,6 +706,10 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
             return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
                     % grenze), None
         entwurf = eingabe.get("folie")
+        weitere = eingabe.get("weitere") if isinstance(eingabe.get("weitere"), list) else []
+        if (not isinstance(entwurf, str) or not entwurf.strip()) and weitere:
+            # Nur andere Folien geaendert: diese bleibt, wie sie ist
+            entwurf = (originale or {}).get(str(folie))
         if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
             return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
         anhang = eingabe.get("css")
@@ -713,21 +722,48 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
             if fehler:
                 return "Nicht ausprobiert, das CSS geht so nicht: " + " ".join(fehler), None
             css = CSS.anhaengen(eigen, anhang)
+        text = rahmen.replace(PROBE_MARKE, entwurf, 1)
+        # Weitere Folien (28. November 2026): ihr jetziges Objekt kommt von der
+        # Oberflaeche und wird nur ersetzt, wenn es genau einmal dasteht
+        nrs = []
+        if len(weitere) > 8:
+            return "Nicht ausprobiert: hoechstens 8 weitere Folien.", None
+        for w in weitere:
+            n = w.get("nr") if isinstance(w, dict) else None
+            obj = w.get("folie") if isinstance(w, dict) else None
+            if (not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 500 or n == folie or n in nrs
+                    or not isinstance(obj, str) or not obj.strip() or len(obj) > 60000):
+                return "Nicht ausprobiert: weitere braucht je nr (eine andere Folie) und folie.", None
+            orig = (originale or {}).get(str(n))
+            if not isinstance(orig, str) or not orig or text.count(orig) != 1:
+                return "Nicht ausprobiert: Folie %d laesst sich nicht einsetzen." % n, None
+            text = text.replace(orig, obj, 1)
+            nrs.append(n)
         nr = secrets.token_urlsafe(9)
-        PROBEN[nr] = (kennung, rahmen.replace(PROBE_MARKE, entwurf, 1), css)
+        PROBEN[nr] = (kennung, text, css)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
+        saetze, bilder = [], []
         try:
-            erg = P.laufen(PORT, PROJEKT_PRAEFIX + "index.html?probe=" + nr, folie)
+            for n in [folie] + nrs:
+                if halt.is_set():
+                    break
+                erg = P.laufen(PORT, PROJEKT_PRAEFIX + "index.html?probe=" + nr, n)
+                befund = probe_befund(erg, n)
+                ereignis({"art": "ausprobiert", "pfad": "Folie %d" % n, "zeichen": 0, "grund": befund[10:210]})
+                bild = erg.get("bild") or ""
+                bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
+                saetze.append(("Folie %d: " % n if nrs else "") + befund + ("" if bild else " (Kein Bild.)"))
+                if bild:
+                    bilder.append(bild)
         except Exception as e:                  # noqa: BLE001
             return "Nicht ausprobiert: Probelauf nicht moeglich (%s)." % type(e).__name__, None
         finally:
             PROBEN.pop(nr, None)
-        befund = probe_befund(erg, folie)
-        ereignis({"art": "ausprobiert", "pfad": "Folie %d" % folie, "zeichen": 0, "grund": befund[10:210]})
-        bild = erg.get("bild") or ""
-        bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
-        return befund + ("" if bild else " (Kein Bild.)"), bild
+        if not saetze:
+            return "Nicht ausprobiert: angehalten.", None
+        # Ein Bild wie bisher; mehrere als Liste (je Folie, in derselben Reihenfolge)
+        return "\n".join(saetze), (bilder[0] if len(bilder) == 1 and not nrs else bilder or None)
 
     return probieren
 

@@ -113,7 +113,7 @@ class Server:
         with open(stamm + ".tmp", "w", encoding="utf-8") as f:
             # Alles, was das Werkzeug kennt - css fehlte, und das Modell sah
             # seine neuen Klassen auf dem Abo-Weg nie (Vergleich, 28.11.)
-            json.dump({k: argumente.get(k) for k in ("folie", "css") if k in argumente}, f)
+            json.dump({k: argumente.get(k) for k in ("folie", "css", "weitere") if k in argumente}, f)
         os.replace(stamm + ".tmp", stamm + ".anfrage.json")
         ende = time.time() + PROBIEREN_FRIST
         while time.time() < ende:
@@ -121,8 +121,10 @@ class Server:
                 with open(stamm + ".ergebnis.json", encoding="utf-8") as f:
                     e = json.load(f)
                 inhalt = [{"type": "text", "text": str(e.get("text") or "")}]
-                if e.get("bild"):
-                    inhalt.append({"type": "image", "data": e["bild"], "mimeType": "image/png"})
+                bilder = e.get("bild")
+                for eins in (bilder if isinstance(bilder, list) else [bilder] if bilder else []):
+                    if isinstance(eins, str):
+                        inhalt.append({"type": "image", "data": eins, "mimeType": "image/png"})
                 return {"content": inhalt, "isError": str(e.get("text") or "").startswith("Nicht ausprobiert")}
             if self.halt_datei and os.path.exists(self.halt_datei):
                 break

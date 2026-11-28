@@ -1697,6 +1697,31 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   nichts Untergeschobenes) und `pruefe_ki_oberflaeche.py` (ein ganzer
   Lauf: Klicks, Karten, Runden stehen darin — Projektpfad, Token,
   Schlüssel, Wunsch und Folientext nicht).
+- **Mehrere Folien in einer Anfrage** (Nutzer, 28. November 2026: „ich
+  wollte über den Chat mehrere Folien ändern, das hat er nicht
+  zugelassen“). Die Antwort hat `weitere: [{nr, folie}]` (Pflicht, meist
+  leer; höchstens 8, nur mit `aendern` oder `nichts` — einfügen und
+  löschen nur für die aktuelle Folie). Folien, die der Wunsch nennt
+  („Folie 3 …“, „Folien 2, 4 und 6“, „Folie 2-4“, „alle Folien“,
+  `KI.genannteFolien`), gehen ganz mit, als `<weitere-K>` (zusammen
+  höchstens 40 000 Zeichen, sonst steht der Rest in folien.js). Jede
+  weitere Folie geht durch dieselbe Prüfung wie die aktuelle
+  (`antwortPruefenEins`: nur ihr Block ändert sich, Folienzahl, Inhalt);
+  eine neue CSS-Klasse darf in allen geänderten Folien stehen, in keiner
+  anderen. Die Karte heißt „Vorschlag für die Folien 2, 3, 5“, der Diff
+  hat einen Kopf je Folie, der Probelauf misst alle und zeigt je Folie ein
+  Bild. *ausprobieren* kennt `weitere` ebenso: Die Oberfläche schickt das
+  jetzige Objekt jeder Folie mit (`probe_originale`), das Gehäuse setzt
+  einen Entwurf nur ein, wo das Original genau einmal steht, und gibt je
+  Folie Befund und Bild zurück. Die Werkzeugbeschreibung nannte noch
+  „höchstens 3 Mal“ — deshalb hörte das Modell trotz Einstellung bei drei
+  auf; sie nennt jetzt keine Zahl mehr.
+- **Gezogen wird am Rand** (Nutzer, 28. November 2026): Zeigt die Maus im
+  Wahlmodus auf den Rand des gewählten Elements (9 px innen und außen),
+  leuchtet er (`sw-griff`) und der Zeiger wird `move`; nur von dort aus
+  lässt es sich ziehen. ↑/↓ an der Auswahl verschieben eine Stelle in der
+  Reihenfolge des Aufbaus (Tooltip sagt das). Ältere Vorträge bekommen es
+  über „kern/ aktualisieren“.
 - **Das Modell darf neue Klassen an `eigen.css` hängen** (Nutzer, 28.
   November 2026, nach dem Vergleich mit Claude Code: dort löste eine
   eigene Spaltenaufteilung, was Slidewright mit kleinerer Schrift löste).

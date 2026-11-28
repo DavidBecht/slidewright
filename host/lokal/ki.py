@@ -202,9 +202,9 @@ def anfragen(system, nachricht, schema, client=None, projekt=None, ereignis=None
                     raise KiFehler("Angehalten.", "angehalten")
                 text, bild = probieren(b.input if isinstance(b.input, dict) else {})
                 inhalt = [{"type": "text", "text": text}]
-                if bild:
+                for eins in (bild if isinstance(bild, list) else [bild] if bild else []):
                     inhalt.append({"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                                               "data": bild}})
+                                                               "data": eins}})
                 ergebnisse.append({"type": "tool_result", "tool_use_id": b.id, "content": inhalt,
                                    "is_error": text.startswith("Nicht ausprobiert")})
                 continue

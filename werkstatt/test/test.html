@@ -780,6 +780,66 @@
       FQ.loeschen("folien.push({ titel: 'A' }); /* x\n*/\nfolien.push({ titel: 'B' });\n", 0); });
   }
 
+  function mehrereFaelle() {
+    zeilen.push('');
+    zeilen.push('== Mehrere Folien in einer Anfrage (28. November 2026)');
+    var g = KI.genannteFolien;
+    pruefe('„folie 3 … folie 2 … folie 5“ (aktuell 5): 2 und 3',
+           g('folie 3 der text steht übereinander. folie 2 mach ein property dazu folie 5 neues mitglied', 9, 4).join() === '1,2');
+    pruefe('„Folien 2, 4 und 6“', g('Folien 2, 4 und 6 kürzer', 9, 0).join() === '1,3,5');
+    pruefe('„Folie 2-4“ und „Folien 6 bis 7“', g('Folie 2-4 und Folien 6 bis 7', 9, 0).join() === '1,2,3,5,6');
+    pruefe('„alle Folien“: alle außer der aktuellen', g('prüfe nochmals alle folien', 4, 1).join() === '0,2,3');
+    pruefe('Nummern über der Zahl der Folien fallen weg', g('Folie 12 und Folie 3', 5, 0).join() === '2');
+    pruefe('ohne Nennung: keine', g('mach den Titel kürzer', 9, 0).length === 0);
+    pruefe('„Folie 0“ und Unsinn: keine', g('Folie 0, Folie -2, Folie x', 9, 0).length === 0);
+
+    var quelle = "(function () {\n  var folien = [];\n" +
+      [1, 2, 3].map(function (n) { return "  folien.push({\n    titel: 'T" + n + "'\n  });\n"; }).join('') +
+      "  window.FOLIEN = folien;\n})();\n";
+    var lage = { quelltext: quelle, folieNr: 0, wunsch: 'x', helfer: [], bilder: [], cssKlassen: [] };
+    var ant = function (art, folie, weitere, css) {
+      return KI.antwortPruefen({ antwort: 'ok', art: art, folie: folie, css: css || '', weitere: weitere }, lage);
+    };
+    var r = ant('aendern', "{\n    titel: 'Neu1'\n  }", [{ nr: 3, folie: "{\n    titel: 'Neu3'\n  }" }]);
+    pruefe('aendern + weitere: beide im neuen Text, Folie 2 unberührt',
+           !r.fehler && /Neu1/.test(r.neuText) && /Neu3/.test(r.neuText) && /T2/.test(r.neuText) &&
+           !/'T1'|'T3'/.test(r.neuText), r.fehler);
+    pruefe('... folien = [0, 2], Diff mit Kopf je Folie',
+           r.folien && r.folien.join() === '0,2' &&
+           r.diff.filter(function (z) { return z.art === '@'; }).map(function (z) { return z.text; }).join() === 'Folie 1,Folie 3');
+    pruefe('... außerhalb der Folienblöcke byte-gleich',
+           r.neuText.replace(/titel: '[^']*'/g, '') === quelle.replace(/titel: '[^']*'/g, ''));
+    r = ant('nichts', '', [{ nr: 2, folie: "{\n    titel: 'Nur2'\n  }" }]);
+    pruefe('nichts + weitere: nur die andere Folie, Vorschlag für Folie 2',
+           !r.fehler && r.aendert && r.folien.join() === '1' && /Nur2/.test(r.neuText) && /'T1'/.test(r.neuText), r.fehler);
+    pruefe('weitere mit dieser Folie: abgelehnt', /ins Feld folie/.test(ant('nichts', '', [{ nr: 1, folie: '{ titel: 1 }' }]).fehler || ''));
+    pruefe('weitere doppelt: abgelehnt', /zweimal/.test(ant('nichts', '', [{ nr: 2, folie: "{ titel: 'a' }" },
+                                                                        { nr: 2, folie: "{ titel: 'b' }" }]).fehler || ''));
+    pruefe('weitere: Folie 9 gibt es nicht', /gibt es nicht/.test(ant('nichts', '', [{ nr: 9, folie: '{}' }]).fehler || ''));
+    pruefe('weitere: nr als Text: abgelehnt', /gibt es nicht/.test(ant('nichts', '', [{ nr: '2', folie: '{}' }]).fehler || ''));
+    pruefe('weitere mit einfuegen: abgelehnt', /nur mit aendern/.test(ant('einfuegen', '{}', [{ nr: 2, folie: '{}' }]).fehler || ''));
+    pruefe('weitere ohne Objekt: abgelehnt', /fehlt das Objekt/.test(ant('nichts', '', [{ nr: 2, folie: ' ' }]).fehler || ''));
+    pruefe('weitere, das aus dem Block ausbricht: abgelehnt mit Nummer',
+           /^Folie 2: /.test(ant('nichts', '', [{ nr: 2, folie: "{ titel: 'x' }), fetch('/x'), ({" }]).fehler || ''));
+    var neun = []; for (var i = 2; i <= 3; i++) neun.push({ nr: i, folie: "{ titel: 'x' }" });
+    pruefe('mehr als WEITERE_MAX: abgelehnt', /Höchstens/.test(ant('nichts', '', new Array(KI.WEITERE_MAX + 1).fill(neun[0])).fehler || ''));
+    r = ant('aendern', "{\n    titel: '<p class=\"t-raster\">1</p>'\n  }",
+            [{ nr: 3, folie: "{\n    titel: '<p class=\"t-raster\">3</p>'\n  }" }], '.t-raster { gap: 2px }');
+    pruefe('CSS: eine neue Klasse in beiden geänderten Folien geht', !r.fehler && r.css, r.fehler);
+    r = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: "{\n    titel: '<p class=\"t-zwei\">1</p>'\n  }", css: '.t-zwei { gap: 2px }',
+                            weitere: [{ nr: 3, folie: "{\n    titel: 'x'\n  }" }] },
+                          Object.assign({}, lage, { quelltext: quelle.replace("'T2'", "'<b class=\"t-zwei\">'") }));
+    pruefe('... aber nicht, wenn eine ungeänderte Folie sie schon benutzt', /andere[nr]? Folie/.test(r.fehler || ''), r.fehler);
+    var a = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Folie 3 kürzer', anleitung: '', helfer: [], bilder: [],
+                              vortrag: 'v', kennung: 'ww', probieren: true });
+    pruefe('genannte Folien gehen ganz mit, als eigener Teil',
+           /<weitere-ww>\n\/\/ Folie 3\n\s*folien\.push\(\{\n    titel: 'T3'/.test(a.nachricht) &&
+           a.teile.some(function (x) { return x.was === 'Genannte Folien (3)'; }));
+    pruefe('... und der Prompt erlaubt sie über weitere', /über `weitere` mit/.test(a.system));
+    pruefe('fürs Ausprobieren: das jetzige Objekt jeder Folie',
+           a.probeOriginale && a.probeOriginale['3'] === "{\n    titel: 'T3'\n  }" && Object.keys(a.probeOriginale).length === 3);
+  }
+
   function cssFaelle() {
     zeilen.push('');
     zeilen.push('== Neue Klassen in eigen.css (28. November 2026)');
@@ -973,7 +1033,7 @@
            a.nachricht.split("inhalt: '<p>Hallo").length === 2, nb);
     pruefe('Nachbarn stehen vor der Folie', a.nachricht.indexOf('<nachbarn-kk>') < a.nachricht.indexOf('<folie-kk'));
     pruefe('System: Nachbarn sind Vorbild, geaendert wird nur <folie>',
-           /<nachbarn-K> zeigt die Folien davor und danach/.test(a.system) && /Ändern darfst du nur/.test(a.system));
+           /<nachbarn-K> zeigt die Folien davor und danach/.test(a.system) && /Ändern darfst du die Folie aus <folie-K> und - über `weitere` -/.test(a.system));
     pruefe('Gliederung markiert die Folie', /2\. Zweite\s+<- diese/.test(a.nachricht), a.nachricht);
     pruefe('Dateikopf ist dabei', a.nachricht.indexOf('var TEILE = 1') >= 0);
     pruefe('Auswahl ist dabei', a.nachricht.indexOf('Element: p.lead') >= 0);
@@ -1036,8 +1096,8 @@
     var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
     pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
     o.kennung = 'kk';
-    pruefe('Schema ist strikt, mit art (6c) und css', a.schema.additionalProperties === false &&
-           a.schema.required.join() === 'antwort,art,folie,css' &&
+    pruefe('Schema ist strikt, mit art (6c), css und weitere', a.schema.additionalProperties === false &&
+           a.schema.required.join() === 'antwort,art,folie,css,weitere' &&
            a.schema.properties.art.enum.join() === 'aendern,einfuegen,loeschen,nichts');
     pruefe('der Prompt nennt die Arten', /`einfuegen` \(eine neue/.test(a.system) && /`loeschen` \(diese Folie/.test(a.system));
 
@@ -1517,6 +1577,7 @@
     umbruchFaelle();
     markdownFaelle();
     cssFaelle();
+    mehrereFaelle();
     elementFaelle();
     kiFaelle();
     bauFaelle();

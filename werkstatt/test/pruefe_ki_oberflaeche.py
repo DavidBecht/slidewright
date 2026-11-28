@@ -72,10 +72,11 @@ class Welt:
     def text(self):
         return io.open(self.quelle, encoding="utf-8", newline="").read()
 
-    def antworten(self, satz, folie, art=None, css=None):
+    def antworten(self, satz, folie, art=None, css=None, weitere=None):
         with io.open(self.antwort, "w", encoding="utf-8") as f:
             json.dump(dict({"antwort": satz, "folie": folie}, **({"art": art} if art else {}),
-                           **({"css": css} if css is not None else {})), f, ensure_ascii=False)
+                           **({"css": css} if css is not None else {}),
+                           **({"weitere": weitere} if weitere is not None else {})), f, ensure_ascii=False)
 
     def weg(self):
         shutil.rmtree(self.ordner, ignore_errors=True)
@@ -884,9 +885,10 @@ def main():
             liste = b.js("Array.prototype.map.call(%s.querySelectorAll('.leseliste li'), function (l) {"
                          " return l.textContent; })" % karte)
             pruefe("die Karte nennt das Ausprobieren in der Liste der Runde, mit Befund",
-                   any("ausprobiert" in z and "Folie" in z and "passt" in z for z in liste), liste)
-            pruefe("... und in der Summenzeile", "ausprobiert" in b.js("%s.querySelector('.leseliste summary').textContent"
-                                                                      % karte))
+                   any("auf der Bühne angesehen" in z and "Folie" in z and "passt" in z for z in liste), liste)
+            summe = b.js("%s.querySelector('.leseliste summary').textContent" % karte)
+            pruefe("... und in der Summenzeile, in Worten (28.11.: „was bedeutet 2× ausprobiert“)",
+                   "Entwurf 1× auf der Bühne angesehen" in summe and "nichts aus dem Projekt gelesen" in summe, summe)
             welt.nachschlagen([])
             b.ruhe(1)
 
@@ -1224,6 +1226,40 @@ def main():
                    any(n.endswith("-css.css") for n in os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf"))))
             # Zurueck fuer die folgenden Faelle
             io.open(eigen, "w", encoding="utf-8", newline="").write(eigen0)
+            welt.antworten("Fertig.", "", "nichts")
+
+            print("== Mehrere Folien in einer Anfrage (28. November 2026)")
+            text0 = io.open(quelle, encoding="utf-8", newline="").read()
+            b.js("document.querySelectorAll('#folienliste li')[4].click()")
+            b.ruhe(0.5)
+            objs = b.js("HOST.lesen().then(function(t){return FQ.bloecke(t).map(function(x){"
+                        "return t.slice(x.objStart,x.objEnde+1);});})")
+            neu5 = objs[4].replace("titel:", "kicker: 'Mehrfach5',\n    titel:", 1)
+            neu2 = objs[1].replace("titel:", "kicker: 'Mehrfach2',\n    titel:", 1)
+            neu3 = objs[2].replace("titel:", "kicker: 'Mehrfach3',\n    titel:", 1)
+            welt.antworten("Drei Folien.", neu5, "aendern", "", [{"nr": 2, "folie": neu2}, {"nr": 3, "folie": neu3}])
+            k = chat_vorschlag("Folie 3 ordnen, Folie 2 ein privates Property, Folie 5 klarer")
+            mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("die genannten Folien 2 und 3 gingen ganz mit",
+                   bool(re.search(r"<weitere-\w+>\n// Folie 2\n", mit["messages"][0]["content"])) and
+                   "// Folie 3\n" in mit["messages"][0]["content"])
+            pruefe("die Karte: Vorschlag für die Folien 2, 3, 5",
+                   b.js(k + ".querySelector('.wer').textContent"), "Vorschlag für die Folien 2, 3, 5")
+            pruefe("... der Diff mit einem Kopf je Folie",
+                   b.js("Array.prototype.map.call(" + k + ".querySelectorAll('.kidiff .stelle'), function (d) {"
+                        " return d.textContent; }).join('|')"), "── Folie 5 ──|── Folie 2 ──|── Folie 3 ──")
+            pruefe("... Probelauf: alle drei passen, drei Bilder",
+                   ("alle 3 Folien" in b.js(k + ".querySelector('.befund').textContent"),
+                    b.warte("%s.querySelectorAll('.probebild img').length === 3" % k, 60) is not False),
+                   (True, True))
+            pruefe("vor dem Klick unveraendert", io.open(quelle, encoding="utf-8", newline="").read(), text0)
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("%s.querySelector('.erledigt') !== null" % k, 15)
+            b.ruhe(1)
+            jetzt = io.open(quelle, encoding="utf-8", newline="").read()
+            pruefe("uebernommen: alle drei Folien geaendert, die anderen nicht",
+                   (jetzt.count("Mehrfach"), jetzt == text0.replace(objs[4], neu5).replace(objs[1], neu2)
+                    .replace(objs[2], neu3)), (3, True))
             welt.antworten("Fertig.", "", "nichts")
 
             print("== Der Weg zum Modell")

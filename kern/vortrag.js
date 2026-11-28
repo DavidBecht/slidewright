@@ -435,9 +435,9 @@
       case 'wahlmodus':
         wahlmodus = !!d.an;
         document.body.classList.toggle('wahlmodus', wahlmodus);
-        if (!wahlmodus) { zeigerMerken(null); gewaehltEl = null; }
+        if (!wahlmodus) { zeigerMerken(null); griffZeigen(false); gewaehltEl = null; }
         break;
-      case 'wahl-weg': gewaehltEl = null; break;
+      case 'wahl-weg': griffZeigen(false); gewaehltEl = null; break;
       case 'waehle':
         gewaehltEl = elementBeiPfad(parseInt(d.folie, 10), d.pfad);
         if (gewaehltEl) lageMelden();
@@ -568,6 +568,26 @@
   var zug = null;
   var klickSchlucken = false;
 
+  /* Gezogen wird am Rand (Nutzer, 28. November 2026): Zeigt die Maus auf den
+     Rand des gewaehlten Elements, leuchtet er auf und der Zeiger wird zum
+     Verschiebe-Symbol - nur von dort aus laesst es sich ziehen. Ein Klick in
+     die Mitte waehlt wie bisher. Der Rand ist RAND Pixel breit, innen und
+     aussen, im Fenster gemessen (die Buehne ist skaliert). */
+  var RAND = 9;
+
+  function amRand(e) {
+    if (!gewaehltEl || !gewaehltEl.isConnected) return false;
+    var r = gewaehltEl.getBoundingClientRect();
+    var x = e.clientX, y = e.clientY;
+    if (x < r.left - RAND || x > r.right + RAND || y < r.top - RAND || y > r.bottom + RAND) return false;
+    return x <= r.left + RAND || x >= r.right - RAND || y <= r.top + RAND || y >= r.bottom - RAND;
+  }
+
+  function griffZeigen(an) {
+    document.body.classList.toggle('sw-rand', !!an);
+    if (gewaehltEl) gewaehltEl.classList.toggle('sw-griff', !!an);
+  }
+
   function zugZiel(t, e) {
     if (zug.ziel) zug.ziel.classList.remove('sw-ziel-vor', 'sw-ziel-nach', 'sw-quer');
     zug.ziel = t;
@@ -584,7 +604,8 @@
 
   document.addEventListener('pointerdown', function (e) {
     klickSchlucken = false;          // ein Loslassen ausserhalb soll keinen spaeteren Klick schlucken
-    if (!wahlmodus || !gewaehltEl || e.button !== 0 || !gewaehltEl.contains(e.target)) return;
+    if (!wahlmodus || !gewaehltEl || e.button !== 0 || !amRand(e)) return;
+    e.preventDefault();                    // keine Textauswahl beim Ziehen
     zug = { el: gewaehltEl, x: e.clientX, y: e.clientY, aktiv: false, ziel: null, wo: null };
   }, true);
 
@@ -606,6 +627,7 @@
     var z = zug;
     zug = null;
     document.body.classList.remove('sw-zieht');
+    griffZeigen(false);
     if (z.ziel) z.ziel.classList.remove('sw-ziel-vor', 'sw-ziel-nach', 'sw-quer');
     if (!z.aktiv) return;
     klickSchlucken = true;                 // der Klick danach waehlt nicht neu
@@ -627,7 +649,11 @@
 
   document.addEventListener('mousemove', function (e) {
     if (!wahlmodus) return;
-    zeigerMerken(waehlbaresBei(e.target));
+    if (zug) return;
+    var rand = amRand(e);
+    griffZeigen(rand);
+    // Auf dem Rand gilt der Zeiger dem gewaehlten Element, nicht dem darunter
+    if (!rand) zeigerMerken(waehlbaresBei(e.target));
   }, true);
 
   document.addEventListener('mouseleave', function () {
@@ -644,6 +670,7 @@
     d.sw = 'wahl';
     d.folie = jetzt + 1;
     d.schritt = schritt;
+    griffZeigen(false);
     gewaehltEl = el;
     d.wahlRahmen = rahmenVon(el);
     d.pfad = pfadVon(el);

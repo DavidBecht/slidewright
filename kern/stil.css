@@ -874,6 +874,16 @@ body.wahlmodus .sw-quer.sw-ziel-vor { box-shadow: -4px 0 0 0 var(--primaer); }
 body.wahlmodus .sw-quer.sw-ziel-nach { box-shadow: 4px 0 0 0 var(--primaer); }
 body.sw-zieht, body.sw-zieht * { cursor: grabbing !important; user-select: none; }
 
+/* Der Rand des gewaehlten Elements ist der Griff zum Verschieben: Er
+   leuchtet, und der Zeiger wird zum Verschiebe-Symbol. */
+body.wahlmodus.sw-rand, body.wahlmodus.sw-rand * { cursor: move !important; }
+body.wahlmodus .sw-griff {
+  outline: 3px solid var(--primaer);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #4b3fd42e, 0 0 18px 6px #4b3fd440;
+  border-radius: 3px;
+}
+
 /* ------------------------------------------------------------------ Druck */
 
 @media print {

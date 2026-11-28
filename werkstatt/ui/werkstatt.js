@@ -1652,7 +1652,7 @@
   }
 
   var ART_TEXT = { liste: 'Ordner angesehen', lesen: 'gelesen', suchen: 'gesucht', abgelehnt: 'nicht gelesen',
-                   ausprobiert: 'ausprobiert' };
+                   ausprobiert: 'auf der Bühne angesehen' };
 
   /** Eine Zeile der Leseliste: Art, Pfad (und Grund), Zeichen. */
   function leseZeile(e) {
@@ -1689,8 +1689,12 @@
     if (n.lesen) teile.push(n.lesen + (n.lesen === 1 ? ' Datei' : ' Dateien') + ' gelesen');
     if (n.suchen) teile.push(n.suchen + (n.suchen === 1 ? ' Suche' : ' Suchen'));
     if (n.liste) teile.push(n.liste + (n.liste === 1 ? ' Ordner' : ' Ordner') + ' angesehen');
-    if (n.ausprobiert) teile.push(n.ausprobiert + '× ausprobiert');
-    var text = (teile.join(', ') || 'nichts gelesen') + ' · ' + zahl(zeichen) + ' Zeichen';
+    // Ausprobieren: das Modell hat seinen Entwurf gezeichnet und das Bild
+    // angesehen, bevor es antwortete (Nutzer, 28.11.: „was bedeutet 2× ausprobiert“)
+    if (n.ausprobiert) teile.push('Entwurf ' + n.ausprobiert + '× auf der Bühne angesehen');
+    var text = teile.join(', ') || 'nichts gelesen';
+    if (zeichen || n.lesen || n.suchen || n.liste) text += ' · ' + zahl(zeichen) + ' Zeichen gelesen';
+    else if (n.ausprobiert) text += ' · nichts aus dem Projekt gelesen';
     if (n.abgelehnt) text += ' · ' + n.abgelehnt + ' nicht gelesen';
     return text;
   }
@@ -1715,7 +1719,11 @@
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
     // Ausprobieren: der Rahmen geht an den Dienst, der damit zeichnet
-    if (anfrage.probeRahmen) { daten.probe_rahmen = anfrage.probeRahmen; daten.probe_folie = anfrage.probeFolie; }
+    if (anfrage.probeRahmen) {
+      daten.probe_rahmen = anfrage.probeRahmen;
+      daten.probe_folie = anfrage.probeFolie;
+      if (anfrage.probeOriginale) daten.probe_originale = anfrage.probeOriginale;
+    }
     if (zusatz && zusatz.bau) daten.bau = zusatz.bau;     // fuer die Lesegrenze je Vortrag
     var ul = document.createElement('ul');
     ul.className = 'leseliste-live';
@@ -2092,7 +2100,9 @@
     kopf.textContent = !g.aendert ? 'Slidewright'
       : g.art === 'einfuegen' ? 'Neue Folie nach Folie ' + (lage.folieNr + 1)
       : g.art === 'loeschen' ? 'Folie ' + (lage.folieNr + 1) + ' löschen'
-      : 'Vorschlag für Folie ' + (lage.folieNr + 1);
+      : g.folien && g.folien.length > 1 ? 'Vorschlag für die Folien ' +
+          g.folien.map(function (n) { return n + 1; }).sort(function (a, b) { return a - b; }).join(', ')
+      : 'Vorschlag für Folie ' + ((g.folien ? g.folien[0] : lage.folieNr) + 1);
     k.appendChild(kopf);
 
     if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
@@ -2141,8 +2151,8 @@
         var nah = g.diff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
         if (z.art === ' ' && !nah) return;
         var zeile = document.createElement('div');
-        zeile.className = z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '';
-        zeile.textContent = z.art + ' ' + z.text;
+        zeile.className = z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : z.art === '@' ? 'stelle' : '';
+        zeile.textContent = z.art === '@' ? '── ' + z.text + ' ──' : z.art + ' ' + z.text;
         diff.appendChild(zeile);
       });
       k.appendChild(diff);
@@ -2227,8 +2237,9 @@
 
       // Gerendert wird die neue Folie, beim Loeschen die, die nachrueckt
       probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
-        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : lage.folieNr, befund, bild, ja,
-        g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined);
+        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : g.folien ? g.folien[0] : lage.folieNr,
+        befund, bild, ja, g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined,
+        g.folien ? g.folien.slice(1) : []);
     }
 
     var fuss = document.createElement('div');
@@ -2247,16 +2258,29 @@
       senden. Deshalb laeuft er im Gehaeuse, in einem eigenen Chrome ohne
       Netz (host/lokal/probelauf.py). Zurueck kommen der Befund der Engine
       und ein Bild der Folie - kein laufender Code. */
-  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css) {
+  /** Befund-Teile einer Folie aus dem Probelauf. */
+  function befundTeile(b) {
+    var teile = [];
+    if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
+    teile.push.apply(teile, ragtText(b));
+    if (b.leer) teile.push('zeigt nichts an');
+    return teile;
+  }
+
+  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css, weitere) {
+    weitere = weitere || [];
     befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
+    var bildDazu = function (r, nr) {
+      if (!r.bild) return;
+      var img = document.createElement('img');
+      img.alt = 'Folie ' + (nr + 1) + ' mit diesem Vorschlag';
+      img.title = weitere.length ? 'Folie ' + (nr + 1) : '';
+      img.src = r.bild;
+      bild.appendChild(img);
+      if (bild.parentNode && bild.parentNode.tagName === 'DETAILS') bild.parentNode.hidden = false;
+    };
     probeSicher(neuText, folieNr + 1, css).then(function (r) {
-      if (r.bild) {
-        var img = document.createElement('img');
-        img.alt = 'Folie ' + (folieNr + 1) + ' mit diesem Vorschlag';
-        img.src = r.bild;
-        bild.appendChild(img);
-        if (bild.parentNode && bild.parentNode.tagName === 'DETAILS') bild.parentNode.hidden = false;
-      }
+      bildDazu(r, folieNr);
       var fehler = (r.fehler || []).map(String);
       if (!r.ok || !r.befunde) {
         befund.className = 'befund schlecht';
@@ -2275,18 +2299,24 @@
           ' - nicht übernehmbar.';
         return;
       }
-      var b = r.befunde[folieNr];
       var teile = [];
       if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
-      if (b.ueberstand > 0) teile.push('läuft ' + b.ueberstand + ' px unten aus der Bühne');
-      teile.push.apply(teile, ragtText(b));
-      if (b.leer) teile.push('zeigt nichts an');
+      // Mehrere Folien: der Befund jeder geaenderten (ein Probelauf misst alle)
+      [folieNr].concat(weitere).forEach(function (n) {
+        var t = befundTeile(r.befunde[n] || { leer: true });
+        teile.push.apply(teile, weitere.length ? t.map(function (x) { return 'Folie ' + (n + 1) + ' ' + x; }) : t);
+      });
+      // Die Bilder der weiteren Folien, nacheinander
+      weitere.reduce(function (kette, n) {
+        return kette.then(function () { return probeSicher(neuText, n + 1, css).then(function (r2) { bildDazu(r2, n); }); });
+      }, Promise.resolve()).catch(function () { /* ohne Bild - der Befund steht */ });
       befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
       // Der Befund kommt von der Folienseite selbst - eine Folie koennte ihn
       // faelschen. Was zaehlt, ist der Unterschied darunter.
       befund.textContent = teile.length
         ? 'Probelauf: ' + teile.join(' · ') + '.'
-        : 'Probelauf ohne Fehler, passt auf die Bühne.';
+        : 'Probelauf ohne Fehler, ' + (weitere.length ? 'alle ' + (weitere.length + 1) + ' Folien passen' : 'passt') +
+          ' auf die Bühne.';
       befund.title = 'So meldet es die Folienseite selbst. Maßgeblich ist der Unterschied darunter.';
       ja.disabled = false;
     }).catch(function (e) {
