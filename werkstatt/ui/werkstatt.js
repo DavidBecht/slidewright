@@ -1532,8 +1532,18 @@
     try { return BAUTEIL.beschreibungen(); } catch (e) { return []; }
   }
 
+  // Die eigen.css des Vortrags (28.11.: das Modell darf neue Klassen
+  // anhaengen): {text, summe, klassen} - oder null, wo das Gehaeuse es nicht kann
+  var cssStand = null;
+  function cssLaden() {
+    if (!HOST.css) { cssStand = null; return Promise.resolve(null); }
+    return HOST.css().then(function (d) { cssStand = d; return d; },
+                           function () { cssStand = null; return null; });
+  }
+
   function kiAnfrage(wunsch) {
     return KI.anfrageBauen({
+      eigenCss: cssStand ? cssStand.text : undefined,
       quelltext: quelltext,
       folieNr: jetzt,
       wunsch: wunsch,
@@ -1989,7 +1999,9 @@
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
     var lage = {
       quelltext: quelltext, folieNr: jetzt, wunsch: text,
-      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi()
+      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi(),
+      // Neue Klassen: nur, wenn das Gehaeuse eigen.css kennt - sonst lehnt die Pruefung ab
+      cssKlassen: cssStand ? cssStand.klassen : null, cssStand: cssStand
     };
     var warte = chatSagen('es', kiStand.modell + ' denkt nach … (' + zahl(anfrage.zeichen) +
                           ' Zeichen gesendet)');
@@ -2105,6 +2117,22 @@
         diff.appendChild(zeile);
       });
       k.appendChild(diff);
+      if (g.css) {
+        // Was an eigen.css angehaengt wird - ganz Plus, nichts sonst
+        var cssKopf = document.createElement('div');
+        cssKopf.className = 'kidiffkopf';
+        cssKopf.textContent = 'eigen.css · neue Klassen, angehängt';
+        k.appendChild(cssKopf);
+        var cssDiff = document.createElement('pre');
+        cssDiff.className = 'kidiff';
+        g.cssDiff.forEach(function (z) {
+          var zeile = document.createElement('div');
+          zeile.className = 'dazu';
+          zeile.textContent = '+ ' + z.text;
+          cssDiff.appendChild(zeile);
+        });
+        k.appendChild(cssDiff);
+      }
 
       var knoepfe = document.createElement('div');
       knoepfe.className = 'knoepfe';
@@ -2135,7 +2163,18 @@
           erledigt('Veraltet — die Datei hat sich seither geändert.', 'warn');
           return;
         }
-        anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen', g.erwartet).then(function (ok) {
+        // Erst die neuen Klassen, dann die Folie: Scheitert die Folie, bleibt
+        // eine ungenutzte Klasse - harmlos (sie gilt nur fuer neue Namen)
+        var vorher = g.css && lage.cssStand
+          ? HOST.cssAnhaengen(g.css, lage.cssStand.summe).then(cssLaden)
+          : g.css ? Promise.reject(new Error('eigen.css ist hier nicht bekannt.')) : Promise.resolve();
+        vorher.then(function () {
+          return anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen' + (g.css ? ' (mit neuen Klassen in eigen.css)' : ''),
+                          g.erwartet);
+        }, function (e) {
+          melden('Nicht übernommen: ' + String(e && e.message || e), 'schlecht');
+          return false;
+        }).then(function (ok) {
           if (ok) {
             if (runde) runde.ergebnis = 'übernommen';
             // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
@@ -2157,7 +2196,7 @@
       // Gerendert wird die neue Folie, beim Loeschen die, die nachrueckt
       probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
         : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : lage.folieNr, befund, bild, ja,
-        g.erwartet);
+        g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined);
     }
 
     var fuss = document.createElement('div');
@@ -2176,9 +2215,9 @@
       senden. Deshalb laeuft er im Gehaeuse, in einem eigenen Chrome ohne
       Netz (host/lokal/probelauf.py). Zurueck kommen der Befund der Engine
       und ein Bild der Folie - kein laufender Code. */
-  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet) {
+  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css) {
     befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
-    HOST.probe(neuText, folieNr + 1).then(function (r) {
+    HOST.probe(neuText, folieNr + 1, css).then(function (r) {
       if (r.bild) {
         var img = document.createElement('img');
         img.alt = 'Folie ' + (folieNr + 1) + ' mit diesem Vorschlag';
@@ -4145,6 +4184,7 @@
     HOST.lage().then(function (l) {
       projektName = l.projekt || l.name || '';
       ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
+      cssLaden();
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);
       kernHinweisZeigen();

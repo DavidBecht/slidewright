@@ -49,6 +49,7 @@ import unterlagen as U                                        # noqa: E402
 import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
+import css_regeln as CSS                                       # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
@@ -498,8 +499,15 @@ def runde_starten(daten, kennung):
             elif "halt" in weg.anfragen.__code__.co_varnames:
                 mehr = {"halt": r["halt"]}
             if "probieren" in weg.anfragen.__code__.co_varnames:
+                eigen = None
+                v = OFFEN.get(r["kennung"])
+                if v and isinstance(daten.get("probe_rahmen"), str):
+                    try:
+                        eigen = A.lesen(v["ablage"], "eigen.css", CSS_GROESSE) or ""
+                    except Exception:            # noqa: BLE001 - dann eben ohne CSS
+                        eigen = None
                 pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
-                               ereignis, r["halt"])
+                               ereignis, r["halt"], eigen)
                 if pr:
                     mehr["probieren"] = pr
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -622,7 +630,7 @@ def probe_befund(erg, folie):
     return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."
 
 
-def probierer(kennung, rahmen, folie, ereignis, halt):
+def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None):
     """Das Werkzeug ausprobieren fuer eine Runde - oder None, wenn der
     Rahmen nicht taugt (genau eine Marke, Groessen begrenzt)."""
     if (not isinstance(rahmen, str) or rahmen.count(PROBE_MARKE) != 1 or len(rahmen) > 5_000_000
@@ -642,8 +650,16 @@ def probierer(kennung, rahmen, folie, ereignis, halt):
         entwurf = eingabe.get("folie")
         if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
             return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
+        anhang = eingabe.get("css") or ""
+        css = None
+        if anhang.strip() and eigen is not None:
+            # Dieselbe Pruefung wie beim Schreiben - lieber jetzt sagen
+            fehler = CSS.pruefen(anhang, css_bekannt(eigen))
+            if fehler:
+                return "Nicht ausprobiert, das CSS geht so nicht: " + " ".join(fehler), None
+            css = CSS.anhaengen(eigen, anhang)
         nr = secrets.token_urlsafe(9)
-        PROBEN[nr] = (kennung, rahmen.replace(PROBE_MARKE, entwurf, 1))
+        PROBEN[nr] = (kennung, rahmen.replace(PROBE_MARKE, entwurf, 1), css)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
         try:
@@ -659,6 +675,31 @@ def probierer(kennung, rahmen, folie, ereignis, halt):
         return befund + ("" if bild else " (Kein Bild.)"), bild
 
     return probieren
+
+
+CSS_GROESSE = 400_000
+
+
+def css_bekannt(eigen):
+    """Die Klassen, die es schon gibt: aus stil.css der Werkstatt, ihren
+    Bauteilen und der eigen.css des Vortrags. Eine neue Regel braucht eine
+    Klasse, die hier fehlt - dann wirkt sie auf keine andere Folie."""
+    bekannt = set(CSS.klassen_in(eigen))
+    for name in ("stil.css", "bauteile.js"):
+        try:
+            with open(os.path.join(WURZEL, "kern", name), encoding="utf-8") as f:
+                bekannt |= CSS.klassen_in(f.read())
+        except OSError:
+            pass
+    return bekannt
+
+
+def probe_css(nr):
+    """Die eigen.css einer Probe - oder None, wenn sie keine mitbringt."""
+    eintrag = PROBEN.get(nr)
+    if not eintrag or len(eintrag) < 3 or eintrag[2] is None or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    return eintrag[2]
 
 
 def probe_gilt(nr, kennung=None):
@@ -1171,6 +1212,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
+        if pfad.endswith("/eigen.css") and probe_css((frage.get("probe") or [""])[0]) is not None:
+            return self._probe_css_liefern(frage)
         if pfad.endswith("/index.html") and frage.get("probe"):
             return self._probe_seite()
 
@@ -1207,6 +1250,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._readme_lesen()
             if pfad == "/api/folien":
                 return self._folien_lesen()
+            if pfad == "/api/css":
+                return self._css_lesen()
             if pfad == "/api/waehlen":
                 return self._waehlen()
             if pfad == "/api/vortraege":
@@ -1258,7 +1303,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         return (frage.get("vortrag") or [""])[0]
 
     # Was ein offenes Projekt braucht - mit der passenden Kennung
-    BRAUCHT_PROJEKT = ("/api/folien", "/api/chat", "/api/verlauf",
+    BRAUCHT_PROJEKT = ("/api/folien", "/api/css", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
                        "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern",
                        "/api/quellen")
@@ -1950,13 +1995,21 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if laenge > 5_000_000:
                 raise ValueError("Zu gross fuer eine Probe.")
             text = self.rfile.read(laenge).decode("utf-8")
+            css = None
+            # Mit neuen Klassen: {folien, css} - css ist die ganze eigen.css
+            # der Probe (alt + Anhang); sie gilt nur fuer diese Probe
+            if (self.headers.get("Content-Type") or "").startswith("application/json"):
+                d = json.loads(text)
+                text, css = d.get("folien"), d.get("css")
+                if not isinstance(text, str) or not isinstance(css, str):
+                    raise ValueError("Probe: folien und css als Text.")
         except Exception as e:
             self.send_error(400, str(e))
             return
         nr = secrets.token_urlsafe(9)
         # Die Probe gehoert zum Projekt dieser Anfrage. Kommt sie erst nach
         # einem Wechsel an, gilt sie im neuen Projekt nicht (probe_gilt)
-        PROBEN[nr] = (vortrag, text)
+        PROBEN[nr] = (vortrag, text, css)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
         self._json({"probe": nr, "url": self._probe_adresse(vortrag, nr)})
@@ -2012,6 +2065,54 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(daten)
+
+    def _probe_css_liefern(self, frage):
+        """Die eigen.css einer Probe, die neue Klassen mitbringt."""
+        daten = (probe_css((frage.get("probe") or [""])[0]) or "").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/css; charset=utf-8")
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def _css_lesen(self):
+        """Die eigen.css des Vortrags und die Klassen, die es schon gibt -
+        fuer die Anfrage ans Modell und die Pruefung auf der Karte."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            text = A.lesen(ordner, "eigen.css", CSS_GROESSE) or ""
+        except Exception as e:
+            return self._json({"fehler": str(e)})
+        return self._json({"text": text, "summe": platten_summe(os.path.join(ordner, "eigen.css")),
+                           "klassen": sorted(css_bekannt(text))})
+
+    def _css_anhaengen(self):
+        """Neue Klassen an eigen.css anhaengen - geprueft (css_regeln.py),
+        auf dem Stand, der auf der Platte steht, mit Schnappschuss davor.
+        Nie eine bestehende Regel aendern."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 20_000:
+                raise ValueError("Zu viel CSS.")
+            anhang = self.rfile.read(laenge).decode("utf-8")
+            ziel = os.path.join(ordner, "eigen.css")
+            basis = (self.headers.get("X-Basis") or "").strip().lower()
+            if not basis or not secrets.compare_digest(basis, platten_summe(ziel)):
+                self.send_error(409, "eigen.css wurde inzwischen geaendert - bitte neu fragen; nichts geschrieben.")
+                return
+            alt = A.lesen(ordner, "eigen.css", CSS_GROESSE) or ""
+            fehler = CSS.pruefen(anhang, css_bekannt(alt))
+            if fehler or not anhang.strip():
+                return self._json({"ok": False, "fehler": fehler or ["Leerer Anhang."]})
+            marke = "%s-%03d-css" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
+            A.schreiben(ordner, ".slidewright/verlauf/%s.css" % marke, alt)
+            A.schreiben(ordner, "eigen.css", CSS.anhaengen(alt, anhang))
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        return self._json({"ok": True})
 
     def _probe_liefern(self, frage):
         text = probe_gilt((frage.get("probe") or [""])[0])
@@ -2103,6 +2204,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._kern_aktualisieren()
         if pfad == "/api/quellen":
             return self._quellen_schreiben()
+        if pfad == "/api/css":
+            return self._css_anhaengen()
         if pfad != "/api/folien":
             self.send_error(404)
             return

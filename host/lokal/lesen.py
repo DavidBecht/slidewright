@@ -108,7 +108,10 @@ AUSPROBIEREN = {
                   "properties": {"folie": {"type": "string",
                                            "description": "Das ganze Folienobjekt als JavaScript-Text, "
                                                           "genau so, wie es im Feld folie der Antwort "
-                                                          "stuende: { titel: ..., inhalt: ... }"}},
+                                                          "stuende: { titel: ..., inhalt: ... }"},
+                                 "css": {"type": "string",
+                                         "description": "Neue Klassen fuer eigen.css, wie im Feld css der "
+                                                        "Antwort - leer, wenn keine"}},
                   "required": ["folie"]}}
 
 

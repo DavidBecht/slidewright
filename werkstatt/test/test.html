@@ -13,6 +13,7 @@
 <script src="../kern/folien_quelle.js"></script>
 <script src="../ki/ki.js"></script>
 <script src="../ki/bau.js"></script>
+<script src="css_faelle.js"></script>
 <script src="../../kern/helfer.js"></script>
 <script src="../../kern/bauteile.js"></script>
 <script>
@@ -779,6 +780,53 @@
       FQ.loeschen("folien.push({ titel: 'A' }); /* x\n*/\nfolien.push({ titel: 'B' });\n", 0); });
   }
 
+  function cssFaelle() {
+    zeilen.push('');
+    zeilen.push('== Neue Klassen in eigen.css (28. November 2026)');
+    var bekannt = ['buehnenbild', 'karte', 'spalten'];
+    (window.CSS_FAELLE || []).forEach(function (f) {
+      var m = KI.cssPruefen(f.css, bekannt, '');
+      pruefe('css ' + JSON.stringify(f.css).slice(0, 60) + (f.ok ? ': in Ordnung' : ': „' + f.meldet + '“'),
+             f.ok ? m.length === 0 : m.some(function (x) { return x.indexOf(f.meldet) >= 0; }), m.join(' | '));
+    });
+    pruefe('es gibt Faelle', (window.CSS_FAELLE || []).length > 20);
+    pruefe('eine neue Klasse, die schon eine andere Folie benutzt: abgelehnt',
+           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zwei\">' });").length === 1);
+    pruefe('... ein Name, der nur darin steckt, zaehlt nicht',
+           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zweite\">' });").length === 0);
+    pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
+    pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
+
+    // Durch die Antwortpruefung: Folie und CSS zusammen
+    var quelle = "(function () {\n  var folien = [];\n  folien.push({\n    titel: 'Eins',\n" +
+      "    inhalt: '<p>a</p>'\n  });\n  folien.push({\n    titel: 'Zwei',\n    inhalt: '<p class=\"karte\">b</p>'\n  });\n" +
+      "  window.FOLIEN = folien;\n})();\n";
+    var lage = { quelltext: quelle, folieNr: 0, wunsch: 'x', helfer: [], bilder: [], cssKlassen: ['karte'] };
+    var neu = "{\n    titel: 'Eins',\n    inhalt: '<div class=\"eins-raster\"><p>a</p></div>'\n  }";
+    var g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu,
+                                css: '.eins-raster { display: grid; gap: 12px; }' }, lage);
+    pruefe('aendern mit CSS: angenommen, mit Diff fuer eigen.css', !g.fehler && g.css && g.cssDiff.length === 1 &&
+           g.cssDiff[0].art === '+', g.fehler);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.karte { gap: 1px }' }, lage);
+    pruefe('... eine bestehende Klasse aendern: abgelehnt', /neue Klasse/.test(g.fehler || ''), g.fehler);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.eins-raster { position: absolute }' }, lage);
+    pruefe('... Pixelposition: abgelehnt', /position/.test(g.fehler || ''), g.fehler);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'loeschen', folie: '', css: '.x { gap: 1px }' }, lage);
+    pruefe('loeschen mit CSS: widerspruechlich', /widersprüchlich/.test(g.fehler || ''), g.fehler);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '' }, lage);
+    pruefe('ohne CSS: wie bisher, kein css', !g.fehler && !g.css);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.eins-raster { gap: 1px }' },
+                          { quelltext: quelle, folieNr: 0, wunsch: 'x', helfer: [], bilder: [] });
+    pruefe('ein Gehaeuse ohne eigen.css: CSS abgelehnt', /Gehäuse/.test(g.fehler || ''), g.fehler);
+    var a = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
+                              vortrag: 'v', kennung: 'cc', eigenCss: '.alt { gap: 1px }' });
+    pruefe('die jetzige eigen.css geht als Material mit, als eigener Teil',
+           a.nachricht.indexOf('<eigencss-cc>\n.alt { gap: 1px }') >= 0 &&
+           a.teile.some(function (x) { return x.was === 'eigen.css'; }));
+    pruefe('... und die Regel dazu steht im System', /im Feld `css`/.test(a.system) && /keine Pixelpositionen/.test(a.system));
+    pruefe('das Schema verlangt css', KI.SCHEMA.required.indexOf('css') >= 0);
+  }
+
   function elementFaelle() {
     zeilen.push('');
     zeilen.push('== Elemente entfernen und verschieben (28. November 2026)');
@@ -988,8 +1036,8 @@
     var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
     pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
     o.kennung = 'kk';
-    pruefe('Schema ist strikt, mit art (6c)', a.schema.additionalProperties === false &&
-           a.schema.required.join() === 'antwort,art,folie' &&
+    pruefe('Schema ist strikt, mit art (6c) und css', a.schema.additionalProperties === false &&
+           a.schema.required.join() === 'antwort,art,folie,css' &&
            a.schema.properties.art.enum.join() === 'aendern,einfuegen,loeschen,nichts');
     pruefe('der Prompt nennt die Arten', /`einfuegen` \(eine neue/.test(a.system) && /`loeschen` \(diese Folie/.test(a.system));
 
@@ -1468,6 +1516,7 @@
     textFaelle();
     umbruchFaelle();
     markdownFaelle();
+    cssFaelle();
     elementFaelle();
     kiFaelle();
     bauFaelle();

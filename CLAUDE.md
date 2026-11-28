@@ -125,7 +125,12 @@ und den Nachbarfolien war der Abstand nach Eindruck des Nutzers größer.
    Schritt, Rahmen, Farbe, Bauteil. Kein freies Positionieren, keine
    erfundenen `style`-Attribute. Sobald der erste frei ziehbare Kasten drin
    ist, haben wir PowerPoint nachgebaut, inklusive der Folien, die aussehen
-   wie PowerPoint.
+   wie PowerPoint. **Klargestellt am 28. November 2026** (Nutzer): Benannte
+   Klassen in der `eigen.css` eines Vortrags sind Vokabular und erlaubt —
+   auch das Modell darf mit einer Folie **neue** Klassen anhängen (eigene
+   Spaltenaufteilung, Breite, Abstand). Verboten sind Pixelkoordinaten:
+   `position: absolute/fixed/sticky`, `top`/`left`/`right`/`bottom`/
+   `inset`, `transform` — für das Modell ganz, nicht nur mit Begründung.
 5. **Zahlen werden geprüft, nicht ausgerechnet — und erst recht nicht
    erfunden.** Was eine Folie behauptet, entsteht mit dem echten Werkzeug.
    Eine Zahl, die aus dem Modell kommt, ist ein Entwurf mit Fragezeichen, bis
@@ -1630,6 +1635,27 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   sich ändert. Geprüft in `pruefe_ki.py`, `pruefe_werkstatt.py`,
   `pruefe_ki_abo.py` (über MCP und Dateien bis zurück) und
   `pruefe_ki_oberflaeche.py` (echter Probelauf, echtes PNG zum Modell).
+- **Das Modell darf neue Klassen an `eigen.css` hängen** (Nutzer, 28.
+  November 2026, nach dem Vergleich mit Claude Code: dort löste eine
+  eigene Spaltenaufteilung, was Slidewright mit kleinerer Schrift löste).
+  Die Antwort hat ein Feld `css` (Pflicht, meist leer); die Anfrage
+  bekommt die jetzige `eigen.css` als `<eigencss-K>` (Material) und eine
+  Regel dazu. Geprüft zweimal mit denselben Fällen
+  (`werkstatt/test/css_faelle.js`): in `ki.js` (`cssPruefen`, auf der
+  Karte) und beim Schreiben in `host/lokal/css_regeln.py`. Erlaubt sind
+  nur Regeln mit Klassen als Selektor, und jeder Selektor braucht eine
+  **neue** Klasse — nicht in `stil.css`, nicht in den Bauteilen, nicht in
+  `eigen.css`, nicht in einer anderen Folie. So wirkt der Anhang
+  nachweislich auf keine andere Folie, ohne Pixelvergleich aller Folien.
+  Gesperrt: `@`, `url(`, Anführungszeichen, `#`, `!`, `\`, Kommentare,
+  Funktionen außer `var calc minmax repeat min max clamp fit-content`,
+  und die Pixelkoordinaten aus Regel 4. Der Probelauf und *ausprobieren*
+  laufen mit der neuen `eigen.css` (die Probe trägt sie); die Karte zeigt
+  den Anhang als eigenen Diff. *Übernehmen* hängt erst an (`POST
+  /api/css`, mit `X-Basis`, Schnappschuss `<marke>-css.css`), dann wird
+  die Folie geschrieben — scheitert die, bleibt eine unbenutzte Klasse.
+  Bestehende Regeln ändert das Modell nie; der Bau ganzer Vorträge hat
+  das Feld noch nicht.
 - **Ein Knopf zum Senden** (Nutzer, 28. November 2026: „verwirrend“). Den
   Knopf *Ganzer Vortrag* gibt es nicht mehr: Ein neuer Vortrag entsteht
   über „+“ und ist leer — dann baut Senden ihn ganz; sonst ändert Senden

@@ -48,12 +48,17 @@ import unicodedata
 ERLAUBT = (
     re.compile(r"^folien\.js$"),
     re.compile(r"^README\.md$"),
+    # Neue Klassen, die das Modell mit einer Folie anhaengt (28. November
+    # 2026, Regel 4: benannte Klassen sind Vokabular) - nur ueber
+    # werkstatt._css_anhaengen, gepruefte Anhaenge (css_regeln.py)
+    re.compile(r"^eigen\.css$"),
     re.compile(r"^\.slidewright/chat\.json$"),
     re.compile(r"^\.slidewright/quellen\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-readme\.md$"),
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-kern\.json$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-css\.css$"),
 )
 
 # „kern/ aktualisieren“ (Fahrplan 7c): nur diese Dateien, nur ueber
