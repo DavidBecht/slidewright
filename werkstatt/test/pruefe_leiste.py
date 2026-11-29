@@ -231,6 +231,28 @@ def main():
                    fl[0] >= 44 and fl[1] <= unter_kante and fl[1] - fl[0] >= 60, (fl, unter_kante))
             pruefe("die linke Leiste selbst scrollt nicht weg",
                    b.js("document.getElementById('liste').scrollHeight <= document.getElementById('liste').clientHeight + 1"))
+            # Projektbaum und Folienliste klappen einzeln zu (29. November 2026)
+            if b.js("!document.getElementById('explorer').hidden"):
+                def hoch(i):
+                    return b.js("Math.round(document.getElementById('%s').getBoundingClientRect().height)" % i)
+                fl_vor, baum_vor = hoch("folienliste"), hoch("baum")
+                b.js("document.getElementById('b-baum-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("Projekt zugeklappt: der Baum ist weg, die Folien bekommen seinen Platz",
+                       hoch("baum") == 0 and hoch("folienliste") > fl_vor + 20 and
+                       b.js("document.getElementById('b-baum-klapp').getAttribute('aria-expanded')") == "false",
+                       (fl_vor, hoch("folienliste")))
+                b.js("document.getElementById('b-baum-klapp').click(); document.getElementById('b-folien-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("Folien zugeklappt: die Liste ist weg, der Baum darf hoeher werden",
+                       hoch("folienliste") == 0 and hoch("baum") >= baum_vor and
+                       b.js("localStorage.getItem('slidewright.klapp.folien')") == "1", (baum_vor, hoch("baum")))
+                b.js("document.getElementById('b-folien-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("... wieder auf: wie vorher", hoch("folienliste") == fl_vor and hoch("baum") == baum_vor,
+                       (hoch("folienliste"), hoch("baum")))
+            else:
+                pruefe("der Projektbaum steht in der Leiste", False)
             raum = b.js("Math.round(document.getElementById('raum').getBoundingClientRect().height)")
             pruefe("das Band laesst den Leisten mindestens 340 px", raum >= 338, raum)
             pruefe("rechts: der Kopf bleibt beim Scrollen stehen",

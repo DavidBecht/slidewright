@@ -3373,6 +3373,30 @@
 
   function mitVortrag() { return !!(HOST.vortragName && HOST.vortragName()); }
 
+  /* Projektbaum und Folienliste klappen einzeln zu (Nutzer, 29. November
+     2026), gemerkt je Rechner. Wer eines zuklappt, gibt dem anderen die
+     ganze Hoehe der Leiste. */
+  function klappSetzen(was, zu, merken) {
+    var knopf = E(was === 'baum' ? 'b-baum-klapp' : 'b-folien-klapp');
+    if (!knopf) return;
+    if (was === 'baum') E('explorer').classList.toggle('zu', zu);
+    else E('liste').classList.toggle('folienzu', zu);
+    knopf.setAttribute('aria-expanded', String(!zu));
+    knopf.title = (was === 'baum' ? 'Projektbaum ' : 'Folienliste ') + (zu ? 'ausklappen' : 'einklappen');
+    if (merken) {
+      try { localStorage.setItem('slidewright.klapp.' + was, zu ? '1' : ''); } catch (e) { /* egal */ }
+    }
+  }
+  ['baum', 'folien'].forEach(function (was) {
+    var zu = false;
+    try { zu = localStorage.getItem('slidewright.klapp.' + was) === '1'; } catch (e) { /* egal */ }
+    klappSetzen(was, zu, false);
+    var knopf = E(was === 'baum' ? 'b-baum-klapp' : 'b-folien-klapp');
+    if (knopf) knopf.addEventListener('click', function () {
+      klappSetzen(was, knopf.getAttribute('aria-expanded') === 'true', true);
+    });
+  });
+
   function baumStart() {
     if (!kannBaum()) return;
     if (document.body.classList.contains('ohneprojekt')) {

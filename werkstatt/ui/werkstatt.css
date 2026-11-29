@@ -1568,6 +1568,21 @@ body.eigenesfenster { border: 1px solid var(--linie); }
 #liste > #explorer .baum { flex: 1 1 auto; min-height: 0; max-height: none; }
 #liste > #explorer #baumhinweis { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 #explorer[hidden], #startbaumfeld[hidden] { display: none; }
+
+/* Projektbaum und Folienliste klappen einzeln zu (Nutzer, 29.11.): Wer
+   nur Folien braucht, gibt ihnen die ganze Hoehe - und umgekehrt */
+.klapp { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+         letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+         display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.klapp::before { content: ''; width: 5px; height: 5px; border: solid currentColor;
+                 border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.klapp[aria-expanded="false"]::before { transform: rotate(-45deg); }
+.klapp:hover { color: var(--tinte); }
+.klapp:focus-visible { outline: 2px solid var(--primaer); outline-offset: 2px; }
+#explorer.zu .baum, #explorer.zu #baumhinweis { display: none; }
+#liste > #explorer.zu:not([hidden]) { flex: none; min-height: 0; }
+#liste.folienzu > #folienliste { display: none; }
+#liste.folienzu > #explorer:not([hidden]) { flex: 1 1 auto; max-height: none; }
 #explorer .baum { max-height: 42vh; overflow: auto; }
 #startbaumfeld { margin-top: 14px; text-align: left; }
 #startbaumfeld .baum { max-height: 50vh; overflow: auto; border: 1px solid var(--linie);
