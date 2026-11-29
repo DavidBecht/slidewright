@@ -1,5 +1,80 @@
 # Änderungen
 
+## 0.8.0 — 29. November 2026
+
+### Neu: Arbeitsblätter zum Vortrag
+
+Knopf **Arbeitsblatt** (und *Datei → Arbeitsblatt …*): Über der Bühne
+steht das Blatt des Vortrags, umschaltbar zwischen **Blatt** und
+**Lösung**. Solange die Ansicht offen ist, fragt der Chat nach dem Blatt
+statt nach der Folie — „3 Aufgaben, 30 Minuten, mit Lückentext“.
+- Fünf Aufgabentypen nach dem Vorbild der MegaCard-Blätter: Tabelle zum
+  Ausfüllen, Reihenfolge, Lückentext (auch Code), Ankreuzen, Frage mit
+  Schreiblinien. Kopf mit Name/Klasse/Datum, Lernziele, „Das Wichtigste“,
+  „Zum Mitnehmen“, Sozialform und Minuten je Aufgabe.
+- Gesetzt auf A4, umgebrochen nie mitten in einer Aufgabe; Blatt und
+  Lösung brechen gleich um. Ein Befund, wenn eine Aufgabe größer als eine
+  Seite ist oder eine Musterlösung nicht in ihre Zeilen passt.
+- Jede Aufgabe nennt ihre Quelle (Folie oder Datei mit Zeilen); sie steht
+  klein auf dem Lösungsblatt. Die Karte warnt, wenn eine genannte Datei in
+  der Runde nicht gelesen wurde.
+- Das Blatt ist **Daten, kein Code**: `blatt.js` neben der `index.html`,
+  `blatt.html` daneben läuft per Doppelklick (mit `#loesung` die Lösung).
+  Geschrieben wird erst nach *Übernehmen*, der alte Stand kommt in den
+  Verlauf.
+- *Veröffentlichen* in der Ansicht legt zwei Dateien neben die
+  `index.html`: `<Vortrag>-arbeitsblatt.html` (die Lösung ist **abgezogen**,
+  nicht nur versteckt) und `<Vortrag>-loesung.html`. Drucken mit Strg+P.
+
+Für ältere Vorträge bringt „kern/ aktualisieren“ die zwei neuen Dateien
+(`kern/arbeitsblatt.js`, `kern/arbeitsblatt.css`) mit.
+
+### Neu: Präsentieren aus der Werkstatt
+
+**F5** (oder *Präsentieren*): die Bühne allein, Vollbild, Leertaste und
+Pfeile blättern. **Strg+K** holt unten den Chat herauf — für eine
+Kleinigkeit während des Vortrags. Gefragt wird dann nur auf Grundlage der
+Präsentation: kein Lesen im Projekt, keine Quellen. Die Änderung geht
+denselben Weg wie sonst (Probelauf, Diff, Klick). **Esc** schließt erst
+den Chat, dann die Präsentation. Strg+K und Esc gehen auch, wenn man auf
+die Folie geklickt hat.
+
+### Neu: Bauteile `qlernen`, `backprop`, `bitfeld`, `pipeline`, `speicherkarte`
+
+- **`qlernen`** — Q-Learning in derselben Gitterwelt wie `gitterwelt`:
+  ε-gierig, mit Lernrate α, Klick für Klick nach 1, 10, 50, 200 Episoden,
+  mit Lernkurve. Der Zufall kommt aus einer festen Saat — jeder Stand ist
+  auf jedem Rechner und im PDF derselbe. Regler für α und ε, +1/+10/+100
+  Episoden.
+- **`backprop`** — Backpropagation an einem kleinen Netz: vorwärts, Fehler,
+  δ Schicht für Schicht rückwärts, neue Gewichte, dann viele Epochen mit
+  Lernkurve. Ein Klick auf ein Neuron zeigt seine Rechnung. Das Beispiel
+  rechnet das bekannte 2-2-2-Netz nach (Fehler 0,298; neues Gewicht 0,359).
+- **`bitfeld`** — ein Befehlswort oder Register als Bits, das Muster wie im
+  Handbuch (`0000 11rd dddd rrrr`). Klick für Klick die Felder, am Ende Hex
+  und Binär; Regler je Feld. `belege` rechnet Maschinenworte nach — alle
+  mit avr-gcc geprüften Worte aus dem ISA-Vortrag stimmen.
+- **`pipeline`** — Befehle in Stufen, Takt für Takt, mit und ohne
+  Pipeline (k + n − 1 gegen n · k); wahlweise ein gemeinsamer Bus, dann
+  wartet das Holen (Von Neumann gegen Harvard).
+- **`speicherkarte`** — ein Adressraum als Band: Bereiche, Namen, Zugriff
+  und Takte aus dem Material; eine Adresse zum Ziehen.
+
+Keines kennt einen Chip oder Befehlssatz: Muster, Bereiche und Namen kommen
+aus dem Vortrag (Regel 5).
+
+### Geändert: Veröffentlichen legt die Datei neben die index.html
+
+Statt eines Downloads liegt `<Vortrag>.html` jetzt im Vortragsordner, mit
+*Im Explorer zeigen*. Eine eigene Datei mit diesem Namen wird nie
+überschrieben — nur eine, die Slidewright selbst erzeugt hat.
+
+### Geändert: Der Export lässt unbenutzte Bauteile weg
+
+Eine veröffentlichte Datei enthält nur die Bauteile, die der Vortrag
+aufruft (die Vorlage: 119 statt 250 KB). Spricht ein Vortrag `BAUTEIL`
+anders an als mit `BAUTEIL.name(…)`, bleibt alles drin.
+
 ## 0.7.0 — 29. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

@@ -543,7 +543,8 @@ def main():
         vergleich = dict(A.kern_vergleich(o, "20261126-120015-000"))
         pruefe("der Vergleich nennt, was ein Zuruecknehmen aendert",
                vergleich == {"index.html": "anders", "kern/stil.css": "anders", "kern/helfer.js": "anders",
-                             "kern/bauteile.js": "fehlte", "kern/vortrag.js": "gleich"}, vergleich)
+                             "kern/bauteile.js": "fehlte", "kern/vortrag.js": "gleich",
+                             "kern/arbeitsblatt.js": "gleich", "kern/arbeitsblatt.css": "gleich"}, vergleich)
         geaendert = A.kern_zurueck(o, "20261126-120015-000", "20261126-120016-000")
         pruefe("zurueckgenommen: kern/ und index.html Byte fuer Byte wie vorher, bauteile.js wieder weg",
                {n: lies(os.path.join(o, "kern", n)) for n in os.listdir(os.path.join(o, "kern"))} == vorher

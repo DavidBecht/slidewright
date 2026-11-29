@@ -160,8 +160,14 @@ def main():
             pruefe("die Vorschau laeuft (mit kern/ aus dem Vortrag)", True)
             k1 = kennung()
             v1 = b.js("document.getElementById('vorschau').src")
+            # Auf den Zustand warten, nicht auf die Uhr: unter Last (pruefen.py -j 6)
+            # stand die Kopfleiste hier noch leer
+            try:
+                b.warte("document.getElementById('vortragname').textContent === 'Pipelining'", 15)
+            except TimeoutError:
+                pass
             pruefe("die Kopfleiste nennt den Vortrag", b.js("document.getElementById('vortragname').textContent")
-                   == "Pipelining")
+                   == "Pipelining", b.js("document.getElementById('vortragname').textContent"))
             pruefe("links: das Projekt und seine Vortraege, der offene markiert",
                    b.js("document.getElementById('projektname').textContent") == "Rechnerarchitektur" and
                    b.js("Array.prototype.map.call(document.querySelectorAll('#vortragliste .pname'),"
