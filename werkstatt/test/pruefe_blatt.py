@@ -167,6 +167,11 @@ def teil_ohne_browser(tmp):
             pruefe("ersetzen greift nicht (" + name + "): abgelehnt", False, "gebaut")
         except E.ExportFehler:
             pruefe("ersetzen greift nicht (" + name + "): abgelehnt", True)
+    lang = dict(BLATT, wichtig="x")
+    lang = json.loads(json.dumps(lang))
+    lang["aufgaben"][0]["zeilen"][0][1] = "[[" + "a" * 401 + "]]"
+    pruefe("eine Luecke ueber 400 Zeichen gilt als offen (sicherheits-pruefer 0.8.2, N1)",
+           A.offene_luecke(lang).startswith("[[aaa") and A.offene_luecke(BLATT) == "")
     pruefe("die Seite fuer das Blatt kommt aus der Vorlage, kern/ wie die index.html",
            "'kern/arbeitsblatt.js', 'blatt.js'" in A.blatt_seite(v, WURZEL))
     pruefe("die Loesungswoerter fuer die Gegenprobe", set(A.loesungen(BLATT)) >=
@@ -250,32 +255,41 @@ def teil_im_browser(tmp, v):
             ("Auswahl ohne richtige", "b.aufgaben[3].optionen[0].loesung = false", "keine Option ist richtig"),
             ("Auswahl: eine, aber zwei richtig", "b.aufgaben[3].mehrere = false; b.aufgaben[3].optionen[1].loesung = true", "mehrere ist false"),
             ("Aufgabe ohne Quelle (Regel 5)", "b.aufgaben[0].quellen = []", "Regel 5"),
-            ("9 Aufgaben", "while (b.aufgaben.length < 9) b.aufgaben.push(b.aufgaben[0])", "1 bis 8"),
             ("unbekannter Typ", "b.aufgaben[0].typ = 'zeichnen'", "typ muss"),
             ("unbekanntes Feld", "b.aufgaben[0].farbe = 'rot'", "unbekanntes Feld"),
             ("Frage ohne Zeilen und ohne Luecke", "b.aufgaben[4].teile[1].text = 'Wo?'", "braucht der Text eine Lücke"),
             ("Luecke ohne Loesung", "b.aufgaben[2].text = 'x [[]] y'", "ohne Lösung"),
-            ("minuten 0", "b.aufgaben[0].minuten = 0", "minuten 1 bis 45"),
+            ("minuten 0", "b.aufgaben[0].minuten = 0", "minuten ist eine ganze Zahl"),
+            ("keine Aufgabe", "b.aufgaben = []", "mindestens eine"),
+            ("Reihenfolge mit einem Schritt", "b.aufgaben[1].schritte = ['a']; b.aufgaben[1].loesung = [1]", "mindestens zwei"),
+            ("Auswahl mit einer Option", "b.aufgaben[3].optionen = [b.aufgaben[3].optionen[0]]", "mindestens zwei"),
             ("__proto__ als Feld (M1)", "b = JSON.parse(JSON.stringify(b).replace('{', '{\"__proto__\": {\"wichtig\": \"B\"}, '))",
              "unbekanntes Feld „__proto__“"),
             ("constructor als Feld (M1)", "b.constructor = 'Loesung'", "unbekanntes Feld „constructor“"),
             ("toString in einer Aufgabe (M1)", "b.aufgaben[0].toString = 'x'", "unbekanntes Feld „toString“"),
-            ("Titel 61 Zeichen", "b.aufgaben[0].titel = new Array(62).join('x')", "höchstens 60"),
         ]
         for name, aenderung, erwartet in faelle:
             f = p(aenderung)
             pruefe("Befund: " + name, any(erwartet in x for x in f), f)
-        pruefe("Titel genau 60 Zeichen geht", p("b.aufgaben[0].titel = new Array(61).join('x')") == [])
+        # Keine Laengen- und Mengengrenzen mehr (Nutzer, 29. November 2026)
+        frei = p("b.aufgaben[0].titel = new Array(300).join('x'); b.aufgaben[0].kopf = ['a','b','c','d','e','f','g'];"
+                 " b.aufgaben[0].kopf[1] = new Array(200).join('k'); b.aufgaben[0].zeilen = [];"
+                 " for (var i = 0; i < 20; i++) b.aufgaben[0].zeilen.push(['x', '[[y]]', 'c', 'd', 'e', 'f', 'g']);"
+                 " b.lernziele = ['a', 'b', 'c', 'd', 'e']; b.mitnehmen = new Array(9).join('m,').split(',');"
+                 " b.aufgaben[4].teile[0].zeilen = 30; b.aufgaben[4].teile[0].loesung = new Array(2000).join('l');"
+                 " b.aufgaben[2].woerter = new Array(40).join('w,').split(',').slice(0, 30);"
+                 " while (b.aufgaben.length < 15) b.aufgaben.push(JSON.parse(JSON.stringify(b.aufgaben[3])))")
+        pruefe("lange Titel, viele Spalten, Zeilen, Lernziele, Aufgaben: keine Grenze", frei == [], frei)
         pruefe("ein langer Fragetext und eine lange Anleitung gehen (keine 400 mehr)",
                p("b.aufgaben[4].teile[0].text = new Array(1500).join('x'); b.aufgaben[4].anleitung = new Array(1200).join('y')") == [])
-        pruefe("das Modell erfaehrt die Grenzen", "Musterlösung ≤600" in b.js("BLATT.beschreibung()") and
-               "keine eigene Grenze" in b.js("BLATT.beschreibung()"))
+        pruefe("die Beschreibung fuers Modell nennt keine Grenzen mehr",
+               "≤" not in b.js("BLATT.beschreibung()") and "Längen und Mengen sind frei" in b.js("BLATT.beschreibung()"))
         import time as _t
         t0 = _t.time()
         lang = p("b.aufgaben[4].teile[0].text = new Array(29000).join('[')")
         pruefe("29 000 offene [ in einem Fragetext: Befund, schnell (sicherheits-pruefer 0.8.1, N3)",
                any("[[ ohne ]]" in x for x in lang) and _t.time() - t0 < 1.0, (_t.time() - t0, lang[:1]))
-        pruefe("8 Aufgaben gehen", p("while (b.aufgaben.length < 8) b.aufgaben.push(b.aufgaben[0])") == [])
+        pruefe("12 Aufgaben gehen", p("while (b.aufgaben.length < 12) b.aufgaben.push(b.aufgaben[0])") == [])
         frei = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
                     " b.kopf.titel='<script>BOESE=1<\\/script><img src=x onerror=\"BOESE=2\">';"
                     " b.aufgaben[0].zeilen[0][0]='<b onclick=x>**fett**</b> `code`';"
@@ -299,8 +313,23 @@ def teil_im_browser(tmp, v):
         viele = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
                      " b.aufgaben.forEach(function(a){a.neueSeite=true;}); return BLATT.rendern(w,b,{loesung:false});})()")
         pruefe("neueSeite bricht um", viele["seiten"] >= 5, viele)
-        pruefe("Befund: mehr als 4 Seiten", any("mehr als 4 Seiten" in x for x in viele["fehler"]), viele)
+        pruefe("mehr als 4 Seiten: kein Befund mehr", not viele["fehler"], viele)
         oh = b.js("JSON.stringify(BLATT.ohneLoesung(GUT))")
+        b.js("var s = document.createElement('script'); s.src = '" +
+             url(os.path.join(WURZEL, "werkstatt", "kern", "folien_quelle.js")) + "'; s.async = false; document.head.appendChild(s);"
+             "var s2 = document.createElement('script'); s2.src = '" +
+             url(os.path.join(WURZEL, "werkstatt", "ki", "ki.js")) + "'; s2.async = false; document.head.appendChild(s2);")
+        b.warte("window.KI && KI.zeilenDiff", 10)
+        import time as _t
+        t0 = _t.time()
+        gross = b.js("(function(){var a=[];for(var i=0;i<16000;i++)a.push('zeile '+i);var alt=a.join('\\n');"
+                     "a[8000]='geaendert';var d=KI.zeilenDiff(alt,a.join('\\n'));"
+                     "return [d.length, d.filter(function(z){return z.art!==' ';}).map(function(z){return z.art+z.text;})];})()")
+        pruefe("Zeilendiff: 16 000 Zeilen, eine geaendert - schnell und genau (sicherheits-pruefer 0.8.2, M1)",
+               _t.time() - t0 < 2 and gross[0] == 16001 and gross[1] == ["-zeile 8000", "+geaendert"], (_t.time() - t0, gross[1][:4]))
+        ganz = b.js("(function(){var a=[],b=[];for(var i=0;i<3000;i++){a.push('a'+i);b.push('b'+i);}"
+                    "var d=KI.zeilenDiff(a.join('\\n'),b.join('\\n'));return [d.length, d[0].art, d[d.length-1].art];})()")
+        pruefe("Zeilendiff: zu gross fuer die Tabelle - alles weg, alles neu", ganz == [6000, "-", "+"], ganz)
         pruefe("BLATT.ohneLoesung (JS) wie ohne_loesung (Python)",
                json.loads(oh) == A.ohne_loesung(BLATT), oh[:200])
         pruefe("die Schuelerfassung laesst sich setzen (fehlende Loesungen mit Absicht)",

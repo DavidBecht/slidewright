@@ -2258,7 +2258,7 @@
      Modell zu fragen. Was im Verlauf liegt, ist Material wie jeder
      Vorschlag: Es geht durch dieselbe Pruefung, den Probelauf, den Diff
      und den Klick. */
-  var ROH_MAX = 120000;
+  var ROH_MAX = 200000;          // wie unterlagen.CHAT_ROH - so gross wie ein Blatt sein darf
 
   function rohFassung(antwort) {
     if (!antwort || typeof antwort !== 'object' || !antwort.folie && !(antwort.weitere || []).length) return null;
@@ -3561,7 +3561,7 @@
   function blattKorrigierenLassen(runde) {
     if (kiLaeuft || !kannBlatt()) return;
     var roh = rohLesen(runde.roh);
-    runde.vorschlag = roh && typeof roh.blatt === 'string' ? roh.blatt.slice(0, 40000) : '';
+    runde.vorschlag = roh && typeof roh.blatt === 'string' ? roh.blatt : '';
     if (!blattOffen()) blattAuf();
     E('chateingabe').value = 'Dein letztes Arbeitsblatt wurde abgelehnt (Grund unter Ergebnis). ' +
       'Bessere es aus, statt neu anzufangen.';

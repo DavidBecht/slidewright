@@ -29,8 +29,6 @@ window.BLATT = (function () {
   var FASSUNG = 1;
   var TYPEN = ['tabelle', 'reihenfolge', 'luecken', 'auswahl', 'frage'];
   var SOZIAL = { einzel: 'Einzelarbeit', partner: 'Partnerarbeit', gruppe: 'Gruppenarbeit' };
-  var GRENZE_JSON = 30000;
-  var SEITEN_MAX = 4;
 
   var api = {};
   var daten = null;
@@ -43,7 +41,11 @@ window.BLATT = (function () {
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function istText(x, max) { return typeof x === 'string' && x.length <= max; }
+  // Keine Laengen- und Mengengrenzen (Nutzer, 29. November 2026: „mach alle
+  // grenzen bei den arbeitsblaettern weg“) - es zaehlt, ob eine Aufgabe auf
+  // eine Seite passt (Befund beim Setzen). Geprueft wird nur noch die Form.
+  function istText(x) { return typeof x === 'string'; }
+  function liste(x, min) { return Array.isArray(x) && x.length >= (min || 0); }
 
   /** **fett** und `code`, sonst nichts - nach dem Maskieren. */
   function auszeichnen(t) {
@@ -94,25 +96,23 @@ window.BLATT = (function () {
     Object.keys(b).forEach(function (k) { if (!eigen(bekannt, k)) f.push('unbekanntes Feld „' + k + '“'); });
     if (b.fassung !== FASSUNG) f.push('fassung muss ' + FASSUNG + ' sein');
     var k = b.kopf;
-    if (!k || typeof k !== 'object' || !istText(k.titel, 60) || !k.titel.trim()) f.push('kopf.titel fehlt (höchstens 60 Zeichen)');
+    if (!k || typeof k !== 'object' || !istText(k.titel) || !k.titel.trim()) f.push('kopf.titel fehlt');
     else {
       Object.keys(k).forEach(function (x) { if (['kicker', 'titel', 'untertitel'].indexOf(x) < 0) f.push('kopf: unbekanntes Feld „' + x + '“'); });
-      if (k.kicker !== undefined && !istText(k.kicker, 60)) f.push('kopf.kicker: höchstens 60 Zeichen');
-      if (k.untertitel !== undefined && !istText(k.untertitel, 120)) f.push('kopf.untertitel: höchstens 120 Zeichen');
+      if (k.kicker !== undefined && !istText(k.kicker)) f.push('kopf.kicker ist Text');
+      if (k.untertitel !== undefined && !istText(k.untertitel)) f.push('kopf.untertitel ist Text');
       ['kicker', 'titel', 'untertitel'].forEach(function (x) { ohneLuecke(k[x], 'kopf.' + x); });
     }
-    if (!Array.isArray(b.lernziele) || b.lernziele.length < 1 || b.lernziele.length > 3 ||
-        !b.lernziele.every(function (z) { return istText(z, 90) && z.trim(); })) {
-      f.push('lernziele: 1 bis 3 Sätze, je höchstens 90 Zeichen');
+    if (!liste(b.lernziele) || !b.lernziele.every(function (z) { return istText(z) && z.trim(); })) {
+      f.push('lernziele: eine Liste von Sätzen');
     } else b.lernziele.forEach(function (z, i) { ohneLuecke(z, 'lernziele[' + i + ']'); });
-    if (b.wichtig !== undefined && !istText(b.wichtig, 500)) f.push('wichtig: höchstens 500 Zeichen');
+    if (b.wichtig !== undefined && !istText(b.wichtig)) f.push('wichtig ist Text');
     ohneLuecke(b.wichtig, 'wichtig');
-    if (b.mitnehmen !== undefined && (!Array.isArray(b.mitnehmen) || b.mitnehmen.length > 4 ||
-        !b.mitnehmen.every(function (z) { return istText(z, 160); }))) {
-      f.push('mitnehmen: höchstens 4 Sätze, je höchstens 160 Zeichen');
+    if (b.mitnehmen !== undefined && (!liste(b.mitnehmen) || !b.mitnehmen.every(function (z) { return istText(z); }))) {
+      f.push('mitnehmen: eine Liste von Sätzen');
     } else (b.mitnehmen || []).forEach(function (z, i) { ohneLuecke(z, 'mitnehmen[' + i + ']'); });
-    if (!Array.isArray(b.aufgaben) || b.aufgaben.length < 1 || b.aufgaben.length > 8) {
-      f.push('aufgaben: 1 bis 8');
+    if (!liste(b.aufgaben, 1)) {
+      f.push('aufgaben: mindestens eine');
       return f;
     }
     b.aufgaben.forEach(function (a, i) {
@@ -123,31 +123,26 @@ window.BLATT = (function () {
       ({ tabelle: ['kopf', 'zeilen'], reihenfolge: ['schritte', 'loesung'], luecken: ['als', 'text', 'woerter'],
          auswahl: ['mehrere', 'optionen'], frage: ['teile'] })[a.typ].forEach(function (x) { felder[x] = 1; });
       Object.keys(a).forEach(function (x) { if (!eigen(felder, x)) f.push(wo + ': unbekanntes Feld „' + x + '“'); });
-      if (!istText(a.titel, 60) || !a.titel.trim()) f.push(wo + ': titel fehlt (höchstens 60 Zeichen)');
+      if (!istText(a.titel) || !a.titel.trim()) f.push(wo + ': titel fehlt');
       ohneLuecke(a.titel, wo + '.titel');
       if (!SOZIAL[a.sozialform]) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
-      if (!zahl(a.minuten) || a.minuten < 1 || a.minuten > 45) f.push(wo + ': minuten 1 bis 45');
-      // Ohne eigene Grenze (Nutzer, 29. November 2026: eine Fallbeschreibung zum
-      // Klassenableiten passt nicht in 400 Zeichen) - es zaehlen das ganze Blatt
-      // (GRENZE_JSON) und ob die Aufgabe auf eine Seite passt (Befund)
+      if (!zahl(a.minuten) || a.minuten < 1) f.push(wo + ': minuten ist eine ganze Zahl über 0');
       if (a.anleitung !== undefined && typeof a.anleitung !== 'string') f.push(wo + ': anleitung ist Text');
       ohneLuecke(a.anleitung, wo + '.anleitung');
-      if (!Array.isArray(a.quellen) || a.quellen.length < 1 || a.quellen.length > 4 ||
-          !a.quellen.every(function (q) { return istText(q, 120) && q.trim(); })) {
-        f.push(wo + ': quellen - 1 bis 4, woher die Lösung kommt (Regel 5)');
+      if (!liste(a.quellen, 1) || !a.quellen.every(function (q) { return istText(q) && q.trim(); })) {
+        f.push(wo + ': quellen - mindestens eine, woher die Lösung kommt (Regel 5)');
       } else a.quellen.forEach(function (q, j) { ohneLuecke(q, wo + '.quellen[' + j + ']'); });
       if (a.neueSeite !== undefined && typeof a.neueSeite !== 'boolean') f.push(wo + ': neueSeite ist true oder false');
 
       if (a.typ === 'tabelle') {
-        if (!Array.isArray(a.kopf) || a.kopf.length < 1 || a.kopf.length > 5 ||
-            !a.kopf.every(function (x) { return istText(x, 40); })) { f.push(wo + ': kopf - 1 bis 5 Spalten, je höchstens 40 Zeichen'); return; }
+        if (!liste(a.kopf, 1) || !a.kopf.every(function (x) { return istText(x); })) { f.push(wo + ': kopf - mindestens eine Spalte'); return; }
         a.kopf.forEach(function (x, j) { ohneLuecke(x, wo + '.kopf[' + j + ']'); });
-        if (!Array.isArray(a.zeilen) || a.zeilen.length < 1 || a.zeilen.length > 12) { f.push(wo + ': zeilen - 1 bis 12'); return; }
+        if (!liste(a.zeilen, 1)) { f.push(wo + ': zeilen - mindestens eine'); return; }
         var lk = 0;
         a.zeilen.forEach(function (z, r) {
           if (!Array.isArray(z) || z.length !== a.kopf.length) { f.push(wo + ': Zeile ' + (r + 1) + ' braucht ' + a.kopf.length + ' Zellen'); return; }
           z.forEach(function (c, s) {
-            if (!istText(c, 200)) f.push(wo + ': Zeile ' + (r + 1) + ', Spalte ' + (s + 1) + ' - Text, höchstens 200 Zeichen');
+            if (!istText(c)) f.push(wo + ': Zeile ' + (r + 1) + ', Spalte ' + (s + 1) + ' ist kein Text');
             else {
               if (offen(c)) f.push(wo + ': Zeile ' + (r + 1) + ', Spalte ' + (s + 1) + ' - [[ ohne ]]');
               lk += luecken(c);
@@ -156,8 +151,9 @@ window.BLATT = (function () {
         });
         if (!lk) f.push(wo + ': die Tabelle hat keine Lücke [[…]] zum Ausfüllen');
       } else if (a.typ === 'reihenfolge') {
-        if (!Array.isArray(a.schritte) || a.schritte.length < 3 || a.schritte.length > 8 ||
-            !a.schritte.every(function (x) { return istText(x, 160) && x.trim(); })) { f.push(wo + ': schritte - 3 bis 8, je höchstens 160 Zeichen'); return; }
+        if (!liste(a.schritte, 2) || !a.schritte.every(function (x) { return istText(x) && x.trim(); })) {
+          f.push(wo + ': schritte - mindestens zwei'); return;
+        }
         a.schritte.forEach(function (x, j) { ohneLuecke(x, wo + '.schritte[' + j + ']'); });
         var n = a.schritte.length, l = a.loesung;
         if (ohneLoesung && l === undefined) return;
@@ -167,21 +163,21 @@ window.BLATT = (function () {
         else if (l.every(function (x, j) { return x === j + 1; })) f.push(wo + ': die Schritte stehen schon in der richtigen Reihenfolge');
       } else if (a.typ === 'luecken') {
         if (a.als !== 'text' && a.als !== 'code') f.push(wo + ': als ist text oder code');
-        if (!istText(a.text, 2000)) { f.push(wo + ': text - höchstens 2000 Zeichen'); return; }
-        var zl = luecken(a.text);
-        if (zl < 1 || zl > 12) f.push(wo + ': 1 bis 12 Lücken [[…]], hat ' + zl);
+        if (!istText(a.text)) { f.push(wo + ': text fehlt'); return; }
+        if (luecken(a.text) < 1) f.push(wo + ': der Text braucht mindestens eine Lücke [[…]]');
         if (offen(a.text)) f.push(wo + ': [[ ohne ]]');
         if (!ohneLoesung && /\[\[_*\]\]/.test(a.text)) f.push(wo + ': eine Lücke ohne Lösung');
-        if (a.woerter !== undefined && (!Array.isArray(a.woerter) || a.woerter.length > 16 ||
-            !a.woerter.every(function (x) { return istText(x, 40); }))) f.push(wo + ': woerter - höchstens 16, je höchstens 40 Zeichen');
+        if (a.woerter !== undefined && (!liste(a.woerter) || !a.woerter.every(function (x) { return istText(x); }))) {
+          f.push(wo + ': woerter ist eine Liste von Wörtern');
+        }
         (a.woerter || []).forEach(function (x, j) { ohneLuecke(x, wo + '.woerter[' + j + ']'); });
       } else if (a.typ === 'auswahl') {
         if (typeof a.mehrere !== 'boolean') f.push(wo + ': mehrere ist true oder false');
-        if (!Array.isArray(a.optionen) || a.optionen.length < 2 || a.optionen.length > 6) { f.push(wo + ': optionen - 2 bis 6'); return; }
+        if (!liste(a.optionen, 2)) { f.push(wo + ': optionen - mindestens zwei'); return; }
         var richtig = 0;
         a.optionen.forEach(function (o, j) {
-          if (ohneLoesung && o && istText(o.text, 200) && Object.keys(o).length === 1) return;
-          if (!o || !istText(o.text, 200) || typeof o.loesung !== 'boolean' || Object.keys(o).length !== 2) {
+          if (ohneLoesung && o && istText(o.text) && Object.keys(o).length === 1) return;
+          if (!o || !istText(o.text) || typeof o.loesung !== 'boolean' || Object.keys(o).length !== 2) {
             f.push(wo + ': Option ' + (j + 1) + ' braucht genau text und loesung (true/false)');
           } else {
             ohneLuecke(o.text, wo + '.optionen[' + j + ']');
@@ -191,23 +187,20 @@ window.BLATT = (function () {
         if (!richtig && !ohneLoesung) f.push(wo + ': keine Option ist richtig');
         if (a.mehrere === false && richtig > 1) f.push(wo + ': mehrere ist false, aber ' + richtig + ' Optionen sind richtig');
       } else if (a.typ === 'frage') {
-        if (!Array.isArray(a.teile) || a.teile.length < 1 || a.teile.length > 4) { f.push(wo + ': teile - 1 bis 4'); return; }
+        if (!liste(a.teile, 1)) { f.push(wo + ': teile - mindestens einer'); return; }
         a.teile.forEach(function (t, j) {
           var w2 = wo + ', Teil ' + String.fromCharCode(97 + j);
           if (!t || typeof t.text !== 'string') { f.push(w2 + ': text fehlt'); return; }
           Object.keys(t).forEach(function (x) { if (['text', 'zeilen', 'loesung'].indexOf(x) < 0) f.push(w2 + ': unbekanntes Feld „' + x + '“'); });
           if (offen(t.text)) f.push(w2 + ': [[ ohne ]]');
-          if (!zahl(t.zeilen) || t.zeilen < 0 || t.zeilen > 8) f.push(w2 + ': zeilen 0 bis 8');
+          if (!zahl(t.zeilen) || t.zeilen < 0) f.push(w2 + ': zeilen ist eine ganze Zahl ab 0');
           if (ohneLoesung && t.loesung === undefined) { /* abgezogen */ }
-          else if (!istText(t.loesung, 600)) f.push(w2 + ': loesung - Text, höchstens 600 Zeichen');
+          else if (!istText(t.loesung)) f.push(w2 + ': loesung ist Text');
           else ohneLuecke(t.loesung, w2 + '.loesung');
           if (t.zeilen === 0 && !luecken(t.text)) f.push(w2 + ': ohne Zeilen braucht der Text eine Lücke [[…]]');
         });
       }
     });
-    try {
-      if (JSON.stringify(b).length > GRENZE_JSON) f.push('das Blatt ist größer als ' + GRENZE_JSON + ' Zeichen');
-    } catch (e) { f.push('das Blatt lässt sich nicht als JSON schreiben'); }
     return f;
   };
 
@@ -355,7 +348,6 @@ window.BLATT = (function () {
     Array.prototype.forEach.call(seiten, function (s, i) {
       s.querySelector('.bl-seitenzahl').textContent = 'Seite ' + (i + 1) + ' / ' + seiten.length;
     });
-    if (seiten.length > SEITEN_MAX) befund.fehler.push('mehr als ' + SEITEN_MAX + ' Seiten (' + seiten.length + ')');
     // Eine Loesung, die nicht in ihre Zeilen passt
     if (loesung) {
       Array.prototype.forEach.call(wurzel.querySelectorAll('.bl-zeilen'), function (z) {
@@ -419,25 +411,24 @@ window.BLATT = (function () {
   api.beschreibung = function () {
     return [
       'Ein Arbeitsblatt ist ein JSON-Objekt:',
-      '{ "fassung": 1, "kopf": { "kicker"?, "titel" (≤60), "untertitel"? (≤120) },',
-      '  "lernziele": [1-3 Sätze, je ≤90, „Ich …“], "wichtig"?: Merksatz-Kasten (≤500),',
-      '  "aufgaben": [1-8 Aufgaben], "mitnehmen"?: [≤4 Sätze] }',
-      'Jede Aufgabe: { "typ", "titel" (≤60), "sozialform": "einzel"|"partner"|"gruppe", "minuten": 1-45,',
-      '  "anleitung"? (auch eine längere Fallbeschreibung), "quellen": [1-4 Herkunft der Lösung: "Folie 3" oder "skript/k3.md (Zeilen 10-40)"],',
-      '  "neueSeite"?: true } und je nach typ:',
-      '- "tabelle": "kopf": [1-5 Spaltennamen], "zeilen": [1-12 Zeilen, je eine Zelle pro Spalte]; was',
-      '  auszufüllen ist, steht als Lücke [[Lösung]] in der Zelle (mindestens eine).',
-      '- "reihenfolge": "schritte": [3-8, so gemischt, wie sie auf dem Blatt stehen], "loesung": [je Schritt',
-      '  seine richtige Nummer 1..n, nicht schon sortiert].',
-      '- "luecken": "als": "text"|"code", "text" mit 1-12 Lücken [[Lösung]] (\\n für Zeilen), "woerter"?: [Wortkasten].',
-      '- "auswahl": "mehrere": true|false, "optionen": [2-6 { "text", "loesung": true|false }].',
-      '- "frage": "teile": [1-4 { "text", "zeilen": 0-8 Schreiblinien, "loesung": Musterantwort, die in die Zeilen passt }].',
-      'Grenzen: Titel ≤60 Zeichen, Tabellenzelle ≤200, Schritt ≤160, Option ≤200, Musterlösung ≤600. Der Text',
-      'einer Frage und die Anleitung haben keine eigene Grenze (etwa eine Fallbeschreibung, aus der Klassen',
-      'abzuleiten sind) - aber eine Aufgabe muss auf eine Seite passen, das ganze Blatt höchstens ' + GRENZE_JSON + ' Zeichen.',
+      '{ "fassung": 1, "kopf": { "kicker"?, "titel", "untertitel"? },',
+      '  "lernziele": [Sätze, „Ich …“], "wichtig"?: Merksatz-Kasten, "aufgaben": [Aufgaben], "mitnehmen"?: [Sätze] }',
+      'Jede Aufgabe: { "typ", "titel", "sozialform": "einzel"|"partner"|"gruppe", "minuten": ganze Zahl,',
+      '  "anleitung"? (auch eine längere Fallbeschreibung), "quellen": [mindestens eine Herkunft der Lösung:',
+      '  "Folie 3" oder "skript/k3.md (Zeilen 10-40)"], "neueSeite"?: true } und je nach typ:',
+      '- "tabelle": "kopf": [Spaltennamen], "zeilen": [Zeilen, je eine Zelle pro Spalte]; was auszufüllen ist,',
+      '  steht als Lücke [[Lösung]] in der Zelle (mindestens eine).',
+      '- "reihenfolge": "schritte": [mindestens zwei, so gemischt, wie sie auf dem Blatt stehen], "loesung": [je',
+      '  Schritt seine richtige Nummer 1..n, nicht schon sortiert].',
+      '- "luecken": "als": "text"|"code", "text" mit mindestens einer Lücke [[Lösung]] (\\n für Zeilen),',
+      '  "woerter"?: [Wortkasten].',
+      '- "auswahl": "mehrere": true|false, "optionen": [mindestens zwei { "text", "loesung": true|false }].',
+      '- "frage": "teile": [{ "text", "zeilen": Schreiblinien (0 heißt: die Antwort ist eine Lücke [[…]] im Text),',
+      '  "loesung": Musterantwort, die in die Zeilen passt }].',
+      'Längen und Mengen sind frei - aber jede Aufgabe muss auf eine A4-Seite passen; das Blatt setzt die Seiten',
+      'selbst, nie mitten in einer Aufgabe. Eine Lücke [[…]] ist ein kurzes Wort oder eine Wendung, kein Absatz.',
       'Die Lösung steht NUR in Feldern "loesung" und zwischen [[ ]] - die Schülerfassung entsteht, indem beides',
-      'abgezogen wird; [[ ]] anderswo ist ein Fehler. Text ohne HTML; nur **fett** und `code`.',
-      'Die Seiten (A4) setzt das Blatt selbst, nie mitten in einer Aufgabe; höchstens ' + SEITEN_MAX + ' Seiten.'
+      'abgezogen wird; [[ ]] anderswo ist ein Fehler. Text ohne HTML; nur **fett** und `code`.'
     ].join('\n');
   };
 

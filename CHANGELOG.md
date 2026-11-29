@@ -1,5 +1,32 @@
 # Änderungen
 
+## 0.8.2 — 29. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Der Vergleich vorher/nachher eines großen Blatts brauchte Gigabytes und
+  konnte die Werkstatt abstürzen lassen. Jetzt bleiben gleiche Zeilen am
+  Anfang und Ende draußen, und was dann noch zu groß ist, steht als „alles
+  weg, alles neu“ da (gilt auch für Folien).
+- Eine Lücke über 400 Zeichen in einer von Hand geänderten `blatt.js` wäre
+  beim Veröffentlichen in der Schülerfassung geblieben — jetzt wird nicht
+  veröffentlicht.
+- Große abgelehnte Antworten werden bis 200 KB aufgehoben und ganz an das
+  Modell zurückgegeben (vorher still nicht bzw. abgeschnitten).
+
+### Arbeitsblatt: keine Grenzen mehr
+
+Wieder scheiterte ein Blatt an einer Grenze, die das Modell nicht kannte:
+eine Spaltenüberschrift mit mehr als 40 Zeichen. Jetzt gibt es bei
+Arbeitsblättern keine Längen- und Mengengrenzen mehr — beliebig viele
+Aufgaben, Spalten, Zeilen, Lernziele, Seiten, Zeichen. Geprüft wird nur
+noch, was die Sache verlangt: jede Aufgabe nennt eine Quelle, eine Tabelle
+hat etwas auszufüllen, eine Reihenfolge mindestens zwei Schritte, eine
+Auswahl mindestens zwei Optionen, und die Lösung steht nur in `loesung` und
+`[[ ]]`. Was bleibt, ist das Papier: Eine Aufgabe, die größer ist als eine
+Seite, ist ein Befund.
+
 ## 0.8.1 — 29. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)
