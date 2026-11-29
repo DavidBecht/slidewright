@@ -178,11 +178,34 @@ def main():
             b.ruf("Input.dispatchKeyEvent", type="keyDown", key="n", code="KeyN", text="n", windowsVirtualKeyCode=78)
             b.ruf("Input.dispatchKeyEvent", type="keyUp", key="n", code="KeyN")
             b.ruhe(0.3)
-            pruefe("N oeffnet es", b.js("document.getElementById('zettelfeld').offsetHeight > 0"))
+            pruefe("N oeffnet es, ohne ein n in den Zettel zu tippen",
+                   b.js("document.getElementById('zettelfeld').offsetHeight > 0 && "
+                        "!/^n/.test(document.getElementById('zetteleingabe').value)"),
+                   b.js("document.getElementById('zetteleingabe').value")[:40])
             b.ruf("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
             b.ruf("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
             b.ruhe(0.3)
             pruefe("Esc im Feld schliesst es", b.js("document.getElementById('zettelfeld').offsetHeight === 0"))
+            # Die Folie wechselt, waehrend getippt wird: der Text darf nicht in
+            # die neue Folie (sicherheits-pruefer, 0.7.0, N1)
+            vorher = welt.text()
+            b.js("document.getElementById('b-zettel').click()")
+            b.ruhe(0.3)
+            b.js("(function(){var f=document.getElementById('zetteleingabe'); f.focus(); f.value='FALSCHE FOLIE';})()")
+            # Die Vorschau blaettert (wie es eine Folie oder die Fernsteuerung kann),
+            # das Feld behaelt den Fokus
+            b.js_rahmen("window.VORTRAG.zeige(2, 0)")
+            b.ruhe(1.0)
+            pruefe("... (das Feld hat noch den Fokus, der Kopf nennt Folie 3)",
+                   b.js("document.activeElement === document.getElementById('zetteleingabe')") and
+                   "Folie 3" in b.js("document.getElementById('zettelkopf').textContent"))
+            b.js("document.getElementById('zetteleingabe').dispatchEvent(new Event('input'))")
+            b.ruhe(0.6)
+            b.js("document.getElementById('b-zettel-zu').click()")
+            b.ruhe(1.5)
+            pruefe("Folie gewechselt waehrend des Tippens: nichts in die neue Folie geschrieben",
+                   "FALSCHE FOLIE" not in welt.text() and welt.text() == vorher,
+                   "".join(__import__("difflib").unified_diff(vorher.splitlines(True), welt.text().splitlines(True), n=0))[:300])
             ziehen(b, -40)
             chat = hoehe(b)
 

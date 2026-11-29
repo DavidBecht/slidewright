@@ -2411,14 +2411,14 @@ window.BAUTEIL = (function () {
   function gwStabil(M, o, gamma) {
     var schluessel = String(gamma);
     if (M.stabil[schluessel]) return M.stabil[schluessel];
-    var folge = [gwNull(M)], V = folge[0];
+    var folge = [gwNull(M)], V = folge[0], konvergiert = false;
     for (var i = 0; i < GW_MAX_RUNDEN; i++) {
       var neu = gwRunde(M, o, V, gamma);
       var d = 0;
       for (var r = 0; r < M.R; r++) for (var c = 0; c < M.C; c++) d = Math.max(d, Math.abs(neu[r][c] - V[r][c]));
       V = neu;
-      if (folge.length < 200) folge.push(V);
-      if (d < 1e-9) break;
+      folge.push(V);
+      if (d < 1e-9) { konvergiert = true; break; }
     }
     var runden = folge.length - 1;
     for (var k = 0; k < folge.length; k++) {
@@ -2430,7 +2430,9 @@ window.BAUTEIL = (function () {
       }
       if (gleich) { runden = k; break; }
     }
-    var aus = { V: V, runden: runden };
+    // Nicht stabil (γ = 1 mit Belohnung ohne Ende, oder sehr langsam): das
+    // wird gesagt, statt eine Rundenzahl zu behaupten (sicherheits-pruefer, 0.7.0, N2)
+    var aus = { V: V, runden: konvergiert ? runden : null };
     M.stabil[schluessel] = aus;
     return aus;
   }
@@ -2583,7 +2585,9 @@ window.BAUTEIL = (function () {
     } else if (politik) {
       var wohin = weg && weg.ende ? '„' + esc(gwFeldName(weg.ende.f)) + '“ in ' + (weg.felder.length - 1) + ' Schritten' :
         weg && weg.kreis ? 'nirgends hin - der Weg läuft im Kreis' : '';
-      text.innerHTML = 'Stabil nach ' + stabil.runden + ' Runden. Die Pfeile sind die Politik: in jedem Feld der beste ' +
+      text.innerHTML = (stabil.runden === null ? 'Nach ' + GW_MAX_RUNDEN + ' Runden noch nicht stabil - die Werte wachsen ' +
+        'weiter (γ = 1 und eine Belohnung ohne Ende?).' : 'Stabil nach ' + stabil.runden + ' Runden.') +
+        ' Die Pfeile sind die Politik: in jedem Feld der beste ' +
         'Schritt; gestrichelt der Weg vom Start.' +
         (wohin ? '<br>Vom Start aus: ' + wohin + '.' : '');
     } else if (V) {
@@ -2745,8 +2749,12 @@ window.BAUTEIL = (function () {
       var M = gwModell(o);
       (o.belege || []).forEach(function (b, i) {
         var g = b.gamma !== undefined ? b.gamma : o.gamma;
-        var V = gwStabil(M, o, g).V;
+        var st = gwStabil(M, o, g), V = st.V;
         var wo = 'Beleg ' + (i + 1);
+        if (st.runden === null) {
+          f.push(wo + ': bei γ = ' + gwZahl(g) + ' werden die Werte nicht stabil - nichts nachzurechnen');
+          return;
+        }
         if (b.endetIn !== undefined) {
           var w = gwWeg(M, o, V, g);
           var ist = w.ende ? w.ende.zeichen : null;
@@ -3015,7 +3023,7 @@ window.BAUTEIL = (function () {
     } else if (spiel.geaendert) {
       text.innerHTML = 'Neu gerechnet, ganz durch. Ein Neuron anklicken: seine Rechnung.';
     } else if (n === 0) {
-      text.innerHTML = 'Eingaben: ' + eingabe.map(function (x, i) { return nzName(o, 0, i) + ' = ' + nzZahl(x); }).join(', ') +
+      text.innerHTML = 'Eingaben: ' + eingabe.map(function (x, i) { return esc(nzName(o, 0, i)) + ' = ' + nzZahl(x); }).join(', ') +
         '. Grün: positives Gewicht, rot: negatives, dicker heißt größer.';
     } else {
       text.innerHTML = (n === L - 1 ? 'Ausgabe' : 'Schicht ' + n) + ': jedes Neuron rechnet z = Σ Gewicht · Eingang + Bias, dann ' +

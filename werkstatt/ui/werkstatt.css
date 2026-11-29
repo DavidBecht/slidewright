@@ -817,6 +817,8 @@ body.chatoffen { --unten: clamp(170px, 30vh, 320px); }
   resize: none;
 }
 
+#chateingabe.ausverlauf { border-color: var(--warn); }
+
 #zetteleingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
 
 #zettelvorschau {

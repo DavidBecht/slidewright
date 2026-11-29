@@ -1275,13 +1275,18 @@
     }
   }
 
+  var zettelFolie = -1;            // zu welcher Folie der Text im Feld gehoert
+
   function zettelSetzen() {
     var f = folien[jetzt];
     var feld = E('zetteleingabe');
     var notizen = f && f.felder.notizen;
     E('zettelkopf').textContent = 'Sprechzettel' + (f ? ' · Folie ' + (jetzt + 1) : '');
     E('zettelstand').textContent = notizen && !notizen.aenderbar ? 'nur lesen — wird im Code zusammengesetzt' : '';
-    if (document.activeElement === feld) return;      // nicht beim Tippen
+    // Nicht beim Tippen - ausser die Folie hat gewechselt: dann gehoert der
+    // Text nicht mehr hierher (sicherheits-pruefer, 0.7.0, N1)
+    if (document.activeElement === feld && zettelFolie === jetzt) return;
+    zettelFolie = jetzt;
     feld.readOnly = !!(notizen && !notizen.aenderbar);
     feld.value = notizen ? notizen.wert : '';
     zettelVorschau();
@@ -1374,10 +1379,14 @@
   }
 
   function zettelGeaendert() {
+    // Der Text im Feld gehoert zu einer anderen Folie: nicht hineinschreiben
+    if (zettelFolie !== jetzt) { zettelSetzen(); return; }
     zettelVorschau();
     var f = folien[jetzt];
     var notizen = f && f.felder.notizen;
     if (notizen && !notizen.aenderbar) return;
+    // Nur, was sich geaendert hat - Schliessen schreibt sonst den unveraenderten Zettel neu
+    if (notizen && notizen.wert === E('zetteleingabe').value && !('notizen' in offen)) return;
     offen.notizen = E('zetteleingabe').value;
     spaeterSpeichern();
   }
@@ -1472,8 +1481,13 @@
       });
       kiBisher = geladen.concat(kiBisher);
       // Fruehere Eingaben fuer ↑ - die eigenen, aelteste zuerst
-      eingaben = geladen.map(function (r) { return r.wunsch; }).filter(Boolean)
-        .filter(function (w, i, a) { return i === 0 || a[i - 1] !== w; }).slice(-CHAT_MAX).concat(eingaben);
+      // chat.json reist mit einem weitergegebenen Projekt - ein Wunsch daraus
+      // ist im Feld als „aus dem gespeicherten Verlauf“ gekennzeichnet
+      // (sicherheits-pruefer, 0.7.0, N5)
+      var alt = geladen.map(function (r) { return r.wunsch; }).filter(Boolean)
+        .filter(function (w, i, a) { return i === 0 || a[i - 1] !== w; }).slice(-CHAT_MAX);
+      eingabenGeladen += alt.length;
+      eingaben = alt.concat(eingaben);
       var trenner = document.createElement('p');
       trenner.className = 'leer geladen';
       trenner.textContent = 'Frühere Runden — zum Nachlesen. Eine abgelehnte Antwort lässt sich ' +
@@ -2128,6 +2142,8 @@
     var anfrage;
     try { anfrage = kiAnfrage(text); }
     catch (e) { chatSagen('es', String(e.message || e)); return; }
+    // Ein abgelehnter Vorschlag geht genau einmal mit (sicherheits-pruefer, 0.7.0, N4)
+    kiBisher.forEach(function (r) { delete r.vorschlag; });
     sendezeileAus(anfrage, true);
 
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
@@ -2224,7 +2240,7 @@
     runde.ergebnis = rundeErgebnis(g);
     chatSpeichern();
     protokoll('klick', { id: 'neu-pruefen' });
-    karteZeigen(g, { ok: true, gelesen: [], neuGeprueft: true, modell: r && r.modell }, lage, runde);
+    karteZeigen(g, { ok: true, gelesen: [], neuGeprueft: true, ausVerlauf: !r, modell: r && r.modell }, lage, runde);
   }
 
   /** Das Modell soll seinen abgelehnten Vorschlag ausbessern: dieselbe
@@ -2240,7 +2256,10 @@
     runde.vorschlag = roh && typeof roh.folie === 'string' ? roh.folie.slice(0, 12000) : '';
     E('chateingabe').value = 'Dein letzter Vorschlag zu dieser Folie wurde abgelehnt (Grund unter Ergebnis). ' +
       'Bessere ihn aus, statt neu anzufangen.';
-    chatSenden();
+    // Nicht selbst senden: Die Sendezeile zeigt erst, was mitgeht - auch der
+    // abgelehnte Vorschlag (Regel 6; sicherheits-pruefer, 0.7.0, M1)
+    sendezeileSetzen();
+    E('chateingabe').focus();
   }
 
   /** Die Knoepfe unter einer abgelehnten oder veralteten Antwort. */
@@ -2270,14 +2289,23 @@
      Zeile - sonst bewegen die Pfeile den Cursor im mehrzeiligen Wunsch.
      Was gerade getippt war, steht ganz unten wieder da. */
   var eingaben = [];
+  var eingabenGeladen = 0;           // so viele vorn kommen aus chat.json
   var eingabeStelle = -1;            // -1: der eigene Entwurf
   var eingabeEntwurf = '';
+
+  function eingabeKennzeichnen(feld) {
+    var geladen = eingabeStelle >= 0 && eingabeStelle < eingabenGeladen;
+    feld.classList.toggle('ausverlauf', geladen);
+    feld.title = geladen ? 'Aus dem gespeicherten Verlauf dieses Projekts — vor dem Senden lesen: ' +
+      'der Verlauf reist mit einem weitergegebenen Projekt mit.' : '';
+  }
 
   function eingabeMerken(text) {
     if (text && eingaben[eingaben.length - 1] !== text) eingaben.push(text);
     if (eingaben.length > CHAT_MAX) eingaben.shift();
     eingabeStelle = -1;
     eingabeEntwurf = '';
+    eingabeKennzeichnen(E('chateingabe'));
   }
 
   function eingabeBlaettern(feld, rauf) {
@@ -2299,6 +2327,7 @@
     }
     var ende = rauf ? Math.min(feld.value.length, (feld.value + '\n').indexOf('\n')) : feld.value.length;
     feld.setSelectionRange(ende, ende);
+    eingabeKennzeichnen(feld);
     feld.dispatchEvent(new Event('input'));
     return true;
   }
@@ -2472,7 +2501,9 @@
 
     var fuss = document.createElement('div');
     fuss.className = 'zahl kifuss';
-    fuss.textContent = r && r.neuGeprueft ? 'Neu geprüft gegen den Stand von jetzt — ohne Anfrage, keine Token.'
+    fuss.textContent = r && r.neuGeprueft ? 'Neu geprüft gegen den Stand von jetzt — ohne Anfrage, keine Token.' +
+        (r.ausVerlauf ? ' Die Antwort stammt aus dem gespeicherten Verlauf dieses Projekts (.slidewright/chat.json) — ' +
+                        'wer das Projekt weitergegeben hat, kann sie geschrieben haben.' : '')
                                           : nutzungText(r);
     k.appendChild(fuss);
 
@@ -2634,6 +2665,8 @@
 
   function verlaufZurueck() {
     if (!verlaufWahl) return;
+    // Wie kern/ aktualisieren: nie unter einer laufenden Frage (sicherheits-pruefer, 0.7.0)
+    if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
     var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
@@ -3279,6 +3312,8 @@
     if (e.key === 'ArrowDown') gehe(jetzt + 1, 0);
     if (e.key === 'ArrowUp') gehe(jetzt - 1, 0);
     if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Sonst landet das „n“ im eben fokussierten Feld - und mit Esc im Zettel
+      e.preventDefault();
       zettelfeldSetzen(E('zettelfeld').hidden);
     }
   });

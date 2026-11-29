@@ -775,6 +775,10 @@ def lernen(b, tmp):
           " {zeile: 5, spalte: 2, wert: 1, gamma: 1}, {endetIn: 'G'}]}")
     pruefe("das Labyrinth des gamma-Labors: dieselben Zahlen wie dort gemessen", p("gitterwelt", rl) == [],
            p("gitterwelt", rl))
+    pruefe("gitterwelt: γ = 1 mit Belohnung ohne Ende wird nie stabil - Beleg sagt das, statt zu rechnen",
+           p("gitterwelt", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1, ende: false}], gamma: 1,"
+                           " belege: [{zeile: 1, spalte: 1, wert: 5}]}") ==
+           ["Beleg 1: bei γ = 1,00 werden die Werte nicht stabil - nichts nachzurechnen"])
     pruefe("netz: Eingaben passen nicht zur ersten Schicht",
            p("netz", "{schichten: [2, 1], eingabe: [1]}") == ["eingabe hat 1 Zahlen, die erste Schicht 2 Neuronen"])
     pruefe("netz: Gewichte in falscher Form",

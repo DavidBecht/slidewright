@@ -923,10 +923,14 @@ Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
   in VS Code; `⌘\` aus dem Template braucht auf deutscher Tastatur AltGr).
   Die Bühne kann
   so die ganze Breite haben, etwa beim Vorführen.
-- **Sprechzettel und KI teilen sich unten zwei Reiter**, über die Breite der
-  Bühne. Rechts stehen nur die Felder der Auswahl. Das löst die frühere
-  Fassung ab, in der *Chat* und *Felder* rechts Reiter waren — so hat es
-  auch der Code schon gebaut.
+- **Unten steht der Chat, über die Breite der Bühne.** Rechts stehen nur
+  die Felder der Auswahl. Der Sprechzettel war hier ein zweiter Reiter;
+  **seit 29. November 2026** (Nutzer) wird er unten auf der Bühne
+  bearbeitet (`#zettelfeld`, Knopf im Werkzeugkasten oder N, zu mit ✕, N,
+  Esc) — dort, wo ihn die Präsentation zeigt. Das Feld gehört der
+  Werkstatt, nicht der Vorschau: Eine Nachricht der Vorschau ist keine
+  Handlung des Nutzers, und Editor-Code in `kern/` reiste in jeden
+  veröffentlichten Vortrag mit.
 - **Die Auswahl bekommt eine kleine Leiste am Element:** *Text bearbeiten*
   springt in die Felder, *Mit KI anpassen* legt die Auswahl als Chip in die
   KI-Eingabe. Dieselbe Auswahl beantwortet so beide Fragen aus Punkt 2 der
@@ -1546,6 +1550,34 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   **Offen:** Polymorphie zum Durchspielen (eine Methode auf einem Typ
   aufrufen und sehen, welche Fassung läuft); keine Demofolie in
   `galerie/` (dort lag eine fremde, ungespeicherte Änderung).
+- **`gitterwelt` und `netz`** (Nutzer, 29. November 2026: „die Bauteile
+  aus dem RL-Vortrag importieren“) — **gebaut**, ohne Entwurf des
+  `architekt`. Der RL-Vortrag der 4HIF hat acht handgebaute Labore als
+  globale Objekte (`B`, `NETZ`, `SPIEL`, `GAMMA`, `EXPLO` …), fest auf ihn
+  zugeschnitten, mit Timern und eigener `stil.css`; kopieren hätte fremden,
+  ungeprüften Code in jeden Vortrag gebracht und mit `kern/stil.css` kaputt
+  ausgesehen. Stattdessen die zwei tragenden Ideen allgemein:
+  `BAUTEIL.gitterwelt` — Karte als Textzeilen (`.` frei, `#` Wand, `S`
+  Start, Buchstaben aus `felder` mit Belohnung, `ende`), `schrittkosten`,
+  `gamma`; Klick für Klick `iterationen` Runden Wertiteration (genau, von
+  null an), dann ein Schritt mit stabilen Werten, Politik (Pfeile, bei
+  Gleichstand mehrere) und dem Weg vom Start (gestrichelt umrandet);
+  Regler für γ, ein Feld anklicken zeigt seine vier Q-Werte und die
+  Rechnung des besten Schritts mit den Werten der Runde davor; `belege`
+  `{zeile, spalte, wert}` (zwei Stellen) und `{endetIn}`, je mit eigenem
+  γ. Das Labyrinth des γ-Labors gibt genau die Zahlen von dort.
+  `BAUTEIL.netz` — `schichten` (2–4, je 1–5), `gewichte[k][j][i]`, `bias`,
+  `aktivierung` (relu, sigmoid, tanh, linear) und `ausgabeAktivierung`;
+  ein Klick je Schicht vorwärts, mit `ziel` einer mehr für den mittleren
+  quadratischen Fehler; Regler für die Eingaben, Wahl der Aktivierung, ein
+  Neuron anklicken zeigt Summe und Aktivierung. Ohne `gewichte` feste
+  Beispielwerte (die Beschreibung sagt, dass der Sprechzettel das dann
+  nennt). **Nicht dabei:** Q-Learning mit Zufall und ε (Spielwiese,
+  Explorationslabor), Backpropagation (Netzlabor) — beides braucht Zufall
+  oder viele Schritte und ist ein eigenes Bauteil. Keine Demofolie in
+  `galerie/` (dort liegt eine fremde, ungespeicherte Änderung). Geprüft in
+  `pruefe_bauteile.py` (Befunde an den Grenzen, Schritte rein, echte
+  Mausklicks, Regler, das γ-Labor). Größe: die Bibliothek 158 KB (vorher 115).
 - **7d** Indexvergleich, Bitfeld.
 
 **Idee, nicht entschieden: Bauteile selbst bauen und teilen** (Nutzer, 27.
@@ -1587,6 +1619,18 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 
 ## Was im Weg steht
 
+- **Eine Antwort wird gegen den Stand beim Senden geprüft — wer den Stand
+  währenddessen ändert, verliert sie** (Nutzer, 29. November 2026: „da
+  sind Token verloren gegangen“). „kern/ aktualisieren“ während einer
+  Frage machte aus „keine Bauteile“ beim Senden ein „Bauteile da“ beim
+  Antworten; die Antwort mit `BAUTEIL.…` wurde abgelehnt. Jetzt: Was den
+  Stand unter einer Runde ändert, ist gesperrt (`laeuftSetzen`); eine
+  abgelehnte oder veraltete Antwort wird roh aufgehoben (`roh`, in
+  `chat.json` die letzten fünf, `unterlagen.CHAT_ROH`) und lässt sich mit
+  *Neu prüfen* gegen den Stand von jetzt prüfen — ohne Anfrage, durch
+  dieselbe Prüfung, denselben Probelauf, denselben Diff und Klick. Was aus
+  `chat.json` kommt, ist Material wie jeder Vorschlag. *Korrigieren
+  lassen* gibt dem Modell den abgelehnten Vorschlag in `<bisher-K>` mit.
 - **Zwei Schalter für eine Sache widersprechen sich.** Die Wahl des Wegs
   stand unter dem Chat, die Pille oben fragte weiter nur den Schlüssel ab
   und meldete „Schlüssel fehlt“, obwohl das Abo gewählt war. Eine
