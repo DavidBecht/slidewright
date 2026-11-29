@@ -2314,5 +2314,934 @@ window.BAUTEIL = (function () {
 
   /* /bauteil:klassen */
 
+  /* ========================================================== gitterwelt */
+  /* bauteil:gitterwelt */
+
+  /* Ein Gitter mit Waenden und belohnten Feldern - die Umgebung des
+     Reinforcement Learning (Nutzer, 29. November 2026, aus den Laboren des
+     RL-Vortrags der 4HIF). Die Werte rechnet das Bauteil: Wertiteration,
+     genau, ohne Zufall. Gezeigt wird Runde fuer Runde, wie sich der Wert
+     vom Ziel aus ausbreitet, am Ende die Politik und der Weg vom Start. */
+
+  var GW_DR = [-1, 1, 0, 0], GW_DC = [0, 0, -1, 1];
+  var GW_PFEIL = ['↑', '↓', '←', '→'];
+  var GW_MAX_RUNDEN = 1000;
+
+  /** Zwei Stellen, Komma, echtes Minus - wie die Zahl auf der Folie steht. */
+  function gwZahl(x) {
+    var s = (Math.round(x * 100) / 100).toFixed(2);
+    if (s === '-0.00') s = '0.00';
+    return s.replace('.', ',').replace('-', '−');
+  }
+
+  var GW_MODELL = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function gwModell(o) {
+    var m = GW_MODELL && GW_MODELL.get(o);
+    if (m) return m;
+    var R = o.karte.length, C = o.karte[0].length;
+    var feld = Object.create(null);
+    o.felder.forEach(function (f) { feld[f.zeichen] = f; });
+    var z = [], start = null;
+    for (var r = 0; r < R; r++) {
+      z.push([]);
+      for (var c = 0; c < C; c++) {
+        var ch = o.karte[r].charAt(c);
+        if (ch === '#') z[r].push({ art: 'wand' });
+        else if (ch === 'S') { z[r].push({ art: 'start' }); start = [r, c]; }
+        else if (ch === '.') z[r].push({ art: 'frei' });
+        else z[r].push({ art: 'sonder', f: feld[ch], zeichen: ch });
+      }
+    }
+    m = { R: R, C: C, z: z, start: start, stabil: Object.create(null) };
+    if (GW_MODELL) GW_MODELL.set(o, m);
+    return m;
+  }
+
+  /** Ein Schritt: in eine Wand oder ueber den Rand heisst stehen bleiben. */
+  function gwSchritt(M, o, r, c, a) {
+    var nr = r + GW_DR[a], nc = c + GW_DC[a];
+    if (nr < 0 || nr >= M.R || nc < 0 || nc >= M.C || M.z[nr][nc].art === 'wand') { nr = r; nc = c; }
+    var ziel = M.z[nr][nc];
+    var lohn = o.schrittkosten, ende = false;
+    if (ziel.art === 'sonder') { lohn += ziel.f.belohnung; ende = ziel.f.ende !== false; }
+    return { r: nr, c: nc, lohn: lohn, ende: ende };
+  }
+
+  /** Von hier aus wird gehandelt: keine Wand, kein Feld, das die Episode beendet. */
+  function gwAktiv(M, r, c) {
+    var f = M.z[r][c];
+    return f.art !== 'wand' && !(f.art === 'sonder' && f.f.ende !== false);
+  }
+
+  function gwQ(M, o, V, r, c, a, gamma) {
+    var s = gwSchritt(M, o, r, c, a);
+    return s.lohn + (s.ende ? 0 : gamma * V[s.r][s.c]);
+  }
+
+  function gwNull(M) {
+    var V = [];
+    for (var r = 0; r < M.R; r++) { V.push([]); for (var c = 0; c < M.C; c++) V[r].push(0); }
+    return V;
+  }
+
+  /** Eine Runde Wertiteration: V'(s) = max_a [ r + γ · V(s') ]. */
+  function gwRunde(M, o, V, gamma) {
+    var neu = gwNull(M);
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        if (!gwAktiv(M, r, c)) continue;
+        var best = -Infinity;
+        for (var a = 0; a < 4; a++) best = Math.max(best, gwQ(M, o, V, r, c, a, gamma));
+        neu[r][c] = best;
+      }
+    }
+    return neu;
+  }
+
+  /** V nach k Runden, von null an. */
+  function gwFolge(M, o, gamma, k) {
+    var V = gwNull(M);
+    for (var i = 0; i < k; i++) V = gwRunde(M, o, V, gamma);
+    return V;
+  }
+
+  /** Die Werte, bei denen sich nichts mehr aendert, und nach wie vielen
+      Runden sich keine angezeigte Zahl (zwei Stellen) mehr bewegt. */
+  function gwStabil(M, o, gamma) {
+    var schluessel = String(gamma);
+    if (M.stabil[schluessel]) return M.stabil[schluessel];
+    var folge = [gwNull(M)], V = folge[0], konvergiert = false;
+    for (var i = 0; i < GW_MAX_RUNDEN; i++) {
+      var neu = gwRunde(M, o, V, gamma);
+      var d = 0;
+      for (var r = 0; r < M.R; r++) for (var c = 0; c < M.C; c++) d = Math.max(d, Math.abs(neu[r][c] - V[r][c]));
+      V = neu;
+      folge.push(V);
+      if (d < 1e-9) { konvergiert = true; break; }
+    }
+    var runden = folge.length - 1;
+    for (var k = 0; k < folge.length; k++) {
+      var gleich = true;
+      for (var rr = 0; rr < M.R && gleich; rr++) {
+        for (var cc = 0; cc < M.C; cc++) {
+          if (gwZahl(folge[k][rr][cc]) !== gwZahl(V[rr][cc])) { gleich = false; break; }
+        }
+      }
+      if (gleich) { runden = k; break; }
+    }
+    // Nicht stabil (γ = 1 mit Belohnung ohne Ende, oder sehr langsam): das
+    // wird gesagt, statt eine Rundenzahl zu behaupten (sicherheits-pruefer, 0.7.0, N2)
+    var aus = { V: V, runden: konvergiert ? runden : null };
+    M.stabil[schluessel] = aus;
+    return aus;
+  }
+
+  /** Die besten Schritte eines Felds (bei Gleichstand mehrere). */
+  function gwBeste(M, o, V, r, c, gamma) {
+    var q = [0, 1, 2, 3].map(function (a) { return gwQ(M, o, V, r, c, a, gamma); });
+    var max = Math.max.apply(null, q);
+    return q.map(function (x, a) { return Math.abs(x - max) <= 1e-9 * Math.max(1, Math.abs(max)) ? a : -1; })
+      .filter(function (a) { return a >= 0; });
+  }
+
+  /** Vom Start aus immer den (ersten) besten Schritt: wohin fuehrt das? */
+  function gwWeg(M, o, V, gamma) {
+    if (!M.start) return { felder: [], ende: null };
+    var r = M.start[0], c = M.start[1];
+    var felder = [[r, c]], gesehen = Object.create(null);
+    gesehen[r + ',' + c] = true;
+    for (var i = 0; i < M.R * M.C; i++) {
+      var a = gwBeste(M, o, V, r, c, gamma)[0];
+      var s = gwSchritt(M, o, r, c, a);
+      felder.push([s.r, s.c]);
+      if (s.ende) return { felder: felder, ende: M.z[s.r][s.c] };
+      if (gesehen[s.r + ',' + s.c]) return { felder: felder, ende: null, kreis: true };
+      gesehen[s.r + ',' + s.c] = true;
+      r = s.r; c = s.c;
+    }
+    return { felder: felder, ende: null, kreis: true };
+  }
+
+  function gwFeldName(f) { return f.name || f.zeichen; }
+
+  function gwMasse(M) {
+    var z = Math.floor(Math.min(84, 300 / M.R, 760 / M.C));
+    var b = z * M.C, h = z * M.R;
+    return { z: z, x0: Math.round((1000 - b) / 2), y0: 4, hoehe: h + 8 };
+  }
+
+  function gitterweltZeichnen(o) {
+    var M = gwModell(o), m = gwMasse(M), z = m.z;
+    var t = ['<svg viewBox="0 0 1000 ' + m.hoehe + '" role="img" aria-label="' +
+             esc('Gitterwelt mit ' + M.R + ' mal ' + M.C + ' Feldern') + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        var f = M.z[r][c], x = m.x0 + c * z, y = m.y0 + r * z;
+        var klickbar = o.bedienung && f.art !== 'wand';
+        t.push('<g data-bt-teil="f' + r + '_' + c + '"' + (klickbar ? ' tabindex="0" role="button" aria-label="' +
+               esc('Zeile ' + (r + 1) + ', Spalte ' + (c + 1) + (f.art === 'sonder' ? ', ' + gwFeldName(f.f) : '')) + '"' : '') + '>');
+        t.push('<rect x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (z - 2) + '" height="' + (z - 2) +
+               '" rx="6" stroke-width="1.5" data-bt-kasten="1"/>');
+        if (f.art === 'sonder') {
+          t.push('<text x="' + (x + z / 2) + '" y="' + (y + z * 0.42) + '" text-anchor="middle" font-size="' +
+                 Math.round(z * 0.2) + '" font-weight="700" fill="' + farbe(f.f.belohnung >= 0 ? 'gut' : 'schlecht') + '">' +
+                 esc(gwFeldName(f.f)) + '</text>' +
+                 '<text x="' + (x + z / 2) + '" y="' + (y + z * 0.72) + '" text-anchor="middle" font-size="' +
+                 Math.round(z * 0.2) + '" font-family="var(--fest)" fill="' + farbe(f.f.belohnung >= 0 ? 'gut' : 'schlecht') + '">' +
+                 (f.f.belohnung > 0 ? '+' : '') + esc(zahlText(f.f.belohnung)) + '</text>');
+        }
+        if (f.art === 'start') {
+          t.push('<text x="' + (x + 5) + '" y="' + (y + Math.max(13, Math.round(z * 0.22))) + '" font-size="' + Math.max(11, Math.round(z * 0.16)) +
+                 '" font-weight="700" fill="' + farbe('primaer') + '">Start</text>');
+        }
+        if (gwAktiv(M, r, c)) {
+          t.push('<text x="' + (x + z / 2) + '" y="' + (y + z * (f.art === 'sonder' ? 0.92 : 0.6)) + '" text-anchor="middle" ' +
+                 'font-size="' + Math.round(z * (f.art === 'sonder' ? 0.16 : 0.24)) + '" font-family="var(--fest)" ' +
+                 'data-bt-wert="1"></text>' +
+                 '<text x="' + (x + z - 5) + '" y="' + (y + Math.round(z * 0.24)) + '" text-anchor="end" font-size="' +
+                 Math.round(z * 0.22) + '" font-weight="700" fill="' + farbe('primaer') + '" data-bt-pfeil="1"></text>');
+        }
+        t.push('</g>');
+      }
+    }
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="gamma"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function gitterweltStand(w, o, n, spiel) {
+    var M = gwModell(o), m = gwMasse(M), z = m.z;
+    var gamma = spiel.geaendert ? spiel.gamma : o.gamma;
+    var stabil = gwStabil(M, o, gamma);
+    // Was gezeigt wird: nichts (n = 0), Runde k, oder das Ergebnis mit Politik
+    var V = null, vorher = null, politik = false, runde = 0;
+    if (spiel.geaendert || o.aufbau === 'ergebnis' && n > 0 || n > o.iterationen) {
+      V = stabil.V; vorher = stabil.V; politik = true;
+    } else if (n > 0) {
+      runde = n;
+      vorher = gwFolge(M, o, gamma, n - 1);
+      V = gwRunde(M, o, vorher, gamma);
+    }
+    var gross = 0;
+    if (V) for (var r0 = 0; r0 < M.R; r0++) for (var c0 = 0; c0 < M.C; c0++) gross = Math.max(gross, Math.abs(V[r0][c0]));
+    var wahl = spiel.wahl && spiel.wahl[0] < M.R && spiel.wahl[1] < M.C ? spiel.wahl : null;
+    // Der Weg vom Start, wenn die Politik steht: gestrichelt umrandete
+    // Felder - eine Linie durch die Mitte laege ueber den Zahlen
+    var weg = politik ? gwWeg(M, o, stabil.V, gamma) : null;
+    var aufWeg = Object.create(null);
+    if (weg) weg.felder.forEach(function (p) { aufWeg[p[0] + '_' + p[1]] = true; });
+
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        var g = teil(w, 'f' + r + '_' + c);
+        if (!g) continue;
+        var f = M.z[r][c];
+        var k = g.querySelector('[data-bt-kasten]');
+        var gewaehlt = wahl && wahl[0] === r && wahl[1] === c;
+        var fuell = farbe('karte'), deck = '1';
+        if (f.art === 'wand') fuell = farbe('tinte');
+        else if (f.art === 'sonder') fuell = farbe(f.f.belohnung >= 0 ? 'gutWeich' : 'schlechtWeich');
+        else if (V && gross > 0 && V[r][c] !== 0) {
+          fuell = farbe(V[r][c] > 0 ? 'primaer' : 'schlecht');
+          deck = String(Math.round((0.08 + 0.42 * Math.abs(V[r][c]) / gross) * 100) / 100);
+        }
+        k.setAttribute('fill', fuell);
+        k.setAttribute('fill-opacity', f.art === 'wand' ? '0.85' : deck);
+        var amWeg = aufWeg[r + '_' + c] && !gewaehlt;
+        k.setAttribute('stroke', gewaehlt || amWeg ? farbe('primaer') : farbe('linie'));
+        k.setAttribute('stroke-width', gewaehlt ? '4' : amWeg ? '2.5' : '1.5');
+        if (amWeg) k.setAttribute('stroke-dasharray', '6 4'); else k.removeAttribute('stroke-dasharray');
+        var wt = g.querySelector('[data-bt-wert]');
+        if (wt) {
+          wt.textContent = V ? gwZahl(V[r][c]) : '';
+          wt.setAttribute('fill', farbe('tinte'));
+        }
+        var pf = g.querySelector('[data-bt-pfeil]');
+        if (pf) {
+          pf.textContent = politik && V ? gwBeste(M, o, V, r, c, gamma).map(function (a) { return GW_PFEIL[a]; }).join('') : '';
+        }
+      }
+    }
+
+    teil(w, 'gamma').textContent = 'γ = ' + gwZahl(gamma);
+    var text = teil(w, 'text');
+    if (wahl && M.z[wahl[0]][wahl[1]] && gwAktiv(M, wahl[0], wahl[1])) {
+      var basis = vorher || gwNull(M);
+      var q = [0, 1, 2, 3].map(function (a) { return gwQ(M, o, basis, wahl[0], wahl[1], a, gamma); });
+      var beste = gwBeste(M, o, basis, wahl[0], wahl[1], gamma)[0];
+      var s = gwSchritt(M, o, wahl[0], wahl[1], beste);
+      text.innerHTML = '<b>Zeile ' + (wahl[0] + 1) + ', Spalte ' + (wahl[1] + 1) + '</b> · ' +
+        q.map(function (x, a) { return GW_PFEIL[a] + ' ' + gwZahl(x); }).join(' · ') + '<br>bester Schritt ' +
+        GW_PFEIL[beste] + ': ' + gwZahl(s.lohn) + (s.ende ? ' (Episode zu Ende)' :
+          ' + ' + gwZahl(gamma) + ' · ' + gwZahl(basis[s.r][s.c])) + ' = <b>' + gwZahl(q[beste]) + '</b>';
+    } else if (wahl) {
+      var sf = M.z[wahl[0]][wahl[1]];
+      text.innerHTML = sf.art === 'sonder' ? '<b>' + esc(gwFeldName(sf.f)) + '</b>: wer hineingeht, bekommt ' +
+        esc(zahlText(sf.f.belohnung)) + ' - und die Episode ist zu Ende.' : '';
+    } else if (politik) {
+      var wohin = weg && weg.ende ? '„' + esc(gwFeldName(weg.ende.f)) + '“ in ' + (weg.felder.length - 1) + ' Schritten' :
+        weg && weg.kreis ? 'nirgends hin - der Weg läuft im Kreis' : '';
+      text.innerHTML = (stabil.runden === null ? 'Nach ' + GW_MAX_RUNDEN + ' Runden noch nicht stabil - die Werte wachsen ' +
+        'weiter (γ = 1 und eine Belohnung ohne Ende?).' : 'Stabil nach ' + stabil.runden + ' Runden.') +
+        ' Die Pfeile sind die Politik: in jedem Feld der beste ' +
+        'Schritt; gestrichelt der Weg vom Start.' +
+        (wohin ? '<br>Vom Start aus: ' + wohin + '.' : '');
+    } else if (V) {
+      text.innerHTML = 'Runde ' + runde + ': Jedes Feld nimmt den besten Schritt - Belohnung + γ · Wert dahinter, ' +
+        'mit den Werten der Runde davor.';
+    } else {
+      text.innerHTML = 'Alle Werte stehen auf 0. Jede Runde trägt die Belohnung ein Feld weiter.';
+    }
+  }
+
+  function gitterweltBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var M = gwModell(o);
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        (function (r, c) {
+          var g = teil(w, 'f' + r + '_' + c);
+          if (!g || M.z[r][c].art === 'wand') return;
+          var waehlen = function (ev) {
+            if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.stopPropagation();
+            ev.preventDefault();
+            spiel.wahl = spiel.wahl && spiel.wahl[0] === r && spiel.wahl[1] === c ? null : [r, c];
+            neu();
+          };
+          hoeren(g, 'click', waehlen);
+          hoeren(g, 'keydown', waehlen);
+        })(r, c);
+      }
+    }
+    box.innerHTML = '';
+    if (o.regler) {
+      var l = document.createElement('label');
+      var n = document.createElement('span');
+      n.className = 'bt-bandtext';
+      n.textContent = 'γ';
+      var rg = document.createElement('input');
+      rg.type = 'range';
+      rg.min = '0';
+      rg.max = '1';
+      rg.step = '0.01';
+      rg.value = String(spiel.gamma);
+      rg.setAttribute('data-bt-teil', 'regler');
+      rg.setAttribute('aria-label', 'Diskontfaktor γ');
+      l.appendChild(n);
+      l.appendChild(rg);
+      box.appendChild(l);
+      hoeren(rg, 'input', function () {
+        spiel.gamma = Number(rg.value);
+        spiel.geaendert = true;
+        neu();
+      });
+    }
+    var t = document.createElement('span');
+    t.className = 'bt-bandtext';
+    t.textContent = 'Feld anklicken: seine vier Schritte';
+    box.appendChild(t);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Stand der Folie';
+    hoeren(b, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.gamma = o.gamma;
+      spiel.geaendert = false;
+      spiel.wahl = null;
+      var rr = teil(w, 'regler');
+      if (rr) rr.value = String(o.gamma);
+      neu();
+    });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  definiere('gitterwelt', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ein Gitter mit Wänden und belohnten Feldern - die Umgebung des Reinforcement Learning. ' +
+        'Das Bauteil rechnet die Werte selbst (Wertiteration, genau, ohne Zufall) und zeigt Runde für ' +
+        'Runde, wie sich der Wert vom Ziel aus ausbreitet; am Ende die Politik (Pfeile) und den Weg vom Start.',
+      passt: 'Markov-Entscheidungsprozess, Bellman-Gleichung, Wertiteration, Diskontfaktor γ ' +
+        '(kleine nahe gegen große ferne Belohnung), Politik, Q-Werte eines Felds, Schrittkosten.',
+      passtNicht: 'Q-Learning mit Zufall und Exploration (ε) - das Bauteil rechnet exakt, nicht durch ' +
+        'Ausprobieren; Umgebungen mit Zufall im Übergang; Gitter größer als 8 × 10; Graphen ohne Gitter ' +
+        '(dafür BAUTEIL.automat).',
+      schritte: 'n Runden Wertiteration (`iterationen`, Vorgabe 6), dann ein Schritt mit dem Ergebnis: ' +
+        'stabile Werte, Politik, Weg vom Start. Mit `aufbau: "ergebnis"` nur dieser eine Schritt. Die ' +
+        'Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Feld an und sieht seine vier ' +
+        'Q-Werte und die Rechnung des besten Schritts; der Regler (`regler`, Vorgabe an) ändert γ, dann ' +
+        'stehen sofort die stabilen Werte und die Politik für dieses γ da.'
+    },
+    optionen: {
+      required: ['karte', 'felder'],
+      properties: {
+        karte: { type: 'array', minItems: 1, maxItems: 8,
+          description: 'eine Zeichenkette je Zeile, alle gleich lang: . frei, # Wand, S Start (genau einmal), ' +
+            'jeder andere Buchstabe ein Feld aus „felder“',
+          items: { type: 'string', minLength: 2, maxLength: 10, pattern: '^[.#A-Za-z]+$' } },
+        felder: { type: 'array', minItems: 1, maxItems: 6,
+          items: { type: 'object', required: ['zeichen', 'belohnung'], additionalProperties: false, properties: {
+            zeichen: { type: 'string', pattern: '^[A-RT-Za-z]$', description: 'ein Buchstabe außer S, wie in der Karte' },
+            belohnung: { type: 'number', minimum: -100, maximum: 100, description: 'beim Betreten' },
+            ende: { type: 'boolean', 'default': true, description: 'die Episode endet beim Betreten' },
+            name: { type: 'string', maxLength: 12, description: 'steht im Feld, z. B. "Ziel"' }
+          } } },
+        schrittkosten: { type: 'number', minimum: -10, maximum: 10, 'default': 0,
+          description: 'Belohnung für jeden Schritt, z. B. -0.04' },
+        gamma: { type: 'number', minimum: 0, maximum: 1, 'default': 0.9, description: 'Diskontfaktor' },
+        aufbau: { type: 'string', enum: ['wertiteration', 'ergebnis'], 'default': 'wertiteration' },
+        iterationen: { type: 'integer', minimum: 1, maximum: 30, 'default': 6,
+          description: 'so viele Runden Wertiteration, je eine pro Klick' },
+        regler: { type: 'boolean', 'default': true, description: 'Regler für γ' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 12,
+          description: 'Zahlen aus dem Material: {zeile, spalte, wert} ist der stabile Wert eines Felds (auf ' +
+            'zwei Stellen), {endetIn: "G"} sagt, in welchem Feld der Weg vom Start endet; gamma optional',
+          items: { type: 'object', additionalProperties: false, properties: {
+            zeile: { type: 'integer', minimum: 1, maximum: 8 },
+            spalte: { type: 'integer', minimum: 1, maximum: 10 },
+            wert: { type: 'number' },
+            endetIn: { type: 'string', pattern: '^[A-RT-Za-z]$' },
+            gamma: { type: 'number', minimum: 0, maximum: 1 }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      var C = o.karte[0].length;
+      var starts = 0, benutzt = Object.create(null), def = Object.create(null);
+      o.felder.forEach(function (x) {
+        if (def[x.zeichen]) f.push('Feld „' + x.zeichen + '“ steht doppelt in felder');
+        def[x.zeichen] = true;
+        if (!isFinite(x.belohnung)) f.push('Feld „' + x.zeichen + '“: belohnung ist keine endliche Zahl');
+      });
+      o.karte.forEach(function (zeile, r) {
+        if (zeile.length !== C) f.push('Zeile ' + (r + 1) + ' hat ' + zeile.length + ' Zeichen, Zeile 1 hat ' + C);
+        Array.from(zeile).forEach(function (ch) {
+          if (ch === 'S') starts++;
+          else if (ch !== '.' && ch !== '#') {
+            benutzt[ch] = true;
+            if (!def[ch]) f.push('„' + ch + '“ steht in der Karte, aber nicht in felder');
+          }
+        });
+      });
+      if (starts !== 1) f.push('die Karte braucht genau ein S (Start), hat ' + starts);
+      Object.keys(def).forEach(function (ch) {
+        if (!benutzt[ch]) f.push('Feld „' + ch + '“ kommt in der Karte nicht vor');
+      });
+      if (!isFinite(o.schrittkosten) || !isFinite(o.gamma)) f.push('schrittkosten und gamma müssen endliche Zahlen sein');
+      if (f.length) return f;
+      var M = gwModell(o);
+      (o.belege || []).forEach(function (b, i) {
+        var g = b.gamma !== undefined ? b.gamma : o.gamma;
+        var st = gwStabil(M, o, g), V = st.V;
+        var wo = 'Beleg ' + (i + 1);
+        if (st.runden === null) {
+          f.push(wo + ': bei γ = ' + gwZahl(g) + ' werden die Werte nicht stabil - nichts nachzurechnen');
+          return;
+        }
+        if (b.endetIn !== undefined) {
+          var w = gwWeg(M, o, V, g);
+          var ist = w.ende ? w.ende.zeichen : null;
+          if (ist !== b.endetIn) {
+            f.push(wo + ': erwartet endet der Weg vom Start in „' + b.endetIn + '“, gerechnet ' +
+                   (ist ? 'in „' + ist + '“' : 'nirgends (er läuft im Kreis)') + ' (γ = ' + gwZahl(g) + ')');
+          }
+          return;
+        }
+        if (b.zeile === undefined || b.spalte === undefined || b.wert === undefined) {
+          f.push(wo + ': braucht zeile, spalte und wert - oder endetIn');
+          return;
+        }
+        if (b.zeile > M.R || b.spalte > M.C) { f.push(wo + ': das Feld gibt es nicht'); return; }
+        if (!gwAktiv(M, b.zeile - 1, b.spalte - 1)) {
+          f.push(wo + ': Zeile ' + b.zeile + ', Spalte ' + b.spalte + ' ist eine Wand oder ein Endfeld - es hat keinen Wert');
+          return;
+        }
+        var v = V[b.zeile - 1][b.spalte - 1];
+        if (Math.abs(v - b.wert) > 0.005 + 1e-9) {
+          f.push(wo + ': Zeile ' + b.zeile + ', Spalte ' + b.spalte + ' - erwartet ' + gwZahl(b.wert) +
+                 ', gerechnet ' + gwZahl(v) + ' (γ = ' + gwZahl(g) + ')');
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.aufbau === 'ergebnis' ? 1 : o.iterationen + 1; },
+    zeichne: gitterweltZeichnen,
+    spielNeu: function (o) { return { wahl: null, gamma: o.gamma, geaendert: false }; },
+    stand: gitterweltStand,
+    bedienen: gitterweltBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Wie weit schaut der Agent nach vorn?\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.gitterwelt({',
+      '      karte: [',
+      '        \'k...#\',',
+      '        \'.#.#.\',',
+      '        \'S#...\',',
+      '        \'.#.#.\',',
+      '        \'....G\'',
+      '      ],',
+      '      felder: [',
+      '        { zeichen: \'k\', belohnung: 0.4, name: \'klein\' },',
+      '        { zeichen: \'G\', belohnung: 1, name: \'groß\' }',
+      '      ],',
+      '      gamma: 0.9,',
+      '      belege: [{ endetIn: \'G\' }, { endetIn: \'k\', gamma: 0.6 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Klick für Klick breitet sich der Wert von den Belohnungen aus. Am Ende: mit γ = 0,9 \' +',
+      '    \'lohnt sich der weite Weg zur großen Belohnung. Regler auf 0,6 ziehen - dann nimmt er die kleine.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:gitterwelt */
+
+  /* ================================================================ netz */
+  /* bauteil:netz */
+
+  /* Ein kleines neuronales Netz, Schicht fuer Schicht vorwaerts gerechnet
+     (Nutzer, 29. November 2026, aus dem Netzlabor des RL-Vortrags). Jede
+     Zahl rechnet das Bauteil aus Eingaben, Gewichten und Bias - das Modell
+     nennt nur die Zahlen aus dem Material. */
+
+  var NZ_AKT = {
+    relu: { name: 'ReLU', f: function (z) { return z > 0 ? z : 0; } },
+    sigmoid: { name: 'Sigmoid', f: function (z) { return 1 / (1 + Math.exp(-z)); } },
+    tanh: { name: 'tanh', f: function (z) { return Math.tanh(z); } },
+    linear: { name: 'linear', f: function (z) { return z; } }
+  };
+  var NZ_AKT_NAMEN = ['relu', 'sigmoid', 'tanh', 'linear'];
+  var NZ_TIEF = '₀₁₂₃₄₅₆₇₈₉';
+
+  function nzTief(k) { return String(k).split('').map(function (d) { return NZ_TIEF.charAt(+d); }).join(''); }
+
+  function nzZahl(x) { return gwZahl(x); }
+
+  /** Ein Fehler unter 0,01 stuende sonst als 0,00 da - zwei gueltige Ziffern. */
+  function nzFehlerText(x) {
+    if (x === 0 || Math.abs(x) >= 0.01) return gwZahl(x);
+    return x.toPrecision(2).replace('.', ',');
+  }
+
+  /** Die Gewichte, ergaenzt um feste Beispielwerte, wo keine angegeben sind. */
+  function nzGewichte(o) {
+    return o.schichten.slice(1).map(function (n, l) {
+      var m = o.schichten[l];
+      var lage = [];
+      for (var j = 0; j < n; j++) {
+        var zeile = [];
+        for (var i = 0; i < m; i++) {
+          zeile.push(o.gewichte ? o.gewichte[l][j][i] : ((i * 7 + j * 3 + l * 5) % 9 - 4) / 4);
+        }
+        lage.push(zeile);
+      }
+      return lage;
+    });
+  }
+
+  function nzBias(o, l, j) { return o.bias ? o.bias[l][j] : 0; }
+
+  /** Vorwaerts: a[0] ist die Eingabe, a[l] die Ausgabe der Schicht l. */
+  function nzRechnen(o, eingabe, akt) {
+    var W = nzGewichte(o), L = o.schichten.length;
+    var a = [eingabe.slice()], z = [null];
+    for (var l = 0; l < L - 1; l++) {
+      var f = NZ_AKT[l === L - 2 ? o.ausgabeAktivierung : akt].f;
+      var zl = [], al = [];
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        var s = nzBias(o, l, j);
+        for (var i = 0; i < o.schichten[l]; i++) s += W[l][j][i] * a[l][i];
+        zl.push(s);
+        al.push(f(s));
+      }
+      z.push(zl);
+      a.push(al);
+    }
+    return { a: a, z: z, W: W };
+  }
+
+  function nzFehler(o, aus) {
+    if (!o.ziel) return null;
+    var s = 0;
+    aus.forEach(function (y, k) { s += (y - o.ziel[k]) * (y - o.ziel[k]); });
+    return s / aus.length;
+  }
+
+  function nzName(o, l, j) {
+    var L = o.schichten.length;
+    if (l === 0) return (o.eingabeNamen && o.eingabeNamen[j]) || 'x' + nzTief(j + 1);
+    if (l === L - 1) {
+      return (o.ausgabeNamen && o.ausgabeNamen[j]) || (o.schichten[l] === 1 ? 'ŷ' : 'ŷ' + nzTief(j + 1));
+    }
+    return 'h' + nzTief(l) + (o.schichten[l] > 1 ? ',' + nzTief(j + 1) : '');
+  }
+
+  function nzLagen(o) {
+    var L = o.schichten.length;
+    var xs = o.schichten.map(function (n, l) { return 170 + l * (660 / (L - 1)); });
+    var ys = o.schichten.map(function (n) {
+      var abstand = n > 1 ? Math.min(72, 236 / (n - 1)) : 0;
+      var aus = [];
+      for (var j = 0; j < n; j++) aus.push(140 + (j - (n - 1) / 2) * abstand);
+      return aus;
+    });
+    return { xs: xs, ys: ys };
+  }
+
+  function netzZeichnen(o) {
+    var P = nzLagen(o), L = o.schichten.length;
+    var W = nzGewichte(o);
+    var gross = 0;
+    W.forEach(function (lage) { lage.forEach(function (z) { z.forEach(function (x) { gross = Math.max(gross, Math.abs(x)); }); }); });
+    var t = ['<svg viewBox="0 0 1000 300" role="img" aria-label="' +
+             esc('Neuronales Netz ' + o.schichten.join('-')) + '"' + (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    for (var l = 0; l < L - 1; l++) {
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        for (var i = 0; i < o.schichten[l]; i++) {
+          var w = W[l][j][i];
+          t.push('<line x1="' + r1(P.xs[l]) + '" y1="' + r1(P.ys[l][i]) + '" x2="' + r1(P.xs[l + 1]) + '" y2="' +
+                 r1(P.ys[l + 1][j]) + '" stroke="' + farbe(w >= 0 ? 'gut' : 'schlecht') + '" stroke-width="' +
+                 r1(1 + 4 * (gross ? Math.abs(w) / gross : 0)) + '" data-bt-kante="' + l + '_' + j + '_' + i + '"/>');
+        }
+      }
+    }
+    for (var k = 0; k < L; k++) {
+      for (var n = 0; n < o.schichten[k]; n++) {
+        var x = r1(P.xs[k]), y = r1(P.ys[k][n]);
+        t.push('<g data-bt-teil="n' + k + '_' + n + '"' + (o.bedienung ? ' tabindex="0" role="button" aria-label="' +
+               esc(nzName(o, k, n)) + '"' : '') + '>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="25" stroke-width="2.4" data-bt-punkt="1"/>' +
+          '<text x="' + x + '" y="' + (y + 6) + '" text-anchor="middle" font-size="16" font-family="var(--fest)" ' +
+          'data-bt-wert="1"></text>');
+        if (k === 0) {
+          t.push('<text x="' + (x - 36) + '" y="' + (y + 6) + '" text-anchor="end" font-size="17" font-weight="600" fill="' +
+                 farbe('tinte') + '">' + esc(nzName(o, k, n)) + '</text>');
+        } else if (k === L - 1) {
+          t.push('<text x="' + (x + 36) + '" y="' + (y + 6) + '" font-size="17" font-weight="600" fill="' +
+                 farbe('tinte') + '">' + esc(nzName(o, k, n)) + '</text>');
+        }
+        t.push('</g>');
+      }
+      if (k > 0) {
+        t.push('<text x="' + r1(P.xs[k]) + '" y="292" text-anchor="middle" font-size="14" font-family="var(--fest)" ' +
+               'fill="' + farbe('leise') + '" data-bt-teil="akt' + k + '"></text>');
+      }
+    }
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="ausgabe"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function netzStand(w, o, n, spiel) {
+    var L = o.schichten.length;
+    var eingabe = spiel.geaendert ? spiel.eingabe : o.eingabe;
+    var akt = spiel.geaendert ? spiel.akt : o.aktivierung;
+    var R = nzRechnen(o, eingabe, akt);
+    // Bis zu welcher Schicht gerechnet ist; mit ziel ein Schritt mehr fuer den Fehler
+    var fertig = spiel.geaendert ? L - 1 : Math.min(n, L - 1);
+    var fehlerDa = !!o.ziel && (spiel.geaendert || n > L - 1);
+    var wahl = spiel.wahl;
+
+    for (var l = 0; l < L - 1; l++) {
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        for (var i = 0; i < o.schichten[l]; i++) {
+          var kante = w.querySelector('[data-bt-kante="' + l + '_' + j + '_' + i + '"]');
+          if (!kante) continue;
+          var zuWahl = wahl && wahl[0] === l + 1 && wahl[1] === j;
+          var jetzt = !spiel.geaendert && n === l + 1;
+          kante.setAttribute('stroke-opacity', zuWahl || jetzt ? '0.95' : l + 1 <= fertig ? '0.45' : '0.18');
+        }
+      }
+    }
+    for (var k = 0; k < L; k++) {
+      for (var m = 0; m < o.schichten[k]; m++) {
+        var g = teil(w, 'n' + k + '_' + m);
+        if (!g) continue;
+        var da = k <= fertig;
+        var gewaehlt = wahl && wahl[0] === k && wahl[1] === m;
+        var p = g.querySelector('[data-bt-punkt]');
+        p.setAttribute('fill', da && k > 0 && !spiel.geaendert && k === n ? farbe('primaerWeich') : farbe('karte'));
+        p.setAttribute('stroke', gewaehlt ? farbe('primaer') : da ? farbe('tinte') : farbe('linie'));
+        p.setAttribute('stroke-width', gewaehlt ? '4' : '2.4');
+        var wt = g.querySelector('[data-bt-wert]');
+        wt.textContent = da ? nzZahl(R.a[k][m]) : '';
+        wt.setAttribute('fill', farbe('tinte'));
+      }
+      var an = teil(w, 'akt' + k);
+      if (an) an.textContent = NZ_AKT[k === L - 1 ? o.ausgabeAktivierung : akt].name;
+    }
+
+    var aus = R.a[L - 1];
+    var fehler = nzFehler(o, aus);
+    teil(w, 'ausgabe').textContent = fertig === L - 1
+      ? aus.map(function (y, q) { return nzName(o, L - 1, q) + ' = ' + nzZahl(y); }).join(' · ') +
+        (fehlerDa ? '  ·  Fehler ' + nzFehlerText(fehler) : '')
+      : '';
+
+    var text = teil(w, 'text');
+    if (wahl && wahl[0] <= fertig) {
+      var wl = wahl[0], wj = wahl[1];
+      if (wl === 0) {
+        text.innerHTML = '<b>' + esc(nzName(o, 0, wj)) + '</b> = ' + nzZahl(eingabe[wj]) + ' - eine Eingabe, hier wird nichts gerechnet.';
+      } else {
+        var summe = R.W[wl - 1][wj].map(function (gw, i) {
+          return nzZahl(gw) + ' · ' + nzZahl(R.a[wl - 1][i]);
+        }).join(' + ');
+        var b = nzBias(o, wl - 1, wj);
+        var fn = NZ_AKT[wl === L - 1 ? o.ausgabeAktivierung : akt].name;
+        text.innerHTML = '<b>' + esc(nzName(o, wl, wj)) + '</b>: z = ' + summe + (b ? ' + ' + nzZahl(b) : '') +
+          ' = ' + nzZahl(R.z[wl][wj]) + '<br>' + esc(fn) + '(' + nzZahl(R.z[wl][wj]) + ') = <b>' + nzZahl(R.a[wl][wj]) + '</b>';
+      }
+    } else if (wahl) {
+      text.innerHTML = 'Diese Schicht ist noch nicht gerechnet.';
+    } else if (fehlerDa) {
+      text.innerHTML = 'Fehler (mittleres Quadrat): ' + aus.map(function (y, q) {
+        return '(' + nzZahl(y) + ' − ' + nzZahl(o.ziel[q]) + ')²';
+      }).join(' + ') + (aus.length > 1 ? ', geteilt durch ' + aus.length : '') + ' = <b>' + nzFehlerText(fehler) + '</b>';
+    } else if (spiel.geaendert) {
+      text.innerHTML = 'Neu gerechnet, ganz durch. Ein Neuron anklicken: seine Rechnung.';
+    } else if (n === 0) {
+      text.innerHTML = 'Eingaben: ' + eingabe.map(function (x, i) { return esc(nzName(o, 0, i)) + ' = ' + nzZahl(x); }).join(', ') +
+        '. Grün: positives Gewicht, rot: negatives, dicker heißt größer.';
+    } else {
+      text.innerHTML = (n === L - 1 ? 'Ausgabe' : 'Schicht ' + n) + ': jedes Neuron rechnet z = Σ Gewicht · Eingang + Bias, dann ' +
+        esc(NZ_AKT[n === L - 1 ? o.ausgabeAktivierung : akt].name) + '.';
+    }
+  }
+
+  function netzBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    o.schichten.forEach(function (n, k) {
+      for (var m = 0; m < n; m++) {
+        (function (k, m) {
+          var g = teil(w, 'n' + k + '_' + m);
+          if (!g) return;
+          var waehlen = function (ev) {
+            if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.stopPropagation();
+            ev.preventDefault();
+            spiel.wahl = spiel.wahl && spiel.wahl[0] === k && spiel.wahl[1] === m ? null : [k, m];
+            neu();
+          };
+          hoeren(g, 'click', waehlen);
+          hoeren(g, 'keydown', waehlen);
+        })(k, m);
+      }
+    });
+    box.innerHTML = '';
+    if (o.regler) {
+      o.eingabe.forEach(function (x, i) {
+        var l = document.createElement('label');
+        var nm = document.createElement('span');
+        nm.className = 'bt-bandtext';
+        nm.textContent = nzName(o, 0, i);
+        var r = document.createElement('input');
+        r.type = 'range';
+        r.min = String(o.bereich[0]);
+        r.max = String(o.bereich[1]);
+        r.step = String(Math.max(0.01, Math.round((o.bereich[1] - o.bereich[0]) / 40 * 100) / 100));
+        r.value = String(spiel.eingabe[i]);
+        r.style.width = '140px';
+        r.setAttribute('data-bt-teil', 'eingabe' + i);
+        l.appendChild(nm);
+        l.appendChild(r);
+        box.appendChild(l);
+        hoeren(r, 'input', function () {
+          spiel.eingabe[i] = Number(r.value);
+          spiel.geaendert = true;
+          neu();
+        });
+      });
+      if (o.schichten.length > 2) {
+        var s = document.createElement('select');
+        s.setAttribute('data-bt-teil', 'aktivierung');
+        s.setAttribute('aria-label', 'Aktivierung der verdeckten Schichten');
+        NZ_AKT_NAMEN.forEach(function (a) {
+          var opt = document.createElement('option');
+          opt.value = a;
+          opt.textContent = NZ_AKT[a].name;
+          if (a === spiel.akt) opt.selected = true;
+          s.appendChild(opt);
+        });
+        box.appendChild(s);
+        hoeren(s, 'change', function () {
+          spiel.akt = s.value;
+          spiel.geaendert = true;
+          neu();
+        });
+      }
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Stand der Folie';
+    hoeren(b, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.eingabe = o.eingabe.slice();
+      spiel.akt = o.aktivierung;
+      spiel.geaendert = false;
+      spiel.wahl = null;
+      o.eingabe.forEach(function (x, i) { var r = teil(w, 'eingabe' + i); if (r) r.value = String(x); });
+      var s = teil(w, 'aktivierung');
+      if (s) s.value = o.aktivierung;
+      neu();
+    });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  var NZ_ZAHL = { type: 'number', minimum: -100, maximum: 100 };
+  var NZ_NAME = { type: 'string', minLength: 1, maxLength: 8 };
+
+  definiere('netz', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ein kleines neuronales Netz (bis 4 Schichten, je bis 5 Neuronen), Schicht für Schicht ' +
+        'vorwärts gerechnet. Jede Zahl rechnet das Bauteil aus Eingaben, Gewichten und Bias; ein Klick auf ' +
+        'ein Neuron zeigt seine Rechnung (Summe, Aktivierung).',
+      passt: 'Neuron, Gewichte und Bias, Vorwärtsrechnung, Aktivierungsfunktionen (ReLU, Sigmoid, tanh) im ' +
+        'Vergleich, mittlerer quadratischer Fehler gegen ein Ziel.',
+      passtNicht: 'Training über viele Schritte, Backpropagation, große Netze (mehr als 5 Neuronen je ' +
+        'Schicht), Faltungsnetze - und Gewichte, die im Material nicht stehen: ohne `gewichte` nimmt das ' +
+        'Bauteil feste Beispielwerte, das sagt dann der Sprechzettel.',
+      schritte: 'ein Klick je Schicht (vorwärts), mit `ziel` ein weiterer für den Fehler. Die Engine zählt ' +
+        'sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Neuron an und sieht seine Rechnung; ' +
+        'mit `regler` (Vorgabe an) verstellt es die Eingaben und die Aktivierung, dann steht sofort die ganze ' +
+        'Rechnung da.'
+    },
+    optionen: {
+      required: ['schichten', 'eingabe'],
+      properties: {
+        schichten: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'integer', minimum: 1, maximum: 5 },
+          description: 'Neuronen je Schicht, von der Eingabe bis zur Ausgabe, z. B. [2, 3, 1]' },
+        eingabe: { type: 'array', minItems: 1, maxItems: 5, items: NZ_ZAHL,
+          description: 'je Eingabeneuron eine Zahl' },
+        gewichte: { type: 'array', maxItems: 3,
+          description: 'gewichte[k][j][i]: von Neuron i der Schicht k zu Neuron j der Schicht k+1',
+          items: { type: 'array', maxItems: 5, items: { type: 'array', maxItems: 5, items: NZ_ZAHL } } },
+        bias: { type: 'array', maxItems: 3, description: 'bias[k][j]: für Neuron j der Schicht k+1 (Vorgabe 0)',
+          items: { type: 'array', maxItems: 5, items: NZ_ZAHL } },
+        aktivierung: { type: 'string', enum: NZ_AKT_NAMEN, 'default': 'relu', description: 'der verdeckten Schichten' },
+        ausgabeAktivierung: { type: 'string', enum: NZ_AKT_NAMEN, 'default': 'linear' },
+        eingabeNamen: { type: 'array', maxItems: 5, items: NZ_NAME },
+        ausgabeNamen: { type: 'array', maxItems: 5, items: NZ_NAME },
+        ziel: { type: 'array', minItems: 1, maxItems: 5, items: NZ_ZAHL,
+          description: 'erwartete Ausgabe; dann zeigt ein letzter Schritt den mittleren quadratischen Fehler' },
+        bereich: { type: 'array', minItems: 2, maxItems: 2, items: NZ_ZAHL, 'default': [-2, 2],
+          description: '[min, max] der Regler für die Eingaben' },
+        regler: { type: 'boolean', 'default': true },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 5,
+          description: 'Ausgaben aus dem Material (auf zwei Stellen): das Bauteil rechnet nach',
+          items: { type: 'object', required: ['wert'], additionalProperties: false, properties: {
+            ausgabe: { type: 'integer', minimum: 1, maximum: 5, description: 'welches Ausgabeneuron (Vorgabe 1)' },
+            wert: { type: 'number' }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [], S = o.schichten, L = S.length;
+      if (o.eingabe.length !== S[0]) f.push('eingabe hat ' + o.eingabe.length + ' Zahlen, die erste Schicht ' + S[0] + ' Neuronen');
+      if (o.gewichte) {
+        if (o.gewichte.length !== L - 1) f.push('gewichte braucht ' + (L - 1) + ' Lagen (eine je Übergang), hat ' + o.gewichte.length);
+        else {
+          o.gewichte.forEach(function (lage, k) {
+            if (lage.length !== S[k + 1]) f.push('gewichte[' + k + '] braucht ' + S[k + 1] + ' Zeilen (Neuronen der Schicht ' + (k + 2) + ')');
+            else {
+              lage.forEach(function (z, j) {
+                if (z.length !== S[k]) f.push('gewichte[' + k + '][' + j + '] braucht ' + S[k] + ' Zahlen (Neuronen der Schicht ' + (k + 1) + ')');
+              });
+            }
+          });
+        }
+      }
+      if (o.bias) {
+        if (o.bias.length !== L - 1) f.push('bias braucht ' + (L - 1) + ' Lagen, hat ' + o.bias.length);
+        else {
+          o.bias.forEach(function (b, k) {
+            if (b.length !== S[k + 1]) f.push('bias[' + k + '] braucht ' + S[k + 1] + ' Zahlen');
+          });
+        }
+      }
+      if (o.eingabeNamen && o.eingabeNamen.length !== S[0]) f.push('eingabeNamen braucht ' + S[0] + ' Namen');
+      if (o.ausgabeNamen && o.ausgabeNamen.length !== S[L - 1]) f.push('ausgabeNamen braucht ' + S[L - 1] + ' Namen');
+      if (o.ziel && o.ziel.length !== S[L - 1]) f.push('ziel braucht ' + S[L - 1] + ' Zahlen (eine je Ausgabe)');
+      if (!(o.bereich[0] < o.bereich[1])) f.push('bereich: das erste muss kleiner sein als das zweite');
+      if (f.length) return f;
+      var R = nzRechnen(o, o.eingabe, o.aktivierung);
+      var aus = R.a[L - 1];
+      if (aus.some(function (y) { return !isFinite(y); })) return ['die Ausgabe ist keine endliche Zahl'];
+      (o.belege || []).forEach(function (b, i) {
+        var k = (b.ausgabe || 1) - 1;
+        if (k >= aus.length) { f.push('Beleg ' + (i + 1) + ': Ausgabe ' + (k + 1) + ' gibt es nicht'); return; }
+        if (Math.abs(aus[k] - b.wert) > 0.005 + 1e-9) {
+          f.push('Beleg ' + (i + 1) + ': ' + nzName(o, L - 1, k) + ' - erwartet ' + nzZahl(b.wert) +
+                 ', gerechnet ' + nzZahl(aus[k]));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.schichten.length - 1 + (o.ziel ? 1 : 0); },
+    zeichne: netzZeichnen,
+    spielNeu: function (o) { return { wahl: null, eingabe: o.eingabe.slice(), akt: o.aktivierung, geaendert: false }; },
+    stand: netzStand,
+    bedienen: netzBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Ein Neuron rechnet, dann das nächste\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.netz({',
+      '      schichten: [2, 3, 1],',
+      '      eingabe: [1, 0.5],',
+      '      gewichte: [',
+      '        [[0.8, -0.4], [-0.6, 0.4], [0.5, 0.5]],',
+      '        [[1.0, -0.7, 0.6]]',
+      '      ],',
+      '      bias: [[0, 0.1, -0.2], [0.05]],',
+      '      aktivierung: \'relu\',',
+      '      ziel: [1.5],',
+      '      belege: [{ wert: 0.98 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Klick für Klick eine Schicht. Das mittlere Neuron bleibt bei ReLU auf 0 - \' +',
+      '    \'auf tanh umstellen und zusehen, wie es mitrechnet.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:netz */
+
   return api;
 })();

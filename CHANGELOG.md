@@ -1,5 +1,78 @@
 # Änderungen
 
+## 0.7.0 — 29. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- „Korrigieren lassen“ schickte sofort ab — jetzt steht der Wunsch im
+  Feld, und die Sendezeile zeigt vorher, was mitgeht (auch der abgelehnte
+  Vorschlag).
+- Eine Antwort, die „Neu prüfen“ aus dem gespeicherten Verlauf holt, ist
+  als solche gekennzeichnet; ebenso ein Wunsch aus dem Verlauf, den ↑
+  zurückholt. Der Verlauf reist mit einem weitergegebenen Projekt mit.
+- Der Sprechzettel konnte beim Blättern der Vorschau in die falsche Folie
+  geschrieben werden; ein N tippte ein „n“ in den Zettel.
+- Ein abgelehnter Vorschlag ging bei jeder weiteren Frage wieder mit —
+  jetzt genau einmal.
+- `gitterwelt` behauptete „stabil“, auch wenn die Werte bei γ = 1 ohne
+  Ende wachsen; das steht jetzt da, und ein Beleg darauf ist ein Befund.
+- Ein Stand aus dem Verlauf lässt sich während einer Frage nicht mehr
+  zurückspielen.
+
+### Neu: Bauteile `gitterwelt` und `netz`
+
+Zwei Bauteile aus den Laboren des RL-Vortrags der 4HIF, allgemein gemacht:
+- **`gitterwelt`** — ein Gitter mit Wänden und belohnten Feldern, als Text
+  angegeben (`'S..#.'`). Klick für Klick die Wertiteration, am Ende die
+  Politik und der Weg vom Start. Ein Regler für γ, ein Klick auf ein Feld
+  zeigt seine vier Q-Werte und die Rechnung. Das Labyrinth des γ-Labors
+  gibt genau die Zahlen von dort (Start 0,48 bei γ = 0,9; überall 1,00
+  bei γ = 1).
+- **`netz`** — ein kleines neuronales Netz (bis 4 Schichten, je bis 5
+  Neuronen), Schicht für Schicht vorwärts gerechnet, mit Ziel auch der
+  Fehler. Regler für die Eingaben, Wahl der Aktivierung, ein Klick auf ein
+  Neuron zeigt seine Rechnung.
+
+Beide rechnen jede Zahl selbst und prüfen `belege` aus dem Material nach.
+Q-Learning mit Zufall und Backpropagation gehören noch nicht dazu.
+
+### Behoben: Eine abgelehnte Antwort kostet keine Token mehr
+
+Wer während einer Frage „kern/ aktualisieren“ klickte, bekam die Antwort
+abgelehnt — geprüft wurde sie gegen den alten Stand, und die Token waren
+weg. Jetzt:
+- „kern/ aktualisieren“ ist gesperrt, solange eine Frage läuft.
+- Eine abgelehnte oder veraltete Antwort hat **Neu prüfen**: dieselbe
+  Antwort, gegen den Stand von jetzt geprüft, ohne neue Anfrage. Das geht
+  auch nach einem Neustart (die letzten fünf werden aufgehoben).
+- **Korrigieren lassen** schickt dem Modell den abgelehnten Vorschlag mit
+  dem Grund, statt neu anzufangen.
+- Fehlen die Bauteile, weil `kern/` veraltet ist, sagt das die Sendezeile
+  schon vor dem Senden.
+
+### Neu: Frühere Eingaben mit ↑ und ↓
+
+Im Chat holt ↑ die vorige Eingabe zurück, ↓ die nächste — ganz unten
+steht wieder, was gerade getippt war. In einem mehrzeiligen Wunsch
+bewegen die Pfeile weiter den Cursor.
+
+### Geändert: Der Sprechzettel steht auf der Folie
+
+Der Sprechzettel wird jetzt direkt unten auf der Bühne bearbeitet — wo
+ihn auch die Präsentation zeigt: Knopf im Werkzeugkasten oder N, zu mit
+✕, N oder Esc. Das Band unten ist nur noch der Chat.
+
+### Neu: Projektbaum und Folien einzeln zuklappen
+
+Ein Klick auf „Projekt“ oder „Folien“ klappt den Teil zu; der andere
+bekommt die ganze Höhe.
+
+### Neu: Schließknopf für Sprechzettel und Übersicht in der Präsentation
+
+Beide hatten nur Tastenkürzel. Ältere Vorträge bekommen den Knopf über
+„kern/ aktualisieren“.
+
 ## 0.6.9 — 28. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

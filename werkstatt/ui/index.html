@@ -75,7 +75,8 @@
          ◎ an einer Datei markiert sie als Quelle dieses Vortrags. -->
     <section id="explorer" hidden>
       <div class="spaltenkopf">
-        <h2>Projekt</h2>
+        <h2><button id="b-baum-klapp" class="klapp" aria-expanded="true" aria-controls="baum"
+                    title="Projektbaum ein- oder ausklappen">Projekt</button></h2>
         <button id="b-baum-vortrag" class="nur-symbol klein" data-sym="plus"
                 title="Neuer Vortrag im gewählten Ordner" aria-label="Neuer Vortrag"></button>
         <button id="b-baum-neu" class="nur-symbol klein" data-sym="neu"
@@ -84,8 +85,9 @@
       <ul id="baum" class="baum" role="tree" aria-label="Dateien im Projekt"></ul>
       <p class="hinweis" id="baumhinweis"></p>
     </section>
-    <div class="spaltenkopf">
-      <h2>Folien <span id="folienzahl" class="zahl"></span></h2>
+    <div class="spaltenkopf" id="folienkopf">
+      <h2><button id="b-folien-klapp" class="klapp" aria-expanded="true" aria-controls="folienliste"
+                  title="Folienliste ein- oder ausklappen">Folien</button> <span id="folienzahl" class="zahl"></span></h2>
       <button id="b-folie-neu" class="nur-symbol klein" data-sym="plus"
               title="Neue Folie nach der aktuellen" aria-label="Neue Folie"></button>
       <button id="b-folie-bauteil" class="nur-symbol klein" data-sym="bauteil" hidden
@@ -139,6 +141,24 @@
         <button id="b-zieh-ja" class="speichern">Verschieben</button>
         <button id="b-zieh-nein">Abbrechen</button>
       </div>
+      <!-- Der Sprechzettel der Folie, unten auf der Buehne - dort, wo ihn die
+           Praesentation zeigt (Nutzer, 29. November 2026). Das Feld gehoert
+           der Werkstatt, nicht der Vorschau: geschrieben wird ueber denselben
+           Weg wie jede Aenderung von Hand. -->
+      <section id="zettelfeld" hidden aria-labelledby="zettelkopf">
+        <div class="zf-kopf">
+          <span id="zettelkopf">Sprechzettel</span>
+          <span class="zahl" id="zettelstand"></span>
+          <span class="luecke"></span>
+          <button id="b-zettel-zu" class="nur-symbol klein" data-sym="zu"
+                  title="Sprechzettel schließen (N)" aria-label="Sprechzettel schließen"></button>
+        </div>
+        <div class="zf-rumpf">
+          <textarea id="zetteleingabe" spellcheck="false" aria-label="Sprechzettel dieser Folie"
+                    placeholder="Was gesagt wird. Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz."></textarea>
+          <div id="zettelvorschau"></div>
+        </div>
+      </section>
       <div id="wahlleiste" hidden>
         <button id="b-wahl-text" data-sym="text">Text bearbeiten</button>
         <button id="b-wahl-ki" class="speichern" data-sym="ki">Mit KI anpassen</button>
@@ -161,6 +181,8 @@
               aria-label="Eine Stelle nach hinten"></button>
       <button id="b-wahl-weg" class="kasten gefahr" data-sym="weg" disabled
               title="Das gewählte Element aus der Folie entfernen (zweimal klicken)"><span class="kasten-text">Entfernen</span></button>
+      <button id="b-zettel" class="kasten" data-sym="zettel" aria-pressed="false" aria-controls="zettelfeld"
+              title="Sprechzettel dieser Folie bearbeiten (N)"><span class="kasten-text">Sprechzettel</span></button>
     </div>
     <div id="schrittleiste">
       <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
@@ -251,29 +273,22 @@
 
 </div>
 
-<!-- Unten über die volle Breite: der Sprechzettel wird hier geschrieben
-     und gleich daneben gesetzt, und hier sitzt der Chat. -->
+<!-- Unten über die volle Breite: der Chat. Der Sprechzettel steht seit
+     29. November 2026 auf der Buehne (#zettelfeld). -->
 <section id="unten">
   <!-- Die Trennlinie zur Buehne: ziehen, Pfeiltasten, Doppelklick zurueck -->
   <div id="untengriff" role="separator" aria-orientation="horizontal" tabindex="0"
-       aria-label="Höhe von Sprechzettel und Chat"
+       aria-label="Höhe des Chats"
        title="Ziehen ändert die Höhe · Pfeiltasten · Doppelklick: zurück"></div>
   <div id="untenreiter">
-    <button class="reiter an" data-seite="zettel">Sprechzettel</button>
-    <button class="reiter" data-seite="chat">Chat</button>
+    <button class="reiter an" data-seite="chat">Chat</button>
     <span class="luecke"></span>
     <span id="untenstand" class="zahl"></span>
-    <button id="b-unten" title="Ein- und ausklappen (N)">▾</button>
+    <button id="b-unten" title="Chat ein- und ausklappen">▾</button>
   </div>
 
   <div id="untenraum">
-    <div class="seite" data-seite="zettel">
-      <textarea id="zetteleingabe" spellcheck="false"
-                placeholder="Was gesagt wird. Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz."></textarea>
-      <div id="zettelvorschau"></div>
-    </div>
-
-    <div class="seite" data-seite="chat" hidden>
+    <div class="seite" data-seite="chat">
       <div id="chatverlauf"></div>
       <div id="chatfuss">
         <div id="chatauswahl" hidden>

@@ -717,7 +717,9 @@
     var f = folien[jetzt];
     var naechste = folien[jetzt + 1];
     function nurText(s) { return (s || '').replace(/<[^>]+>/g, ''); }
-    notizen.innerHTML =
+    // Ein Schliessknopf: Wer den Zettel mit der Maus aufmacht, kennt N
+    // nicht unbedingt (Nutzer, 29. November 2026)
+    notizen.innerHTML = ZU_KNOPF.replace(/%s/g, 'Sprechzettel schließen (N)') +
       '<h4>Folie ' + (jetzt + 1) + ' · ' + (f.titel ? nurText(f.titel) : f.akt || '') + '</h4>' +
       (notizHtml(f) || '<p><em>Nichts sagen.</em></p>') +
       (f.material ? '<p class="material">Material: ' + f.material + '</p>' : '') +
@@ -729,6 +731,13 @@
     notizen.classList.toggle('offen');
     skaliere();
   }
+
+  var ZU_KNOPF = '<button type="button" class="sw-zu" title="%s" aria-label="%s">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>';
+
+  notizen.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('.sw-zu')) notizenUmschalten();
+  });
 
   /* ------------------------------------------------------------- Uebersicht */
 
@@ -752,6 +761,12 @@
     liste.appendChild(li);
   });
   uebersicht.querySelector('#liste').appendChild(liste);
+  // Schliessen mit der Maus - Esc und ein Klick daneben kennt nicht jeder
+  uebersicht.insertAdjacentHTML('afterbegin', ZU_KNOPF.replace(/%s/g, 'Übersicht schließen (O)'));
+  uebersicht.querySelector('.sw-zu').addEventListener('click', function (e) {
+    e.stopPropagation();
+    uebersicht.classList.remove('offen');
+  });
   var liEintraege = Array.prototype.filter.call(liste.children, function (el) {
     return !el.classList.contains('akttrenner');
   });

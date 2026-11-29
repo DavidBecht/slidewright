@@ -680,9 +680,8 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 
 /* ------------------------------------------------------------------ Unten */
 
-/* Sprechzettel und Chat teilen sich das Band unter der Buehne. Reiter,
-   nicht zwei Spalten: Beides gleichzeitig braucht niemand, und die
-   halbe Breite waere fuer beides zu wenig. */
+/* Unter der Buehne sitzt der Chat. Der Sprechzettel teilte sich das Band
+   bis 29. November 2026 als Reiter mit ihm; jetzt steht er auf der Buehne. */
 
 #unten {
   background: var(--karte);
@@ -771,17 +770,38 @@ body.untenzu #untenraum { display: none; }
    sonst weiter den Sprechzettel und den Chat darunter, ausser Sicht. */
 .seite[hidden] { display: none !important; }
 
-/* Im Chat stehen Karten mit Bild und Diff - die brauchen mehr Hoehe als
-   ein Sprechzettel. Die Buehne gibt dafuer etwas ab und passt sich an. */
-body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
+/* Im Chat stehen Karten mit Bild und Diff - die brauchen Hoehe. Die
+   Buehne gibt dafuer etwas ab und passt sich an. */
+/* Seit der Chat das Band allein hat, ist er immer offen - die Vorgabe
+   laesst der Buehne darum mehr; hoeher zieht man ihn selbst (gemerkt). */
+body.chatoffen { --unten: clamp(170px, 30vh, 320px); }
 
 /* ----------------------------------------------------------- Sprechzettel */
 
-.seite[data-seite="zettel"] {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+/* Unten auf der Buehne, ueber der Folie - wie der Zettel in der
+   Praesentation (29. November 2026). Links schreiben, rechts gesetzt. */
+#zettelfeld {
+  position: absolute;
+  left: 12px;
+  right: 76px;                           /* der Werkzeugkasten bleibt frei */
+  bottom: 10px;
+  height: min(42%, 300px);
+  min-height: 150px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-top: 2px solid var(--primaer);
+  border-radius: var(--rund-gross);
+  padding: 6px 10px 10px;
 }
+#zettelfeld[hidden] { display: none; }
+.zf-kopf { display: flex; align-items: center; gap: 8px; flex: none; margin-bottom: 6px;
+           font-size: 12px; font-weight: 600; color: var(--tinte-weich); }
+.zf-kopf .luecke { flex: 1; }
+.zf-rumpf { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#b-zettel[aria-pressed="true"] { background: var(--hebung); border-color: var(--primaer-rand); color: var(--primaer); }
 
 #zetteleingabe {
   width: 100%;
@@ -796,6 +816,8 @@ body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
   color: var(--tinte);
   resize: none;
 }
+
+#chateingabe.ausverlauf { border-color: var(--warn); }
 
 #zetteleingabe:focus { outline: none; border-color: var(--primaer); background: var(--grund); }
 
@@ -1568,6 +1590,21 @@ body.eigenesfenster { border: 1px solid var(--linie); }
 #liste > #explorer .baum { flex: 1 1 auto; min-height: 0; max-height: none; }
 #liste > #explorer #baumhinweis { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 #explorer[hidden], #startbaumfeld[hidden] { display: none; }
+
+/* Projektbaum und Folienliste klappen einzeln zu (Nutzer, 29.11.): Wer
+   nur Folien braucht, gibt ihnen die ganze Hoehe - und umgekehrt */
+.klapp { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+         letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+         display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.klapp::before { content: ''; width: 5px; height: 5px; border: solid currentColor;
+                 border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.klapp[aria-expanded="false"]::before { transform: rotate(-45deg); }
+.klapp:hover { color: var(--tinte); }
+.klapp:focus-visible { outline: 2px solid var(--primaer); outline-offset: 2px; }
+#explorer.zu .baum, #explorer.zu #baumhinweis { display: none; }
+#liste > #explorer.zu:not([hidden]) { flex: none; min-height: 0; }
+#liste.folienzu > #folienliste { display: none; }
+#liste.folienzu > #explorer:not([hidden]) { flex: 1 1 auto; max-height: none; }
 #explorer .baum { max-height: 42vh; overflow: auto; }
 #startbaumfeld { margin-top: 14px; text-align: left; }
 #startbaumfeld .baum { max-height: 50vh; overflow: auto; border: 1px solid var(--linie);

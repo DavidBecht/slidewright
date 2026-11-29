@@ -1,17 +1,18 @@
-"""pruefe_leiste.py -- Das Band unten (Sprechzettel, Chat) in der Hoehe ziehen.
+"""pruefe_leiste.py -- Das Band unten (der Chat) in der Hoehe ziehen, der Sprechzettel auf der Buehne.
 
     python werkstatt/test/pruefe_leiste.py
 
 Gezogen wird mit echten Mausereignissen ueber das DevTools-Protokoll, nicht
 mit nachgemachten Events - genau so, wie es ein Mensch tut. Geprueft:
 Hoehe folgt der Maus, Buehne passt sich an, Grenzen nach oben und unten,
-gemerkt je Reiter und nach dem Neuladen, Doppelklick setzt zurueck,
+gemerkt und nach dem Neuladen, Doppelklick setzt zurueck,
 Pfeiltasten, eingeklapptes Band, kleineres Fenster.
 
 Kein Netz, kein Modell. Rueckgabewert 0, wenn alles besteht.
 """
 
 import os
+import re
 import sys
 import tempfile
 
@@ -90,7 +91,7 @@ def main():
     welt = P.Welt()
     dienst, adresse = P.dienst_starten(welt)
     try:
-        with Browser(breite=1600, hoehe=950) as b:
+        with Browser(breite=1600, hoehe=1150) as b:
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
             b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
@@ -105,8 +106,8 @@ def main():
             ziehen(b, -150)
             nahe("150 px nach oben: das Band waechst um 150", hoehe(b), vorgabe + 150)
             pruefe("die Buehne gibt dafuer Platz ab", buehne(b) < buehne_vorher, (buehne(b), buehne_vorher))
-            pruefe("gemerkt fuer den Sprechzettel",
-                   gemerkt(b, "zettel") == str(hoehe(b)), (gemerkt(b, "zettel"), hoehe(b)))
+            pruefe("gemerkt fuer den Chat",
+                   gemerkt(b, "chat") == str(hoehe(b)), (gemerkt(b, "chat"), hoehe(b)))
             pruefe("nach dem Ziehen nichts mehr im Ziehmodus",
                    b.js("!document.body.classList.contains('ziehen')"))
             ziehen(b, 60)
@@ -132,7 +133,7 @@ def main():
             maus(b, "mouseReleased", x, y, klicks=2)
             b.ruhe(0.3)
             nahe("zurueck auf die Vorgabe", hoehe(b), vorgabe, 2)
-            pruefe("... und nichts mehr gemerkt", gemerkt(b, "zettel") is None, gemerkt(b, "zettel"))
+            pruefe("... und nichts mehr gemerkt", gemerkt(b, "chat") is None, gemerkt(b, "chat"))
 
             print("== Tastatur")
             taste(b, "ArrowUp")
@@ -148,30 +149,71 @@ def main():
             gleich_aria = b.js("+document.getElementById('untengriff').getAttribute('aria-valuenow')")
             nahe("aria-valuenow folgt", gleich_aria, hoehe(b), 2)
 
-            print("== Je Reiter eine Hoehe")
-            ziehen(b, 3000)                  # Sprechzettel aufs Minimum
-            zettel = hoehe(b)
-            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
+            print("== Der Sprechzettel steht auf der Buehne (29. November 2026)")
+            pruefe("im Band nur noch der Chat, kein Reiter Sprechzettel",
+                   b.js("document.querySelectorAll('#untenreiter .reiter').length === 1 && "
+                        "!document.querySelector('.reiter[data-seite=zettel]') && "
+                        "document.body.classList.contains('chatoffen') && "
+                        "document.getElementById('chatverlauf').offsetHeight > 0"))
+            pruefe("zu Beginn ist der Sprechzettel zu",
+                   b.js("document.getElementById('zettelfeld').offsetHeight === 0"))
+            b.js("document.getElementById('b-zettel').click()")
             b.ruhe(0.3)
-            chat_vorgabe = hoehe(b)
-            pruefe("der Chat hat seine eigene (groessere) Vorgabe", chat_vorgabe > zettel, (chat_vorgabe, zettel))
-            ziehen(b, 120)                   # unter die Grenze, damit Platz nach oben ist
-            chat_basis = hoehe(b)
+            lage = b.js("(function(){var z=document.getElementById('zettelfeld').getBoundingClientRect(),"
+                        "r=document.getElementById('rahmen').getBoundingClientRect(),"
+                        "k=document.getElementById('werkzeugkasten').getBoundingClientRect();"
+                        "return [z.height > 140, z.bottom <= r.bottom + 1, z.top >= r.top, z.right <= k.left + 1,"
+                        "document.activeElement === document.getElementById('zetteleingabe'),"
+                        "document.getElementById('b-zettel').getAttribute('aria-pressed')];})()")
+            pruefe("Knopf im Werkzeugkasten: das Feld unten auf der Buehne, neben dem Kasten, mit Fokus",
+                   lage == [True, True, True, True, True, "true"], lage)
+            pruefe("... der Kopf nennt die Folie",
+                   bool(re.search(r"Folie \d", b.js("document.getElementById('zettelkopf').textContent"))),
+                   b.js("document.getElementById('zettelkopf').textContent"))
+            b.js("document.getElementById('b-zettel-zu').click()")
+            b.ruhe(0.2)
+            pruefe("✕ schliesst es", b.js("document.getElementById('zettelfeld').offsetHeight === 0 && "
+                                          "document.getElementById('b-zettel').getAttribute('aria-pressed') === 'false'"))
+            b.js("document.body.focus()")
+            b.ruf("Input.dispatchKeyEvent", type="keyDown", key="n", code="KeyN", text="n", windowsVirtualKeyCode=78)
+            b.ruf("Input.dispatchKeyEvent", type="keyUp", key="n", code="KeyN")
+            b.ruhe(0.3)
+            pruefe("N oeffnet es, ohne ein n in den Zettel zu tippen",
+                   b.js("document.getElementById('zettelfeld').offsetHeight > 0 && "
+                        "!/^n/.test(document.getElementById('zetteleingabe').value)"),
+                   b.js("document.getElementById('zetteleingabe').value")[:40])
+            b.ruf("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+            b.ruf("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
+            b.ruhe(0.3)
+            pruefe("Esc im Feld schliesst es", b.js("document.getElementById('zettelfeld').offsetHeight === 0"))
+            # Die Folie wechselt, waehrend getippt wird: der Text darf nicht in
+            # die neue Folie (sicherheits-pruefer, 0.7.0, N1)
+            vorher = welt.text()
+            b.js("document.getElementById('b-zettel').click()")
+            b.ruhe(0.3)
+            b.js("(function(){var f=document.getElementById('zetteleingabe'); f.focus(); f.value='FALSCHE FOLIE';})()")
+            # Die Vorschau blaettert (wie es eine Folie oder die Fernsteuerung kann),
+            # das Feld behaelt den Fokus
+            b.js_rahmen("window.VORTRAG.zeige(2, 0)")
+            b.ruhe(1.0)
+            pruefe("... (das Feld hat noch den Fokus, der Kopf nennt Folie 3)",
+                   b.js("document.activeElement === document.getElementById('zetteleingabe')") and
+                   "Folie 3" in b.js("document.getElementById('zettelkopf').textContent"))
+            b.js("document.getElementById('zetteleingabe').dispatchEvent(new Event('input'))")
+            b.ruhe(0.6)
+            b.js("document.getElementById('b-zettel-zu').click()")
+            b.ruhe(1.5)
+            pruefe("Folie gewechselt waehrend des Tippens: nichts in die neue Folie geschrieben",
+                   "FALSCHE FOLIE" not in welt.text() and welt.text() == vorher,
+                   "".join(__import__("difflib").unified_diff(vorher.splitlines(True), welt.text().splitlines(True), n=0))[:300])
             ziehen(b, -40)
             chat = hoehe(b)
-            nahe("im Chat gezogen", chat, chat_basis + 40)
-            b.js("document.querySelector('.reiter[data-seite=zettel]').click()")
-            b.ruhe(0.3)
-            nahe("zurueck im Sprechzettel: dessen Hoehe", hoehe(b), zettel, 1)
-            b.js("document.querySelector('.reiter[data-seite=chat]').click()")
-            b.ruhe(0.3)
-            nahe("und wieder im Chat: dessen Hoehe", hoehe(b), chat, 1)
 
             print("== Nach dem Neuladen")
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
             b.ruhe(0.8)
-            nahe("der Sprechzettel kommt mit seiner Hoehe", hoehe(b), zettel, 1)
+            nahe("der Chat kommt mit seiner Hoehe", hoehe(b), chat, 1)
 
             print("== Eingeklappt")
             b.js("document.getElementById('b-unten').click()")
@@ -231,6 +273,28 @@ def main():
                    fl[0] >= 44 and fl[1] <= unter_kante and fl[1] - fl[0] >= 60, (fl, unter_kante))
             pruefe("die linke Leiste selbst scrollt nicht weg",
                    b.js("document.getElementById('liste').scrollHeight <= document.getElementById('liste').clientHeight + 1"))
+            # Projektbaum und Folienliste klappen einzeln zu (29. November 2026)
+            if b.js("!document.getElementById('explorer').hidden"):
+                def hoch(i):
+                    return b.js("Math.round(document.getElementById('%s').getBoundingClientRect().height)" % i)
+                fl_vor, baum_vor = hoch("folienliste"), hoch("baum")
+                b.js("document.getElementById('b-baum-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("Projekt zugeklappt: der Baum ist weg, die Folien bekommen seinen Platz",
+                       hoch("baum") == 0 and hoch("folienliste") > fl_vor + 20 and
+                       b.js("document.getElementById('b-baum-klapp').getAttribute('aria-expanded')") == "false",
+                       (fl_vor, hoch("folienliste")))
+                b.js("document.getElementById('b-baum-klapp').click(); document.getElementById('b-folien-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("Folien zugeklappt: die Liste ist weg, der Baum darf hoeher werden",
+                       hoch("folienliste") == 0 and hoch("baum") >= baum_vor and
+                       b.js("localStorage.getItem('slidewright.klapp.folien')") == "1", (baum_vor, hoch("baum")))
+                b.js("document.getElementById('b-folien-klapp').click()")
+                b.ruhe(0.2)
+                pruefe("... wieder auf: wie vorher", hoch("folienliste") == fl_vor and hoch("baum") == baum_vor,
+                       (hoch("folienliste"), hoch("baum")))
+            else:
+                pruefe("der Projektbaum steht in der Leiste", False)
             raum = b.js("Math.round(document.getElementById('raum').getBoundingClientRect().height)")
             pruefe("das Band laesst den Leisten mindestens 340 px", raum >= 338, raum)
             pruefe("rechts: der Kopf bleibt beim Scrollen stehen",

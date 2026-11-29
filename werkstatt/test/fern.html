@@ -111,6 +111,32 @@
                  typeof s.notizen === 'string' && s.notizen.length > 0);
         },
 
+        // --- Schliessen mit der Maus (29. November 2026) ---------------
+        function () { dok().getElementById('b-notizen').click(); },
+        function () {
+          var n = dok().getElementById('notizen');
+          pruefe('Sprechzettel offen, mit Schliessknopf',
+                 n.classList.contains('offen') && !!n.querySelector('.sw-zu'), n.className);
+          n.querySelector('.sw-zu').click();
+        },
+        function () {
+          pruefe('der Schliessknopf schliesst den Sprechzettel',
+                 !dok().getElementById('notizen').classList.contains('offen'));
+          dok().getElementById('b-uebersicht').click();
+        },
+        function () {
+          var u = dok().getElementById('uebersicht');
+          var k = u.querySelector('.sw-zu');
+          pruefe('Uebersicht offen, Schliessknopf sichtbar',
+                 u.classList.contains('offen') && !!k && k.getBoundingClientRect().width >= 30);
+          k.click();
+        },
+        function () {
+          pruefe('der Schliessknopf schliesst die Uebersicht, die Folie bleibt',
+                 !dok().getElementById('uebersicht').classList.contains('offen') &&
+                 letzte.stand && letzte.stand.folie === 1, letzte.stand && String(letzte.stand.folie));
+        },
+
         // --- Wahlmodus: zeigen, dann waehlen --------------------------
         function () { hin({ sw: 'wahlmodus', an: true }); },
         function () {

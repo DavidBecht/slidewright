@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -701,6 +701,169 @@ def ueberlappung(b, tmp):
     pruefe("ohne Kopf und Fuss: nichts gemessen", bf[4]["ueberKopf"] == 0 and bf[4]["ueberFuss"] == 0, bf[4])
 
 
+LERNEN_FOLIEN = r"""(function () {
+  var folien = [];
+  function bsp(name) { return new Function('return ' + BAUTEIL.beispiel(name))(); }
+  // 1, 2: die Beispiele, wie sie das Modell sieht
+  folien.push(bsp('gitterwelt'));
+  folien.push(bsp('netz'));
+  // 3: Gitterwelt mit falschem Wert und falschem Ausgang
+  folien.push({ titel: 'GW-Beleg', inhalt: function () { return BAUTEIL.gitterwelt({ karte: ['S.G'],
+    felder: [{ zeichen: 'G', belohnung: 1 }], belege: [{ zeile: 1, spalte: 1, wert: 0.5 }, { endetIn: 'G' }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  // 4: Netz mit falschem Beleg
+  folien.push({ titel: 'NZ-Beleg', inhalt: function () { return BAUTEIL.netz({ schichten: [1, 1],
+    eingabe: [2], gewichte: [[[3]]], belege: [{ wert: 5 }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def lernen(b, tmp):
+    print("")
+    print("== gitterwelt und netz (29. November 2026)")
+    ort = os.path.join(tmp, "lernen")
+    os.makedirs(ort)
+    seite = testvortrag(ort, LERNEN_FOLIEN)
+    laden(b, url(seite, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    meldungen = [z for z in prueffehler(b).splitlines() if z.strip()]
+    pruefe("die Beispiele gehen durch, nur die zwei falschen Belege melden sich",
+           len(meldungen) == 2 and "gitterwelt" in meldungen[0] and "netz" in meldungen[1], meldungen)
+    pruefe("gitterwelt: der falsche Wert wird nachgerechnet",
+           "erwartet 0,50, gerechnet 0,90" in meldungen[0], meldungen[:1])
+    pruefe("netz: die falsche Ausgabe wird nachgerechnet", "erwartet 5,00, gerechnet 6,00" in "".join(meldungen[1:]),
+           meldungen[1:])
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Schritte: 6 Runden + Ergebnis; 2 Schichten + Fehler", [bf[0]["schritte"], bf[1]["schritte"]] == [7, 3],
+           bf[:2])
+    pruefe("beide passen auf die Buehne und ragen nirgends hinein",
+           all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:2]), bf[:2])
+    pruefe("kein Bauteil vergibt eine id",
+           b.js("document.querySelectorAll('.bauteil-gitterwelt [id], .bauteil-netz [id]').length") == 0)
+
+    def p(name, o):
+        return b.js("BAUTEIL.pruefen(%s, %s)" % (json.dumps(name), o))
+    gw = "{karte: %s, felder: [{zeichen: 'G', belohnung: 1}]}"
+    pruefe("gitterwelt: Zeilen verschieden lang", p("gitterwelt", gw % "['S.G', '..']") ==
+           ["Zeile 2 hat 2 Zeichen, Zeile 1 hat 3"], p("gitterwelt", gw % "['S.G', '..']"))
+    pruefe("gitterwelt: kein Start / zwei Starts",
+           p("gitterwelt", gw % "['..G', '...']") == ["die Karte braucht genau ein S (Start), hat 0"] and
+           p("gitterwelt", gw % "['S.G', 'S..']") == ["die Karte braucht genau ein S (Start), hat 2"])
+    pruefe("gitterwelt: Buchstabe ohne Feld, Feld ohne Buchstabe",
+           p("gitterwelt", gw % "['S.X', '...']") == ["„X“ steht in der Karte, aber nicht in felder",
+                                                      "Feld „G“ kommt in der Karte nicht vor"],
+           p("gitterwelt", gw % "['S.X', '...']"))
+    pruefe("gitterwelt: S als Feld ist ein Schemafehler", p("gitterwelt",
+           "{karte: ['S.G'], felder: [{zeichen: 'S', belohnung: 1}]}") != [])
+    pruefe("gitterwelt: genau an den Grenzen (8 x 10) geht",
+           p("gitterwelt", gw % json.dumps(["S........G"] + [".........."] * 7)) == [])
+    pruefe("gitterwelt: eine Zeile mehr nicht",
+           p("gitterwelt", gw % json.dumps(["S........G"] + [".........."] * 8)) != [])
+    pruefe("gitterwelt: ein Beleg auf eine Wand",
+           p("gitterwelt", "{karte: ['S#G'], felder: [{zeichen: 'G', belohnung: 1}], belege: [{zeile: 1, spalte: 2, wert: 0}]}")
+           == ["Beleg 1: Zeile 1, Spalte 2 ist eine Wand oder ein Endfeld - es hat keinen Wert"])
+    pruefe("gitterwelt: ein eingeschlossener Start laeuft im Kreis - das sagt der Beleg",
+           "läuft im Kreis" in str(p("gitterwelt", "{karte: ['S#G'], felder: [{zeichen: 'G', belohnung: 1}],"
+                                                    " belege: [{endetIn: 'G'}]}")))
+    # Das Labyrinth aus dem gamma-Labor des RL-Vortrags (4HIF): dort steht
+    # im Kopf „γ = 0,9: Start γ^7 ≈ 0,48“ und „γ = 1: Überall 1,00“
+    rl = ("{karte: ['S..#.', '.#...', '.#.#.', '...#.', '#...G'], felder: [{zeichen: 'G', belohnung: 1}],"
+          " belege: [{zeile: 1, spalte: 1, wert: 0.48}, {zeile: 1, spalte: 1, wert: 1, gamma: 1},"
+          " {zeile: 5, spalte: 2, wert: 1, gamma: 1}, {endetIn: 'G'}]}")
+    pruefe("das Labyrinth des gamma-Labors: dieselben Zahlen wie dort gemessen", p("gitterwelt", rl) == [],
+           p("gitterwelt", rl))
+    pruefe("gitterwelt: γ = 1 mit Belohnung ohne Ende wird nie stabil - Beleg sagt das, statt zu rechnen",
+           p("gitterwelt", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1, ende: false}], gamma: 1,"
+                           " belege: [{zeile: 1, spalte: 1, wert: 5}]}") ==
+           ["Beleg 1: bei γ = 1,00 werden die Werte nicht stabil - nichts nachzurechnen"])
+    pruefe("netz: Eingaben passen nicht zur ersten Schicht",
+           p("netz", "{schichten: [2, 1], eingabe: [1]}") == ["eingabe hat 1 Zahlen, die erste Schicht 2 Neuronen"])
+    pruefe("netz: Gewichte in falscher Form",
+           p("netz", "{schichten: [2, 1], eingabe: [1, 1], gewichte: [[[1]]]}") ==
+           ["gewichte[0][0] braucht 2 Zahlen (Neuronen der Schicht 1)"])
+    pruefe("netz: ziel und bias in falscher Laenge",
+           p("netz", "{schichten: [2, 1], eingabe: [1, 1], ziel: [1, 2], bias: [[0, 0]]}") ==
+           ["bias[0] braucht 1 Zahlen", "ziel braucht 1 Zahlen (eine je Ausgabe)"])
+    pruefe("netz: 5 Neuronen gehen, 6 nicht",
+           p("netz", "{schichten: [5, 1], eingabe: [1, 1, 1, 1, 1]}") == [] and
+           p("netz", "{schichten: [6, 1], eingabe: [1, 1, 1, 1, 1, 1]}") != [])
+    klein = b.js("(function(){var d=document.createElement('div'); document.querySelectorAll('.folie')[3].appendChild(d);"
+                 " d.innerHTML=BAUTEIL.netz({schichten:[1,1], eingabe:[1], gewichte:[[[0.98]]], ziel:[1], regler:false});"
+                 " BAUTEIL.schritt(d, 2); var t=d.querySelector('[data-bt-teil=ausgabe]').textContent; d.remove(); return t;})()")
+    pruefe("netz: ein kleiner Fehler steht nicht als 0,00 da", "Fehler 0,00040" in klein, klein)
+    pruefe("netz: ein Beleg auf eine Ausgabe, die es nicht gibt",
+           p("netz", "{schichten: [1, 1], eingabe: [1], belege: [{ausgabe: 2, wert: 1}]}") ==
+           ["Beleg 1: Ausgabe 2 gibt es nicht"])
+
+    print("")
+    print("== gitterwelt: Runden, Ergebnis, Regler, Feld anklicken")
+    w1 = "document.querySelectorAll('.folie')[0]"
+    wert = lambda r, c: b.js(w1 + ".querySelector('[data-bt-teil=f%d_%d] [data-bt-wert]').textContent" % (r, c))
+    text = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=text]').textContent" % f)
+    laden(b, url(seite, "", "#1.0"))
+    pruefe("Schritt 0: noch keine Werte", wert(2, 0) == "" and wert(1, 0) == "", (wert(2, 0), wert(1, 0)))
+    laden(b, url(seite, "", "#1.1"))
+    pruefe("Runde 1: nur das Feld neben „klein“ hat einen Wert",
+           (wert(1, 0), wert(2, 0), wert(3, 4)) == ("0,40", "0,00", "1,00"), (wert(1, 0), wert(2, 0), wert(3, 4)))
+    frisch = stand(b, 1)
+    gehe(b, 1, 4)
+    gehe(b, 1, 1)
+    pruefe("Runde 1 nach vor und zurueck wie frisch", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.7"))
+    pruefe("Ergebnis: Start hat 0,9^5 = 0,59, der Weg fuehrt zur grossen Belohnung",
+           wert(2, 0) == "0,59" and "„groß“ in 6 Schritten" in text(0), (wert(2, 0), text(0)))
+    pruefe("... mit Pfeilen", b.js(w1 + ".querySelector('[data-bt-teil=f2_0] [data-bt-pfeil]').textContent") == "↓")
+    vorher = b.js("location.hash")
+    b.js("(function(){var r=" + w1 + ".querySelector('[data-bt-teil=regler]'); r.value='0.6';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.2)
+    pruefe("Regler auf γ = 0,6: der Weg fuehrt zur kleinen, 0,6 · 0,4 = 0,24",
+           wert(2, 0) == "0,24" and "„klein“ in 2 Schritten" in text(0), (wert(2, 0), text(0)))
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=f2_0]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Start angeklickt: vier Q-Werte und die Rechnung des besten Schritts",
+           "↑ 0,24" in text(0) and "bester Schritt ↑: 0,00 + 0,60 · 0,40 = 0,24" in text(0), text(0))
+    pruefe("... und blaettert nicht weiter", b.js("location.hash") == vorher, b.js("location.hash"))
+
+    print("")
+    print("== netz: Schicht fuer Schicht, Neuron anklicken, Aktivierung")
+    w2 = "document.querySelectorAll('.folie')[1]"
+    nwert = lambda k, m: b.js(w2 + ".querySelector('[data-bt-teil=n%d_%d] [data-bt-wert]').textContent" % (k, m))
+    ausgabe = lambda: b.js(w2 + ".querySelector('[data-bt-teil=ausgabe]').textContent")
+    laden(b, url(seite, "", "#2.0"))
+    pruefe("Schritt 0: nur die Eingaben", (nwert(0, 0), nwert(1, 0), nwert(2, 0)) == ("1,00", "", ""))
+    laden(b, url(seite, "", "#2.1"))
+    pruefe("Schritt 1: die verdeckte Schicht, ReLU schneidet −0,30 ab",
+           [nwert(1, j) for j in range(3)] == ["0,60", "0,00", "0,55"] and nwert(2, 0) == "",
+           [nwert(1, j) for j in range(3)])
+    laden(b, url(seite, "", "#2.3"))
+    pruefe("Schritt 3: Ausgabe 0,98 und der Fehler gegen das Ziel",
+           "ŷ = 0,98" in ausgabe() and "Fehler 0,27" in ausgabe() and "(0,98 − 1,50)²" in text(1), (ausgabe(), text(1)))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=n1_1]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Neuron angeklickt: seine Summe und die Aktivierung",
+           "z = −0,60 · 1,00 + 0,40 · 0,50 + 0,10 = −0,30" in text(1) and "ReLU(−0,30) = 0,00" in text(1), text(1))
+    b.js("(function(){var s=" + w2 + ".querySelector('[data-bt-teil=aktivierung]'); s.value='tanh';"
+         " s.dispatchEvent(new Event('change', {bubbles: true}));})()")
+    b.ruhe(0.2)
+    pruefe("auf tanh umgestellt: das mittlere Neuron rechnet mit, Ausgabe 1,09",
+           nwert(1, 1) == "−0,29" and "ŷ = 1,09" in ausgabe(), (nwert(1, 1), ausgabe()))
+    b.js("(function(){var r=" + w2 + ".querySelector('[data-bt-teil=eingabe0]'); r.value='-1';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.2)
+    pruefe("Eingabe x1 auf −1 gezogen: neu gerechnet", nwert(0, 0) == "−1,00", nwert(0, 0))
+    gehe(b, 1, 0)
+    gehe(b, 2, 1)
+    pruefe("neu aufgeschlagen: der Stand der Folie, keine Wahl",
+           nwert(0, 0) == "1,00" and nwert(1, 1) == "0,00" and nwert(2, 0) == "", (nwert(0, 0), nwert(1, 1)))
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+
 def main():
     statisch()
     tmp = tempfile.mkdtemp(prefix="slidewright-bauteile-")
@@ -709,6 +872,7 @@ def main():
             galerie(b)
             ueberlappung(b, tmp)
             klassen(b, tmp)
+            lernen(b, tmp)
             testfolien(b, tmp)
             export(b, tmp)
     finally:
