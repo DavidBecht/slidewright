@@ -427,7 +427,11 @@ def ohne_loesung(x):
     if isinstance(x, list):
         return [ohne_loesung(e) for e in x]
     if isinstance(x, dict):
-        return {k: ohne_loesung(v) for k, v in x.items() if k != "loesung"}
+        o = {k: ohne_loesung(v) for k, v in x.items() if k != "loesung"}
+        # Belege eines Bauteils nennen das Ergebnis - wie in kern/arbeitsblatt.js
+        if x.get("typ") == "abbildung" and isinstance(o.get("optionen"), dict):
+            o["optionen"] = {k: v for k, v in o["optionen"].items() if k != "belege"}
+        return o
     if isinstance(x, str):
         # Laenge in Codepunkten wie Array.from in JavaScript
         return _LUECKE.sub(lambda m: "[[" + "_" * max(4, len(m.group(1))) + "]]", x)
@@ -441,8 +445,13 @@ def blatt_seite(ablage, ressourcen):
     with open(os.path.join(ressourcen, "werkstatt", "vorlagen", "blatt.html"), "rb") as f:
         text = f.read().decode("utf-8")
     index = _roh_lesen(ablage, "index.html", 1_000_000) or b""
-    if b"'kern/" in index or b'"kern/' in index:
+    eigen = b"'kern/" in index or b'"kern/' in index
+    if eigen:
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    kern = os.path.join(ablage, "kern") if eigen else os.path.join(os.path.dirname(ablage), "kern")
+    if not all(os.path.isfile(os.path.join(kern, n)) for n in ("helfer.js", "bauteile.js", "arbeitsblatt.js")):
+        raise AblageFehler("Das kern/ dieses Vortrags ist älter als die Werkstatt - erst links "
+                           "„kern/ aktualisieren“, dann gibt es Arbeitsblätter.")
     return text
 
 
@@ -496,7 +505,10 @@ def blatt_anlegen(ablage, ressourcen):
     Liefert True, wenn angelegt wurde."""
     ablage = _ablage_pruefen(ablage)
     if os.path.lexists(os.path.join(ablage, "blatt.html")):
-        alt = _roh_lesen(ablage, "blatt.html", 100_000)
+        try:
+            alt = _roh_lesen(ablage, "blatt.html", 100_000)
+        except AblageFehler:
+            return False
         if alt is None or hashlib.sha256(alt).hexdigest() not in BLATT_SEITE_ALT:
             return False
     text = blatt_seite(ablage, ressourcen)

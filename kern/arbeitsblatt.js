@@ -125,7 +125,7 @@ window.BLATT = (function () {
       Object.keys(a).forEach(function (x) { if (!eigen(felder, x)) f.push(wo + ': unbekanntes Feld „' + x + '“'); });
       if (!istText(a.titel) || !a.titel.trim()) f.push(wo + ': titel fehlt');
       ohneLuecke(a.titel, wo + '.titel');
-      if (!SOZIAL[a.sozialform]) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
+      if (!Object.prototype.hasOwnProperty.call(SOZIAL, a.sozialform)) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
       if (!zahl(a.minuten) || a.minuten < 1) f.push(wo + ': minuten ist eine ganze Zahl über 0');
       if (a.anleitung !== undefined && typeof a.anleitung !== 'string') f.push(wo + ': anleitung ist Text');
       ohneLuecke(a.anleitung, wo + '.anleitung');
@@ -313,7 +313,7 @@ window.BLATT = (function () {
       nurFelder(a, ['titel', 'sozialform', 'minuten', 'anleitung', 'quellen', 'neueSeite', 'teile'], wo);
       if (!istText(a.titel) || !a.titel.trim()) f.push(wo + ': titel fehlt');
       ohneLuecke(a.titel, wo + '.titel');
-      if (!SOZIAL[a.sozialform]) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
+      if (!Object.prototype.hasOwnProperty.call(SOZIAL, a.sozialform)) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
       if (!zahl(a.minuten) || a.minuten < 1) f.push(wo + ': minuten ist eine ganze Zahl über 0');
       if (a.anleitung !== undefined && !istText(a.anleitung)) f.push(wo + ': anleitung ist Text');
       ohneLuecke(a.anleitung, wo + '.anleitung');
@@ -430,6 +430,13 @@ window.BLATT = (function () {
       if (x && typeof x === 'object') {
         var o = {};
         Object.keys(x).forEach(function (k) { if (k !== 'loesung') o[k] = weg(x[k]); });
+        // Die Belege eines Bauteils nennen das Ergebnis (ein Maschinenwort, ein
+        // Urteil) - gezeichnet werden sie nicht, aber sie stuenden im Quelltext
+        if (x.typ === 'abbildung' && o.optionen && typeof o.optionen === 'object' && !Array.isArray(o.optionen)) {
+          var oo = {};
+          Object.keys(o.optionen).forEach(function (k) { if (k !== 'belege') oo[k] = o.optionen[k]; });
+          o.optionen = oo;
+        }
         return o;
       }
       if (typeof x === 'string') {
@@ -477,9 +484,9 @@ window.BLATT = (function () {
   };
 
   function codeHtml(text, sprache, loesung) {
-    var wort = {};
+    var wort = Object.create(null);
     (WOERTER[sprache] || '').split(' ').forEach(function (w) { if (w) wort[w] = 1; });
-    var kommentar = sprache === 'python' ? '#[^\\n]{0,2000}' : sprache === 'text' ? '(?!)' : '\\/\\/[^\\n]{0,2000}|\\/\\*[\\s\\S]{0,4000}?\\*\\/';
+    var kommentar = sprache === 'python' ? '#[^\\n]{0,2000}' : sprache === 'text' ? '(?!)' : '\\/\\/[^\\n]{0,2000}|\\/\\*[\\s\\S]{0,800}?\\*\\/';
     var re = new RegExp('(\\[\\[[^\\]\\n]{0,400}\\]\\])|(' + kommentar + ')|' +
       (sprache === 'text' ? '((?!))' : '("(?:[^"\\\\\\n]|\\\\.){0,2000}"|\'(?:[^\'\\\\\\n]|\\\\.){0,2000}\')') +
       '|(\\b\\d+(?:\\.\\d+)?[a-zA-Z]{0,3}\\b|\\b0x[0-9a-fA-F]+\\b)|(#\\s*\\w+|[A-Za-z_]\\w*)', 'g');
@@ -487,8 +494,8 @@ window.BLATT = (function () {
     while ((m = re.exec(text))) {
       if (m.index > pos) aus.push(esc(text.slice(pos, m.index)));
       if (m[1]) aus.push(mitLuecken(m[1], loesung));
-      else if (m[2]) aus.push('<span class="bl-k-kommentar">' + esc(m[2]) + '</span>');
-      else if (m[3]) aus.push('<span class="bl-k-kette">' + esc(m[3]) + '</span>');
+      else if (m[2]) aus.push('<span class="bl-k-kommentar">' + mitLuecken(m[2], loesung) + '</span>');
+      else if (m[3]) aus.push('<span class="bl-k-kette">' + mitLuecken(m[3], loesung) + '</span>');
       else if (m[4]) aus.push(sprache === 'text' ? esc(m[4]) : '<span class="bl-k-zahl">' + esc(m[4]) + '</span>');
       else if (m[5]) {
         var w = m[5];

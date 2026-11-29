@@ -18,6 +18,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -167,6 +168,24 @@ def teil_ohne_browser(tmp):
         f.write(html + "<!-- eigene Aenderung -->")
     pruefe("eine vorhandene blatt.html bleibt", A.blatt_anlegen(v, WURZEL) is False and
            "eigene Aenderung" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
+    # Die erste Vorlage (0.8.x, ohne Bauteile) wird ersetzt - byte-genau, auch mit CRLF
+    alt = subprocess.run(["git", "show", "4250aac:werkstatt/vorlagen/blatt.html"], cwd=WURZEL,
+                         capture_output=True).stdout.replace(b"'../kern/", b"'kern/")
+    for name, inhalt in (("LF", alt), ("CRLF", alt.replace(b"\n", b"\r\n"))):
+        with open(os.path.join(v, "blatt.html"), "wb") as f:
+            f.write(inhalt)
+        pruefe("die alte Vorlage (" + name + ") wird durch die neue ersetzt", A.blatt_anlegen(v, WURZEL) is True and
+               "kern/bauteile.js" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
+    with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
+        f.write(html + "<!-- eigene Aenderung -->")
+    # sicherheits-pruefer 0.9.0, N2: ohne bauteile.js im kern/ ein Satz statt einer weissen Seite
+    os.rename(os.path.join(v, "kern", "bauteile.js"), os.path.join(v, "kern", "bauteile.weg"))
+    try:
+        A.blatt_seite(v, WURZEL)
+        pruefe("veraltetes kern/: blatt_seite sagt es", False)
+    except A.AblageFehler as e:
+        pruefe("veraltetes kern/: blatt_seite sagt es", "kern/ aktualisieren" in str(e), str(e))
+    os.rename(os.path.join(v, "kern", "bauteile.weg"), os.path.join(v, "kern", "bauteile.js"))
     A.schreiben(v, "blatt.js", t)
     pruefe("blatt.js darf geschrieben werden", os.path.isfile(os.path.join(v, "blatt.js")))
     A.schreiben(v, ".slidewright/verlauf/20261129-120000-000-blatt.txt", t)
@@ -436,6 +455,21 @@ def teil_v2(b, tmp, v):
     oh = b.js("JSON.stringify(BLATT.ohneLoesung(V2))")
     pruefe("Schuelerfassung v2: kein loesung, Abbildung ohne Loesungsstand, keine Luecke gefuellt",
            '"loesung"' not in oh and "[[abstract]]" not in oh and json.loads(oh) == A.ohne_loesung(BLATT2))
+    # sicherheits-pruefer 0.9.0, M1: Belege nennen das Ergebnis - nicht in den Quelltext der Schuelerfassung
+    mit_belegen = json.loads(json.dumps(BLATT2))
+    mit_belegen["aufgaben"][2]["teile"][0]["optionen"]["belege"] = [{"eingabe": "11", "erwartet": True}]
+    js_oh = b.js("JSON.stringify(BLATT.ohneLoesung(%s))" % json.dumps(mit_belegen))
+    pruefe("Schuelerfassung v2: die Belege einer Abbildung fallen weg (JS und Python gleich)",
+           "belege" not in js_oh and json.loads(js_oh) == A.ohne_loesung(mit_belegen)
+           and "belege" not in A.blatt_text(A.ohne_loesung(mit_belegen)), js_oh[:300])
+    pruefe("... die Loesungsfassung behaelt sie und ist fehlerfrei",
+           b.js("BLATT.pruefen(%s).length" % json.dumps(mit_belegen)) == 0, b.js("BLATT.pruefen(%s)" % json.dumps(mit_belegen)))
+    # N6: eine Luecke in einem Kommentar oder einer Zeichenkette bleibt eine Luecke
+    k = b.js("(function(){var w=document.createElement('div'); document.body.appendChild(w);"
+             " var b=JSON.parse(JSON.stringify(V2)); b.aufgaben[0].teile[1].text = 'var s = \"[[Hallo]]\"; // [[Kommentar]]';"
+             " BLATT.rendern(w, b, {loesung: true}); var r=[w.querySelectorAll('.bl-code .bl-luecke').length, w.textContent.indexOf('[[')];"
+             " w.remove(); return r;})()")
+    pruefe("Code: eine Luecke in Zeichenkette und Kommentar wird gesetzt, nicht als [[…]] gezeigt", k[0] == 2 and k[1] < 0, k)
     pruefe("... und laesst sich setzen", b.js("BLATT.pruefen(BLATT.ohneLoesung(V2), true).length") == 0,
            b.js("BLATT.pruefen(BLATT.ohneLoesung(V2), true)"))
 

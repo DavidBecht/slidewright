@@ -126,7 +126,7 @@
     } else if (folien.length) {
       // Zu gross fuer den Code: die Texte jeder Folie (Titel, Lead, Sprechzettel)
       dazu('Vortrag (Folientexte)', abschnitt('vortrag', folien.map(function (f, i) {
-        var feld = function (x) { return typeof f[x] === 'string' ? f[x].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : ''; };
+        var feld = function (x) { return typeof f[x] === 'string' ? f[x].replace(/<[^<>]{0,500}>/g, ' ').replace(/\s+/g, ' ').trim() : ''; };
         return '## Folie ' + (i + 1) + ': ' + titelVon(f, i) + (feld('lead') ? '\n' + feld('lead') : '') +
           (feld('notizen') ? '\nSprechzettel: ' + feld('notizen') : '');
       }).join('\n\n').slice(0, GRENZE_VORTRAG) + (o.lesen && o.ablage !== undefined ? '\n(Der Code steht im Projekt in ' +

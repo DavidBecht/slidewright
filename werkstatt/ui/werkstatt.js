@@ -1879,6 +1879,10 @@
         ((kiStand.wege || []).length > 1 ? ' oder oben auf Claude Code umstellen.' : '.');
     }
     if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
+    // Bevor lage() da ist, kennt die Werkstatt weder Projekt noch Ablage -
+    // eine Runde ginge still ohne Lesen und ohne ausprobieren hinaus
+    // (Messlauf Arbeitsblatt, 29. November 2026)
+    if (lageErwartet && !lageGeladen) return 'Der Vortrag wird noch geladen …';
     return null;
   }
 
@@ -3819,6 +3823,7 @@
 
   var projektStand = null;
   var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
+  var lageErwartet = false, lageGeladen = false;
   var ablagePfad = null;         // aus HOST.lage(): wo der Vortrag im Projekt liegt
 
   function projekteLaden() {
@@ -5065,7 +5070,9 @@
   // Mit Projekten ist vortragName() die Kennung - der Name kommt aus lage()
   E('vortragname').textContent = kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '');
   if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
+    lageErwartet = true;
     HOST.lage().then(function (l) {
+      lageGeladen = true;
       projektName = l.projekt || l.name || '';
       ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
       cssLaden();
@@ -5076,7 +5083,11 @@
       E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;
       document.title = (l.name || l.vortrag) + ' · Slidewright';
-    }).catch(function () { /* dann eben nur der Name */ });
+    }).catch(function () {
+      // Dann eben nur der Name - und ohne Lesen, das sagt die Sendezeile
+      lageGeladen = true;
+      sendezeileSetzen();
+    });
   }
   E('projektkopf').hidden = !kannProjekte();
   projekteLaden().then(baumStart);

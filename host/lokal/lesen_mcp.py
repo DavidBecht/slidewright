@@ -112,8 +112,11 @@ class Server:
         stamm = os.path.join(self.probieren_ordner, "probe-%d" % self.probe_nr)
         with open(stamm + ".tmp", "w", encoding="utf-8") as f:
             # Alles, was das Werkzeug kennt - css fehlte, und das Modell sah
-            # seine neuen Klassen auf dem Abo-Weg nie (Vergleich, 28.11.)
-            json.dump({k: argumente.get(k) for k in ("folie", "css", "weitere") if k in argumente}, f)
+            # seine neuen Klassen auf dem Abo-Weg nie (Vergleich, 28.11.); dann
+            # fehlte blatt ebenso (Messlauf Arbeitsblatt, 29.11.). Deshalb aus
+            # der Definition des Werkzeugs, nicht aus einer zweiten Liste.
+            felder = L.AUSPROBIEREN["parameter"]["properties"]
+            json.dump({k: argumente.get(k) for k in felder if k in argumente}, f)
         os.replace(stamm + ".tmp", stamm + ".anfrage.json")
         ende = time.time() + PROBIEREN_FRIST
         while time.time() < ende:
