@@ -118,7 +118,10 @@
     var bisher = (o.bisher || []).slice(-RUNDEN);
     if (bisher.length) {
       dazu('Bisher (' + bisher.length + ')', abschnitt('bisher', bisher.map(function (r) {
-        return 'Wunsch: ' + r.wunsch + '\nAntwort: ' + r.antwort + '\nErgebnis: ' + (r.ergebnis || 'offen');
+        return 'Wunsch: ' + r.wunsch + '\nAntwort: ' + r.antwort + '\nErgebnis: ' + (r.ergebnis || 'offen') +
+               // „Korrigieren lassen“: das abgelehnte Blatt, zum Ausbessern
+               (typeof r.vorschlag === 'string' && r.vorschlag
+                 ? '\nAbgelehnter Vorschlag (blatt):\n' + r.vorschlag.slice(0, 40000) : '');
       }).join('\n\n')));
     }
     var quellen = o.lesen ? (o.quellen || []).filter(function (q) { return typeof q === 'string'; }).slice(0, 30) : [];

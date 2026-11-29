@@ -444,6 +444,53 @@ def teil_werkstatt():
             b.warte("document.querySelectorAll('.karte-blatt').length === 2", 40)
             pruefe("eine Loesung ausserhalb von loesung/[[ ]]: abgelehnt",
                    "nur in Tabellenzellen" in b.js("document.querySelectorAll('.karte-blatt')[1].textContent"))
+
+            print("")
+            print("== Abgelehnt: Neu pruefen, Korrigieren lassen (0.8.1)")
+            karte2 = "document.querySelectorAll('.karte-blatt')[1]"
+            pruefe("die abgelehnte Karte hat Neu pruefen und Korrigieren lassen",
+                   b.js(karte2 + ".querySelectorAll('.nachpruefen button').length") == 2)
+            chat_datei = os.path.join(v, ".slidewright", "chat.json")
+            b.ruhe(0.8)
+            gespeichert = json.loads(io.open(chat_datei, encoding="utf-8").read())["chat"]
+            blattrunden = [x for x in gespeichert if x.get("art") == "blatt"]
+            pruefe("die Runden zum Blatt stehen in chat.json, die abgelehnte roh",
+                   len(blattrunden) == 2 and "roh" in blattrunden[1] and blattrunden[1]["folie"] == 0,
+                   [(x.get("art"), x.get("ergebnis", "")[:30], "roh" in x) for x in gespeichert])
+            b.js(karte2 + ".querySelectorAll('.nachpruefen button')[1].click()")
+            b.ruhe(0.4)
+            pruefe("Korrigieren lassen: nur das Feld, nichts gesendet",
+                   "Bessere es aus" in b.js("document.getElementById('chateingabe').value") and
+                   b.js("document.querySelectorAll('.karte-blatt').length") == 2 and
+                   not b.js("document.getElementById('blattansicht').hidden"))
+            pruefe("... die Sendezeile nennt den abgelehnten Vorschlag mit (Bisher)",
+                   "Bisher" in b.js("document.getElementById('sendezeile').textContent"),
+                   b.js("document.getElementById('sendezeile').textContent"))
+            with io.open(welt.antwort, "w", encoding="utf-8") as f:
+                json.dump({"antwort": "Ausgebessert.", "art": "blatt",
+                           "blatt": json.dumps(dict(BLATT, wichtig="Ausgebessert"), ensure_ascii=False)}, f, ensure_ascii=False)
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-blatt').length === 3", 40)
+            mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
+            pruefe("die Anfrage trug den abgelehnten Vorschlag", "Abgelehnter Vorschlag (blatt)" in mitschrift and
+                   "Die Antwort ist [[ISR]]" in mitschrift)
+            b.warte("document.querySelector('.karte-blatt:last-of-type .befund.gut, .karte-blatt:last-of-type .befund.warn')", 20)
+            pruefe("die ausgebesserte Antwort ist ein Vorschlag", "Vorschlag für das Arbeitsblatt" in
+                   b.js("document.querySelectorAll('.karte-blatt')[2].textContent"))
+            # Nach einem Neuladen: die abgelehnte Antwort laesst sich neu pruefen
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte("document.querySelector('.nachricht.alt .nachpruefen')", 15)
+            alt = "Array.prototype.filter.call(document.querySelectorAll('.nachricht.alt'), function (n) { return n.querySelector('.nachpruefen'); })[0]"
+            pruefe("nach dem Neuladen: Neu pruefen und Korrigieren lassen bei der Blatt-Runde",
+                   b.js(alt + ".querySelectorAll('.nachpruefen button').length") == 2 and
+                   b.js("Array.prototype.some.call(document.querySelectorAll('.nachricht.alt.ich'), function (n) {"
+                        " return /^Arbeitsblatt · Tipp/.test(n.querySelector('.text').textContent); })"))
+            b.js(alt + ".querySelector('.neupruefen').click()")
+            b.warte("document.querySelector('.karte-blatt')", 15)
+            pruefe("Neu pruefen: ohne Anfrage dieselbe Ablehnung (die Regel gilt weiter)",
+                   "Neu geprüft" in b.js("document.querySelector('.karte-blatt').textContent") and
+                   "nur in Tabellenzellen" in b.js("document.querySelector('.karte-blatt').textContent"))
             b.js("document.getElementById('b-bl-zu').click()")
             b.ruhe(0.4)
             pruefe("zu: der Chat fragt wieder nach der Folie",
