@@ -270,6 +270,11 @@ def teil_im_browser(tmp, v):
                p("b.aufgaben[4].teile[0].text = new Array(1500).join('x'); b.aufgaben[4].anleitung = new Array(1200).join('y')") == [])
         pruefe("das Modell erfaehrt die Grenzen", "Musterlösung ≤600" in b.js("BLATT.beschreibung()") and
                "keine eigene Grenze" in b.js("BLATT.beschreibung()"))
+        import time as _t
+        t0 = _t.time()
+        lang = p("b.aufgaben[4].teile[0].text = new Array(29000).join('[')")
+        pruefe("29 000 offene [ in einem Fragetext: Befund, schnell (sicherheits-pruefer 0.8.1, N3)",
+               any("[[ ohne ]]" in x for x in lang) and _t.time() - t0 < 1.0, (_t.time() - t0, lang[:1]))
         pruefe("8 Aufgaben gehen", p("while (b.aufgaben.length < 8) b.aufgaben.push(b.aufgaben[0])") == [])
         frei = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
                     " b.kopf.titel='<script>BOESE=1<\\/script><img src=x onerror=\"BOESE=2\">';"
@@ -477,6 +482,12 @@ def teil_werkstatt():
             b.warte("document.querySelector('.karte-blatt:last-of-type .befund.gut, .karte-blatt:last-of-type .befund.warn')", 20)
             pruefe("die ausgebesserte Antwort ist ein Vorschlag", "Vorschlag für das Arbeitsblatt" in
                    b.js("document.querySelectorAll('.karte-blatt')[2].textContent"))
+            # Genau einmal: die naechste Anfrage traegt den Vorschlag nicht mehr (sicherheits-pruefer 0.8.1, N4)
+            b.js("document.getElementById('chateingabe').value = 'Noch eine Aufgabe dazu'")
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-blatt').length === 4", 40)
+            pruefe("... und geht genau einmal mit",
+                   "Abgelehnter Vorschlag (blatt)" not in io.open(welt.mitschrift, encoding="utf-8").read())
             # Nach einem Neuladen: die abgelehnte Antwort laesst sich neu pruefen
             b.oeffnen(b.js("location.href"))
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)

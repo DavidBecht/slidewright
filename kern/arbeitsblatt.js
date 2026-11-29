@@ -53,9 +53,9 @@ window.BLATT = (function () {
 
   /** Ein Text mit Luecken: [[Loesung]] wird eine Linie fester Breite. */
   function mitLuecken(t, loesung) {
-    var teile = String(t).split(/(\[\[[^\]\n]*\]\])/);
+    var teile = String(t).split(/(\[\[[^\]\n]{0,400}\]\])/);
     return teile.map(function (s) {
-      var m = /^\[\[([^\]\n]*)\]\]$/.exec(s);
+      var m = /^\[\[([^\]\n]{0,400})\]\]$/.exec(s);
       if (!m) return auszeichnen(s);
       var inhalt = m[1];
       var leer = /^_*$/.test(inhalt);
@@ -74,9 +74,9 @@ window.BLATT = (function () {
       Loesungen mit Absicht und werden nicht verlangt. */
   api.pruefen = function (b, ohneLoesung) {
     var f = [];
-    var luecken = function (t) { return (String(t).match(/\[\[[^\]\n]*\]\]/g) || []).length; };
+    var luecken = function (t) { return (String(t).match(/\[\[[^\]\n]{0,400}\]\]/g) || []).length; };
     var offen = function (t) {
-      var ohne = String(t).replace(/\[\[[^\]\n]*\]\]/g, '');
+      var ohne = String(t).replace(/\[\[[^\]\n]{0,400}\]\]/g, '');
       return ohne.indexOf('[[') >= 0 || ohne.indexOf(']]') >= 0;
     };
     // Eine Loesung nur in loesung und [[ ]] - in jedem anderen Text sind [[ ]] verboten
@@ -221,7 +221,7 @@ window.BLATT = (function () {
         return o;
       }
       if (typeof x === 'string') {
-        return x.replace(/\[\[([^\]\n]*)\]\]/g, function (m, inhalt) {
+        return x.replace(/\[\[([^\]\n]{0,400})\]\]/g, function (m, inhalt) {
           return '[[' + new Array(Math.max(4, Array.from(inhalt).length) + 1).join('_') + ']]';
         });
       }

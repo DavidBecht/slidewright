@@ -2,6 +2,15 @@
 
 ## 0.8.1 — 29. November 2026
 
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher, kein mittlerer Befund. Behoben vor dem Release:
+- „Korrigieren lassen“ zu einer Folie ging bei offener Blattansicht als
+  Anfrage zum Blatt hinaus — die Ansicht schließt jetzt vorher.
+- Ein Gehäuse ohne Arbeitsblatt zeigt für Blatt-Runden keine Knöpfe.
+- Eine Lücke `[[…]]` hat höchstens 400 Zeichen; ein langer Text voller `[`
+  wird schnell abgelehnt statt quadratisch lang geprüft.
+
 ### Arbeitsblatt: keine 400-Zeichen-Grenze mehr
 
 Ein Arbeitsblatt mit der Aufgabe „aus einem Text Klassen ableiten und ein

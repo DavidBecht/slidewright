@@ -2299,6 +2299,8 @@
   function korrigierenLassen(runde) {
     if (runde.art === 'blatt') return blattKorrigierenLassen(runde);
     if (kiLaeuft) return;
+    // Sonst ginge der Wunsch zur Folie als Anfrage zum Blatt hinaus (sicherheits-pruefer 0.8.1, N1)
+    if (blattOffen()) blattZu();
     if (runde.folieNr < 0 || runde.folieNr >= folien.length) {
       melden('Die Folie dieser Antwort gibt es nicht mehr.', 'schlecht');
       return;
@@ -2317,6 +2319,8 @@
   /** Die Knoepfe unter einer abgelehnten oder veralteten Antwort. */
   function nachpruefKnoepfe(ziel, runde, r, korrigieren) {
     if (!runde || !rohLesen(runde.roh)) return;
+    // Ein Gehaeuse ohne Arbeitsblatt zeigt fuer Blatt-Runden keine Knoepfe (sicherheits-pruefer 0.8.1, N2)
+    if (runde.art === 'blatt' && !kannBlatt()) return;
     var leiste = document.createElement('div');
     leiste.className = 'knoepfe nachpruefen';
     var neu = document.createElement('button');
@@ -3537,6 +3541,7 @@
   /** Eine aufgehobene Antwort zum Blatt gegen den Stand von jetzt pruefen -
       ohne Anfrage, ohne Token (wie neuPruefen fuer Folien). */
   function blattNeuPruefen(runde, r) {
+    if (!kannBlatt()) return;
     var roh = rohLesen(runde.roh);
     if (!roh) { melden('Von dieser Antwort ist nichts aufgehoben.', 'schlecht'); return; }
     if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
@@ -3554,7 +3559,7 @@
       ueber <bisher-K> mit. Nicht selbst senden - die Sendezeile zeigt erst,
       was mitgeht (Regel 6). */
   function blattKorrigierenLassen(runde) {
-    if (kiLaeuft) return;
+    if (kiLaeuft || !kannBlatt()) return;
     var roh = rohLesen(runde.roh);
     runde.vorschlag = roh && typeof roh.blatt === 'string' ? roh.blatt.slice(0, 40000) : '';
     if (!blattOffen()) blattAuf();
