@@ -3638,6 +3638,11 @@
     });
     ja.addEventListener('click', function () {
       if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+      // Ein Blatt der Fassung 2 braucht das neue kern/ - sonst bliebe blatt.html weiss
+      if (kernStand === 'veraltet') {
+        melden('Erst links „kern/ aktualisieren“ - das Blatt braucht den neuen Renderer und die Bauteile.', 'warn');
+        return;
+      }
       ja.disabled = true;
       HOST.blattSchreiben(g.neuText, stand.summe).then(function (d) {
         if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }

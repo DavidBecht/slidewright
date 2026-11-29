@@ -799,6 +799,14 @@ def blatt_befund(b):
         teile.append("groesser als eine Seite (abgeschnitten): Aufgabe " + ", ".join(map(str, b["ueberlauf"])))
     if b.get("zuViel"):
         teile.append("Loesung passt nicht in die Zeilen: Aufgabe " + ", ".join(map(str, b["zuViel"])))
+    if b.get("lueckeZuKurz"):
+        teile.append("Loesung laenger als ihre Luecke: Aufgabe " + ", ".join(map(str, b["lueckeZuKurz"])))
+    if b.get("schriftKlein"):
+        teile.append("Schrift im Bild unter 7 pt: Aufgabe " + ", ".join(map(str, b["schriftKlein"])))
+    fuellung = b.get("fuellung") or []
+    halb = [i + 1 for i, p in enumerate(fuellung[:-1]) if isinstance(p, (int, float)) and p < 55]
+    if halb:
+        teile.append("halb leer (unter 55 %%): Seite %s - Teile umstellen oder zusammenfassen" % ", ".join(map(str, halb)))
     if b.get("bauteile"):
         teile.append("Bauteil-Befund: " + "; ".join(str(x) for x in b["bauteile"][:6]))
     return "Probelauf (Loesungsfassung): " + " · ".join(teile) + "."

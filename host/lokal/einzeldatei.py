@@ -253,7 +253,10 @@ def bauen(ordner, seite_name="index.html", ersetzen=None, name=None, seite_text=
                 bibliothek[marke] = text
                 aus.append("<script>/* " + rel + " */\n" + marke + "\n</script>")
                 continue
-            quellen.append(text)
+            # Der Renderer der Arbeitsblaetter spricht die Bibliothek dynamisch an
+            # (B[t.bauteil]); welche Bauteile ein Blatt braucht, sagt blatt.js
+            if os.path.basename(rel.split("?")[0]) != "arbeitsblatt.js":
+                quellen.append(text)
             aus.append("<script>/* " + rel + " */\n" + _als_skript(text) + "\n</script>")
         return "\n".join(aus)
 
@@ -289,6 +292,9 @@ def bauen(ordner, seite_name="index.html", ersetzen=None, name=None, seite_text=
     if sorted(ersetzt) != sorted(ersetzen):
         raise ExportFehler("Die Seite laedt " + ", ".join(sorted(ersetzen)) + " nicht genau einmal - nichts "
                            "veroeffentlicht.")
+    # Ein Arbeitsblatt nennt seine Bauteile im JSON ("bauteil": "klassen"), nicht als BAUTEIL.x
+    if seite_name != "index.html":
+        quellen = quellen + ["BAUTEIL." + n for q in quellen for n in re.findall(r'"bauteil"\s*:\s*"(\w{1,40})"', q)]
     weggelassen = []
     for marke, text in bibliothek.items():
         text, weggelassen = bauteile_kuerzen(text, quellen)
