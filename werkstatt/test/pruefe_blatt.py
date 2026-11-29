@@ -1,0 +1,400 @@
+"""pruefe_blatt.py -- Arbeitsblaetter (29. November 2026).
+
+    python werkstatt/test/pruefe_blatt.py
+
+Drei Teile, Urteil nach Rueckgabewert:
+
+1. Ohne Browser: die Form von blatt.js (nur JSON zwischen den Klammern),
+   die Schuelerfassung (jede Loesung weg), blatt.html anlegen, der Export.
+2. Im Browser: kern/arbeitsblatt.js setzt ein Blatt auf A4 - beide
+   Fassungen mit denselben Umbruechen, Befunde fuer Ueberlauf und eine zu
+   lange Loesung, Text bleibt Text, keine Anfrage ins Netz; die
+   veroeffentlichte Schuelerfassung enthaelt keine einzige Loesung.
+3. Die Werkstatt: Ansicht oeffnen, im Chat ein Blatt bestellen (nachgebautes
+   SDK), Karte, Uebernehmen bis auf die Platte, Veroeffentlichen.
+"""
+
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import urllib.parse
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(os.path.dirname(HIER))
+sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
+sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+sys.path.insert(0, HIER)
+
+from cdp import Browser          # noqa: E402
+import ablage as A               # noqa: E402
+import einzeldatei as E          # noqa: E402
+
+fehler = 0
+
+
+def pruefe(name, ok, zusatz=""):
+    global fehler
+    if not ok:
+        fehler += 1
+    print("%s %-70s %s" % ("OK  " if ok else "FEHL", name, "" if ok else "-> " + str(zusatz)[:220]))
+
+
+def url(pfad, frage="", anker=""):
+    return "file:///" + pfad.replace("\\", "/").replace(" ", "%20") + frage + anker
+
+
+# Ein Blatt wie die echten (Arbeitsblatt_04_Interrupts): jede Aufgabenart einmal
+BLATT = {
+    "fassung": 1,
+    "kopf": {"kicker": "Mikroelektronik · Skript 04", "titel": "Interrupts & ISR",
+             "untertitel": "Reagieren statt dauernd fragen"},
+    "lernziele": ["Ich weiß, was ein **Interrupt** ist.", "Ich schreibe eine ISR.", "Ich nutze `volatile` richtig."],
+    "wichtig": "Ein Interrupt unterbricht das Hauptprogramm bei einem Ereignis. `sei()` erlaubt, `cli()` sperrt.",
+    "aufgaben": [
+        {"typ": "tabelle", "titel": "Begriffe", "sozialform": "einzel", "minuten": 7, "quellen": ["Folie 2"],
+         "kopf": ["Begriff", "Bedeutung"],
+         "zeilen": [["**ISR**", "[[Interrupt Service Routine]]"], ["I-Bit", "[[globale Freigabe]]"]]},
+        {"typ": "reihenfolge", "titel": "Ablauf eines Interrupts", "sozialform": "partner", "minuten": 5,
+         "quellen": ["Folie 3"], "schritte": ["ISR läuft", "Ereignis tritt ein", "Rücksprung", "Sprung über den Vektor"],
+         "loesung": [3, 1, 4, 2]},
+        {"typ": "luecken", "titel": "Code ergänzen", "sozialform": "einzel", "minuten": 6, "quellen": ["Folie 4"],
+         "als": "code", "text": "[[volatile]] uint8_t zaehler;\nISR(INT0_vect) { zaehler++; }\nint main(void) { [[sei]](); }",
+         "woerter": ["volatile", "sei", "cli"]},
+        {"typ": "auswahl", "titel": "Richtig oder falsch?", "sozialform": "einzel", "minuten": 3, "quellen": ["Folie 2"],
+         "mehrere": True, "optionen": [{"text": "Eine ISR hat keine Parameter.", "loesung": True},
+                                        {"text": "cli() erlaubt Interrupts.", "loesung": False}]},
+        {"typ": "frage", "titel": "Nachdenken", "sozialform": "gruppe", "minuten": 8, "quellen": ["Folie 5"],
+         "teile": [{"text": "Warum muss zaehler volatile sein?", "zeilen": 3,
+                    "loesung": "Sonst darf der Compiler den Wert in einem Register halten und sieht die Änderung der ISR nie."},
+                   {"text": "Die Vektor-Tabelle liegt im [[Flash]].", "zeilen": 0, "loesung": ""}]}
+    ],
+    "mitnehmen": ["Interrupt statt Polling: die CPU fragt nicht dauernd."]
+}
+LOESUNGEN = ["Interrupt Service Routine", "globale Freigabe", "volatile]]", "Sonst darf der Compiler", "Flash"]
+
+
+def teil_ohne_browser(tmp):
+    print("== blatt.js: Form, Schuelerfassung, Anlegen, Export")
+    t = A.blatt_text(BLATT)
+    pruefe("die kanonische Form wird angenommen", A.blatt_text_pruefen(t) == BLATT)
+    for name, boese in [
+        ("Code nach dem Objekt", t.replace("});", "}); alert(1);")),
+        ("Code statt JSON", "/* slidewright:blatt 1 */\nBLATT.setze((function(){return {}})());\n"),
+        ("zwei Aufrufe", t + "BLATT.setze({});\n"),
+        ("ohne Kopf", t.replace("/* slidewright:blatt 1 */\n", "")),
+        ("Kopf mit anderer Fassung", t.replace("blatt 1", "blatt 2")),
+        ("ein Array statt Objekt", "/* slidewright:blatt 1 */\nBLATT.setze([]);\n"),
+        ("JSON mit Kommentar", t.replace('"fassung": 1', '"fassung": 1 /* x */')),
+        ("zu gross", "/* slidewright:blatt 1 */\nBLATT.setze({\"x\": \"" + "a" * A.BLATT_GROESSE + "\"});\n"),
+    ]:
+        try:
+            A.blatt_text_pruefen(boese)
+            pruefe("abgelehnt: " + name, False, "angenommen")
+        except A.AblageFehler:
+            pruefe("abgelehnt: " + name, True)
+    pruefe("CRLF und kein Zeilenende am Schluss gehen",
+           A.blatt_text_pruefen(t.replace("\n", "\r\n")) == BLATT and A.blatt_text_pruefen(t.rstrip("\n")) == BLATT)
+    s = A.ohne_loesung(BLATT)
+    roh = json.dumps(s, ensure_ascii=False)
+    pruefe("Schuelerfassung: kein Feld loesung mehr", '"loesung"' not in roh)
+    pruefe("Schuelerfassung: keine einzige Loesung im Text",
+           not any(x.replace("]]", "") in roh for x in LOESUNGEN if x not in ("volatile]]",)) and "[[volatile]]" not in roh, roh[:300])
+    pruefe("Schuelerfassung: Luecken behalten ihre Laenge",
+           "[[" + "_" * len("Interrupt Service Routine") + "]]" in roh and "[[____]]" in roh.replace("[[_____]]", ""))
+    pruefe("... und die Wortkastenwoerter bleiben (sie sind keine Loesung)", '"volatile", "sei", "cli"' in roh)
+
+    projekt = os.path.join(tmp, "projekt")
+    shutil.copytree(os.path.join(WURZEL, "kern"), os.path.join(projekt, "kern"))
+    v = os.path.join(projekt, "vortraege", "isr")
+    os.makedirs(v)
+    shutil.copyfile(os.path.join(WURZEL, "vorlage", "folien.js"), os.path.join(v, "folien.js"))
+    with io.open(os.path.join(WURZEL, "vorlage", "index.html"), encoding="utf-8") as f:
+        index = f.read().replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    with io.open(os.path.join(v, "index.html"), "w", encoding="utf-8") as f:
+        f.write(index)
+    shutil.copytree(os.path.join(WURZEL, "kern"), os.path.join(v, "kern"))
+    A.projekt_setzen(projekt)
+    pruefe("blatt.html wird angelegt", A.blatt_anlegen(v, WURZEL) is True)
+    html = io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read()
+    pruefe("... und laedt kern/ so wie die index.html", "'kern/arbeitsblatt.js'" in html and "../kern/" not in html)
+    with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
+        f.write(html + "<!-- eigene Aenderung -->")
+    pruefe("eine vorhandene blatt.html bleibt", A.blatt_anlegen(v, WURZEL) is False and
+           "eigene Aenderung" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
+    A.schreiben(v, "blatt.js", t)
+    pruefe("blatt.js darf geschrieben werden", os.path.isfile(os.path.join(v, "blatt.js")))
+    A.schreiben(v, ".slidewright/verlauf/20261129-120000-000-blatt.txt", t)
+    for rel in ("blatt.html", "blatt.json", "Blatt.js", ".slidewright/verlauf/x-blatt.txt"):
+        try:
+            A.schreiben(v, rel, "x")
+            pruefe("nicht schreibbar: " + rel, False, "geschrieben")
+        except A.AblageFehler:
+            pruefe("nicht schreibbar: " + rel, True)
+    pruefe("kern/ aktualisieren nimmt die zwei Blatt-Dateien mit",
+           "arbeitsblatt.js" in A.KERN_DATEIEN and "arbeitsblatt.css" in A.KERN_DATEIEN)
+    for zusatz in ("-arbeitsblatt", "-loesung"):
+        pruefe("Name " + zusatz, A.veroeffentlicht_name(v, zusatz) == "isr" + zusatz + ".html")
+    try:
+        A.veroeffentlicht_name(v, "-x")
+        pruefe("ein fremder Zusatz wird abgelehnt", False)
+    except A.AblageFehler:
+        pruefe("ein fremder Zusatz wird abgelehnt", True)
+    e = E.bauen(v, "blatt.html", {"blatt.js": A.blatt_text(A.ohne_loesung(BLATT))}, "isr-arbeitsblatt.html")
+    pruefe("Export der Schuelerfassung: eingebettet, mit Marke", e["name"] == "isr-arbeitsblatt.html" and
+           E.MARKE in e["html"][:600] and "kern/arbeitsblatt.js" in e["eingebettet"], e["eingebettet"])
+    daten = e["html"].split("/* blatt.js */", 1)[-1].split("</script>", 1)[0]
+    pruefe("... ohne eine einzige Loesung", "BLATT.setze(" in daten and not any(x in e["html"] for x in
+           ("Interrupt Service Routine", "globale Freigabe", "Sonst darf der Compiler", "[[Flash]]")) and
+           '"loesung"' not in daten, daten[:200])
+    return v
+
+
+SEITE_TEST = """<!doctype html><html lang="de"><head><meta charset="utf-8">
+<link rel="stylesheet" href="kern/arbeitsblatt.css"></head><body><main id="blatt"></main>
+<script src="kern/arbeitsblatt.js"></script></body></html>"""
+
+
+def teil_im_browser(tmp, v):
+    print("")
+    print("== Gesetzt im Browser: A4, zwei Fassungen, Befunde")
+    with Browser(breite=1100, hoehe=900) as b:
+        b.netz_mitschreiben()
+        seite = os.path.join(v, "blatt.html")
+        b.oeffnen(url(seite, "?pruefen"))
+        b.warte("document.getElementById('pruefbefund')", 15)
+        bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+        pruefe("Schuelerfassung: gesetzt, ohne Befund", bf["seiten"] >= 1 and not bf["fehler"] and not bf["ueberlauf"], bf)
+        pruefe("... keine Loesung sichtbar, keine im DOM",
+               b.js("document.querySelectorAll('.bl-sol').length") == 0 and
+               "Interrupt Service Routine" not in b.js("document.body.innerHTML"))
+        pruefe("... die Quelle steht unsichtbar (gleiche Hoehe wie in der Loesung)",
+               b.js("getComputedStyle(document.querySelector('.bl-quelle')).visibility") == "hidden")
+        umbruch = b.js("Array.prototype.map.call(document.querySelectorAll('.bl-seite'), function (s) {"
+                       " return Array.prototype.map.call(s.querySelectorAll('.bl-aufgabe'), function (a) { return a.dataset.nr; }).join(','); })")
+        hoehen = b.js("Array.prototype.map.call(document.querySelectorAll('.bl-aufgabe'), function (a) { return a.offsetHeight; })")
+        b.oeffnen(url(seite, "?pruefen&neu", "#loesung"))
+        b.warte("document.getElementById('pruefbefund')", 15)
+        bf2 = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+        pruefe("Loesung: gesetzt, Stempel, Loesungen in Rot", bf2["seiten"] == bf["seiten"] and
+               b.js("!!document.querySelector('.bl-stempel')") and b.js("document.querySelectorAll('.bl-sol').length") >= 6, bf2)
+        pruefe("... dieselben Umbrueche wie das Blatt",
+               b.js("Array.prototype.map.call(document.querySelectorAll('.bl-seite'), function (s) {"
+                    " return Array.prototype.map.call(s.querySelectorAll('.bl-aufgabe'), function (a) { return a.dataset.nr; }).join(','); })")
+               == umbruch, umbruch)
+        pruefe("... und jede Aufgabe gleich hoch",
+               b.js("Array.prototype.map.call(document.querySelectorAll('.bl-aufgabe'), function (a) { return a.offsetHeight; })")
+               == hoehen, hoehen)
+        pruefe("... Reihenfolge, Ankreuzen, Quelle: alles da",
+               "3" in b.js("document.querySelector('.bl-reihe .bl-sol').textContent") and
+               b.js("document.querySelectorAll('.bl-box.bl-an').length") == 1 and
+               b.js("getComputedStyle(document.querySelector('.bl-quelle')).visibility") == "visible")
+        fremd = [u for u in b.anfragen if not u.startswith(("file:", "data:"))]
+        pruefe("keine Anfrage ins Netz", not fremd, fremd)
+        pruefe("A4: 210 mm breit", abs(b.js("document.querySelector('.bl-seite').getBoundingClientRect().width") - 793.7) < 2)
+
+        # Grenzen und Befunde, mit dem Renderer allein
+        test = os.path.join(tmp, "test.html")
+        shutil.copytree(os.path.join(WURZEL, "kern"), os.path.join(tmp, "kern"))
+        with io.open(test, "w", encoding="utf-8") as f:
+            f.write(SEITE_TEST)
+        b.oeffnen(url(test))
+        b.warte("window.BLATT", 10)
+        b.js("window.GUT = " + json.dumps(BLATT))
+
+        def p(aenderung):
+            return b.js("(function(){var b = JSON.parse(JSON.stringify(GUT)); %s; return BLATT.pruefen(b);})()" % aenderung)
+        pruefe("das Beispiel ist fehlerfrei", p("") == [], p(""))
+        faelle = [
+            ("Loesung im Titel einer Aufgabe ([[ ]] verboten)", "b.aufgaben[0].titel = 'Begriffe [[ISR]]'", "nur in Tabellenzellen"),
+            ("Loesung in der Anleitung", "b.aufgaben[0].anleitung = 'Tipp: [[ISR]]'", "nur in Tabellenzellen"),
+            ("Tabelle ohne Luecke", "b.aufgaben[0].zeilen = [['a', 'b']]", "keine Lücke"),
+            ("Zeile mit zu wenig Zellen", "b.aufgaben[0].zeilen.push(['nur eine'])", "braucht 2 Zellen"),
+            ("[[ offen", "b.aufgaben[2].text = '[[volatile x'", "[[ ohne ]]"),
+            ("Reihenfolge schon sortiert", "b.aufgaben[1].loesung = [1, 2, 3, 4]", "schon in der richtigen"),
+            ("Reihenfolge keine Permutation", "b.aufgaben[1].loesung = [1, 1, 2, 3]", "genau einmal"),
+            ("Auswahl ohne richtige", "b.aufgaben[3].optionen[0].loesung = false", "keine Option ist richtig"),
+            ("Auswahl: eine, aber zwei richtig", "b.aufgaben[3].mehrere = false; b.aufgaben[3].optionen[1].loesung = true", "mehrere ist false"),
+            ("Aufgabe ohne Quelle (Regel 5)", "b.aufgaben[0].quellen = []", "Regel 5"),
+            ("9 Aufgaben", "while (b.aufgaben.length < 9) b.aufgaben.push(b.aufgaben[0])", "1 bis 8"),
+            ("unbekannter Typ", "b.aufgaben[0].typ = 'zeichnen'", "typ muss"),
+            ("unbekanntes Feld", "b.aufgaben[0].farbe = 'rot'", "unbekanntes Feld"),
+            ("Frage ohne Zeilen und ohne Luecke", "b.aufgaben[4].teile[1].text = 'Wo?'", "braucht der Text eine Lücke"),
+            ("Luecke ohne Loesung", "b.aufgaben[2].text = 'x [[]] y'", "ohne Lösung"),
+            ("minuten 0", "b.aufgaben[0].minuten = 0", "minuten 1 bis 45"),
+            ("Titel 61 Zeichen", "b.aufgaben[0].titel = new Array(62).join('x')", "höchstens 60"),
+        ]
+        for name, aenderung, erwartet in faelle:
+            f = p(aenderung)
+            pruefe("Befund: " + name, any(erwartet in x for x in f), f)
+        pruefe("Titel genau 60 Zeichen geht", p("b.aufgaben[0].titel = new Array(61).join('x')") == [])
+        pruefe("8 Aufgaben gehen", p("while (b.aufgaben.length < 8) b.aufgaben.push(b.aufgaben[0])") == [])
+        frei = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
+                    " b.kopf.titel='<script>BOESE=1<\\/script><img src=x onerror=\"BOESE=2\">';"
+                    " b.aufgaben[0].zeilen[0][0]='<b onclick=x>**fett**</b> `code`';"
+                    " var r=BLATT.rendern(w,b,{loesung:true});"
+                    " return [w.querySelectorAll('script,img,[onclick]').length, !!window.BOESE,"
+                    " w.querySelector('.bl-tabelle td').innerHTML];})()")
+        b.ruhe(0.3)
+        pruefe("Text bleibt Text: kein Skript, kein Bild, kein Handler", frei[0] == 0 and not frei[1] and
+               not b.js("!!window.BOESE"), frei)
+        pruefe("... nur **fett** und `code` werden Auszeichnung", "<b>fett</b>" in frei[2] and "<code>code</code>" in frei[2],
+               frei[2])
+        gross = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
+                     " b.aufgaben[0].typ='luecken'; b.aufgaben[0].als='code'; delete b.aufgaben[0].kopf; delete b.aufgaben[0].zeilen;"
+                     " b.aufgaben[0].text='[[volatile]] ' + new Array(130).join('x\\n');"
+                     " return BLATT.rendern(w,b,{loesung:false});})()")
+        pruefe("Befund: eine Aufgabe groesser als eine Seite", 1 in gross["ueberlauf"], gross)
+        lang = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
+                    " b.aufgaben[4].teile[0].zeilen=1; b.aufgaben[4].teile[0].loesung=new Array(60).join('lang ');"
+                    " return BLATT.rendern(w,b,{loesung:true});})()")
+        pruefe("Befund: die Loesung passt nicht in ihre Zeilen", 5 in lang["zuViel"], lang)
+        viele = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
+                     " b.aufgaben.forEach(function(a){a.neueSeite=true;}); return BLATT.rendern(w,b,{loesung:false});})()")
+        pruefe("neueSeite bricht um", viele["seiten"] >= 5, viele)
+        pruefe("Befund: mehr als 4 Seiten", any("mehr als 4 Seiten" in x for x in viele["fehler"]), viele)
+        oh = b.js("JSON.stringify(BLATT.ohneLoesung(GUT))")
+        pruefe("BLATT.ohneLoesung (JS) wie ohne_loesung (Python)",
+               json.loads(oh) == A.ohne_loesung(BLATT), oh[:200])
+        pruefe("die Schuelerfassung laesst sich setzen (fehlende Loesungen mit Absicht)",
+               b.js("BLATT.pruefen(BLATT.ohneLoesung(GUT), true).length") == 0 and
+               b.js("BLATT.pruefen(BLATT.ohneLoesung(GUT)).length") > 0)
+        pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+        # Die veroeffentlichten Dateien, allein in einem leeren Ordner
+        allein = os.path.join(tmp, "allein")
+        os.makedirs(allein)
+        for zusatz, inhalt in (("-arbeitsblatt", A.blatt_text(A.ohne_loesung(BLATT))),
+                               ("-loesung", A.blatt_text(BLATT) + "BLATT.loesungZeigen();\n")):
+            e = E.bauen(v, "blatt.html", {"blatt.js": inhalt})
+            with io.open(os.path.join(allein, "isr" + zusatz + ".html"), "w", encoding="utf-8") as f:
+                f.write(e["html"])
+        b.anfragen[:] = []
+        b.oeffnen(url(os.path.join(allein, "isr-arbeitsblatt.html")))
+        b.warte("document.querySelector('.bl-seite')", 10)
+        pruefe("veroeffentlicht, Schuelerfassung: laeuft allein, ohne Loesung",
+               b.js("document.querySelectorAll('.bl-sol').length") == 0 and
+               "Interrupt Service Routine" not in b.js("document.documentElement.outerHTML"))
+        b.oeffnen(url(os.path.join(allein, "isr-loesung.html")))
+        b.warte("document.querySelector('.bl-seite')", 10)
+        pruefe("veroeffentlicht, Loesung: zeigt sie ohne #loesung",
+               b.js("document.querySelectorAll('.bl-sol').length") >= 6 and b.js("!!document.querySelector('.bl-stempel')"))
+        fremd = [u for u in b.anfragen if not u.startswith(("file:", "data:"))]
+        pruefe("... und fragt niemanden im Netz", not fremd, fremd)
+
+
+def teil_werkstatt():
+    print("")
+    print("== In der Werkstatt: bestellen, ansehen, uebernehmen, veroeffentlichen")
+    import pruefe_ki_oberflaeche as P
+    welt = P.Welt()
+    dienst, adresse = P.dienst_starten(welt)
+    try:
+        with Browser(breite=1500, hoehe=950) as b:
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte("!document.getElementById('b-blatt').hidden", 15)
+            b.warte("document.getElementById('sendezeile').textContent.indexOf('→') >= 0", 30)
+            b.js("document.getElementById('b-blatt').click()")
+            b.warte("!document.getElementById('bl-leer').hidden", 10)
+            pruefe("ohne blatt.js: die Ansicht bietet das Erzeugen an",
+                   b.js("document.getElementById('bl-rahmen').hidden && "
+                        "document.getElementById('b-bl-veroeffentlichen').disabled"))
+            b.js("document.getElementById('b-bl-erzeugen').click()")
+            b.ruhe(0.5)
+            zeile = b.js("document.getElementById('sendezeile').textContent")
+            pruefe("Erzeugen fuellt nur das Feld, die Sendezeile nennt das Blatt",
+                   "Arbeitsblatt" in b.js("document.getElementById('chateingabe').value") and
+                   "Anleitung Arbeitsblatt" in zeile and "Vortrag (folien.js)" in zeile, zeile)
+            # Das nachgebaute Modell antwortet mit einem Blatt
+            with io.open(welt.antwort, "w", encoding="utf-8") as f:
+                json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
+                           "blatt": json.dumps(BLATT, ensure_ascii=False)}, f, ensure_ascii=False)
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelector('.karte-blatt .befund.gut, .karte-blatt .befund.warn, .karte-blatt .befund.schlecht')", 40)
+            karte = b.js("document.querySelector('.karte-blatt').textContent")
+            pruefe("die Karte: neues Blatt, Aufgaben, Befund mit Seiten", "Neues Arbeitsblatt" in karte and
+                   "Begriffe (tabelle)" in karte and "Seite" in karte, karte[:300])
+            pruefe("die Ansicht zeigt den Vorschlag", not b.js("document.getElementById('bl-vorschlagzeile').hidden") and
+                   b.js("document.getElementById('bl-rahmen').contentDocument.querySelectorAll('.bl-seite').length") >= 1)
+            pruefe("vor dem Klick steht nichts auf der Platte", not os.path.exists(os.path.join(welt.vortrag, "blatt.js")))
+            mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
+            pruefe("die Anfrage trug den Vortrag und das Format", "<vortrag-" in mitschrift and "Arbeitsblatt ist ein JSON-Objekt" in mitschrift)
+            b.js("document.getElementById('b-bl-loesung').click()")
+            b.ruhe(0.3)
+            pruefe("Umschalter Loesung: die Loesung steht im Rahmen",
+                   b.js("document.getElementById('bl-rahmen').contentDocument.querySelectorAll('.bl-sol').length") >= 6)
+            b.js("document.querySelector('.karte-blatt .knoepfe .speichern').click()")
+            b.warte("document.querySelector('.karte-blatt .erledigt')", 15)
+            v = welt.vortrag
+            pruefe("Uebernehmen: blatt.js und blatt.html liegen im Vortrag",
+                   os.path.isfile(os.path.join(v, "blatt.js")) and os.path.isfile(os.path.join(v, "blatt.html")),
+                   os.listdir(v))
+            pruefe("... blatt.js in der geprueften Form", A.blatt_text_pruefen(io.open(os.path.join(v, "blatt.js"),
+                                                                                         encoding="utf-8").read()) == BLATT)
+            b.warte("!document.getElementById('b-bl-veroeffentlichen').disabled", 10)
+            # Ein zweites Blatt auf einen veralteten Stand: 409, nichts geschrieben
+            t, kennung = P.kennung_und_token(b)
+            basis = P.welt_basis(b)
+            import urllib.request
+            anfrage = urllib.request.Request(basis + "/api/blatt?vortrag=%s&t=%s" % (kennung, t),
+                                             data=A.blatt_text(dict(BLATT, wichtig="neu")).encode("utf-8"),
+                                             headers={"X-Basis": "0" * 64, "Origin": basis}, method="POST")
+            try:
+                urllib.request.urlopen(anfrage, timeout=10)
+                code = 200
+            except urllib.error.HTTPError as e:
+                code = e.code
+            pruefe("ein veralteter Stand: 409", code == 409, code)
+            anfrage = urllib.request.Request(basis + "/api/blatt?vortrag=%s&t=%s" % (kennung, t),
+                                             data=b"/* slidewright:blatt 1 */\nBLATT.setze({}); alert(1);\n",
+                                             headers={"X-Basis": "", "Origin": basis}, method="POST")
+            antwort = json.loads(urllib.request.urlopen(anfrage, timeout=10).read().decode("utf-8"))
+            pruefe("Code statt Daten wird nie geschrieben", antwort.get("ok") is False and
+                   "alert" not in io.open(os.path.join(v, "blatt.js"), encoding="utf-8").read(), antwort)
+            b.js("document.getElementById('b-bl-veroeffentlichen').click()")
+            b.warte("document.getElementById('b-meldeknopf')", 15)
+            pruefe("Veroeffentlichen: Blatt und Loesung neben der index.html",
+                   os.path.isfile(os.path.join(v, "probe-arbeitsblatt.html")) and
+                   os.path.isfile(os.path.join(v, "probe-loesung.html")), os.listdir(v))
+            schueler = io.open(os.path.join(v, "probe-arbeitsblatt.html"), encoding="utf-8").read()
+            pruefe("... die Schuelerfassung enthaelt keine Loesung",
+                   not any(x in schueler for x in ("Interrupt Service Routine", "Sonst darf der Compiler")) and
+                   '"loesung"' not in schueler.split("/* blatt.js */", 1)[-1].split("</script>", 1)[0])
+            # Ein Wunsch, der abgelehnt wird: [[ ]] in der Anleitung
+            schlecht = json.loads(json.dumps(BLATT))
+            schlecht["aufgaben"][0]["anleitung"] = "Die Antwort ist [[ISR]]"
+            with io.open(welt.antwort, "w", encoding="utf-8") as f:
+                json.dump({"antwort": "Geändert.", "art": "blatt", "blatt": json.dumps(schlecht)}, f)
+            b.js("document.getElementById('chateingabe').value = 'Tipp in Aufgabe 1'")
+            b.js("document.getElementById('b-chat').click()")
+            b.warte("document.querySelectorAll('.karte-blatt').length === 2", 40)
+            pruefe("eine Loesung ausserhalb von loesung/[[ ]]: abgelehnt",
+                   "nur in Tabellenzellen" in b.js("document.querySelectorAll('.karte-blatt')[1].textContent"))
+            b.js("document.getElementById('b-bl-zu').click()")
+            b.ruhe(0.4)
+            pruefe("zu: der Chat fragt wieder nach der Folie",
+                   "Anleitung Arbeitsblatt" not in b.js("document.getElementById('sendezeile').textContent"))
+            pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
+    finally:
+        dienst.kill()
+        welt.weg()
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="slidewright-blatt-")
+    try:
+        v = teil_ohne_browser(tmp)
+        teil_im_browser(tmp, v)
+        teil_werkstatt()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("")
+    print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

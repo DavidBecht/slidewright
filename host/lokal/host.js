@@ -295,12 +295,34 @@
     /** Dieselbe Datei, neben die index.html des Vortrags geschrieben
         (<Ordner>.html, 29. November 2026): {ok, name, bytes, entfernt}
         oder {ok: false, fehler}. Mit {zeigen: true} zeigt der Explorer sie. */
-    veroeffentlichen: function (zeigen) {
+    veroeffentlichen: function (zeigen, blatt) {
+      var was = {};
+      if (zeigen) was.zeigen = true;
+      if (blatt) was.blatt = true;
       return api('veroeffentlichen', '', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify(zeigen ? { zeigen: true } : {})
+        body: JSON.stringify(was)
       }).then(alsJson);
+    },
+
+    /** Das Arbeitsblatt (29. November 2026): {text, summe, fehler} -
+        text ist "" ohne blatt.js. */
+    blatt: function () {
+      return api('blatt').then(alsJson);
+    },
+
+    /** blatt.js schreiben - nur die gepruefte Form; summe: die des Stands,
+        auf dem gerechnet wurde (sonst 409). */
+    blattSchreiben: function (text, summe) {
+      return api('blatt', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Basis': summe || '' },
+        body: text
+      }).then(alsJson).then(function (d) {
+        if (!d.ok) throw new Error(d.fehler || 'Nicht geschrieben.');
+        return d;
+      });
     },
 
     /** Eine Anfrage im Hintergrund, bei der das Modell im Projekt lesen

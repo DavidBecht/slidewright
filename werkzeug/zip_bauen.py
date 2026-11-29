@@ -50,7 +50,7 @@ PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 sa
 DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
 
 # Was aus dem Repository mitgeht - und was nie
-MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "kern/", "vorlage/",
+MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "kern/", "vorlage/",
        "galerie/", "docs/vortrag-bauen.md", "LICENSE", "README.md")
 NIE = re.compile(r"(^|/)(pruefe_[^/]*|\.[^/]*|werkstatt\.json|__pycache__)(/|$)")
 

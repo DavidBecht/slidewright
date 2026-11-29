@@ -144,18 +144,24 @@ def bauteile_kuerzen(code, quellen):
     return BAUTEIL_BLOCK.sub(lambda m: "" if m.group(1) in weg else m.group(0), code), weg
 
 
-def bauen(ordner):
+def bauen(ordner, seite_name="index.html", ersetzen=None, name=None):
     """Baut die eine Datei. Liefert {html, name, eingebettet, entfernt,
     weggelassen}.
+
+    seite_name: die Seite, deren Dateien eingebettet werden (blatt.html fuer
+    das Arbeitsblatt); ersetzen: {Datei: Text} statt dem, was auf der Platte
+    steht (die Schuelerfassung ohne Loesung); name: der Dateiname.
 
     eingebettet: die Dateien in der Reihenfolge, in der sie eingesetzt wurden
     entfernt: Verweise ins Netz, die herausgenommen wurden (Webschriften)
     weggelassen: Bauteile, die der Vortrag nicht benutzt (29. November 2026)
     """
     ordner = os.path.abspath(ordner)
-    index = os.path.join(ordner, "index.html")
+    ersetzen = ersetzen or {}
+    index = os.path.join(ordner, seite_name)
     if not os.path.isfile(index):
-        raise ExportFehler("Kein Vortrag (keine index.html).")
+        raise ExportFehler("Kein Vortrag (keine index.html)." if seite_name == "index.html"
+                           else "Keine " + seite_name + ".")
     seite = _text(index)
     eingebettet = []
     entfernt = []
@@ -191,7 +197,9 @@ def bauen(ordner):
         for rel in liste:
             pfad = _lesen_erlaubt(ordner, rel)
             eingebettet.append(rel)
-            text = _text(pfad)
+            text = ersetzen.get(rel.split("?")[0], None)
+            if text is None:
+                text = _text(pfad)
             if os.path.basename(rel.split("?")[0]) == "bauteile.js" and not bibliothek:
                 marke = "\x00BAUTEILE\x00"
                 bibliothek[marke] = text
@@ -243,12 +251,16 @@ def bauen(ordner):
                                    "der wuerde mit veroeffentlicht.")
 
     kopf = (MARKE + " Erzeugt aus "
-            + os.path.basename(ordner) + "/index.html. Bearbeitet wird die folien.js "
-            "im Vortragsordner, nicht diese Datei. -->\n")
+            + os.path.basename(ordner) + "/" + seite_name + ". Bearbeitet wird die " +
+            ("folien.js" if seite_name == "index.html" else "blatt.js") +
+            " im Vortragsordner, nicht diese Datei. -->\n")
     seite = re.sub(r"(<!doctype html>\s*)", lambda m: m.group(1) + kopf, seite, count=1, flags=re.I) \
         if re.match(r"\s*<!doctype", seite, re.I) else kopf + seite
-    return {"html": seite, "name": os.path.basename(ordner) + ".html",
+    aus = {"html": seite, "name": os.path.basename(ordner) + ".html",
             "eingebettet": eingebettet, "entfernt": entfernt, "weggelassen": weggelassen}
+    if name:
+        aus["name"] = name
+    return aus
 
 
 def main():

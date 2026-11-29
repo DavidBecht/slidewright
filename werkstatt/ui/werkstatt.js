@@ -1888,7 +1888,8 @@
       try {
         // Ein leerer Vortrag wird ganz gebaut - die Zeile nennt dann, was
         // die Gliederung schickt, nicht eine Aenderung der Titelfolie
-        sendezeileAus(vortragIstLeer() && kannBauen()
+        sendezeileAus(blattOffen() && kannBlatt() ? blattAnfrage(E('chateingabe').value.trim()) :
+          vortragIstLeer() && kannBauen()
           ? BAU.gliederungAnfrage({ wunsch: E('chateingabe').value.trim(), vortrag: projektName,
                                     projekt: projektName, dauer: 20, lesen: lesenAn(), quellen: quellen })
           : kiAnfrage(E('chateingabe').value.trim()), false);
@@ -2177,6 +2178,7 @@
     var feld = E('chateingabe');
     var text = feld.value.trim();
     if (!text || kiLaeuft) return;
+    if (blattOffen() && kannBlatt()) return blattSenden(text);
     if (vortragIstLeer() && kannBauen()) return bauStarten();
     var hindernis = kiHindernis();
     chatSagen('ich', (gewaehlt ? '@' + elementName(gewaehlt) + ' · ' : '') + text);
@@ -3341,6 +3343,279 @@
     E('material').scrollIntoView({ block: 'nearest' });
   });
 
+  /* -------------------------------------------------------- Arbeitsblatt */
+
+  /* Ein Arbeitsblatt zum Vortrag (Nutzer, 29. November 2026; entworfen vom
+     architekt). Die Ansicht liegt ueber der Buehne wie die Bauteile; solange
+     sie offen ist, fragt der Chat nach dem Blatt statt nach der Folie. Das
+     Blatt ist Daten (blatt.js), gesetzt vom Renderer aus kern/arbeitsblatt.js
+     der Werkstatt - in einem Rahmen ohne Skripte (sandbox allow-same-origin),
+     den nur die Werkstatt fuellt. Geschrieben wird erst nach dem Klick,
+     ueber /api/blatt, mit dem alten Stand im Verlauf (Regel 7). */
+
+  var blattStand = null;          // {text, summe, fehler} - was auf der Platte steht
+  var blattFassung = 'blatt';     // 'blatt' | 'loesung'
+  var blattGezeigt = null;        // das Objekt in der Ansicht
+  var blattVorschlag = false;     // ist es ein Vorschlag (noch nicht geschrieben)?
+  var blattBisher = [];
+  var readmeText = '';
+
+  var BLATT_SEITE = '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
+    '<link rel="stylesheet" href="/kern/arbeitsblatt.css"></head><body><main id="blatt"></main></body></html>';
+
+  function kannBlatt() {
+    return !!(HOST.blatt && HOST.blattSchreiben && typeof BLATT !== 'undefined' && typeof BLATTKI !== 'undefined' &&
+              kannKi());
+  }
+
+  function blattOffen() { return !E('blattansicht').hidden; }
+
+  function blattLaden() {
+    var readme = HOST.readmeLesen ? HOST.readmeLesen().catch(function () { return ''; }) : Promise.resolve('');
+    return Promise.all([HOST.blatt(), readme]).then(function (x) {
+      blattStand = x[0] || { text: '', summe: '', fehler: '' };
+      readmeText = typeof x[1] === 'string' ? x[1] : '';
+      return blattStand;
+    });
+  }
+
+  /** Setzt obj in den Rahmen der Ansicht. Liefert den Befund der Loesungsfassung
+      (sie ist die vollere) - gezeigt wird die gewaehlte. */
+  function blattSetzen(obj) {
+    var f = E('bl-rahmen');
+    return new Promise(function (fertig) {
+      f.onload = function () {
+        f.onload = null;
+        var doc = f.contentDocument;
+        var w = doc && doc.getElementById('blatt');
+        if (!w) { fertig({ seiten: 0, ueberlauf: [], zuViel: [], fehler: ['Die Ansicht lässt sich nicht setzen.'] }); return; }
+        var befund = BLATT.rendern(w, obj, { loesung: true });
+        if (blattFassung !== 'loesung') {
+          var b2 = BLATT.rendern(w, obj, { loesung: false });
+          befund.ueberlauf = befund.ueberlauf.concat(b2.ueberlauf.filter(function (n) { return befund.ueberlauf.indexOf(n) < 0; }));
+          befund.seitenBlatt = b2.seiten;
+        }
+        var breite = f.clientWidth || 800;
+        doc.body.style.zoom = String(Math.min(1, Math.max(0.4, (breite - 24) / 820)));
+        fertig(befund);
+      };
+      f.srcdoc = BLATT_SEITE;
+    });
+  }
+
+  function befundText(b) {
+    var t = [];
+    if (b.fehler && b.fehler.length) t.push(b.fehler.join('; '));
+    t.push(b.seiten + (b.seiten === 1 ? ' Seite' : ' Seiten') + ' A4');
+    if (b.ueberlauf.length) t.push('läuft über: Aufgabe ' + b.ueberlauf.join(', ') + ' ist größer als eine Seite');
+    if (b.zuViel.length) t.push('Lösung passt nicht in die Zeilen: Aufgabe ' + b.zuViel.join(', '));
+    return t.join(' · ');
+  }
+
+  function blattZeigen(obj, vorschlag) {
+    blattGezeigt = obj;
+    blattVorschlag = !!(obj && vorschlag);
+    var fehler = !vorschlag && blattStand && blattStand.fehler;
+    E('bl-leer').hidden = !!obj || !!fehler;
+    E('bl-rahmen').hidden = !obj;
+    E('bl-vorschlagzeile').hidden = !blattVorschlag;
+    E('b-bl-veroeffentlichen').disabled = !(blattStand && blattStand.text && !blattStand.fehler);
+    E('bl-stand').textContent = fehler ? 'blatt.js lässt sich nicht lesen: ' + fehler : '';
+    if (!obj) return Promise.resolve(null);
+    return blattSetzen(obj).then(function (b) {
+      if (!fehler) E('bl-stand').textContent = (blattVorschlag ? 'Vorschlag · ' : '') + befundText(b);
+      return b;
+    });
+  }
+
+  function blattAuf() {
+    if (!kannBlatt()) return;
+    E('schaufenster').hidden = true;
+    E('blattansicht').hidden = false;
+    E('b-blatt').setAttribute('aria-expanded', 'true');
+    sendezeileSetzen();
+    return blattLaden().then(function () {
+      return blattZeigen(BLATTKI.lesen(blattStand.text), false);
+    }).catch(function (e) { melden('Das Arbeitsblatt lässt sich nicht laden: ' + e, 'schlecht'); });
+  }
+
+  function blattZu() {
+    E('blattansicht').hidden = true;
+    E('b-blatt').setAttribute('aria-expanded', 'false');
+    sendezeileSetzen();
+  }
+
+  function blattFassungSetzen(f) {
+    blattFassung = f;
+    E('b-bl-blatt').setAttribute('aria-pressed', String(f === 'blatt'));
+    E('b-bl-loesung').setAttribute('aria-pressed', String(f === 'loesung'));
+    if (blattGezeigt) {
+      var doc = E('bl-rahmen').contentDocument;
+      var w = doc && doc.getElementById('blatt');
+      if (w) BLATT.rendern(w, blattGezeigt, { loesung: f === 'loesung' });
+    }
+  }
+
+  function blattAnfrage(text) {
+    return BLATTKI.anfrageBauen({
+      quelltext: quelltext, readme: readmeText, wunsch: text,
+      blatt: blattStand ? blattStand.text : '',
+      lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
+      quellen: praesentieren ? [] : quellen,
+      vortrag: projektName || '', bisher: blattBisher
+    });
+  }
+
+  function blattSenden(text) {
+    var hindernis = kiHindernis();
+    chatSagen('ich', 'Arbeitsblatt · ' + text);
+    E('chateingabe').value = '';
+    if (hindernis) { chatSagen('es', hindernis); sendezeileSetzen(); return; }
+    var anfrage;
+    try { anfrage = blattAnfrage(text); }
+    catch (e) { chatSagen('es', String(e.message || e)); return; }
+    sendezeileAus(anfrage, true);
+    // Gegen diesen Stand wird geschrieben - aendert sich blatt.js inzwischen, sagt der Dienst 409
+    var stand = { text: blattStand ? blattStand.text : '', summe: blattStand ? blattStand.summe : '' };
+    var warte = chatSagen('es', kiStand.modell + ' denkt nach … (Arbeitsblatt, ' + zahl(anfrage.zeichen) + ' Zeichen gesendet)');
+    warte.classList.add('wartet');
+    eingabeMerken(text);
+    laeuftSetzen(true);
+    kiWegSetzen();
+    modellFragen(anfrage, warte)
+      .then(function (r) {
+        warte.remove();
+        if (!r.ok) {
+          var f = chatSagen('es', r.fehler || 'Unbekannter Fehler.');
+          f.classList.add('fehler');
+          kiFehlerFolgen(r);
+          if (r.gelesen && r.gelesen.length) f.appendChild(leselisteKarte(r.gelesen));
+          return;
+        }
+        var g = BLATTKI.antwortPruefen(r.antwort, { blatt: stand.text, gelesen: r.gelesen || [] });
+        blattBisher.push({ wunsch: text, antwort: g.antwort || '',
+                           ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler : g.aendert ? 'vorgeschlagen' : 'nichts geändert' });
+        if (blattBisher.length > 6) blattBisher.shift();
+        blattKarte(g, r, stand);
+      })
+      .catch(function (e) {
+        warte.remove();
+        chatSagen('es', 'Das Gehäuse antwortet nicht: ' + e).classList.add('fehler');
+      })
+      .then(function () {
+        laeuftSetzen(false);
+        kiWegSetzen();
+        sendezeileSetzen();
+      });
+  }
+
+  function blattKarte(g, r, stand) {
+    var k = el('div', 'nachricht karte-ki karte-blatt');
+    k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? 'Vorschlag für das Arbeitsblatt' : 'Neues Arbeitsblatt')
+                                                       : 'Slidewright'));
+    if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
+    if (g.antwort) k.appendChild(el('div', 'text', g.antwort));
+    E('chatverlauf').appendChild(k);
+    E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
+    protokoll('karte', { ergebnis: g.fehler ? 'abgelehnt' : g.aendert ? 'vorschlag' : 'nichts', aenderung: 'blatt' });
+    if (g.fehler) { k.appendChild(el('div', 'befund schlecht', 'Nicht übernommen, weil: ' + g.fehler)); return; }
+    if (!g.aendert) return;
+    var befund = k.appendChild(el('div', 'befund', 'Wird gesetzt …'));
+    var liste = k.appendChild(el('pre', 'kidiff'));
+    g.aufgaben.forEach(function (z) {
+      liste.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '',
+                           (z.art === '~' ? '~ ' : z.art + ' ') + z.text + (z.art === '~' ? '   (geändert)' : '')));
+    });
+    g.hinweise.forEach(function (h) { k.appendChild(el('div', 'befund warn', h)); });
+    var mehr = k.appendChild(el('details', 'bildbox'));
+    mehr.appendChild(el('summary', '', 'blatt.js Zeile für Zeile'));
+    var diff = mehr.appendChild(el('pre', 'kidiff'));
+    g.diff.forEach(function (z, i) {
+      var nah = g.diff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
+      if (z.art === ' ' && !nah) return;
+      diff.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '', z.art + ' ' + z.text));
+    });
+    var knoepfe = k.appendChild(el('div', 'knoepfe'));
+    var ansehen = knoepfe.appendChild(el('button', '', 'Ansehen'));
+    var ja = knoepfe.appendChild(el('button', 'speichern', 'Übernehmen'));
+    var nein = knoepfe.appendChild(el('button', '', 'Verwerfen'));
+    ja.disabled = true;
+    var erledigt = function (text, art) {
+      knoepfe.innerHTML = '';
+      knoepfe.appendChild(el('span', 'erledigt ' + (art || ''), text));
+    };
+    var zeigen = function () {
+      if (!blattOffen()) {
+        E('schaufenster').hidden = true;
+        E('blattansicht').hidden = false;
+        E('b-blatt').setAttribute('aria-expanded', 'true');
+      }
+      return blattZeigen(g.obj, true);
+    };
+    // Erst setzen und messen, dann darf uebernommen werden
+    zeigen().then(function (b) {
+      if (!b) return;
+      befund.textContent = befundText(b);
+      var schlimm = (b.fehler && b.fehler.length) || b.ueberlauf.length;
+      befund.className = 'befund ' + (schlimm ? 'schlecht' : b.zuViel.length ? 'warn' : 'gut');
+      ja.disabled = !!schlimm;
+      if (schlimm) ja.title = 'Erst, wenn das Blatt auf seine Seiten passt.';
+    });
+    ansehen.addEventListener('click', zeigen);
+    nein.addEventListener('click', function () {
+      protokoll('karte', { ergebnis: 'verworfen', aenderung: 'blatt' });
+      erledigt('Verworfen.');
+      if (blattVorschlag && blattGezeigt === g.obj) blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
+    });
+    ja.addEventListener('click', function () {
+      if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+      ja.disabled = true;
+      HOST.blattSchreiben(g.neuText, stand.summe).then(function (d) {
+        protokoll('karte', { ergebnis: 'uebernommen', aenderung: 'blatt' });
+        erledigt(d.html_angelegt ? 'Übernommen — blatt.js und blatt.html liegen im Vortragsordner.' : 'Übernommen.', 'gut');
+        return blattLaden().then(function () { return blattZeigen(BLATTKI.lesen(blattStand.text), false); });
+      }).catch(function (e) {
+        ja.disabled = false;
+        melden('Nicht geschrieben: ' + String(e.message || e).replace(/^Error: /, ''), 'schlecht');
+      });
+    });
+  }
+
+  function blattVeroeffentlichen() {
+    var knopf = E('b-bl-veroeffentlichen');
+    knopf.disabled = true;
+    HOST.veroeffentlichen(false, true).then(function (r) {
+      if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+      meldenMitKnopf((r.namen || [r.name]).join(' und ') + ' neben der index.html · drucken mit Strg+P', 'gut',
+                     'Im Explorer zeigen', function () {
+                       HOST.veroeffentlichen(true, true).then(function (z) {
+                         if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
+                       });
+                     });
+    }).catch(function (e) {
+      melden('Nicht veröffentlicht: ' + e, 'schlecht');
+    }).then(function () { knopf.disabled = false; });
+  }
+
+  E('b-blatt').addEventListener('click', function () { if (blattOffen()) blattZu(); else blattAuf(); });
+  E('b-bl-zu').addEventListener('click', blattZu);
+  E('b-bl-blatt').addEventListener('click', function () { blattFassungSetzen('blatt'); });
+  E('b-bl-loesung').addEventListener('click', function () { blattFassungSetzen('loesung'); });
+  E('b-bl-veroeffentlichen').addEventListener('click', blattVeroeffentlichen);
+  E('b-bl-jetzt').addEventListener('click', function () {
+    blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
+  });
+  E('b-bl-erzeugen').addEventListener('click', function () {
+    E('chateingabe').value = 'Erzeuge ein Arbeitsblatt zu diesem Vortrag: 3 bis 5 Aufgaben, etwa 40 Minuten, ' +
+      'gemischte Aufgabentypen, mit Lösung.';
+    E('chateingabe').dispatchEvent(new Event('input'));
+    // Nicht selbst senden: Die Sendezeile zeigt erst, was mitgeht (Regel 6)
+    E('chateingabe').focus();
+  });
+  E('blattansicht').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.stopPropagation(); blattZu(); }
+  });
+
   /* ------------------------------------------------------- Praesentieren */
 
   /* Vortragen aus der Werkstatt (Nutzer, 29. November 2026): die Buehne
@@ -3384,6 +3659,7 @@
       if (wahlAn) E('b-wahl').click();
       zettelfeldSetzen(false);
       E('schaufenster').hidden = true;
+      blattZu();
     }
     praesChat(false);
     anVorschau({ sw: 'tasten', an: an });
@@ -4778,7 +5054,7 @@
         // Ein Projekt ist offen - auch auf seiner Startseite ohne Vortrag
         projekt: kannProjekte(), vortrag: kannProjekte() && !!(projektStand && projektStand.offen),
         schliessen: kannProjekte() && !!(projektStand && projektStand.offen),
-        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'), praesentieren: da('b-praesentieren'),
+        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'), praesentieren: da('b-praesentieren'), arbeitsblatt: da('b-blatt'),
         bauteile: da('b-bauteile'), einstellungen: da('b-einstellungen'),
         neuladen: !document.body.classList.contains('ohneprojekt')
       }
@@ -4795,6 +5071,7 @@
     else if (was === 'ordner-neu') ordnerfeld(true);
     else if (was === 'veroeffentlichen') klick('b-export');
     else if (was === 'praesentieren') praesentierenSetzen(true);
+    else if (was === 'arbeitsblatt') klick('b-blatt');
     else if (was === 'praesentieren-aus') praesentierenSetzen(false);
     else if (was === 'verlauf') klick('b-verlauf');
     else if (was === 'neu-laden') klick('b-neu');
@@ -4852,6 +5129,7 @@
   kiLaden();
   // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)
   E('b-export').hidden = !HOST.exportieren;
+  E('b-blatt').hidden = !kannBlatt();
   chatLeer();
   chatLaden();
   bauFortsetzenAnbieten();

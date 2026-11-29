@@ -1258,7 +1258,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         # 2026). Code der Werkstatt, kein Projektinhalt; eine folien.js gibt
         # es hier weiter nicht, also laedt sich auch kein Vortrag daraus.
         if voll in [os.path.normcase(os.path.realpath(os.path.join(WURZEL, "kern", n)))
-                    for n in ("stil.css", "helfer.js", "vortrag.js")]:
+                    for n in ("stil.css", "helfer.js", "vortrag.js", "arbeitsblatt.js", "arbeitsblatt.css")]:
             return True
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         return (pfad.startswith((PROJEKT_PRAEFIX, KERN_PRAEFIX)) and
@@ -1379,6 +1379,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._runde_stand()
             if pfad == "/api/export":
                 return self._export()
+            if pfad == "/api/blatt":
+                return self._blatt_lesen()
             if pfad == "/api/chat":
                 return self._chat_lesen()
             if pfad == "/api/bau":
@@ -1445,7 +1447,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     BRAUCHT_PROJEKT = ("/api/folien", "/api/css", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
                        "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern",
-                       "/api/quellen", "/api/veroeffentlichen")
+                       "/api/quellen", "/api/veroeffentlichen", "/api/blatt")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -1669,10 +1671,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8") or "{}") if laenge else {}
         except ValueError:
             daten = {}
+        blatt = isinstance(daten, dict) and bool(daten.get("blatt"))
         if isinstance(daten, dict) and daten.get("zeigen"):
             # Im Explorer zeigen - nur genau die Datei, die hier entsteht
             try:
-                name = A.veroeffentlicht_name(ordner)
+                name = A.veroeffentlicht_name(ordner, "-arbeitsblatt" if blatt else "")
             except A.AblageFehler as f:
                 return self._json({"ok": False, "fehler": str(f)})
             ziel = os.path.join(ordner, name)
@@ -1681,6 +1684,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if not PRUEFMODUS and os.name == "nt":
                 subprocess.Popen(["explorer", "/select,", ziel])   # noqa: S603 - fester Pfad
             return self._json({"ok": True, "gezeigt": name})
+        if blatt:
+            return self._blatt_veroeffentlichen(ordner)
         try:
             e = EZ.bauen(ordner)
             name = A.veroeffentlichen(ordner, e["html"])
@@ -1692,6 +1697,93 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         PR.ereignis("schreiben", ziel="veroeffentlicht", grund="hand")
         return self._json({"ok": True, "name": name, "bytes": len(e["html"].encode("utf-8")),
                            "eingebettet": e["eingebettet"], "entfernt": e["entfernt"]})
+
+    # ----------------------------------------------------- Arbeitsblatt
+
+    def _blatt_lesen(self):
+        """blatt.js des Vortrags: {text, summe, fehler?} - fehlt sie, ist text "".
+        Gelesen wie README und Zwischenstand (ablage.lesen: ein Name, kein
+        Verweis, Groesse)."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        try:
+            text = A.lesen(ordner, "blatt.js", A.BLATT_GROESSE)
+        except A.AblageFehler as e:
+            return self._json({"text": "", "fehler": str(e)})
+        fehler = ""
+        if text:
+            try:
+                A.blatt_text_pruefen(text)
+            except A.AblageFehler as e:
+                fehler = str(e)
+        return self._json({"text": text, "summe": platten_summe(os.path.join(ordner, "blatt.js")),
+                           "fehler": fehler})
+
+    def _blatt_schreiben(self):
+        """Schreibt blatt.js - nur in der geprueften Form (Daten, kein Code),
+        auf den Stand, den die Oberflaeche kennt (X-Basis), mit dem alten im
+        Verlauf; legt beim ersten Mal die blatt.html daneben an."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > A.BLATT_GROESSE:
+                raise ValueError("Zu gross.")
+            text = self.rfile.read(laenge).decode("utf-8")
+            A.blatt_text_pruefen(text)
+            # Gerechnet auf dem Stand, der auf der Platte steht? (wie eigen.css)
+            basis = (self.headers.get("X-Basis") or "").strip().lower()
+            if not basis or not secrets.compare_digest(basis, platten_summe(os.path.join(ordner, "blatt.js"))):
+                self.send_error(409, "blatt.js wurde inzwischen geaendert - neu laden; nichts geschrieben.")
+                return
+            alt = A.lesen(ordner, "blatt.js", A.BLATT_GROESSE)
+            if alt:
+                jetzt = time.localtime()
+                marke = "%s-%03d-blatt" % (time.strftime("%Y%m%d-%H%M%S", jetzt), int((time.time() % 1) * 1000))
+                A.schreiben(ordner, ".slidewright/verlauf/%s.txt" % marke, alt)
+            angelegt = A.blatt_anlegen(ordner, WURZEL)
+            A.schreiben(ordner, "blatt.js", text)
+            PR.ereignis("schreiben", ziel="blatt", grund="ki")
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except (A.AblageFehler, ValueError, UnicodeDecodeError) as e:
+            return self._json({"ok": False, "fehler": str(e)})
+        except Exception as e:
+            sys.stderr.write("blatt: %r\n" % (e,))
+            return self._json({"ok": False, "fehler": "blatt.js liess sich nicht schreiben."})
+        return self._json({"ok": True, "html_angelegt": angelegt})
+
+    def _blatt_veroeffentlichen(self, ordner):
+        """Das Blatt als zwei Dateien neben die index.html: die Schuelerfassung
+        (jede Loesung abgezogen, nicht nur versteckt) und die Loesung."""
+        try:
+            text = A.lesen(ordner, "blatt.js", A.BLATT_GROESSE)
+            if not text:
+                raise A.AblageFehler("Es gibt noch kein Arbeitsblatt.")
+            obj = A.blatt_text_pruefen(text)
+            A.blatt_anlegen(ordner, WURZEL)
+            # Die Schuelerfassung aus dem geprueften Objekt neu geschrieben -
+            # nicht der Text von der Platte mit etwas darueber
+            schueler = A.blatt_text(A.ohne_loesung(obj))
+            loesung = A.blatt_text(obj) + "BLATT.loesungZeigen();\n"
+            namen = []
+            for zusatz, inhalt in (("-arbeitsblatt", schueler), ("-loesung", loesung)):
+                e = EZ.bauen(ordner, "blatt.html", {"blatt.js": inhalt},
+                             os.path.basename(ordner) + zusatz + ".html")
+                namen.append(A.veroeffentlichen(ordner, e["html"], zusatz))
+        except (EZ.ExportFehler, A.AblageFehler) as f:
+            return self._json({"ok": False, "fehler": str(f)})
+        except Exception as f:
+            sys.stderr.write("blatt veroeffentlichen: %r\n" % (f,))
+            return self._json({"ok": False, "fehler": "Nicht geschrieben (%s)." % type(f).__name__})
+        PR.ereignis("schreiben", ziel="veroeffentlicht", grund="blatt")
+        return self._json({"ok": True, "namen": namen, "name": namen[0]})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 
@@ -2488,6 +2580,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._protokoll_nehmen()
         if pfad == "/api/veroeffentlichen":
             return self._veroeffentlichen()
+        if pfad == "/api/blatt":
+            return self._blatt_schreiben()
         if pfad != "/api/folien":
             self.send_error(404)
             return
