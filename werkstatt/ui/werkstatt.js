@@ -103,7 +103,8 @@
     runter: '<path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/>',
     weg: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
     links: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
-    rechts: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>'
+    rechts: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
+    zettel: '<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'
   };
 
   function symbol(name) {
@@ -1255,10 +1256,31 @@
 
   var zettelUhr = null;
 
+  /* Seit 29. November 2026 steht der Sprechzettel unten auf der Buehne
+     (#zettelfeld), nicht mehr als Reiter im Band: auf mit dem Knopf im
+     Werkzeugkasten oder N, zu mit ✕, N oder Esc. */
+  function zettelfeldSetzen(auf) {
+    var feld = E('zettelfeld');
+    if (!feld) return;
+    feld.hidden = !auf;
+    E('b-zettel').setAttribute('aria-pressed', String(!!auf));
+    if (auf) {
+      zettelSetzen();
+      // Vom Anfang an lesen, nicht am Ende hineinspringen
+      E('zetteleingabe').focus();
+      E('zetteleingabe').setSelectionRange(0, 0);
+      E('zetteleingabe').scrollTop = 0;
+    } else if (document.activeElement === E('zetteleingabe')) {
+      E('zetteleingabe').blur();
+    }
+  }
+
   function zettelSetzen() {
     var f = folien[jetzt];
     var feld = E('zetteleingabe');
     var notizen = f && f.felder.notizen;
+    E('zettelkopf').textContent = 'Sprechzettel' + (f ? ' · Folie ' + (jetzt + 1) : '');
+    E('zettelstand').textContent = notizen && !notizen.aenderbar ? 'nur lesen — wird im Code zusammengesetzt' : '';
     if (document.activeElement === feld) return;      // nicht beim Tippen
     feld.readOnly = !!(notizen && !notizen.aenderbar);
     feld.value = notizen ? notizen.wert : '';
@@ -3139,7 +3161,12 @@
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault(); clearTimeout(zettelUhr); zettelGeaendert(); jetztSpeichern();
     }
+    if (ev.key === 'Escape') {
+      ev.preventDefault(); clearTimeout(zettelUhr); zettelGeaendert(); zettelfeldSetzen(false);
+    }
   });
+  E('b-zettel').addEventListener('click', function () { zettelfeldSetzen(E('zettelfeld').hidden); });
+  E('b-zettel-zu').addEventListener('click', function () { clearTimeout(zettelUhr); zettelGeaendert(); zettelfeldSetzen(false); });
 
   Array.prototype.forEach.call(document.querySelectorAll('.reiter'), function (r) {
     r.addEventListener('click', function () { reiterWaehlen(r.dataset.seite); });
@@ -3251,7 +3278,9 @@
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
     if (e.key === 'ArrowDown') gehe(jetzt + 1, 0);
     if (e.key === 'ArrowUp') gehe(jetzt - 1, 0);
-    if (e.key === 'n' || e.key === 'N') untenUmschalten();
+    if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      zettelfeldSetzen(E('zettelfeld').hidden);
+    }
   });
 
   /* ---------------------------------------------------------------- Projekte */
@@ -4644,6 +4673,7 @@
 
   symboleSetzen();
   leistenLaden();
+  document.body.classList.add('chatoffen');      // das Band unten ist der Chat
   untenLaden();
   kiLaden();
   // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)

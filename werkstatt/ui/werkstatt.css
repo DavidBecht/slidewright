@@ -680,9 +680,8 @@ body.linkszu #buehne, body.rechtszu #buehne { padding-top: 44px; }
 
 /* ------------------------------------------------------------------ Unten */
 
-/* Sprechzettel und Chat teilen sich das Band unter der Buehne. Reiter,
-   nicht zwei Spalten: Beides gleichzeitig braucht niemand, und die
-   halbe Breite waere fuer beides zu wenig. */
+/* Unter der Buehne sitzt der Chat. Der Sprechzettel teilte sich das Band
+   bis 29. November 2026 als Reiter mit ihm; jetzt steht er auf der Buehne. */
 
 #unten {
   background: var(--karte);
@@ -771,17 +770,38 @@ body.untenzu #untenraum { display: none; }
    sonst weiter den Sprechzettel und den Chat darunter, ausser Sicht. */
 .seite[hidden] { display: none !important; }
 
-/* Im Chat stehen Karten mit Bild und Diff - die brauchen mehr Hoehe als
-   ein Sprechzettel. Die Buehne gibt dafuer etwas ab und passt sich an. */
-body.chatoffen { --unten: clamp(220px, 46vh, 460px); }
+/* Im Chat stehen Karten mit Bild und Diff - die brauchen Hoehe. Die
+   Buehne gibt dafuer etwas ab und passt sich an. */
+/* Seit der Chat das Band allein hat, ist er immer offen - die Vorgabe
+   laesst der Buehne darum mehr; hoeher zieht man ihn selbst (gemerkt). */
+body.chatoffen { --unten: clamp(170px, 30vh, 320px); }
 
 /* ----------------------------------------------------------- Sprechzettel */
 
-.seite[data-seite="zettel"] {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+/* Unten auf der Buehne, ueber der Folie - wie der Zettel in der
+   Praesentation (29. November 2026). Links schreiben, rechts gesetzt. */
+#zettelfeld {
+  position: absolute;
+  left: 12px;
+  right: 76px;                           /* der Werkzeugkasten bleibt frei */
+  bottom: 10px;
+  height: min(42%, 300px);
+  min-height: 150px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-top: 2px solid var(--primaer);
+  border-radius: var(--rund-gross);
+  padding: 6px 10px 10px;
 }
+#zettelfeld[hidden] { display: none; }
+.zf-kopf { display: flex; align-items: center; gap: 8px; flex: none; margin-bottom: 6px;
+           font-size: 12px; font-weight: 600; color: var(--tinte-weich); }
+.zf-kopf .luecke { flex: 1; }
+.zf-rumpf { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#b-zettel[aria-pressed="true"] { background: var(--hebung); border-color: var(--primaer-rand); color: var(--primaer); }
 
 #zetteleingabe {
   width: 100%;
