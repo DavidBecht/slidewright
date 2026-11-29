@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz", "qlernen", "backprop", "bitfeld", "pipeline", "speicherkarte"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -118,6 +118,21 @@ def statisch():
         pruefe(name + ": fragt nie document ab", not re.search(r"\bdocument\.(querySelector|getElement)", code))
         pruefe(name + ": keine Zeitsteuerung (Schritte nur aus n)",
                not re.search(r"\b(setTimeout|setInterval|requestAnimationFrame)\b", code))
+    # Der Export laesst unbenutzte Bloecke weg (29. November 2026) - also
+    # darf kein Block eine Funktion eines anderen benutzen, ausser er nennt
+    # ihn mit „braucht:“
+    defs = {}
+    for name, code in teile:
+        for m in re.finditer(r"^  (?:function (\w+)|var (\w+)\s*=)", code, re.M):
+            defs[m.group(1) or m.group(2)] = name
+    for name, code in teile:
+        b = re.match(r"\s*/\* braucht: ([\w, ]+) \*/", code)
+        erlaubt = set(x.strip() for x in b.group(1).split(",")) if b else set()
+        roh = re.sub(r"'(?:[^'\\\n]|\\.)*'|//[^\n]*|/\*.*?\*/", "''", code, flags=re.S)
+        fremd = sorted(d for d, wo in defs.items()
+                       if wo != name and wo not in erlaubt and re.search(r"\b" + re.escape(d) + r"\b", roh))
+        fremd += ["DEF." + m for m in re.findall(r"DEF\.(\w+)", roh) if m != name and m not in erlaubt]
+        pruefe(name + ": benutzt nur Gemeinsames und was es mit braucht: nennt", not fremd, fremd)
     ohne_kommentare = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
     for verboten in ("fetch(", "XMLHttpRequest", "WebSocket", "Math.random", "eval(", "new Function",
                      "sendBeacon", "localStorage", "import("):
@@ -448,6 +463,46 @@ def export(b, tmp):
     urteile = b.js("Array.prototype.map.call(document.querySelectorAll('[data-bt-teil=urteil]'),"
                    "function(u){return u.textContent;})")
     pruefe("im Druck der Endstand", urteile == ["angenommen", "sauber geschlossen"], urteile)
+
+
+def export_je_bauteil(b, tmp):
+    """Jedes Bauteil allein in einem Vortrag, exportiert: Der Export laesst
+    alle anderen Bloecke weg - laeuft es dann noch, mit Bedienung und Druck?"""
+    print("")
+    print("== Export laesst unbenutzte Bauteile weg - jedes laeuft allein")
+    sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+    import einzeldatei as E
+    namen = re.findall(r"/\* bauteil:(\w+) \*/", open(BAUTEILE, encoding="utf-8").read())
+    braucht = dict(re.findall(r"/\* bauteil:(\w+) \*/\n\s*/\* braucht: (\w+) \*/", open(BAUTEILE, encoding="utf-8").read()))
+    # Die Beispiele aus der vollen Bibliothek - eine gekuerzte kennt sie nicht
+    voll = os.path.join(tmp, "voll")
+    os.makedirs(voll)
+    laden(b, url(testvortrag(voll), ""))
+    beispiele = {n: b.js("BAUTEIL.beispiel(%s)" % json.dumps(n)) for n in namen}
+    for name in namen:
+        ort = os.path.join(tmp, "allein-" + name)
+        os.makedirs(ort)
+        seite = testvortrag(ort, "(function () { window.FOLIEN = [new Function('return ' + %s)()]; })();"
+                            % json.dumps(beispiele[name]))
+        erg = E.bauen(os.path.dirname(seite))
+        drin = sorted(set(namen) - set(erg["weggelassen"]))
+        pruefe(name + ": nur es selbst und was es braucht", drin == sorted({name} | ({braucht[name]} if name in braucht else set())),
+               drin)
+        datei = os.path.join(ort, name + ".html")
+        with open(datei, "w", encoding="utf-8", newline="") as f:
+            f.write(erg["html"])
+        b.ausnahmen[:] = []
+        laden(b, url(datei, "?pruefen"))
+        b.warte("document.getElementById('pruefbefund')", 10)
+        pruefe(name + ": laeuft allein ohne Befund und Ausnahme", prueffehler(b) == "" and not b.ausnahmen and
+               b.js("!!document.querySelector('.bauteil-%s svg')" % name), (prueffehler(b), b.ausnahmen))
+        schritte = json.loads(b.js("document.getElementById('pruefbefund').textContent"))[0]["schritte"]
+        gehe(b, 1, schritte)
+        knoepfe = b.js("document.querySelectorAll('.bauteil-%s .bt-bedienung button').length" % name)
+        if knoepfe:
+            b.js("document.querySelector('.bauteil-%s .bt-bedienung button').click()" % name)
+            b.ruhe(0.2)
+        pruefe(name + ": bis zum letzten Schritt und ein Knopf, ohne Ausnahme", not b.ausnahmen, b.ausnahmen)
 
 
 KLASSEN_FOLIEN = r"""(function () {
@@ -864,6 +919,333 @@ def lernen(b, tmp):
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
 
 
+LERNEN2_FOLIEN = r"""(function () {
+  var folien = [];
+  function bsp(name) { return new Function('return ' + BAUTEIL.beispiel(name))(); }
+  folien.push(bsp('qlernen'));
+  folien.push(bsp('backprop'));
+  // 3: qlernen mit falschem Ausgang, 4: backprop mit falschem Fehler
+  folien.push({ titel: 'QL-Beleg', inhalt: function () { return BAUTEIL.qlernen({ karte: ['S.G'],
+    felder: [{ zeichen: 'G', belohnung: 1 }], zeigen: [1], belege: [{ endetIn: 'G' }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  folien.push({ titel: 'BP-Beleg', inhalt: function () { return BAUTEIL.backprop({ schichten: [1, 1],
+    daten: [{ eingabe: [1], ziel: [1] }], gewichte: [[[1]]], ausgabeAktivierung: 'linear', belege: [{ fehler: 0.5 }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def lernen2(b, tmp):
+    print("")
+    print("== qlernen und backprop (29. November 2026)")
+    ort = os.path.join(tmp, "lernen2")
+    os.makedirs(ort)
+    seite = testvortrag(ort, LERNEN2_FOLIEN)
+    laden(b, url(seite, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    meldungen = [z for z in prueffehler(b).splitlines() if z.strip()]
+    pruefe("die Beispiele gehen durch, nur die zwei falschen Belege melden sich",
+           len(meldungen) == 2 and "qlernen" in meldungen[0] and "backprop" in meldungen[1], meldungen)
+    pruefe("qlernen: nach einer Episode ist der Weg noch nicht gelernt",
+           "gelernt nirgends (noch alles 0)" in "".join(meldungen[:1]), meldungen[:1])
+    pruefe("backprop: der falsche Fehler wird nachgerechnet", "erwartet 0,500, gerechnet 0" in "".join(meldungen[1:]),
+           meldungen[1:])
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Schritte: 4 Staende; 2 vor + Fehler + 2 rueck + neu + Epochen", [bf[0]["schritte"], bf[1]["schritte"]] == [4, 7],
+           bf[:2])
+    pruefe("beide passen auf die Buehne und ragen nirgends hinein",
+           all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:2]), bf[:2])
+    pruefe("kein Bauteil vergibt eine id",
+           b.js("document.querySelectorAll('.bauteil-qlernen [id], .bauteil-backprop [id]').length") == 0)
+
+    def p(name, o):
+        return b.js("BAUTEIL.pruefen(%s, %s)" % (json.dumps(name), o))
+    pruefe("qlernen: dieselbe Kartenpruefung wie gitterwelt",
+           p("qlernen", "{karte: ['S.X'], felder: [{zeichen: 'G', belohnung: 1}]}") ==
+           ["„X“ steht in der Karte, aber nicht in felder", "Feld „G“ kommt in der Karte nicht vor"])
+    pruefe("qlernen: zeigen muss aufsteigen",
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [5, 5]}") ==
+           ["zeigen muss aufsteigen: 5, 5"])
+    pruefe("qlernen: 2000 Episoden gehen, 2001 nicht",
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [2000]}") == [] and
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [2001]}") != [])
+    pruefe("qlernen: dieselbe Saat, zweimal gezeichnet, ist derselbe Lauf",
+           b.js("(function(){var o={karte:['S...','.#.F','...G'],felder:[{zeichen:'G',belohnung:1},{zeichen:'F',belohnung:-1}],"
+                "zeigen:[30],saat:7,regler:false}; var f=document.querySelectorAll('.folie')[2];"
+                " var a=document.createElement('div'), c=document.createElement('div'); f.appendChild(a); f.appendChild(c);"
+                " a.innerHTML=BAUTEIL.qlernen(o); c.innerHTML=BAUTEIL.qlernen(JSON.parse(JSON.stringify(o)));"
+                " BAUTEIL.schritt(a,1); BAUTEIL.schritt(c,1);"
+                " var x=a.querySelector('svg').innerHTML===c.querySelector('svg').innerHTML; a.remove(); c.remove(); return x;})()"))
+    pruefe("backprop: Paare passen nicht zu den Schichten",
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1], ziel: [1, 2]}]}") ==
+           ["daten[0].eingabe hat 1 Zahlen, die erste Schicht 2 Neuronen",
+            "daten[0].ziel hat 2 Zahlen, die Ausgabe 1 Neuronen"],
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1], ziel: [1, 2]}]}"))
+    pruefe("backprop: Gewichte in falscher Form wie bei netz",
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1, 1], ziel: [1]}], gewichte: [[[1]]]}") ==
+           ["gewichte[0][0] braucht 2 Zahlen (Neuronen der Schicht 1)"])
+    pruefe("backprop: 4 Neuronen gehen, 5 nicht",
+           p("backprop", "{schichten: [4, 1], daten: [{eingabe: [1, 1, 1, 1], ziel: [1]}]}") == [] and
+           p("backprop", "{schichten: [5, 1], daten: [{eingabe: [1, 1, 1, 1, 1], ziel: [1]}]}") != [])
+    pruefe("backprop: ein Gewicht, das es nicht gibt",
+           p("backprop", "{schichten: [1, 1], daten: [{eingabe: [1], ziel: [1]}], belege: [{gewicht: [1, 0, 0], wert: 1}]}") ==
+           ["Beleg 1: das Gewicht [1, 0, 0] gibt es nicht"])
+
+    print("")
+    print("== qlernen: Episoden, Saat, Feld anklicken, Regler")
+    w1 = "document.querySelectorAll('.folie')[0]"
+    text = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=text]').textContent" % f)
+    wert = lambda r, c: b.js(w1 + ".querySelector('[data-bt-teil=f%d_%d] [data-bt-wert]').textContent" % (r, c))
+    laden(b, url(seite, "", "#1.0"))
+    pruefe("Schritt 0: alles 0, keine Werte", wert(0, 0) == "" and "kennt die Welt nicht" in text(0), text(0))
+    laden(b, url(seite, "", "#1.2"))
+    frisch = stand(b, 1)
+    pruefe("Schritt 2: nach 10 Episoden", "Nach 10 Episoden" in text(0), text(0))
+    gehe(b, 1, 4)
+    gehe(b, 1, 2)
+    pruefe("nach vor und zurueck derselbe Stand (feste Saat)", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.2"))
+    pruefe("... auch nach neuem Laden", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.4"))
+    pruefe("Schritt 4: 200 Episoden, der gierige Weg fuehrt zum Ziel",
+           "Nach 200 Episoden" in text(0) and "zu „Ziel“" in text(0), text(0))
+    pruefe("... die Lernkurve ist gezeichnet",
+           b.js(w1 + ".querySelector('[data-bt-teil=kurve]').getAttribute('points').split(' ').length") > 20)
+    vorher = b.js("location.hash")
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=plus10]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("+10: 210 Episoden, und es blaettert nicht weiter",
+           "Nach 210 Episoden" in text(0) and b.js("location.hash") == vorher, (text(0), b.js("location.hash")))
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=f0_0]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Start angeklickt: vier Q-Werte, Besuche, die Regel", "-mal besucht" in text(0) and "Q ← Q + α" in text(0)
+           and text(0).count("·") >= 4, text(0))
+    b.js("(function(){var r=" + w1 + ".querySelector('[data-bt-teil=regler-eps]'); r.value='0';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.3)
+    pruefe("ε auf 0: neu gelernt, angezeigt", "ε = 0,00" in b.js(w1 + ".querySelector('[data-bt-teil=werte]').textContent"))
+    gehe(b, 2, 0)
+    gehe(b, 1, 2)
+    pruefe("neu aufgeschlagen: der Stand der Folie", stand(b, 1) == frisch)
+
+    print("")
+    print("== backprop: vorwaerts, Fehler, rueckwaerts, neue Gewichte, Epochen")
+    w2 = "document.querySelectorAll('.folie')[1]"
+    nwert = lambda k, m: b.js(w2 + ".querySelector('[data-bt-teil=n%d_%d] [data-bt-wert]').textContent" % (k, m))
+    delta = lambda k, m: b.js(w2 + ".querySelector('[data-bt-teil=n%d_%d] [data-bt-delta]').textContent" % (k, m))
+    ausgabe = lambda: b.js(w2 + ".querySelector('[data-bt-teil=ausgabe]').textContent")
+    laden(b, url(seite, "", "#2.0"))
+    pruefe("Schritt 0: nur die Eingaben", (nwert(0, 0), nwert(1, 0), nwert(2, 0)) == ("0,050", "", ""),
+           (nwert(0, 0), nwert(1, 0), nwert(2, 0)))
+    laden(b, url(seite, "", "#2.1"))
+    pruefe("Schritt 1: verdeckt 0,593 und 0,597", (nwert(1, 0), nwert(1, 1), nwert(2, 0)) == ("0,593", "0,597", ""),
+           (nwert(1, 0), nwert(1, 1)))
+    laden(b, url(seite, "", "#2.3"))
+    pruefe("Schritt 3: Ausgaben 0,751 und 0,773, Fehler 0,298",
+           (nwert(2, 0), nwert(2, 1)) == ("0,751", "0,773") and ausgabe() == "Fehler 0,298", (nwert(2, 0), ausgabe()))
+    pruefe("... noch kein δ", delta(2, 0) == "" and delta(1, 0) == "")
+    laden(b, url(seite, "", "#2.4"))
+    pruefe("Schritt 4: δ an der Ausgabe", (delta(2, 0), delta(2, 1), delta(1, 0)) == ("δ 0,138", "δ −0,038", ""),
+           (delta(2, 0), delta(2, 1), delta(1, 0)))
+    laden(b, url(seite, "", "#2.5"))
+    pruefe("Schritt 5: δ der verdeckten Schicht", delta(1, 0) == "δ 0,009", delta(1, 0))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=n1_0]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("verdecktes Neuron angeklickt: δ aus den Gewichten dahinter",
+           "Σ w · δ dahinter" in text(1) and "0,400 · 0,138 + 0,500 · −0,038" in text(1) and "= 0,009" in text(1), text(1))
+    laden(b, url(seite, "", "#2.6"))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=n2_0] [data-bt-punkt]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Schritt 6, Ausgabe angeklickt: das neue Gewicht 0,359",
+           "0,400 − 0,5 · 0,138 · 0,593 = 0,359" in text(1), text(1))
+    laden(b, url(seite, "", "#2.7"))
+    pruefe("Schritt 7: nach 1000 Epochen, Fehler kleiner, Kurve sichtbar",
+           "Nach 1000 Epochen" in text(1) and "0,298 →" in text(1) and
+           b.js(w2 + ".querySelector('[data-bt-teil=kurvenbild]').style.display") == "", text(1))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=plus100]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("+100: 1100 Epochen", "Nach 1100 Epochen" in text(1), text(1))
+    gehe(b, 1, 0)
+    gehe(b, 2, 6)
+    pruefe("Schritt 6 neu aufgeschlagen: neue Gewichte, keine Epochen",
+           "Fehler 0,298 →" in text(1) and "Epochen" not in text(1), text(1))
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+
+MC_FOLIEN = r"""(function () {
+  var folien = [];
+  function bsp(name) { return new Function('return ' + BAUTEIL.beispiel(name))(); }
+  folien.push(bsp('bitfeld'));
+  folien.push(bsp('pipeline'));
+  folien.push(bsp('speicherkarte'));
+  // 4: Pipeline mit einem Bus (Von Neumann), zwei Stufen wie der AVR
+  folien.push({ titel: 'Ein Bus', inhalt: function () { return BAUTEIL.pipeline({
+    stufen: [{ kurz: 'F', name: 'Fetch', bus: true }, { kurz: 'E', name: 'Execute', daten: true }],
+    befehle: [{ name: 'ldi' }, { name: 'lds', speicher: true }, { name: 'add' }, { name: 'sts', speicher: true }, { name: 'inc' }],
+    busse: 1, belege: [{ takte: 8 }, { takte: 6, busse: 2 }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  // 5: falsche Belege
+  folien.push({ titel: 'Belege', inhalt: function () { return '<div class="spalten"><div>' +
+    BAUTEIL.bitfeld({ muster: '1100 kkkk kkkk kkkk', felder: [{ zeichen: 'k', name: 'k', wert: -1, zweier: true }],
+      belege: [{ hex: 'CFFE' }] }) + '</div><div>' +
+    BAUTEIL.speicherkarte({ bereiche: [{ von: 0, bis: 31, name: 'Register' }, { von: 32, bis: 95, name: 'I/O' }],
+      belege: [{ adresse: 40, bereich: 'Register' }] }) + '</div></div>'; },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def megacard(b, tmp):
+    print("")
+    print("== bitfeld, pipeline, speicherkarte (29. November 2026)")
+    ort = os.path.join(tmp, "megacard")
+    os.makedirs(ort)
+    seite = testvortrag(ort, MC_FOLIEN)
+    laden(b, url(seite, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    meldungen = [z for z in prueffehler(b).splitlines() if z.strip()]
+    pruefe("die Beispiele und der Bus gehen durch, nur die zwei falschen Belege melden sich",
+           len(meldungen) == 2 and "bitfeld" in meldungen[0] and "speicherkarte" in meldungen[1], meldungen)
+    pruefe("bitfeld: das falsche Wort wird nachkodiert", "erwartet 0xCFFE, kodiert 0xCFFF" in "".join(meldungen[:1]), meldungen[:1])
+    pruefe("speicherkarte: falscher Bereich", "liegt in „I/O“" in "".join(meldungen[1:]), meldungen[1:])
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Schritte: 2 Felder + Wort; 9 Takte; 3 Bereiche + Marke; 8 Takte mit Warten",
+           [x["schritte"] for x in bf[:4]] == [3, 9, 4, 8], [x["schritte"] for x in bf[:4]])
+    pruefe("alle passen auf die Buehne und ragen nirgends hinein",
+           all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:5]), bf[:5])
+    pruefe("kein Bauteil vergibt eine id",
+           b.js("document.querySelectorAll('.bauteil-bitfeld [id], .bauteil-pipeline [id], .bauteil-speicherkarte [id]').length") == 0)
+
+    def p(name, o):
+        return b.js("BAUTEIL.pruefen(%s, %s)" % (json.dumps(name), o))
+    pruefe("bitfeld: die Befehle aus dem ISA-Vortrag (avr-gcc) kodieren richtig",
+           p("bitfeld", "{muster: '1110 KKKK dddd KKKK', felder: [{zeichen: 'd', name: 'Rd', wert: 16, versatz: 16},"
+                        " {zeichen: 'K', name: 'K', wert: 42}], belege: [{hex: 'E20A'}]}") == [] and
+           p("bitfeld", "{muster: '1001 1010 AAAA Abbb', felder: [{zeichen: 'A', name: 'A', wert: 18},"
+                        " {zeichen: 'b', name: 'b', wert: 3}], belege: [{hex: '9A93'}]}") == [] and
+           p("bitfeld", "{muster: '1011 0AAd dddd AAAA', felder: [{zeichen: 'd', name: 'Rd', wert: 5},"
+                        " {zeichen: 'A', name: 'A', wert: 22}], belege: [{hex: '0xB256'}]}") == [])
+    pruefe("bitfeld: LDI mit R15 passt nicht (versatz 16)",
+           p("bitfeld", "{muster: '1110 KKKK dddd KKKK', felder: [{zeichen: 'd', name: 'Rd', wert: 15, versatz: 16},"
+                        " {zeichen: 'K', name: 'K', wert: 42}]}") == ["Rd = 15 passt nicht in 4 Bit (mit versatz 16): erlaubt 16 bis 31"])
+    pruefe("bitfeld: Buchstabe ohne Feld, Feld ohne Buchstabe",
+           p("bitfeld", "{muster: '0000 11rd dddd rrrr', felder: [{zeichen: 'd', name: 'Rd', wert: 1}, {zeichen: 'x', name: 'X', wert: 1}]}") ==
+           ["Feld „x“ kommt im Muster nicht vor", "„r“ steht im Muster, aber nicht in felder"])
+    pruefe("bitfeld: 32 Bit gehen, 33 nicht",
+           p("bitfeld", "{muster: '%s', felder: [{zeichen: 'a', name: 'a', wert: 1}]}" % ("a" * 32)) == [] and
+           p("bitfeld", "{muster: '%s', felder: [{zeichen: 'a', name: 'a', wert: 1}]}" % ("a" * 33)) != [])
+    pruefe("bitfeld: Beleg mit fremdem Feld",
+           p("bitfeld", "{muster: '00aa', felder: [{zeichen: 'a', name: 'a', wert: 1}], belege: [{werte: {z: 1}, hex: '1'}]}") ==
+           ["Beleg 1: kein Feld „z“"])
+    pruefe("pipeline: speicher ohne daten-Stufe",
+           p("pipeline", "{stufen: [{kurz: 'F'}], befehle: [{name: 'a', speicher: true}]}") ==
+           ["ein Befehl hat speicher, aber keine Stufe hat daten"])
+    pruefe("pipeline: 10 Befehle gehen, 11 nicht",
+           p("pipeline", "{befehle: 10}") == [] and p("pipeline", "{befehle: 11}") != [])
+    pruefe("pipeline: ohne Pipeline 10 x 6 = 60 Takte gehen, die Grenze",
+           p("pipeline", "{befehle: 10, pipeline: false, stufen: [{kurz: 'A'}, {kurz: 'B'}, {kurz: 'C'}, {kurz: 'D'}, {kurz: 'E'}, {kurz: 'G'}]}") == [])
+    pruefe("speicherkarte: Ueberlappung, Name ausserhalb, adresse ausserhalb",
+           p("speicherkarte", "{bereiche: [{von: 0, bis: 31, name: 'R'}, {von: 20, bis: 40, name: 'X'}]}") ==
+           ["Bereich „X“ überlappt den davor oder steht nicht aufsteigend"] and
+           p("speicherkarte", "{bereiche: [{von: 0, bis: 31, name: 'R'}], namen: [{adresse: 99, name: 'Q'}], adresse: 50}") ==
+           ["adresse 50 liegt in keinem Bereich", "„Q“ (99) liegt in keinem Bereich"])
+    pruefe("speicherkarte: zu wenige Hex-Stellen",
+           p("speicherkarte", "{bereiche: [{von: 0, bis: 256, name: 'R'}], stellen: 2}") ==
+           ["die Adressen brauchen mehr als 2 Hex-Stellen"])
+
+    print("")
+    print("== bitfeld: Felder, Wort, Regler, Bit anklicken")
+    w1 = "document.querySelectorAll('.folie')[0]"
+    text = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=text]').textContent" % f)
+    bit = lambda i: b.js(w1 + ".querySelector('[data-bt-teil=b%d] [data-bt-wert]').textContent" % i)
+    wort = lambda: b.js(w1 + ".querySelector('[data-bt-teil=wort]').textContent")
+    laden(b, url(seite, "", "#1.0"))
+    pruefe("Schritt 0: feste Bits, Buchstaben fuer die Felder",
+           [bit(i) for i in range(8)] == list("000011rd") and wort() == "", [bit(i) for i in range(8)])
+    laden(b, url(seite, "", "#1.1"))
+    pruefe("Schritt 1: Rd = 17 steht in den d-Bits, r noch Buchstabe",
+           bit(7) == "1" and bit(8) == "0" and bit(11) == "1" and bit(6) == "r" and "Rd = 17" in text(0), text(0))
+    frisch = stand(b, 1)
+    gehe(b, 1, 3)
+    gehe(b, 1, 1)
+    pruefe("nach vor und zurueck wie frisch", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.3"))
+    pruefe("Schritt 3: das ganze Wort 0x0F12 und die Zeile", wort().startswith("0x0F12") and
+           "0000 1111 0001 0010" in wort() and
+           b.js(w1 + ".querySelector('[data-bt-teil=asm]').textContent") == "ADD R17, R18", wort())
+    vorher = b.js("location.hash")
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=b6] [data-bt-kasten]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Bit 9 angeklickt: gehoert zu Rr, das zerrissene Feld", "Bit 9 gehört zu Rr = 18" in text(0) and
+           "5 Bit: 10010" in text(0) and b.js("location.hash") == vorher, text(0))
+    b.js("(function(){var r=" + w1 + ".querySelector('[data-bt-teil=regler-d]'); r.value='0';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.2)
+    pruefe("Regler Rd auf 0: 0x0E02 (das hohe Bit von Rr bleibt), ADD R0, R18", wort().startswith("0x0E02") and
+           b.js(w1 + ".querySelector('[data-bt-teil=asm]').textContent") == "ADD R0, R18", wort())
+
+    print("")
+    print("== pipeline: Takt fuer Takt, ohne Pipeline, ein Bus")
+    w2 = "document.querySelectorAll('.folie')[1]"
+    takte = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=takte]').textContent" % f)
+    kaesten = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelectorAll('[data-bt-teil=gitter] rect').length" % f)
+    laden(b, url(seite, "", "#2.0"))
+    pruefe("Schritt 0: leer, die Stufen genannt", kaesten(1) == 0 and "Fetch" in text(1), text(1))
+    laden(b, url(seite, "", "#2.5"))
+    pruefe("Takt 5: 1+2+3+4+5 = 15 Kaesten", kaesten(1) == 15 and takte(1) == "Takt 5", (kaesten(1), takte(1)))
+    frisch = stand(b, 2)
+    gehe(b, 2, 9)
+    gehe(b, 2, 5)
+    pruefe("nach vor und zurueck wie frisch", stand(b, 2) == frisch)
+    laden(b, url(seite, "", "#2.9"))
+    pruefe("Takt 9: fertig, k + n − 1 = 9, ohne 25", takte(1) == "9 Takte" and "5 + 5 − 1 = 9" in text(1) and
+           "Ohne: n · k = 25" in text(1), text(1))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=modus]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("auf ohne Pipeline geschaltet: 25 Takte, 25 Kaesten", takte(1) == "25 Takte" and kaesten(1) == 25,
+           (takte(1), kaesten(1)))
+    b.js("(function(){var r=" + w2 + ".querySelector('[data-bt-teil=regler]'); r.value='2';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.2)
+    pruefe("Regler n = 2: 10 Takte ohne Pipeline", takte(1) == "10 Takte", takte(1))
+    laden(b, url(seite, "", "#4.8"))
+    pruefe("ein Bus: 8 statt 6 Takte, 2 Takte Warten", takte(3) == "8 Takte" and "2 Takte Warten" in text(3), text(3))
+    x, y = mitte(b, "document.querySelectorAll('.folie')[3].querySelector('[data-bt-teil=busse]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("zwei Busse: 6 Takte, kein Warten", takte(3) == "6 Takte" and "Warten" not in text(3), text(3))
+
+    print("")
+    print("== speicherkarte: Bereiche, Marke, Regler, Bereich anklicken")
+    w3 = "document.querySelectorAll('.folie')[2]"
+    laden(b, url(seite, "", "#3.1"))
+    pruefe("Schritt 1: der erste Bereich mit Groesse", "Register" in text(2) and "32 Adressen" in text(2) and
+           b.js(w3 + ".querySelector('[data-bt-teil=marke]').style.display") == "none", text(2))
+    laden(b, url(seite, "", "#3.4"))
+    pruefe("Schritt 4: Marke auf PORTB, I/O-Adresse 0x18, 1 Takt",
+           "0x0038" in text(2) and "I/O-Adresse 0x18" in text(2) and "PORTB" in text(2) and takte(2) == "1 Takt (IN/OUT)", text(2))
+    x, y = mitte(b, w3 + ".querySelector('[data-bt-teil=bereich2] [data-bt-kasten]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("SRAM angeklickt: Marke an seinem Anfang, 2 Takte", "0x0060" in text(2) and takte(2) == "2 Takte", text(2))
+    x, y = mitte(b, w3 + ".querySelector('[data-bt-teil=minus]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("−1: 0x005F ist SREG", "0x005F" in text(2) and "SREG" in text(2), text(2))
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+
 def main():
     statisch()
     tmp = tempfile.mkdtemp(prefix="slidewright-bauteile-")
@@ -873,8 +1255,11 @@ def main():
             ueberlappung(b, tmp)
             klassen(b, tmp)
             lernen(b, tmp)
+            lernen2(b, tmp)
+            megacard(b, tmp)
             testfolien(b, tmp)
             export(b, tmp)
+            export_je_bauteil(b, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("")

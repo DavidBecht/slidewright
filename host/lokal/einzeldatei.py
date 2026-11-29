@@ -20,7 +20,9 @@ index.html, die anderswo Dateien laedt, wird abgelehnt statt still
 ausgeliefert.
 
 Nur Ausgabe: Bearbeitet wird weiter folien.js, die exportierte Datei wird
-nie zurueckgelesen. Kein Netz, keine fremde Bibliothek.
+nie zurueckgelesen. Kein Netz, keine fremde Bibliothek. Die Werkstatt legt
+sie neben die index.html (ablage.veroeffentlichen, 29. November 2026);
+ueberschrieben wird dort nur eine Datei, die mit MARKE beginnt.
 """
 
 import html
@@ -31,6 +33,11 @@ import sys
 # Was eine index.html nachladen darf, damit der Export es einbetten kann
 ENDUNGEN = (".js", ".css")
 GROESSE_MAX = 20 * 1024 * 1024        # je Datei - ein Vortrag ist Text
+
+
+# Erkennungszeichen einer Datei, die Slidewright selbst erzeugt hat - nur
+# eine solche ueberschreibt ablage.veroeffentlichen
+MARKE = "<!-- Slidewright: ein Vortrag als eine Datei."
 
 
 class ExportFehler(Exception):
@@ -101,17 +108,107 @@ LINK = re.compile(r"<link\b[^>]*>", re.I)
 ATTR = re.compile(r"""([a-zA-Z-]+)\s*=\s*(["'])(.*?)\2""", re.S)
 
 
-def bauen(ordner):
-    """Baut die eine Datei. Liefert {html, name, eingebettet, entfernt}.
+# Die Bloecke der Bauteilbibliothek (kern/bauteile.js): /* bauteil:x */ bis
+# /* /bauteil:x */, wahlweise mit „/* braucht: y */“ direkt darunter
+# Wer Bauteile so anspricht, dass der Name nicht dasteht, bekommt alle
+BAUTEIL_DYNAMISCH = re.compile(r"\bBAUTEIL\s*\[|\bBAUTEIL\s*\.\s*(beispiel|namen|beschreibungen|pruefen)\b|"
+                               r"[\[.]\s*['\"]BAUTEIL['\"]|\bBAUTEIL\b\s*[,;)=]")
+
+
+BLOECKE_MAX = 64
+BIBLIOTHEK_MAX = 2_000_000
+_BLOCK_ANFANG = re.compile(r"^[ \t]*/\* bauteil:(\w{1,40}) \*/\r?$", re.M)
+_BRAUCHT = re.compile(r"[ \t]*/\* braucht: ([\w, ]{1,200}) \*/\r?\n")
+
+
+def _bloecke(code):
+    """{name: (anfang, ende, [braucht])} - linear: Anfangsmarken per
+    Zeilen-Regex ohne Rueckverweis, Endmarken per str.find (eine Regex mit
+    .*? und Rueckverweis brauchte quadratisch lange - sicherheits-pruefer
+    0.8.0, M4). None, wenn die Marken nicht sauber gepaart sind."""
+    aus = {}
+    pos = 0
+    for m in _BLOCK_ANFANG.finditer(code):
+        if len(aus) >= BLOECKE_MAX or m.start() < pos:
+            return None
+        name = m.group(1)
+        ende_marke = "/* /bauteil:" + name + " */"
+        e = code.find(ende_marke, m.end())
+        if e < 0 or name in aus:
+            return None
+        nl = code.find("\n", e)
+        ende = len(code) if nl < 0 else nl + 1
+        zeile = code.find("\n", m.end())
+        b = _BRAUCHT.match(code, zeile + 1) if zeile >= 0 else None
+        braucht = [x.strip() for x in b.group(1).split(",") if x.strip()] if b else []
+        aus[name] = (m.start(), ende, braucht)
+        pos = ende
+    return aus
+
+
+def bauteile_kuerzen(code, quellen):
+    """Laesst aus der Bauteilbibliothek die Bloecke weg, die keine der
+    Quellen (folien.js, bilder.js …) aufruft - samt dem, was sie brauchen,
+    behalten. Liefert (code, weggelassen). Im Zweifel bleibt alles: wird
+    BAUTEIL anders als mit .name angesprochen, ist die Datei zu gross, oder
+    passen die Marken nicht."""
+    texte = "\n".join(quellen)
+    if BAUTEIL_DYNAMISCH.search(texte) or len(code) > BIBLIOTHEK_MAX:
+        return code, []
+    # Jedes BAUTEIL muss ein BAUTEIL.name sein - sonst (BAUTEIL?.x, Aliase
+    # ohne Semikolon) lieber alles behalten (sicherheits-pruefer 0.8.0, N5)
+    if len(re.findall(r"\bBAUTEIL\b", texte)) != len(re.findall(r"\bBAUTEIL\s*\.\s*\w+", texte)):
+        return code, []
+    gefunden = _bloecke(code)
+    if not gefunden:
+        return code, []
+    bloecke = {n: b[2] for n, b in gefunden.items()}
+    behalten = set()
+    stapel = [n for n in set(re.findall(r"\bBAUTEIL\s*\.\s*(\w+)", texte)) if n in bloecke]
+    while stapel:
+        n = stapel.pop()
+        if n in behalten:
+            continue
+        behalten.add(n)
+        stapel.extend(d for d in bloecke[n] if d in bloecke)
+    weg = sorted(set(bloecke) - behalten)
+    if not weg:
+        return code, []
+    teile, pos = [], 0
+    for name, (a, e, _) in sorted(gefunden.items(), key=lambda x: x[1][0]):
+        if name in weg:
+            teile.append(code[pos:a])
+            pos = e
+    teile.append(code[pos:])
+    return "".join(teile), weg
+
+
+def bauen(ordner, seite_name="index.html", ersetzen=None, name=None, seite_text=None):
+    """Baut die eine Datei. Liefert {html, name, eingebettet, entfernt,
+    weggelassen}.
+
+    seite_name: die Seite, deren Dateien eingebettet werden (blatt.html fuer
+    das Arbeitsblatt); ersetzen: {Datei: Text} statt dem, was auf der Platte
+    steht (die Schuelerfassung ohne Loesung) - jeder Eintrag muss genau
+    einmal eingesetzt werden, sonst ExportFehler; name: der Dateiname;
+    seite_text: die Seite selbst statt der auf der Platte (das Blatt kommt
+    aus der Vorlage der Werkstatt, nie aus einer blatt.html im Projekt).
 
     eingebettet: die Dateien in der Reihenfolge, in der sie eingesetzt wurden
     entfernt: Verweise ins Netz, die herausgenommen wurden (Webschriften)
+    weggelassen: Bauteile, die der Vortrag nicht benutzt (29. November 2026)
     """
     ordner = os.path.abspath(ordner)
-    index = os.path.join(ordner, "index.html")
-    if not os.path.isfile(index):
-        raise ExportFehler("Kein Vortrag (keine index.html).")
-    seite = _text(index)
+    ersetzen = ersetzen or {}
+    index = os.path.join(ordner, seite_name)
+    if seite_text is not None:
+        seite = seite_text
+    elif not os.path.isfile(index):
+        raise ExportFehler("Kein Vortrag (keine index.html)." if seite_name == "index.html"
+                           else "Keine " + seite_name + ".")
+    else:
+        seite = _text(index)
+    ersetzt = []
     eingebettet = []
     entfernt = []
 
@@ -136,12 +233,28 @@ def bauen(ordner):
     seite = LINK.sub(link_ersetzen, seite)
 
     # 2 · Skripte: der Lader mit document.write, und schlichte <script src>
+    # Die Bauteilbibliothek wird erst am Ende eingesetzt: Was sie behalten
+    # muss, steht in den Dateien, die nach ihr kommen
+    bibliothek = {}
+    quellen = []
+
     def skripte(liste):
         aus = []
         for rel in liste:
             pfad = _lesen_erlaubt(ordner, rel)
             eingebettet.append(rel)
-            aus.append("<script>/* " + rel + " */\n" + _als_skript(_text(pfad)) + "\n</script>")
+            text = ersetzen.get(rel.split("?")[0], None)
+            if text is None:
+                text = _text(pfad)
+            else:
+                ersetzt.append(rel.split("?")[0])
+            if os.path.basename(rel.split("?")[0]) == "bauteile.js" and not bibliothek:
+                marke = "\x00BAUTEILE\x00"
+                bibliothek[marke] = text
+                aus.append("<script>/* " + rel + " */\n" + marke + "\n</script>")
+                continue
+            quellen.append(text)
+            aus.append("<script>/* " + rel + " */\n" + _als_skript(text) + "\n</script>")
         return "\n".join(aus)
 
     def lader_ersetzen(m):
@@ -173,6 +286,14 @@ def bauen(ordner):
         raise ExportFehler("Die index.html verweist noch auf eine Datei (src/href), die "
                            "der Export nicht einbettet.")
 
+    if sorted(ersetzt) != sorted(ersetzen):
+        raise ExportFehler("Die Seite laedt " + ", ".join(sorted(ersetzen)) + " nicht genau einmal - nichts "
+                           "veroeffentlicht.")
+    weggelassen = []
+    for marke, text in bibliothek.items():
+        text, weggelassen = bauteile_kuerzen(text, quellen)
+        seite = seite.replace(marke, _als_skript(text), 1)
+
     # 3 · Kein Pfad dieses Rechners darf in der Datei stehen
     for verraeter in {ordner, os.path.dirname(ordner), os.path.expanduser("~")}:
         for form in {verraeter, verraeter.replace("\\", "/"), verraeter.replace("\\", "\\\\")}:
@@ -180,13 +301,17 @@ def bauen(ordner):
                 raise ExportFehler("In einer der Dateien steht ein Pfad dieses Rechners - "
                                    "der wuerde mit veroeffentlicht.")
 
-    kopf = ("<!-- Slidewright: ein Vortrag als eine Datei. Erzeugt aus "
-            + os.path.basename(ordner) + "/index.html. Bearbeitet wird die folien.js "
-            "im Vortragsordner, nicht diese Datei. -->\n")
+    kopf = (MARKE + " Erzeugt aus "
+            + os.path.basename(ordner) + "/" + seite_name + ". Bearbeitet wird die " +
+            ("folien.js" if seite_name == "index.html" else "blatt.js") +
+            " im Vortragsordner, nicht diese Datei. -->\n")
     seite = re.sub(r"(<!doctype html>\s*)", lambda m: m.group(1) + kopf, seite, count=1, flags=re.I) \
         if re.match(r"\s*<!doctype", seite, re.I) else kopf + seite
-    return {"html": seite, "name": os.path.basename(ordner) + ".html",
-            "eingebettet": eingebettet, "entfernt": entfernt}
+    aus = {"html": seite, "name": os.path.basename(ordner) + ".html",
+            "eingebettet": eingebettet, "entfernt": entfernt, "weggelassen": weggelassen}
+    if name:
+        aus["name"] = name
+    return aus
 
 
 def main():
@@ -206,6 +331,8 @@ def main():
     print("[einzeldatei] eingebettet: " + ", ".join(e["eingebettet"]))
     for u in e["entfernt"]:
         print("[einzeldatei] entfernt (Netz): " + u)
+    if e["weggelassen"]:
+        print("[einzeldatei] unbenutzte Bauteile weggelassen: " + ", ".join(e["weggelassen"]))
 
 
 if __name__ == "__main__":

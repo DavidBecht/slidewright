@@ -20,6 +20,7 @@ import base64
 import hashlib
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -219,6 +220,41 @@ def druckbild(b, adresse):
     return anzahl, bild, hoehe, inhalt
 
 
+def teil_bauteile():
+    print("== Unbenutzte Bauteile fallen weg (29. November 2026)")
+    code = io.open(os.path.join(WURZEL, "kern", "bauteile.js"), encoding="utf-8", newline="").read()
+    alle = re.findall(r"/\* bauteil:(\w+) \*/", code)
+    e = E.bauen(os.path.join(WURZEL, "vorlage"))
+    pruefe("die Vorlage benutzt keines: alle weg", sorted(e["weggelassen"]) == sorted(alle), e["weggelassen"])
+    pruefe("... aber der gemeinsame Rahmen bleibt", "window.BAUTEIL" in e["html"] and "bauteil:" not in e["html"])
+    k, weg = E.bauteile_kuerzen(code, ["BAUTEIL.qlernen({})"])
+    pruefe("qlernen behaelt gitterwelt", sorted(set(alle) - set(weg)) == ["gitterwelt", "qlernen"], weg)
+    for dyn in ("BAUTEIL['netz']({})", "var B = BAUTEIL; B.netz()", "window['BAUTEIL'].netz()",
+                "BAUTEIL.beispiel('netz')", "f(BAUTEIL)", "BAUTEIL . namen()"):
+        pruefe("dynamisch angesprochen, alles bleibt: " + dyn, E.bauteile_kuerzen(code, [dyn]) == (code, []))
+    pruefe("ohne Marken bleibt alles", E.bauteile_kuerzen("var x = 1;", ["BAUTEIL.netz()"]) == ("var x = 1;", []))
+    # sicherheits-pruefer 0.8.0, N5 und M4
+    for dyn in ("BAUTEIL?.netz({})", "const B = BAUTEIL\nB.netz({})", "x = [BAUTEIL]"):
+        pruefe("unklar angesprochen, alles bleibt: " + dyn.replace("\n", " "), E.bauteile_kuerzen(code, [dyn]) == (code, []))
+    crlf = code.replace("\n", "\r\n")
+    k2, weg2 = E.bauteile_kuerzen(crlf, ["BAUTEIL.qlernen({})"])
+    pruefe("mit CRLF wird genauso gekuerzt", sorted(set(alle) - set(weg2)) == ["gitterwelt", "qlernen"] and
+           "/* bauteil:netz */" not in k2 and "\r\n" in k2, weg2)
+    import time as _t
+    boese = "/* bauteil:a */\n" * 60000
+    t0 = _t.time()
+    pruefe("60 000 offene Marken: nichts gekuerzt", E.bauteile_kuerzen(boese, ["BAUTEIL.a()"]) == (boese, []))
+    pruefe("... und schnell (unter einer Sekunde)", _t.time() - t0 < 1.0, _t.time() - t0)
+    viele = "".join("/* bauteil:b%d */\nx\n/* /bauteil:b%d */\n" % (i, i) for i in range(65))
+    pruefe("mehr als 64 Bloecke: nichts gekuerzt", E.bauteile_kuerzen(viele, ["BAUTEIL.b1()"]) == (viele, []))
+    gross = code + "/*" + "x" * E.BIBLIOTHEK_MAX + "*/"
+    pruefe("groesser als 2 MB: nichts gekuerzt", E.bauteile_kuerzen(gross, ["BAUTEIL.netz()"]) == (gross, []))
+    pruefe("ein Leerzeichen im Aufruf zaehlt mit",
+           "netz" not in E.bauteile_kuerzen(code, ["BAUTEIL . netz({})"])[1])
+    pruefe("ein Kommentar mit dem Namen haelt ihn (lieber zu viel als zu wenig)",
+           "netz" not in E.bauteile_kuerzen(code, ["// BAUTEIL.netz kommt spaeter"])[1])
+
+
 def teil_im_browser(tmp):
     print("== Die exportierte Vorlage im Browser")
     e = E.bauen(os.path.join(WURZEL, "vorlage"))
@@ -275,7 +311,7 @@ def teil_im_browser(tmp):
 
 
 def teil_werkstatt(tmp):
-    """Der Knopf in der echten Werkstatt: Klick, herunterladen, vergleichen."""
+    """Der Knopf in der echten Werkstatt: Klick, neben die index.html, vergleichen."""
     print("== Der Knopf in der Werkstatt")
     import json
     import pruefe_ki_oberflaeche as P
@@ -302,6 +338,15 @@ def teil_werkstatt(tmp):
         except urllib.error.HTTPError as e:
             code = e.code
         pruefe("Export mit fremder Kennung: 409", code == 409, code)
+        for frage, erwartet in (("?vortrag=probe", 403), ("?vortrag=../kern&t=" + token, 409)):
+            try:
+                urllib.request.urlopen(urllib.request.Request(basis + "/api/veroeffentlichen" + frage,
+                                                              data=b"{}", method="POST"), timeout=10)
+                code = 200
+            except urllib.error.HTTPError as e:
+                code = e.code
+            pruefe("Veroeffentlichen %s: %d" % ("ohne Token" if erwartet == 403 else "mit fremder Kennung", erwartet),
+                   code == erwartet, code)
 
         with Browser() as b:
             try:
@@ -314,29 +359,58 @@ def teil_werkstatt(tmp):
             pruefe("der Knopf ist da", True)
 
             # Mit ungespeicherten Aenderungen wird nicht exportiert
+            datei = os.path.join(welt.vortrag, "probe.html")
             b.js("document.getElementById('speicherstand').classList.add('offen')")
             b.js("document.getElementById('b-export').click()")
             b.ruhe(1)
-            pruefe("ungespeichert: nichts heruntergeladen, ein Satz dazu",
-                   not os.listdir(ablage) and "ungespeichert" in b.js("document.getElementById('meldung').textContent"),
-                   (os.listdir(ablage), b.js("document.getElementById('meldung').textContent")))
+            pruefe("ungespeichert: nichts geschrieben, ein Satz dazu",
+                   not os.path.exists(datei) and "ungespeichert" in b.js("document.getElementById('meldung').textContent"),
+                   b.js("document.getElementById('meldung').textContent"))
             b.js("document.getElementById('speicherstand').classList.remove('offen')")
 
+            # Seit 29. November 2026: neben die index.html, nicht herunterladen
             b.js("document.getElementById('b-export').click()")
-            datei = os.path.join(ablage, "probe.html")
             for _ in range(100):
-                if os.path.isfile(datei) and not any(n.endswith(".crdownload") for n in os.listdir(ablage)):
+                if os.path.isfile(datei):
                     break
                 b.ruhe(0.1)
-            pruefe("probe.html heruntergeladen", os.path.isfile(datei), os.listdir(ablage))
+            pruefe("probe.html neben der index.html", os.path.isfile(datei), os.listdir(welt.vortrag))
+            pruefe("nichts heruntergeladen", not os.listdir(ablage), os.listdir(ablage))
             if os.path.isfile(datei):
                 inhalt = io.open(datei, encoding="utf-8", newline="").read()
                 pruefe("genau die gebaute Datei", inhalt == E.bauen(welt.vortrag)["html"])
                 pruefe("ohne Chat", "GEHEIMER-CHAT" not in inhalt)
+                pruefe("traegt die Marke im Kopf", E.MARKE in inhalt[:600])
+            b.warte("document.getElementById('b-meldeknopf')", 5)
             meldung = b.js("document.getElementById('meldung').textContent")
             print("     Meldung: " + meldung)
             pruefe("die Meldung nennt Name, Groesse und die entfernten Webschriften",
                    "probe.html" in meldung and "KB" in meldung and "Netz entfernt" in meldung, meldung)
+            b.js("document.getElementById('b-meldeknopf').click()")
+            b.ruhe(0.8)
+            pruefe("Im Explorer zeigen: kein Fehler", "schlecht" not in b.js("document.getElementById('meldung').className"),
+                   b.js("document.getElementById('meldung').textContent"))
+
+            # Ein zweites Mal ersetzt die eigene Datei
+            schreiben(os.path.join(welt.vortrag, "folien.js"),
+                      io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8").read() + "\n// zweite Fassung\n")
+            b.js("document.getElementById('b-export').click()")
+            for _ in range(100):
+                if "zweite Fassung" in io.open(datei, encoding="utf-8").read():
+                    break
+                b.ruhe(0.1)
+            pruefe("ein zweites Veroeffentlichen ersetzt die Datei",
+                   "zweite Fassung" in io.open(datei, encoding="utf-8").read())
+
+            # Eine eigene Datei des Nutzers mit diesem Namen bleibt
+            schreiben(datei, "<!doctype html><p>Meine eigene Seite</p>")
+            b.ruhe(2.8)
+            b.js("document.getElementById('b-export').click()")
+            b.warte("document.getElementById('meldung').className.indexOf('schlecht') >= 0", 10)
+            pruefe("eine eigene probe.html bleibt unangetastet",
+                   io.open(datei, encoding="utf-8").read() == "<!doctype html><p>Meine eigene Seite</p>")
+            pruefe("... mit einem Satz dazu", "eigene" in b.js("document.getElementById('meldung').textContent"),
+                   b.js("document.getElementById('meldung').textContent"))
             pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
     finally:
         dienst.kill()
@@ -347,6 +421,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="slidewright-export-")
     try:
         teil_ohne_browser(os.path.join(tmp, "werk"))
+        teil_bauteile()
         teil_im_browser(tmp)
         teil_werkstatt(tmp)
     finally:

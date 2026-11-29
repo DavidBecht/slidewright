@@ -1,0 +1,169 @@
+/* Slidewright - Arbeitsblaetter, A4.
+   MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
+
+   Eigenes Stilblatt, nicht stil.css: Ein Blatt ist Papier (mm, weiss,
+   Druck), keine Buehne. Dieselben Namen der Farbrollen wie in stil.css,
+   damit ein Blatt aussieht, als gehoere es zum Vortrag. Systemschrift,
+   nichts aus dem Netz. */
+
+:root {
+  --tinte: #15131f;
+  --leise: #5f5a73;
+  --linie: #d9d5ea;
+  --papier: #ffffff;
+  --grund: #e9e7f1;
+  --primaer: #4b3fd4;
+  --primaer-weich: #ebe8fd;
+  --gut: #11926b;
+  --warn: #c27608;
+  --warn-weich: #fdf1dd;
+  --loesung: #c62828;
+  --serifenlos: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fest: "Cascadia Mono", ui-monospace, Consolas, monospace;
+  --hand: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--grund); color: var(--tinte); }
+body { font-family: var(--serifenlos); font-size: 10.5pt; line-height: 1.45; }
+@page { size: A4; margin: 0; }
+
+.bl-seite {
+  width: 210mm;
+  height: 297mm;
+  margin: 10mm auto;
+  background: var(--papier);
+  position: relative;
+  padding: 13mm 14mm 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+}
+.bl-inhalt { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.bl-fuss {
+  flex: none;
+  height: 14mm;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--linie);
+  font-size: 8.5pt;
+  color: var(--leise);
+}
+@media print {
+  html, body { background: #fff; }
+  .bl-seite { margin: 0; box-shadow: none; page-break-after: always; break-after: page; }
+}
+
+.bl-block { padding-bottom: 5mm; }
+h1, h2 { margin: 0; font-weight: 700; }
+code, .bl-code { font-family: var(--fest); font-size: 9.5pt; }
+p { margin: 0.3em 0; }
+
+/* Kopf */
+.bl-kopf { display: grid; grid-template-columns: 1fr 58mm; gap: 7mm; }
+.bl-titel {
+  background: var(--primaer);
+  color: #fff;
+  border-radius: 5mm;
+  padding: 5mm 6mm;
+}
+.bl-kicker { font-size: 8pt; letter-spacing: 2px; text-transform: uppercase; opacity: 0.9; }
+.bl-titel h1 { font-size: 22pt; line-height: 1.1; margin: 1.5mm 0; }
+.bl-unter { font-size: 10.5pt; opacity: 0.95; }
+.bl-name {
+  border: 1.4px solid var(--linie);
+  border-radius: 4mm;
+  padding: 3mm 4mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  font-size: 9pt;
+  color: var(--leise);
+}
+.bl-name div { display: flex; align-items: flex-end; gap: 2mm; }
+.bl-name span { flex: 1; border-bottom: 1px solid #a8a3bd; height: 6mm; }
+
+/* Ziele, Kaesten */
+.bl-ziele { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+.bl-ziel { display: flex; gap: 2.5mm; align-items: center; background: #f5f4fa; border-radius: 3mm; padding: 2.5mm 3mm; font-size: 9.5pt; }
+.bl-zielnr {
+  flex: none; width: 7mm; height: 7mm; border-radius: 50%;
+  background: var(--primaer); color: #fff; display: grid; place-items: center; font-weight: 700;
+}
+.bl-wichtig, .bl-mitnehmen {
+  border-left: 4px solid var(--warn);
+  background: var(--warn-weich);
+  border-radius: 0 3mm 3mm 0;
+  padding: 3mm 4mm;
+}
+.bl-mitnehmen { border-left-color: var(--gut); background: #e2f4ee; }
+.bl-mitnehmen ul { margin: 1mm 0 0; padding-left: 5mm; }
+.bl-etikett { display: block; font-weight: 700; font-size: 9pt; margin-bottom: 1mm; }
+
+/* Aufgaben */
+.bl-aufgabe { border: 1.2px solid var(--linie); border-radius: 4mm; padding: 3.5mm 4.5mm 2.5mm; }
+.bl-aufgabe-kopf { display: flex; align-items: center; gap: 3mm; margin-bottom: 2mm; }
+.bl-nr {
+  flex: none; width: 8mm; height: 8mm; border-radius: 2.5mm;
+  background: var(--primaer); color: #fff; display: grid; place-items: center; font-weight: 700;
+}
+.bl-aufgabe-kopf h2 { font-size: 12.5pt; flex: 1; }
+.bl-meta { display: flex; gap: 1.5mm; }
+.bl-pille { font-size: 8pt; border: 1px solid var(--linie); border-radius: 99px; padding: 0.5mm 2.5mm; color: var(--leise); white-space: nowrap; }
+.bl-anleitung, .bl-hinweis { color: var(--tinte); }
+.bl-hinweis { font-size: 9pt; color: var(--leise); }
+
+.bl-tabelle { width: 100%; border-collapse: collapse; margin: 1.5mm 0; }
+.bl-tabelle th, .bl-tabelle td { border: 1px solid var(--linie); padding: 1.8mm 2.5mm; text-align: left; vertical-align: top; }
+.bl-tabelle th { background: #f5f4fa; font-size: 9pt; }
+.bl-reihe td.bl-kaestchen, .bl-reihe th:first-child { width: 14mm; text-align: center; }
+.bl-reihe td.bl-kaestchen { height: 9mm; }
+
+.bl-luecke {
+  display: inline-block;
+  min-width: calc(var(--l, 6) * 0.62em + 1.2em);
+  border-bottom: 1.2px solid var(--tinte);
+  height: 1.35em;
+  vertical-align: bottom;
+  text-align: center;
+}
+.bl-code { background: #f5f4fa; border-radius: 2mm; padding: 3mm; white-space: pre-wrap; line-height: 1.8; margin: 1.5mm 0; }
+.bl-lueckentext { line-height: 2; }
+.bl-woerter { display: flex; flex-wrap: wrap; gap: 2mm; margin: 1mm 0 2mm; }
+.bl-woerter span { border: 1px dashed var(--leise); border-radius: 2mm; padding: 0.5mm 2.5mm; font-size: 9.5pt; }
+
+.bl-optionen { list-style: none; margin: 1mm 0; padding: 0; }
+.bl-optionen li { display: flex; gap: 3mm; align-items: flex-start; padding: 1mm 0; }
+.bl-box {
+  flex: none; width: 4.5mm; height: 4.5mm; border: 1.3px solid var(--tinte); border-radius: 1mm;
+  display: grid; place-items: center; font-size: 9pt; margin-top: 0.6mm;
+}
+
+.bl-teile { margin: 1mm 0; padding-left: 6mm; }
+.bl-teile li { margin: 1.5mm 0; }
+.bl-zeilen {
+  position: relative;
+  height: calc(var(--z, 2) * 8mm);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(8mm - 1px), #b9b4cc calc(8mm - 1px), #b9b4cc 8mm);
+  overflow: hidden;
+}
+.bl-schrift { font-family: var(--hand); line-height: 8mm; font-size: 10.5pt; padding: 0 1mm; }
+
+.bl-quelle { margin-top: 1.5mm; font-size: 7.5pt; color: var(--leise); visibility: hidden; }
+
+/* Die Loesung: in roter Handschrift, und die Quelle je Aufgabe (Regel 5) */
+.bl-sol { color: var(--loesung); font-family: var(--hand); font-weight: 600; }
+.bl-box.bl-an { border-color: var(--loesung); color: var(--loesung); }
+body.bl-loesung .bl-quelle, .bl-loesungsfassung .bl-quelle { visibility: visible; }
+.bl-stempel {
+  position: absolute; top: 6mm; right: 10mm; transform: rotate(6deg);
+  border: 2px solid var(--loesung); color: var(--loesung); border-radius: 2mm;
+  padding: 0.5mm 3mm; font-weight: 700; letter-spacing: 2px; font-size: 9pt; text-transform: uppercase;
+}
+
+.bl-befund {
+  max-width: 180mm; margin: 12mm auto; padding: 5mm 6mm; background: #fff;
+  border: 2px dashed var(--loesung); border-radius: 3mm; font-family: var(--fest); font-size: 10pt;
+}

@@ -59,11 +59,15 @@ ERLAUBT = (
     re.compile(r"^\.slidewright/bau/[A-Za-z0-9_-]{1,40}\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-kern\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-css\.css$"),
+    # Das Arbeitsblatt (29. November 2026): Daten, kein Code - nur ueber
+    # werkstatt._blatt_schreiben, gepruefte Fassung (blatt_text_pruefen)
+    re.compile(r"^blatt\.js$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-blatt\.txt$"),
 )
 
 # „kern/ aktualisieren“ (Fahrplan 7c): nur diese Dateien, nur ueber
 # kern_aktualisieren() - nie ueber schreiben(), ERLAUBT nennt sie nicht
-KERN_DATEIEN = ("stil.css", "vortrag.js", "helfer.js", "bauteile.js")
+KERN_DATEIEN = ("stil.css", "vortrag.js", "helfer.js", "bauteile.js", "arbeitsblatt.js", "arbeitsblatt.css")
 KERN_GROESSE = 2_000_000
 # OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS: OneDrive holte sie erst
 _NUR_ONLINE = 0x1000 | 0x40000 | 0x400000
@@ -329,6 +333,148 @@ def lesen(ablage, rel, hoechstens):
         raise AblageFehler("Die Datei ist zu gross.")
     with io.open(ziel, encoding="utf-8", errors="replace", newline="") as f:
         return f.read(hoechstens)
+
+
+# Was ablage.veroeffentlichen ueberschreiben darf: nur eine Datei, die
+# einzeldatei.py erzeugt hat (dort MARKE, hier doppelt, damit ablage.py
+# nichts importiert). Gesucht nur im Kopf.
+VEROEFFENTLICHT_MARKE = b"<!-- Slidewright: ein Vortrag als eine Datei."
+VEROEFFENTLICHT_MAX = 60_000_000
+
+
+def veroeffentlicht_name(ablage, zusatz=""):
+    """<Ordnername><zusatz>.html - der Name der veroeffentlichten Datei neben
+    der index.html (zusatz "-arbeitsblatt", "-loesung" fuer das Blatt).
+    AblageFehler, wenn er nicht taugt oder index.html waere."""
+    if zusatz not in ("", "-arbeitsblatt", "-loesung"):
+        raise AblageFehler("Diesen Namen vergibt die Werkstatt nicht.")
+    name = os.path.basename(os.path.abspath(ablage)) + zusatz + ".html"
+    if name.lower() in ("index.html", "blatt.html") or not name_taugt(name):
+        raise AblageFehler("Der Ordnername taugt nicht als Dateiname zum Veroeffentlichen.")
+    return name
+
+
+def veroeffentlichen(ablage, text, zusatz=""):
+    """Schreibt die eine Datei (einzeldatei.bauen) neben die index.html des
+    Vortrags (Nutzer, 29. November 2026). Kein Schnappschuss: Sie ist
+    Ausgabe und laesst sich jederzeit neu bauen. Eine vorhandene Datei mit
+    diesem Namen wird nur ersetzt, wenn Slidewright sie erzeugt hat - eine
+    eigene des Nutzers bleibt, und es gibt einen Satz statt eines Verlusts.
+    Liefert den Dateinamen."""
+    ablage = _ablage_pruefen(ablage)
+    if not isinstance(text, str) or VEROEFFENTLICHT_MARKE.decode("ascii") not in text[:600]:
+        raise AblageFehler("Das ist keine veroeffentlichte Datei von Slidewright.")
+    roh = text.encode("utf-8")
+    if len(roh) > VEROEFFENTLICHT_MAX:
+        raise AblageFehler("Die Datei ist zu gross.")
+    name = veroeffentlicht_name(ablage, zusatz)
+    ziel = os.path.join(ablage, name)
+    alt = _roh_lesen(ablage, name, VEROEFFENTLICHT_MAX)
+    if alt is not None and VEROEFFENTLICHT_MARKE not in alt[:600]:
+        raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt. "
+                           "Umbenennen, dann noch einmal veroeffentlichen." % name)
+    _ersetzen(ziel, roh)
+    return name
+
+
+# ------------------------------------------------------------ Arbeitsblatt
+
+# blatt.js ist immer genau diese Form - zwischen den Klammern nur JSON. So
+# ist sie nachweislich kein Code, auch wenn sie jemand von Hand aendert
+# (entworfen vom architekt, 29. November 2026). JSON ist seit ES2019 ein
+# gueltiger JavaScript-Ausdruck, auch mit U+2028.
+BLATT_KOPF = "/* slidewright:blatt 1 */"
+BLATT_FORM = re.compile(r"\A/\* slidewright:blatt 1 \*/\r?\nBLATT\.setze\((?P<json>.*)\);[ \t]*(?:\r?\n)?\Z", re.S)
+BLATT_GROESSE = 200_000
+
+
+def blatt_text_pruefen(text):
+    """Das Objekt aus einer blatt.js - oder AblageFehler mit Satz."""
+    if not isinstance(text, str) or len(text.encode("utf-8")) > BLATT_GROESSE:
+        raise AblageFehler("blatt.js fehlt oder ist zu gross.")
+    m = BLATT_FORM.match(text)
+    if not m:
+        raise AblageFehler("blatt.js hat nicht die Form „/* slidewright:blatt 1 */ BLATT.setze({…});“.")
+    def ohne_proto(paare):
+        # JSON kennt __proto__ als Feld, ein Objektliteral setzt damit den
+        # Prototyp: Das Blatt saehe im Browser anders aus als geprueft, und
+        # ohne_loesung wuesste nichts davon (sicherheits-pruefer 0.8.0, M1)
+        for k, _ in paare:
+            if k == "__proto__":
+                raise AblageFehler("blatt.js enthaelt ein Feld __proto__.")
+        return dict(paare)
+    try:
+        obj = json.loads(m.group("json"), object_pairs_hook=ohne_proto)
+    except ValueError:
+        raise AblageFehler("Zwischen BLATT.setze( und ); steht kein JSON.")
+    if not isinstance(obj, dict):
+        raise AblageFehler("Das Blatt ist kein Objekt.")
+    return obj
+
+
+def blatt_text(obj):
+    """Die kanonische blatt.js zu einem Objekt (so schreibt sie auch die Oberflaeche)."""
+    return BLATT_KOPF + "\nBLATT.setze(" + json.dumps(obj, ensure_ascii=False, indent=2) + ");\n"
+
+
+_LUECKE = re.compile(r"\[\[([^\]\n]*)\]\]")
+
+
+def ohne_loesung(x):
+    """Die Schuelerfassung: jedes Feld „loesung“ weg, jede Luecke [[…]] leer
+    in derselben Laenge - wie BLATT.ohneLoesung in kern/arbeitsblatt.js."""
+    if isinstance(x, list):
+        return [ohne_loesung(e) for e in x]
+    if isinstance(x, dict):
+        return {k: ohne_loesung(v) for k, v in x.items() if k != "loesung"}
+    if isinstance(x, str):
+        # Laenge in Codepunkten wie Array.from in JavaScript
+        return _LUECKE.sub(lambda m: "[[" + "_" * max(4, len(m.group(1))) + "]]", x)
+    return x
+
+
+def blatt_seite(ablage, ressourcen):
+    """Die blatt.html, wie sie die Werkstatt anlegt: aus der Vorlage, kern/
+    so, wie die index.html des Vortrags es laedt."""
+    ablage = _ablage_pruefen(ablage)
+    with open(os.path.join(ressourcen, "werkstatt", "vorlagen", "blatt.html"), "rb") as f:
+        text = f.read().decode("utf-8")
+    index = _roh_lesen(ablage, "index.html", 1_000_000) or b""
+    if b"'kern/" in index or b'"kern/' in index:
+        text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    return text
+
+
+def loesungen(x):
+    """Alle Loesungstexte eines Blatts (Felder loesung, Inhalt von [[ ]]) -
+    fuer die Gegenprobe der Schuelerfassung."""
+    aus = []
+    if isinstance(x, list):
+        for e in x:
+            aus += loesungen(e)
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            if k == "loesung" and isinstance(v, str):
+                aus.append(v)
+            else:
+                aus += loesungen(v)
+    elif isinstance(x, str):
+        aus += [m.group(1) for m in _LUECKE.finditer(x) if m.group(1).strip("_")]
+    return aus
+
+
+def blatt_anlegen(ablage, ressourcen):
+    """Legt die blatt.html neben die index.html - nur, wenn sie fehlt, und
+    byte-genau aus werkstatt/vorlagen/blatt.html; kern/ so, wie die index.html es laedt.
+    Liefert True, wenn angelegt wurde."""
+    ablage = _ablage_pruefen(ablage)
+    if os.path.lexists(os.path.join(ablage, "blatt.html")):
+        return False
+    text = blatt_seite(ablage, ressourcen)
+    ziel = os.path.join(ablage, "blatt.html")
+    _kein_verweis_bis(ablage, ziel)
+    _ersetzen(ziel, text.encode("utf-8"))
+    return True
 
 
 def entfernen(ablage, rel):
@@ -686,7 +832,7 @@ def ordner_anlegen(rel, projekt_ordner=None):
     basis = os.path.abspath(projekt_ordner) if projekt_ordner else _projekt
     if not basis:
         raise AblageFehler("Kein Projekt offen.")
-    if not isinstance(rel, str) or not rel.strip("/\ "):
+    if not isinstance(rel, str) or not rel.strip("/\\ "):
         raise AblageFehler("Kein Ordnername.")
     teile = rel.replace("\\", "/").strip("/").split("/")
     if len(teile) > SUCHE_TIEFE:

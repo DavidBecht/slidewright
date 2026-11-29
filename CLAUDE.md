@@ -124,7 +124,11 @@ nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
    nach `kern/`, weil nur so Export, neuer Vortrag, Vorschau und Zip sie
    ohne Sonderfall mitnehmen. Bedingung: Dort kommen nur Bauteile dazu,
    `helfer.js`, `vortrag.js` und `stil.css` bleiben davon unberührt, und
-   veröffentlichte Optionen werden nie umbenannt.
+   veröffentlichte Optionen werden nie umbenannt. **Zweite Ausnahme (29.
+   November 2026, Nutzer):** `kern/arbeitsblatt.js` und
+   `kern/arbeitsblatt.css`, der Renderer der Arbeitsblätter — unter
+   derselben Bedingung; veröffentlichte Felder von `blatt.js` werden nie
+   umbenannt.
 2. **Die Präsentation bleibt eine statische Seite.** Doppelklick, kein Build,
    offline lauffähig. Werkzeug und Vortrag sind getrennte Dateien: Was einen
    API-Schlüssel oder einen lokalen Dienst braucht, bleibt in der Werkstatt,
@@ -150,7 +154,9 @@ nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
 5. **Zahlen werden geprüft, nicht ausgerechnet — und erst recht nicht
    erfunden.** Was eine Folie behauptet, entsteht mit dem echten Werkzeug.
    Eine Zahl, die aus dem Modell kommt, ist ein Entwurf mit Fragezeichen, bis
-   sie nachgerechnet ist. Woher sie kommt, steht im README des Vortrags.
+   sie nachgerechnet ist. Woher sie kommt, steht im README des Vortrags —
+   bei einem Arbeitsblatt je Aufgabe in `blatt.js` und klein auf dem
+   Lösungsblatt (Nutzer, 29. November 2026).
 6. **Gelesen wird nur, was der Nutzer freigegeben hat — und jedes Lesen ist
    sofort zu sehen.** Unterlagen sind Kundenmaterial, Prüfungsangaben,
    unveröffentlichte Messdaten. Vertrauen in einen Projektordner und jede
@@ -505,11 +511,25 @@ derselben Reihenfolge. Läuft per Doppelklick und offline (Regel 2), geht
 per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 `python host/lokal/einzeldatei.py <vortragsordner> -o ziel.html`.
 
-- **Gebaut im Gehäuse, geschrieben wird nichts.** `host/lokal/einzeldatei.py`
-  (reines Python) baut, `GET /api/export` liefert, die Oberfläche bietet
-  die Datei zum Herunterladen an. So entsteht kein zweiter Schreibweg, und
-  der Nutzer wählt selbst, wohin sie geht. Mit ungespeicherten Änderungen
-  wird nicht exportiert — exportiert wird, was auf der Platte steht.
+- **Gebaut im Gehäuse, geschrieben neben die `index.html`** (Nutzer, 29.
+  November 2026; vorher ein Download). `host/lokal/einzeldatei.py` (reines
+  Python) baut, `POST /api/veroeffentlichen` schreibt `<Ordner>.html` über
+  `ablage.veroeffentlichen` — ein festes Ziel, kein Schnappschuss (die
+  Datei lässt sich jederzeit neu bauen). Überschrieben wird nur eine
+  Datei, die mit der Marke von `einzeldatei.MARKE` beginnt; eine eigene
+  gleichen Namens bleibt, mit Satz. *Im Explorer zeigen* öffnet genau
+  diese Datei. Ein Gehäuse ohne `HOST.veroeffentlichen` bietet weiter den
+  Download (`GET /api/export`). Mit ungespeicherten Änderungen wird nicht
+  exportiert — exportiert wird, was auf der Platte steht.
+- **Unbenutzte Bauteile fallen weg** (29. November 2026). Die Bibliothek
+  steht in Blöcken `/* bauteil:x */ … /* /bauteil:x */`, ein Block nennt
+  mit `/* braucht: y */`, worauf er aufbaut; was mehrere brauchen, steht
+  im Abschnitt *gemeinsam* davor. `einzeldatei.bauteile_kuerzen` behält
+  nur, was `folien.js`/`bilder.js` als `BAUTEIL.name` aufrufen, samt
+  Abhängigkeiten — wird `BAUTEIL` anders angesprochen (`BAUTEIL[…]`,
+  `var B = BAUTEIL`), bleibt alles. `pruefe_bauteile.py` exportiert jedes
+  Bauteil allein und lässt es laufen, und prüft statisch, dass kein Block
+  ungenannt auf einen anderen zählt.
 - **Gelesen wird nur aus dem Vortragsordner und `../kern/`**, nur `.js`
   und `.css`, keine Punktdateien. Eine `index.html`, die anderswo lädt,
   ein Symbol oder Bild per `src`/`href` einbinden will oder ihre Skripte
@@ -569,7 +589,13 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `.slidewright/verlauf/<marke>.js`, `.slidewright/bau/<nr>.json` — und
   `neuer_vortrag()`, dazu (7c) `kern_aktualisieren()`/`kern_zurueck()`
   mit festen Zielen: die vier Dateien in `kern/` und die `index.html`,
-  vorher `.slidewright/verlauf/<marke>-kern.json`. Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  vorher `.slidewright/verlauf/<marke>-kern.json`. Seit 0.8.0 dazu:
+  `blatt.js` und `.slidewright/verlauf/<marke>-blatt.txt` (über
+  `ERLAUBT`, nur die geprüfte Form), und zwei feste Ziele außerhalb von
+  `ERLAUBT`: `ablage.veroeffentlichen` (`<Ordner>.html`,
+  `<Ordner>-arbeitsblatt.html`, `<Ordner>-loesung.html`, nur über eine
+  eigene Datei mit Marke) und `ablage.blatt_anlegen` (`blatt.html`, nur
+  wenn sie fehlt). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
   daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
@@ -796,11 +822,15 @@ kern/              das Format. Frei, stabil, von allen benutzt.
                    Prüfbefund, Fernsteuerung
   helfer.js        window.H — Farben, Zeit, Markdown, Diagramm, Landkarte
   bauteile.js      window.BAUTEIL — geprüfte Bauteile samt Beschreibung fürs Modell
+  arbeitsblatt.js  window.BLATT — setzt ein Arbeitsblatt (blatt.js) auf A4, Blatt und Lösung
+  arbeitsblatt.css das Papier dazu
 galerie/           jedes Bauteil auf einer Folie; im Zip, nie in neuen Vorträgen
 vorlage/           lauffähiger Beispielvortrag, zeigt jedes Bauteil einmal
 werkstatt/         der Editor
   kern/            folien_quelle.js — liest und ändert folien.js
-  ki/              ki.js — Anfrage ans Modell bauen, Antwort prüfen
+  ki/              ki.js — Anfrage ans Modell bauen, Antwort prüfen;
+                   bau.js — ein ganzer Vortrag; blatt.js — ein Arbeitsblatt
+  vorlagen/        blatt.html — die Seite, die neben blatt.js angelegt wird
   ui/              die Oberfläche, kennt ihr Gehäuse nicht
   test/            test.html (Parser, Markdown, KI), fern.html (Fernsteuerung),
                    pruefe_ki_oberflaeche.py (die Schleife durch die Oberfläche),
@@ -809,7 +839,8 @@ werkstatt/         der Editor
                    pruefe_export.py (ein Vortrag als eine Datei),
                    pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel),
                    pruefe_reiter.py (mehrere Vorträge als Reiter, 6d),
-                   pruefe_bauteile.py (die Bauteilbibliothek, Fahrplan 7)
+                   pruefe_bauteile.py (die Bauteilbibliothek, Fahrplan 7),
+                   pruefe_blatt.py (Arbeitsblätter: Form, Satz, Schülerfassung)
                    — ui/schaufenster.html ist die Spielfläche der Bibliothek
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
@@ -1077,6 +1108,11 @@ Bevor etwas als fertig gilt:
   Bild, frisch gegen hin und zurück), Druck, zwei Bauteile auf einer
   Folie, Bedienung mit echten Mausereignissen, Befunde, null Anfragen, die
   Galerie als eine Datei.
+- `python werkstatt/test/pruefe_blatt.py` läuft durch, wenn
+  `kern/arbeitsblatt.*`, `werkstatt/ki/blatt.js`, `/api/blatt` oder der
+  Export eines Blatts berührt wurde: die Form von `blatt.js` (nur JSON),
+  beide Fassungen mit denselben Umbrüchen, Befunde, die Schülerfassung ohne
+  eine einzige Lösung, die ganze Schleife in der Werkstatt.
 - **Ob eine Prüfung bestanden hat, sagt ihr Rückgabewert**, nicht eine
   Zeile mit „ERGEBNIS“. `pruefe.py` zeigt zwei Seiten; als `test.html`
   nicht mehr lief, kam die grüne Zeile von der zweiten.
@@ -1578,7 +1614,100 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   `galerie/` (dort liegt eine fremde, ungespeicherte Änderung). Geprüft in
   `pruefe_bauteile.py` (Befunde an den Grenzen, Schritte rein, echte
   Mausklicks, Regler, das γ-Labor). Größe: die Bibliothek 158 KB (vorher 115).
-- **7d** Indexvergleich, Bitfeld.
+- **`qlernen` und `backprop`** (Nutzer, 29. November 2026) — **gebaut**.
+  `BAUTEIL.qlernen`: dieselbe Karte wie `gitterwelt` (Parser und Prüfung
+  geteilt, `/* braucht: gitterwelt */`), ε-gierig mit α und γ, Klick für
+  Klick der Stand nach `zeigen` Episoden insgesamt (Vorgabe 1, 10, 50,
+  200; höchstens 2000), Lernkurve (Return je Episode). **Zufall nur aus
+  fester Saat** (mulberry32, `saat`) — jeder Stand ist eine Funktion von n
+  und der Bedienung, im PDF und beim Zurückblättern derselbe; die
+  statische Prüfung verbietet weiter `Math.random`. `belege` nur
+  `{endetIn, nachEpisoden?}`: Q-Werte hängen am Zufall. Regler für α und
+  ε, +1/+10/+100 Episoden. `BAUTEIL.backprop`: Zeichnung von `netz`
+  (`/* braucht: netz */`), bis 4 Schichten je 4 Neuronen, `daten` (1–4
+  Paare), Fehler ½ · Σ (ŷ − y)²; Schritte vorwärts je Schicht, Fehler, δ je
+  Schicht rückwärts, neue Gewichte (erstes Paar), mit `epochen` der Stand
+  danach samt Lernkurve. Klick auf ein Neuron: z/a, δ aus den Gewichten
+  dahinter, beim Aktualisieren w − η · δ · a. Das Beispiel ist das bekannte
+  2-2-2-Netz (Fehler 0,298, w₅ neu 0,359) — `belege` rechnet es nach.
+- **7d · `bitfeld`, `pipeline`, `speicherkarte`** (Nutzer, 29. November
+  2026, aus den Laboren der MegaCard-Vorträge) — **gebaut**. Wie beim
+  RL-Vortrag nicht kopiert, sondern allgemein, **ohne Chipwissen in
+  `kern/`**: `bitfeld` (Muster wie im Handbuch, Buchstaben sammeln ihre
+  Stellen von links, `versatz` für LDI, `zweier` für relative Sprünge,
+  `belege` mit Maschinenworten aus dem Assembler — alle mit avr-gcc
+  geprüften Worte des ISA-Vortrags stimmen); `pipeline` (Stufen, Befehle,
+  mit/ohne, `busse: 1` mit Wartetakten am gemeinsamen Bus, Fahrplan
+  gerechnet); `speicherkarte` (Bereiche, Namen, Zugriff und Takte aus dem
+  Material, `relativ` für I/O-Adresse gegen Datenadresse). Die
+  AVR-CPU als Blockschaltbild (`cpu.js`, `minicpu.js`) bleibt bewusst im
+  Vortrag. Indexvergleich steht weiter aus.
+
+**8 · Arbeitsblätter** (Nutzer, 29. November 2026; entworfen vom
+`architekt`, Entscheidungen vom Nutzer: zweite Ausnahme zu Regel 1, Quelle
+je Aufgabe auf dem Lösungsblatt) — **erste Scheibe gebaut**: ein Blatt je
+Vortrag, aus dem Vortrag erzeugt.
+- **Das Blatt ist Daten.** `blatt.js` ist immer genau `/* slidewright:blatt 1 */`
+  und `BLATT.setze(<JSON>);` — geschrieben in dieser Form von der
+  Werkstatt, beim Schreiben im Dienst geprüft (`ablage.blatt_text_pruefen`:
+  Regex auf den Rahmen, `json.loads` dazwischen). Das Modell liefert JSON
+  als Zeichenkette (`antwort`, `art: blatt|nichts`, `blatt`), nie Code;
+  kein Parser für Code, kein Probelauf nötig. Gesetzt wird von
+  `kern/arbeitsblatt.js` (Renderer, `BLATT.pruefen`, `BLATT.ohneLoesung`,
+  `BLATT.beschreibung` für das Modell — eine Quelle wie bei den Bauteilen).
+  Text ist Text: maskiert, nur `**fett**` und `` `code` ``.
+- **Fünf Typen** (aus den 85 Aufgaben der MegaCard-Blätter): `tabelle`,
+  `reihenfolge`, `luecken` (Text oder Code, Wortkasten), `auswahl`,
+  `frage` (Schreiblinien). Grenzen: 8 Aufgaben, 4 Seiten, 30 000 Zeichen.
+  Signal- und Zeichenaufgaben (PWM, SPI) kann keiner — Kandidat für ein
+  Bauteil `signal`.
+- **Eine Lösung steht nur in `loesung` und `[[…]]`** — erzwungen von
+  `BLATT.pruefen` (`[[ ]]` anderswo ist ein Fehler). Die Schülerfassung
+  entsteht durch Abziehen (`ohne_loesung` in Python, `ohneLoesung` in JS,
+  von `pruefe_blatt.py` verglichen), nicht durch Ausblenden; eine Lücke
+  behält ihre Länge, so brechen beide Fassungen gleich um. **Nicht
+  zurücknehmbar**, sobald Blätter draußen sind: ein neuer Typ, der die
+  Regel bricht, macht die Schülerfassung undicht.
+- **Seiten setzt der Renderer**, nie mitten in einer Aufgabe; Befund bei
+  einer Aufgabe größer als eine Seite, bei mehr als 4 Seiten, bei einer
+  Musterlösung, die nicht in ihre Zeilen passt. *Übernehmen* geht erst,
+  wenn das Blatt passt.
+- **In der Werkstatt:** Knopf *Arbeitsblatt* öffnet die Ansicht über der
+  Bühne (wie die Bauteile), Blatt | Lösung umschaltbar. Gesetzt wird in
+  einem Rahmen **ohne Skripte** (`sandbox="allow-same-origin"`), gefüllt
+  per `srcdoc` vom Renderer der Werkstatt. Solange die Ansicht offen ist,
+  fragt der Chat nach dem Blatt (`werkstatt/ki/blatt.js`, mit Gliederung,
+  `folien.js` bis 40 000 Zeichen, README, jetzigem Blatt, Lesen im Projekt
+  wie sonst). Die Karte: Aufgaben neu/geändert, Befund, Quellen nicht
+  gelesen, Zeilen-Diff von `blatt.js`; *Übernehmen* → `POST /api/blatt`
+  (mit `X-Basis`, alter Stand als `.slidewright/verlauf/<marke>-blatt.txt`),
+  beim ersten Mal legt `ablage.blatt_anlegen` die `blatt.html` daneben (aus
+  `werkstatt/vorlagen/`, `kern/` wie die `index.html`, nur wenn sie
+  fehlt). *Veröffentlichen* schreibt `<Ordner>-arbeitsblatt.html` (aus dem
+  geprüften Objekt neu geschrieben, ohne Lösung) und `<Ordner>-loesung.html`.
+- **Noch nicht:** Blätter im Chatverlauf (`chat.json`), Bauteile als
+  Abbildung auf dem Blatt (erst Lesbarkeit messen), ein Blatt allein aus
+  Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
+  Vortrag, PDF über `pdf_erzeugen.py` (bis dahin Strg+P).
+
+**9 · Präsentieren aus der Werkstatt** (Nutzer, 29. November 2026: „kleinigkeiten
+während der präsentation nachträglich noch ändern“) — **gebaut**. KI im
+veröffentlichten Vortrag ist ausgeschlossen (Regel 2 und 3: kein Modellweg
+und kein Schreibweg in einer statischen Datei); stattdessen trägt man aus
+der Werkstatt vor. F5 oder *Präsentieren*: die Bühne allein, Vollbild
+(in der Hülle verschwindet die Oberleiste, `{art: 'praesentieren'}`).
+Strg+K: der Chat als schwebende Karte; die Runde **liest nichts aus dem
+Projekt** und schickt keine Quellen (`lesen: lesenAn() && !praesentieren`)
+— nur die Präsentation selbst ist Material. Esc schließt erst den Chat,
+dann die Präsentation. Liegt der Fokus in der Vorschau, reicht sie F5,
+Strg+K und Esc als Nachricht weiter (`{sw: 'taste'}`) — **nur, wenn die
+Werkstatt darum bittet** (`{sw: 'tasten', an}`), sonst lädt F5 in einem
+fremden Rahmen (Moodle) weiter neu; die Nachricht kann nur die Ansicht
+schalten, nie senden oder schreiben. Ältere Vorträge bekommen das über
+„kern/ aktualisieren“. **3b, zurückgestellt (Nutzer):** eine
+veröffentlichte `.html` wieder öffnen und als Vortrag anlegen (Blöcke
+zurück, `kern/` aus der Werkstatt, jede Folie im Probelauf, *Alle
+übernehmen*).
 
 **Idee, nicht entschieden: Bauteile selbst bauen und teilen** (Nutzer, 27.
 November 2026). Eine Bibliothek zum Auswählen *und Mitbauen* — etwa ein
@@ -1619,6 +1748,31 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 
 ## Was im Weg steht
 
+- **JSON ist nicht ganz ein Objektliteral** (sicherheits-pruefer, 0.8.0,
+  M1). `"__proto__": {…}` ist in JSON ein Feld, in `BLATT.setze({…})` setzt
+  es den Prototyp — das Blatt im Browser hätte Felder gezeigt, die keine
+  Prüfung sah, und die Schülerfassung hätte sie behalten. Jetzt lehnen
+  `blatt_text_pruefen` (`object_pairs_hook`) und `BLATT.pruefen`
+  (`hasOwnProperty`) es ab.
+- **Was veröffentlicht wird, baut die Werkstatt aus ihrer eigenen Vorlage**
+  (sicherheits-pruefer, 0.8.0, M2). Die Schülerfassung entstand aus der
+  `blatt.html` im Projekt; lud die `./blatt.js`, griff das Ersetzen nicht
+  und die volle Lösung ging mit. Jetzt `ablage.blatt_seite` aus
+  `werkstatt/vorlagen/`, `einzeldatei.bauen` lehnt ab, wenn ein Ersetzen
+  nicht genau einmal greift, und eine Gegenprobe sucht Lösungstexte in der
+  fertigen Datei.
+- **Eine Regex mit `.*?` und Rückverweis ist quadratisch** (sicherheits-
+  pruefer, 0.8.0, M4). Das Kürzen der Bibliothek brauchte für 128 KB
+  präparierte Marken 3 s, für 2 MB Minuten. Jetzt Anfangsmarken je Zeile,
+  Endmarken per `str.find`, höchstens 64 Blöcke und 2 MB.
+- **Eine Bibliothek, die auch die Werkstatt lädt, setzt sich nicht von
+  selbst ein.** `kern/arbeitsblatt.js` setzte beim Laden ein Blatt in jede
+  Seite, auch in die Werkstatt — unten stand „blatt.js fehlt“. Gesehen hat
+  es erst das Bild. Jetzt nur, wo es `<main id="blatt">` gibt.
+- **Was absichtlich fehlt, darf die Prüfung nicht verlangen.** Die
+  Schülerfassung ohne Lösungen fiel durch die strenge Prüfung und blieb
+  leer. `BLATT.pruefen(b, ohneLoesung)` verlangt sie dort nicht — der
+  Vorschlag des Modells wird weiter streng geprüft.
 - **Eine Antwort wird gegen den Stand beim Senden geprüft — wer den Stand
   währenddessen ändert, verliert sie** (Nutzer, 29. November 2026: „da
   sind Token verloren gegangen“). „kern/ aktualisieren“ während einer

@@ -60,6 +60,21 @@
     meldeUhr = setTimeout(function () { m.className = ''; }, art === 'schlecht' ? 6000 : 2600);
   }
 
+  /** Eine Meldung mit einem Knopf daran - steht länger, damit man ihn trifft. */
+  function meldenMitKnopf(text, art, knopfText, tun) {
+    melden(text, art);
+    var m = E('meldung');
+    var k = document.createElement('button');
+    k.type = 'button';
+    k.className = 'meldeknopf';
+    k.id = 'b-meldeknopf';
+    k.textContent = knopfText;
+    k.addEventListener('click', function () { m.className = ''; tun(); });
+    m.appendChild(k);
+    clearTimeout(meldeUhr);
+    meldeUhr = setTimeout(function () { m.className = ''; }, 9000);
+  }
+
   var standUhr = null;
   /** Die kleine Zeile in der Leiste: offen, gespeichert, Fehler. */
   // In der Huelle mit Reitern (6d)? Nur mit Fenster darueber und Schalter
@@ -495,11 +510,17 @@
       var ruf = markdownWarte[d.id];
       if (ruf) { delete markdownWarte[d.id]; ruf(d.html); }
 
+    } else if (d.sw === 'taste') {
+      // Nur eine Bitte der Vorschau: Sie kann damit die Praesentation
+      // beenden oder das Chatfeld oeffnen, nie etwas senden oder schreiben
+      if (praesentieren) praesTaste(String(d.taste), !!d.offen);
+
     } else if (d.sw === 'bereit') {
       vorschauLaedt = false;
       clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
+      if (praesentieren) anVorschau({ sw: 'tasten', an: true });
       anVorschau({ sw: 'namen?' });
       // Die frische Seite kennt die Wahl nicht mehr - zurueckgeben, damit
       // Rahmen und Leiste nach dem Speichern stehen bleiben
@@ -910,9 +931,18 @@
   /* ------------------------------------------------------- Veroeffentlichen */
 
   /* Der Vortrag als eine .html-Datei zum Weitergeben (Fahrplan 4b). Das
-     Gehaeuse baut sie (host/lokal/einzeldatei.py) und schreibt nichts; hier
-     wird sie zum Herunterladen angeboten. Es geht nur hinaus, was die
-     index.html selbst laedt - kein Chat, keine Unterlagen, kein Verlauf. */
+     Gehaeuse baut sie (host/lokal/einzeldatei.py) und legt sie neben die
+     index.html (<Ordner>.html, 29. November 2026); ein Gehaeuse ohne
+     HOST.veroeffentlichen bietet sie wie frueher zum Herunterladen an. Es
+     geht nur hinaus, was die index.html selbst laedt - kein Chat, keine
+     Unterlagen, kein Verlauf. */
+
+  function entferntText(r) {
+    return r.entfernt && r.entfernt.length
+      ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
+        ' ins Netz entfernt (Webschriften)'
+      : '';
+  }
 
   function kbText(bytes) {
     return bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString('de-AT') + ' KB';
@@ -927,6 +957,21 @@
     }
     var knopf = E('b-export');
     knopf.disabled = true;
+    if (HOST.veroeffentlichen) {
+      HOST.veroeffentlichen().then(function (r) {
+        if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+        meldenMitKnopf(r.name + ' neben der index.html · ' + kbText(r.bytes) +
+                       ' · läuft per Doppelklick und offline' + entferntText(r), 'gut',
+                       'Im Explorer zeigen', function () {
+                         HOST.veroeffentlichen(true).then(function (z) {
+                           if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
+                         });
+                       });
+      }).catch(function (e) {
+        melden('Nicht veröffentlicht: ' + e, 'schlecht');
+      }).then(function () { knopf.disabled = false; });
+      return;
+    }
     HOST.exportieren().then(function (r) {
       if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
       var blob = new Blob([r.html], { type: 'text/html;charset=utf-8' });
@@ -939,10 +984,7 @@
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(adresse); }, 60000);
       melden(r.name + ' · ' + kbText(r.bytes) + ' · läuft per Doppelklick und offline' +
-             (r.entfernt && r.entfernt.length
-               ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
-                 ' ins Netz entfernt (Webschriften)'
-               : ''), 'gut');
+             entferntText(r), 'gut');
     }).catch(function (e) {
       melden('Nicht veröffentlicht: ' + e, 'schlecht');
     }).then(function () { knopf.disabled = false; });
@@ -1564,9 +1606,11 @@
       // und sagt dem Modell nichts
       vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
       ablage: ablagePfad,
-      lesen: lesenAn(),
+      // Beim Praesentieren nur auf Grundlage der Praesentation selbst
+      // (Nutzer, 29. November 2026): kein Lesen im Projekt, keine Quellen
+      lesen: lesenAn() && !praesentieren,
       probieren: kannProbieren(),
-      quellen: quellen
+      quellen: praesentieren ? [] : quellen
     });
   }
 
@@ -1844,7 +1888,8 @@
       try {
         // Ein leerer Vortrag wird ganz gebaut - die Zeile nennt dann, was
         // die Gliederung schickt, nicht eine Aenderung der Titelfolie
-        sendezeileAus(vortragIstLeer() && kannBauen()
+        sendezeileAus(blattOffen() && kannBlatt() ? blattAnfrage(E('chateingabe').value.trim()) :
+          vortragIstLeer() && kannBauen() && !praesentieren
           ? BAU.gliederungAnfrage({ wunsch: E('chateingabe').value.trim(), vortrag: projektName,
                                     projekt: projektName, dauer: 20, lesen: lesenAn(), quellen: quellen })
           : kiAnfrage(E('chateingabe').value.trim()), false);
@@ -2133,7 +2178,9 @@
     var feld = E('chateingabe');
     var text = feld.value.trim();
     if (!text || kiLaeuft) return;
-    if (vortragIstLeer() && kannBauen()) return bauStarten();
+    if (blattOffen() && kannBlatt()) return blattSenden(text);
+    // Beim Praesentieren nie ein ganzer Bau - der liest im Projekt (sicherheits-pruefer 0.8.0, N4)
+    if (vortragIstLeer() && kannBauen() && !praesentieren) return bauStarten();
     var hindernis = kiHindernis();
     chatSagen('ich', (gewaehlt ? '@' + elementName(gewaehlt) + ' · ' : '') + text);
     feld.value = '';
@@ -2618,7 +2665,8 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : (e.grund || '—');
+      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : e.art === 'blatt' ? 'Arbeitsblatt'
+        : (e.grund || '—');
       li.appendChild(zeit);
       li.appendChild(grund);
       li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
@@ -2667,13 +2715,14 @@
     if (!verlaufWahl) return;
     // Wie kern/ aktualisieren: nie unter einer laufenden Frage (sicherheits-pruefer, 0.7.0)
     if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
-    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl);
+    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl), blatt = /-blatt$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
       verlauffeld(false);
-      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : 'Stand wiederhergestellt.') +
-        ' Auch das lässt sich zurücknehmen.', 'gut');
+      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : blatt ? 'Arbeitsblatt wiederhergestellt.'
+        : 'Stand wiederhergestellt.') + ' Auch das lässt sich zurücknehmen.', 'gut');
+      if (blatt) return blattOffen() ? blattAuf() : null;
       if (css) return cssLaden().then(vorschauLaden);
       if (!kern) return neuLesen().then(vorschauLaden);
       // kern/ und index.html geaendert: Stand neu fragen, Vorschau neu laden
@@ -3297,6 +3346,373 @@
     E('material').scrollIntoView({ block: 'nearest' });
   });
 
+  /* -------------------------------------------------------- Arbeitsblatt */
+
+  /* Ein Arbeitsblatt zum Vortrag (Nutzer, 29. November 2026; entworfen vom
+     architekt). Die Ansicht liegt ueber der Buehne wie die Bauteile; solange
+     sie offen ist, fragt der Chat nach dem Blatt statt nach der Folie. Das
+     Blatt ist Daten (blatt.js), gesetzt vom Renderer aus kern/arbeitsblatt.js
+     der Werkstatt - in einem Rahmen ohne Skripte (sandbox allow-same-origin),
+     den nur die Werkstatt fuellt. Geschrieben wird erst nach dem Klick,
+     ueber /api/blatt, mit dem alten Stand im Verlauf (Regel 7). */
+
+  var blattStand = null;          // {text, summe, fehler} - was auf der Platte steht
+  var blattFassung = 'blatt';     // 'blatt' | 'loesung'
+  var blattGezeigt = null;        // das Objekt in der Ansicht
+  var blattVorschlag = false;     // ist es ein Vorschlag (noch nicht geschrieben)?
+  var blattBisher = [];
+  var readmeText = '';
+
+  var BLATT_SEITE = '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
+    '<link rel="stylesheet" href="/kern/arbeitsblatt.css"></head><body><main id="blatt"></main></body></html>';
+
+  function kannBlatt() {
+    return !!(HOST.blatt && HOST.blattSchreiben && typeof BLATT !== 'undefined' && typeof BLATTKI !== 'undefined' &&
+              kannKi());
+  }
+
+  function blattOffen() { return !E('blattansicht').hidden; }
+
+  function blattLaden() {
+    var readme = HOST.readmeLesen ? HOST.readmeLesen().catch(function () { return ''; }) : Promise.resolve('');
+    return Promise.all([HOST.blatt(), readme]).then(function (x) {
+      blattStand = x[0] || { text: '', summe: '', fehler: '' };
+      readmeText = typeof x[1] === 'string' ? x[1] : '';
+      return blattStand;
+    });
+  }
+
+  /** Setzt obj in den Rahmen der Ansicht. Liefert den Befund der Loesungsfassung
+      (sie ist die vollere) - gezeigt wird die gewaehlte. */
+  function blattSetzen(obj) {
+    var f = E('bl-rahmen');
+    return new Promise(function (fertig) {
+      f.onload = function () {
+        f.onload = null;
+        var doc = f.contentDocument;
+        var w = doc && doc.getElementById('blatt');
+        if (!w) { fertig({ seiten: 0, ueberlauf: [], zuViel: [], fehler: ['Die Ansicht lässt sich nicht setzen.'] }); return; }
+        var befund = BLATT.rendern(w, obj, { loesung: true });
+        if (blattFassung !== 'loesung') {
+          var b2 = BLATT.rendern(w, obj, { loesung: false });
+          befund.ueberlauf = befund.ueberlauf.concat(b2.ueberlauf.filter(function (n) { return befund.ueberlauf.indexOf(n) < 0; }));
+          befund.seitenBlatt = b2.seiten;
+        }
+        var breite = f.clientWidth || 800;
+        doc.body.style.zoom = String(Math.min(1, Math.max(0.4, (breite - 24) / 820)));
+        fertig(befund);
+      };
+      f.srcdoc = BLATT_SEITE;
+    });
+  }
+
+  function befundText(b) {
+    var t = [];
+    if (b.fehler && b.fehler.length) t.push(b.fehler.join('; '));
+    t.push(b.seiten + (b.seiten === 1 ? ' Seite' : ' Seiten') + ' A4');
+    if (b.ueberlauf.length) t.push('läuft über: Aufgabe ' + b.ueberlauf.join(', ') + ' ist größer als eine Seite');
+    if (b.zuViel.length) t.push('Lösung passt nicht in die Zeilen: Aufgabe ' + b.zuViel.join(', '));
+    return t.join(' · ');
+  }
+
+  function blattZeigen(obj, vorschlag) {
+    blattGezeigt = obj;
+    blattVorschlag = !!(obj && vorschlag);
+    var fehler = !vorschlag && blattStand && blattStand.fehler;
+    E('bl-leer').hidden = !!obj || !!fehler;
+    E('bl-rahmen').hidden = !obj;
+    E('bl-vorschlagzeile').hidden = !blattVorschlag;
+    E('b-bl-veroeffentlichen').disabled = !(blattStand && blattStand.text && !blattStand.fehler);
+    E('bl-stand').textContent = fehler ? 'blatt.js lässt sich nicht lesen: ' + fehler : '';
+    if (!obj) return Promise.resolve(null);
+    return blattSetzen(obj).then(function (b) {
+      if (!fehler) E('bl-stand').textContent = (blattVorschlag ? 'Vorschlag · ' : '') + befundText(b);
+      return b;
+    });
+  }
+
+  function blattAuf() {
+    if (!kannBlatt()) return;
+    E('schaufenster').hidden = true;
+    E('blattansicht').hidden = false;
+    E('b-blatt').setAttribute('aria-expanded', 'true');
+    sendezeileSetzen();
+    return blattLaden().then(function () {
+      return blattZeigen(BLATTKI.lesen(blattStand.text), false);
+    }).catch(function (e) { melden('Das Arbeitsblatt lässt sich nicht laden: ' + e, 'schlecht'); });
+  }
+
+  function blattZu() {
+    E('blattansicht').hidden = true;
+    E('b-blatt').setAttribute('aria-expanded', 'false');
+    sendezeileSetzen();
+  }
+
+  function blattFassungSetzen(f) {
+    blattFassung = f;
+    E('b-bl-blatt').setAttribute('aria-pressed', String(f === 'blatt'));
+    E('b-bl-loesung').setAttribute('aria-pressed', String(f === 'loesung'));
+    if (blattGezeigt) {
+      var doc = E('bl-rahmen').contentDocument;
+      var w = doc && doc.getElementById('blatt');
+      if (w) BLATT.rendern(w, blattGezeigt, { loesung: f === 'loesung' });
+    }
+  }
+
+  function blattAnfrage(text) {
+    return BLATTKI.anfrageBauen({
+      quelltext: quelltext, readme: readmeText, wunsch: text,
+      blatt: blattStand ? blattStand.text : '',
+      lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
+      quellen: praesentieren ? [] : quellen,
+      vortrag: projektName || '', bisher: blattBisher
+    });
+  }
+
+  function blattSenden(text) {
+    var hindernis = kiHindernis();
+    chatSagen('ich', 'Arbeitsblatt · ' + text);
+    E('chateingabe').value = '';
+    if (hindernis) { chatSagen('es', hindernis); sendezeileSetzen(); return; }
+    var anfrage;
+    try { anfrage = blattAnfrage(text); }
+    catch (e) { chatSagen('es', String(e.message || e)); return; }
+    sendezeileAus(anfrage, true);
+    // Gegen diesen Stand wird geschrieben - aendert sich blatt.js inzwischen, sagt der Dienst 409
+    var stand = { text: blattStand ? blattStand.text : '', summe: blattStand ? blattStand.summe : '' };
+    var warte = chatSagen('es', kiStand.modell + ' denkt nach … (Arbeitsblatt, ' + zahl(anfrage.zeichen) + ' Zeichen gesendet)');
+    warte.classList.add('wartet');
+    eingabeMerken(text);
+    laeuftSetzen(true);
+    kiWegSetzen();
+    modellFragen(anfrage, warte)
+      .then(function (r) {
+        warte.remove();
+        if (!r.ok) {
+          var f = chatSagen('es', r.fehler || 'Unbekannter Fehler.');
+          f.classList.add('fehler');
+          kiFehlerFolgen(r);
+          if (r.gelesen && r.gelesen.length) f.appendChild(leselisteKarte(r.gelesen));
+          return;
+        }
+        var g = BLATTKI.antwortPruefen(r.antwort, { blatt: stand.text, gelesen: r.gelesen || [] });
+        blattBisher.push({ wunsch: text, antwort: g.antwort || '',
+                           ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler : g.aendert ? 'vorgeschlagen' : 'nichts geändert' });
+        if (blattBisher.length > 6) blattBisher.shift();
+        blattKarte(g, r, stand);
+      })
+      .catch(function (e) {
+        warte.remove();
+        chatSagen('es', 'Das Gehäuse antwortet nicht: ' + e).classList.add('fehler');
+      })
+      .then(function () {
+        laeuftSetzen(false);
+        kiWegSetzen();
+        sendezeileSetzen();
+      });
+  }
+
+  function blattKarte(g, r, stand) {
+    var k = el('div', 'nachricht karte-ki karte-blatt');
+    k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? 'Vorschlag für das Arbeitsblatt' : 'Neues Arbeitsblatt')
+                                                       : 'Slidewright'));
+    if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
+    if (g.antwort) k.appendChild(el('div', 'text', g.antwort));
+    E('chatverlauf').appendChild(k);
+    E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
+    protokoll('karte', { ergebnis: g.fehler ? 'abgelehnt' : g.aendert ? 'vorschlag' : 'nichts', aenderung: 'blatt' });
+    if (g.fehler) { k.appendChild(el('div', 'befund schlecht', 'Nicht übernommen, weil: ' + g.fehler)); return; }
+    if (!g.aendert) return;
+    var befund = k.appendChild(el('div', 'befund', 'Wird gesetzt …'));
+    var liste = k.appendChild(el('pre', 'kidiff'));
+    g.aufgaben.forEach(function (z) {
+      liste.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '',
+                           (z.art === '~' ? '~ ' : z.art + ' ') + z.text + (z.art === '~' ? '   (geändert)' : '')));
+    });
+    g.hinweise.forEach(function (h) { k.appendChild(el('div', 'befund warn', h)); });
+    var mehr = k.appendChild(el('details', 'bildbox'));
+    mehr.appendChild(el('summary', '', 'blatt.js Zeile für Zeile'));
+    var diff = mehr.appendChild(el('pre', 'kidiff'));
+    g.diff.forEach(function (z, i) {
+      var nah = g.diff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
+      if (z.art === ' ' && !nah) return;
+      diff.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '', z.art + ' ' + z.text));
+    });
+    var knoepfe = k.appendChild(el('div', 'knoepfe'));
+    var ansehen = knoepfe.appendChild(el('button', '', 'Ansehen'));
+    var ja = knoepfe.appendChild(el('button', 'speichern', 'Übernehmen'));
+    var nein = knoepfe.appendChild(el('button', '', 'Verwerfen'));
+    ja.disabled = true;
+    var erledigt = function (text, art) {
+      knoepfe.innerHTML = '';
+      knoepfe.appendChild(el('span', 'erledigt ' + (art || ''), text));
+    };
+    var zeigen = function () {
+      if (!blattOffen()) {
+        E('schaufenster').hidden = true;
+        E('blattansicht').hidden = false;
+        E('b-blatt').setAttribute('aria-expanded', 'true');
+      }
+      return blattZeigen(g.obj, true);
+    };
+    // Erst setzen und messen, dann darf uebernommen werden
+    zeigen().then(function (b) {
+      if (!b) return;
+      befund.textContent = befundText(b);
+      var schlimm = (b.fehler && b.fehler.length) || b.ueberlauf.length;
+      befund.className = 'befund ' + (schlimm ? 'schlecht' : b.zuViel.length ? 'warn' : 'gut');
+      ja.disabled = !!schlimm;
+      if (schlimm) ja.title = 'Erst, wenn das Blatt auf seine Seiten passt.';
+    });
+    ansehen.addEventListener('click', zeigen);
+    nein.addEventListener('click', function () {
+      protokoll('karte', { ergebnis: 'verworfen', aenderung: 'blatt' });
+      erledigt('Verworfen.');
+      if (blattVorschlag && blattGezeigt === g.obj) blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
+    });
+    ja.addEventListener('click', function () {
+      if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+      ja.disabled = true;
+      HOST.blattSchreiben(g.neuText, stand.summe).then(function (d) {
+        protokoll('karte', { ergebnis: 'uebernommen', aenderung: 'blatt' });
+        erledigt(d.html_angelegt ? 'Übernommen — blatt.js und blatt.html liegen im Vortragsordner.' : 'Übernommen.', 'gut');
+        return blattLaden().then(function () { return blattZeigen(BLATTKI.lesen(blattStand.text), false); });
+      }).catch(function (e) {
+        ja.disabled = false;
+        melden('Nicht geschrieben: ' + String(e.message || e).replace(/^Error: /, ''), 'schlecht');
+      });
+    });
+  }
+
+  function blattVeroeffentlichen() {
+    var knopf = E('b-bl-veroeffentlichen');
+    knopf.disabled = true;
+    HOST.veroeffentlichen(false, true).then(function (r) {
+      if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+      meldenMitKnopf((r.namen || [r.name]).join(' und ') + ' neben der index.html · drucken mit Strg+P' +
+                     (r.warnung ? ' · ⚠ ' + r.warnung : ''), 'warn',
+                     'Im Explorer zeigen', function () {
+                       HOST.veroeffentlichen(true, true).then(function (z) {
+                         if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
+                       });
+                     });
+    }).catch(function (e) {
+      melden('Nicht veröffentlicht: ' + e, 'schlecht');
+    }).then(function () { knopf.disabled = false; });
+  }
+
+  E('b-blatt').addEventListener('click', function () { if (blattOffen()) blattZu(); else blattAuf(); });
+  E('b-bl-zu').addEventListener('click', blattZu);
+  E('b-bl-blatt').addEventListener('click', function () { blattFassungSetzen('blatt'); });
+  E('b-bl-loesung').addEventListener('click', function () { blattFassungSetzen('loesung'); });
+  E('b-bl-veroeffentlichen').addEventListener('click', blattVeroeffentlichen);
+  E('b-bl-jetzt').addEventListener('click', function () {
+    blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
+  });
+  E('b-bl-erzeugen').addEventListener('click', function () {
+    E('chateingabe').value = 'Erzeuge ein Arbeitsblatt zu diesem Vortrag: 3 bis 5 Aufgaben, etwa 40 Minuten, ' +
+      'gemischte Aufgabentypen, mit Lösung.';
+    E('chateingabe').dispatchEvent(new Event('input'));
+    // Nicht selbst senden: Die Sendezeile zeigt erst, was mitgeht (Regel 6)
+    E('chateingabe').focus();
+  });
+  E('blattansicht').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.stopPropagation(); blattZu(); }
+  });
+
+  /* ------------------------------------------------------- Praesentieren */
+
+  /* Vortragen aus der Werkstatt (Nutzer, 29. November 2026): die Buehne
+     allein, Vollbild. Strg+K holt unten den Chat herauf - fuer eine
+     Kleinigkeit waehrend des Vortrags, gefragt wird nur auf Grundlage der
+     Praesentation (kein Lesen im Projekt, keine Quellen). Der Weg bleibt
+     derselbe wie sonst: Probelauf, Diff, Klick, Schnappschuss (Regel 7).
+     Esc schliesst erst den Chat, dann die Praesentation; F5 schaltet. */
+
+  var praesentieren = false;
+
+  function vollbild(an) {
+    try {
+      if (an && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(function () { /* dann eben im Fenster */ });
+      } else if (!an && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () { /* schon draussen */ });
+      }
+    } catch (e) { /* aeltere Huelle ohne Vollbild */ }
+  }
+
+  function praesChat(an) {
+    document.body.classList.toggle('praeschat', !!an);
+    if (an) {
+      untenAufklappen();
+      E('chateingabe').focus();
+    } else if (document.activeElement && E('unten').contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    sendezeileSetzen();
+  }
+
+  function praesentierenSetzen(an) {
+    an = !!an;
+    if (an === praesentieren) return;
+    if (an && document.body.classList.contains('ohneprojekt')) return;
+    praesentieren = an;
+    document.body.classList.toggle('praesentieren', an);
+    if (an) {
+      if (gewaehlt) auswahlLoesen();
+      if (wahlAn) E('b-wahl').click();
+      zettelfeldSetzen(false);
+      E('schaufenster').hidden = true;
+      blattZu();
+    }
+    praesChat(false);
+    anVorschau({ sw: 'tasten', an: an });
+    anHuelle({ art: 'praesentieren', an: an });
+    if (!EINGEBETTET) vollbild(an);
+    E('b-praesentieren').setAttribute('aria-pressed', String(an));
+    einpassen();
+    setTimeout(einpassen, 60);
+    if (!an) melden('Präsentation beendet', 'gut');
+  }
+
+  /** F5, Esc, Strg+K - aus der Werkstatt oder als Bitte aus der Vorschau. */
+  function praesTaste(taste, vorschauHatteOffen) {
+    if (taste === 'F5') praesentierenSetzen(!praesentieren);
+    else if (taste === 'strg+k' && praesentieren) praesChat(!document.body.classList.contains('praeschat'));
+    else if (taste === 'Escape' && praesentieren && !vorschauHatteOffen) {
+      if (document.body.classList.contains('praeschat')) praesChat(false);
+      else praesentierenSetzen(false);
+    }
+  }
+
+  // Esc im Vollbild nimmt der Browser selbst - dann endet auch die Praesentation
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && praesentieren && !EINGEBETTET) praesentierenSetzen(false);
+  });
+
+  E('b-praesentieren').addEventListener('click', function () { praesentierenSetzen(!praesentieren); });
+
+  document.addEventListener('keydown', function (e) {
+    var strgK = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k';
+    if (e.key === 'F5' && !e.ctrlKey && !e.shiftKey) {
+      // Sonst laedt F5 die Werkstatt neu
+      e.preventDefault();
+      praesTaste('F5');
+      return;
+    }
+    if (!praesentieren) return;
+    if (strgK || e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      praesTaste(strgK ? 'strg+k' : 'Escape');
+      return;
+    }
+    if (e.target.matches('input, textarea, select')) return;
+    // Wie im Vortrag: Leertaste und Bild ab/auf blaettern auch
+    if (e.key === ' ' || e.key === 'PageDown' || e.key === 'Enter') { e.preventDefault(); anVorschau({ sw: 'weiter' }); }
+    if (e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); anVorschau({ sw: 'zurueck' }); }
+  }, true);
+
   document.addEventListener('keydown', function (e) {
     // Wie in VS Code: Strg+B links, Strg+Alt+B rechts. Auch aus einem
     // Eingabefeld heraus - fett gibt es dort ohnehin nicht.
@@ -3306,6 +3722,7 @@
       return;
     }
     if (e.target.matches('input, textarea')) return;
+    if (praesentieren && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     if (e.key === 'Escape' && gewaehlt) { auswahlLoesen(); return; }
     if (e.key === 'ArrowRight') anVorschau({ sw: 'weiter' });
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
@@ -4641,7 +5058,7 @@
         // Ein Projekt ist offen - auch auf seiner Startseite ohne Vortrag
         projekt: kannProjekte(), vortrag: kannProjekte() && !!(projektStand && projektStand.offen),
         schliessen: kannProjekte() && !!(projektStand && projektStand.offen),
-        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'),
+        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'), praesentieren: da('b-praesentieren'), arbeitsblatt: da('b-blatt'),
         bauteile: da('b-bauteile'), einstellungen: da('b-einstellungen'),
         neuladen: !document.body.classList.contains('ohneprojekt')
       }
@@ -4657,6 +5074,9 @@
     else if (was === 'vortrag-neu') vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
     else if (was === 'ordner-neu') ordnerfeld(true);
     else if (was === 'veroeffentlichen') klick('b-export');
+    else if (was === 'praesentieren') praesentierenSetzen(true);
+    else if (was === 'arbeitsblatt') klick('b-blatt');
+    else if (was === 'praesentieren-aus') praesentierenSetzen(false);
     else if (was === 'verlauf') klick('b-verlauf');
     else if (was === 'neu-laden') klick('b-neu');
     else if (was === 'bauteile') klick('b-bauteile');
@@ -4713,6 +5133,7 @@
   kiLaden();
   // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)
   E('b-export').hidden = !HOST.exportieren;
+  E('b-blatt').hidden = !kannBlatt();
   chatLeer();
   chatLaden();
   bauFortsetzenAnbieten();

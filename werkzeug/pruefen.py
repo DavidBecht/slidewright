@@ -41,6 +41,7 @@ PRUEFUNGEN = [
     ("test.html + fern.html", "werkstatt/test/pruefe.py"),
     ("bauteile", "werkstatt/test/pruefe_bauteile.py"),
     ("export", "werkstatt/test/pruefe_export.py"),
+    ("blatt", "werkstatt/test/pruefe_blatt.py"),
     ("auswahl", "werkstatt/test/pruefe_auswahl.py"),
     ("leiste", "werkstatt/test/pruefe_leiste.py"),
     ("projekte_oberflaeche", "werkstatt/test/pruefe_projekte_oberflaeche.py"),
