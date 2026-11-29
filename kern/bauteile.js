@@ -14,7 +14,8 @@
    Jedes Bauteil liefert HTML-Text, vergibt keine einzige id (mehrere auf
    einer Seite stoeren sich nicht), zaehlt seine Schritte selbst (eigene
    data-ab-Marken) und stellt jeden Schritt aus dem Nichts her - so stimmt
-   auch das PDF. Kein Zufall, kein Netz.
+   auch das PDF. Kein Netz, kein Zufall - ausser aus einer festen Saat
+   (qlernen): derselbe Stand auf jedem Rechner, auch im PDF.
 
    Falsche Optionen werfen nicht: Das Bauteil zeichnet an seiner Stelle
    einen Befund und meldet ihn (mit ?pruefen als prueffehler) - eine weisse
@@ -102,6 +103,7 @@ window.BAUTEIL = (function () {
     '.bt-kl-warn { color: var(--warn); font-weight: 600; } .bt-kl-leise { color: var(--leise); }',
     '.bt-kl-schlecht { color: var(--schlecht); font-weight: 600; }',
     '.bt-kl-fest-text { font-family: var(--fest); }',
+    '.bauteil svg.bt-kurve { width: 260px; height: 72px; flex: none; }',
     '@media print { .bt-bedienung { visibility: hidden; } }'
   ].join('\n');
 
@@ -2471,6 +2473,34 @@ window.BAUTEIL = (function () {
     return { z: z, x0: Math.round((1000 - b) / 2), y0: 4, hoehe: h + 8 };
   }
 
+  /** Karte und Felder einer Gitterwelt (auch fuer qlernen). */
+  function gwKartePruefen(o) {
+    var f = [];
+    var C = o.karte[0].length;
+    var starts = 0, benutzt = Object.create(null), def = Object.create(null);
+    o.felder.forEach(function (x) {
+      if (def[x.zeichen]) f.push('Feld „' + x.zeichen + '“ steht doppelt in felder');
+      def[x.zeichen] = true;
+      if (!isFinite(x.belohnung)) f.push('Feld „' + x.zeichen + '“: belohnung ist keine endliche Zahl');
+    });
+    o.karte.forEach(function (zeile, r) {
+      if (zeile.length !== C) f.push('Zeile ' + (r + 1) + ' hat ' + zeile.length + ' Zeichen, Zeile 1 hat ' + C);
+      Array.from(zeile).forEach(function (ch) {
+        if (ch === 'S') starts++;
+        else if (ch !== '.' && ch !== '#') {
+          benutzt[ch] = true;
+          if (!def[ch]) f.push('„' + ch + '“ steht in der Karte, aber nicht in felder');
+        }
+      });
+    });
+    if (starts !== 1) f.push('die Karte braucht genau ein S (Start), hat ' + starts);
+    Object.keys(def).forEach(function (ch) {
+      if (!benutzt[ch]) f.push('Feld „' + ch + '“ kommt in der Karte nicht vor');
+    });
+    if (!isFinite(o.schrittkosten) || !isFinite(o.gamma)) f.push('schrittkosten und gamma müssen endliche Zahlen sein');
+    return f;
+  }
+
   function gitterweltZeichnen(o) {
     var M = gwModell(o), m = gwMasse(M), z = m.z;
     var t = ['<svg viewBox="0 0 1000 ' + m.hoehe + '" role="img" aria-label="' +
@@ -2722,29 +2752,7 @@ window.BAUTEIL = (function () {
       }
     },
     pruefe: function (o) {
-      var f = [];
-      var C = o.karte[0].length;
-      var starts = 0, benutzt = Object.create(null), def = Object.create(null);
-      o.felder.forEach(function (x) {
-        if (def[x.zeichen]) f.push('Feld „' + x.zeichen + '“ steht doppelt in felder');
-        def[x.zeichen] = true;
-        if (!isFinite(x.belohnung)) f.push('Feld „' + x.zeichen + '“: belohnung ist keine endliche Zahl');
-      });
-      o.karte.forEach(function (zeile, r) {
-        if (zeile.length !== C) f.push('Zeile ' + (r + 1) + ' hat ' + zeile.length + ' Zeichen, Zeile 1 hat ' + C);
-        Array.from(zeile).forEach(function (ch) {
-          if (ch === 'S') starts++;
-          else if (ch !== '.' && ch !== '#') {
-            benutzt[ch] = true;
-            if (!def[ch]) f.push('„' + ch + '“ steht in der Karte, aber nicht in felder');
-          }
-        });
-      });
-      if (starts !== 1) f.push('die Karte braucht genau ein S (Start), hat ' + starts);
-      Object.keys(def).forEach(function (ch) {
-        if (!benutzt[ch]) f.push('Feld „' + ch + '“ kommt in der Karte nicht vor');
-      });
-      if (!isFinite(o.schrittkosten) || !isFinite(o.gamma)) f.push('schrittkosten und gamma müssen endliche Zahlen sein');
+      var f = gwKartePruefen(o);
       if (f.length) return f;
       var M = gwModell(o);
       (o.belege || []).forEach(function (b, i) {
@@ -3242,6 +3250,947 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:netz */
+
+  /* ============================================================= qlernen */
+  /* bauteil:qlernen */
+
+  /* Q-Learning in derselben Gitterwelt (Nutzer, 29. November 2026, aus der
+     Spielwiese und dem Explorationslabor des RL-Vortrags). Der Agent kennt
+     die Karte nicht, er probiert: ε-gierig, mit Lernrate α. Der Zufall kommt
+     aus einem Generator mit fester Saat - jeder Stand ist eine Funktion von
+     n und der Bedienung, gedruckt und beim Zurueckblaettern derselbe. */
+
+  /** mulberry32: klein, schnell, auf jedem Browser gleich. */
+  function qlZufall(saat) {
+    var a = saat >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var QL_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var QL_EPISODEN_MAX = 2000;
+
+  /** Q nach e Episoden, von null an: Q[r][c][a], besuche[r][c],
+      verlauf (je Episode Return, Schritte, Endfeld) und der Weg der letzten. */
+  function qlTraining(o, alpha, eps, e) {
+    var schluessel = alpha + '|' + eps + '|' + e;
+    var ablage = QL_CACHE && QL_CACHE.get(o);
+    if (!ablage || Object.keys(ablage).length > 300) {
+      ablage = Object.create(null);
+      if (QL_CACHE) QL_CACHE.set(o, ablage);
+    }
+    if (ablage[schluessel]) return ablage[schluessel];
+    var M = gwModell(o);
+    var zufall = qlZufall(o.saat);
+    var Q = [], besuche = [];
+    for (var r = 0; r < M.R; r++) {
+      Q.push([]);
+      besuche.push([]);
+      for (var c = 0; c < M.C; c++) { Q[r].push([0, 0, 0, 0]); besuche[r].push(0); }
+    }
+    var verlauf = [], letzte = [];
+    for (var ep = 0; ep < e; ep++) {
+      var pr = M.start[0], pc = M.start[1], lohn = 0, schritte = 0, ziel = null;
+      var weg = [[pr, pc]];
+      besuche[pr][pc]++;
+      while (schritte < o.maxSchritte) {
+        var q = Q[pr][pc], a;
+        if (zufall() < eps) {
+          a = Math.floor(zufall() * 4);
+        } else {
+          var max = Math.max(q[0], q[1], q[2], q[3]), beste = [];
+          for (var x = 0; x < 4; x++) if (q[x] === max) beste.push(x);
+          a = beste[Math.floor(zufall() * beste.length)];
+        }
+        var s = gwSchritt(M, o, pr, pc, a);
+        var dahinter = s.ende ? 0 : Math.max.apply(null, Q[s.r][s.c]);
+        q[a] += alpha * (s.lohn + o.gamma * dahinter - q[a]);
+        lohn += s.lohn;
+        schritte++;
+        pr = s.r;
+        pc = s.c;
+        besuche[pr][pc]++;
+        if (ep === e - 1) weg.push([pr, pc]);
+        if (s.ende) { ziel = M.z[pr][pc].zeichen; break; }
+      }
+      verlauf.push({ lohn: lohn, schritte: schritte, ziel: ziel });
+      if (ep === e - 1) letzte = weg;
+    }
+    var aus = { Q: Q, besuche: besuche, verlauf: verlauf, letzte: letzte };
+    ablage[schluessel] = aus;
+    return aus;
+  }
+
+  /** Die gierigen Schritte eines Felds - leer, solange alle vier gleich sind. */
+  function qlBeste(q) {
+    var max = Math.max(q[0], q[1], q[2], q[3]);
+    if (q[0] === q[1] && q[1] === q[2] && q[2] === q[3]) return [];
+    var aus = [];
+    for (var a = 0; a < 4; a++) if (Math.abs(q[a] - max) <= 1e-9 * Math.max(1, Math.abs(max))) aus.push(a);
+    return aus;
+  }
+
+  /** Was der Agent jetzt taete: vom Start immer der erste beste Schritt. */
+  function qlWeg(M, o, Q) {
+    var r = M.start[0], c = M.start[1];
+    var felder = [[r, c]], gesehen = Object.create(null);
+    gesehen[r + ',' + c] = true;
+    for (var i = 0; i < M.R * M.C; i++) {
+      var b = qlBeste(Q[r][c]);
+      if (!b.length) return { felder: felder, ende: null, offen: true };
+      var s = gwSchritt(M, o, r, c, b[0]);
+      felder.push([s.r, s.c]);
+      if (s.ende) return { felder: felder, ende: M.z[s.r][s.c] };
+      if (gesehen[s.r + ',' + s.c]) return { felder: felder, ende: null, kreis: true };
+      gesehen[s.r + ',' + s.c] = true;
+      r = s.r;
+      c = s.c;
+    }
+    return { felder: felder, ende: null, kreis: true };
+  }
+
+  function qlMasse(M) {
+    var z = Math.floor(Math.min(80, 290 / M.R, 600 / M.C));
+    var b = z * M.C, h = z * M.R;
+    return { z: z, x0: Math.max(0, Math.round((620 - b) / 2)), y0: 4, hoehe: Math.max(h + 8, 200) };
+  }
+
+  /** Eine kleine Kurve: Werte je Episode, bei vielen gemittelt. */
+  function kurvePunkte(werte, x0, y0, b, h) {
+    if (!werte.length) return { punkte: '', min: 0, max: 0 };
+    var stuecke = Math.min(werte.length, 120), mittel = [];
+    for (var k = 0; k < stuecke; k++) {
+      var von = Math.floor(k * werte.length / stuecke), bis = Math.floor((k + 1) * werte.length / stuecke);
+      var s = 0;
+      for (var i = von; i < bis; i++) s += werte[i];
+      mittel.push(s / Math.max(1, bis - von));
+    }
+    var min = Math.min.apply(null, mittel), max = Math.max.apply(null, mittel);
+    var spanne = max - min || 1;
+    var punkte = mittel.map(function (v, k) {
+      var x = x0 + (mittel.length === 1 ? b : k * b / (mittel.length - 1));
+      return r1(x) + ',' + r1(y0 + h - (v - min) / spanne * h);
+    }).join(' ');
+    return { punkte: punkte, min: min, max: max };
+  }
+
+  function qlernenZeichnen(o) {
+    var M = gwModell(o), m = qlMasse(M), z = m.z;
+    var t = ['<svg viewBox="0 0 1000 ' + m.hoehe + '" role="img" aria-label="' +
+             esc('Q-Learning in einer Gitterwelt mit ' + M.R + ' mal ' + M.C + ' Feldern') + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        var f = M.z[r][c], x = m.x0 + c * z, y = m.y0 + r * z;
+        var klickbar = o.bedienung && f.art !== 'wand';
+        t.push('<g data-bt-teil="f' + r + '_' + c + '"' + (klickbar ? ' tabindex="0" role="button" aria-label="' +
+               esc('Zeile ' + (r + 1) + ', Spalte ' + (c + 1) + (f.art === 'sonder' ? ', ' + gwFeldName(f.f) : '')) + '"' : '') + '>');
+        t.push('<rect x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (z - 2) + '" height="' + (z - 2) +
+               '" rx="6" stroke-width="1.5" data-bt-kasten="1"/>');
+        if (f.art === 'sonder') {
+          t.push('<text x="' + (x + z / 2) + '" y="' + (y + z * 0.45) + '" text-anchor="middle" font-size="' +
+                 Math.round(z * 0.2) + '" font-weight="700" fill="' + farbe(f.f.belohnung >= 0 ? 'gut' : 'schlecht') + '">' +
+                 esc(gwFeldName(f.f)) + '</text>' +
+                 '<text x="' + (x + z / 2) + '" y="' + (y + z * 0.75) + '" text-anchor="middle" font-size="' +
+                 Math.round(z * 0.2) + '" font-family="var(--fest)" fill="' + farbe(f.f.belohnung >= 0 ? 'gut' : 'schlecht') + '">' +
+                 (f.f.belohnung > 0 ? '+' : '') + esc(zahlText(f.f.belohnung)) + '</text>');
+        }
+        if (f.art === 'start') {
+          t.push('<text x="' + (x + 5) + '" y="' + (y + Math.max(13, Math.round(z * 0.22))) + '" font-size="' +
+                 Math.max(11, Math.round(z * 0.16)) + '" font-weight="700" fill="' + farbe('primaer') + '">Start</text>');
+        }
+        if (gwAktiv(M, r, c)) {
+          t.push('<text x="' + (x + z / 2) + '" y="' + (y + z * 0.62) + '" text-anchor="middle" font-size="' +
+                 Math.round(z * 0.22) + '" font-family="var(--fest)" data-bt-wert="1"></text>' +
+                 '<text x="' + (x + z - 5) + '" y="' + (y + Math.round(z * 0.24)) + '" text-anchor="end" font-size="' +
+                 Math.round(z * 0.22) + '" font-weight="700" fill="' + farbe('primaer') + '" data-bt-pfeil="1"></text>');
+        }
+        t.push('</g>');
+      }
+    }
+    // Rechts die Lernkurve: Return je Episode
+    var kh = m.hoehe - 70;
+    t.push('<text x="660" y="22" font-size="15" font-weight="600" fill="' + farbe('tinte') + '">Return je Episode</text>' +
+           '<line x1="660" y1="34" x2="660" y2="' + (34 + kh) + '" stroke="' + farbe('linie') + '" stroke-width="1.5"/>' +
+           '<line x1="660" y1="' + (34 + kh) + '" x2="990" y2="' + (34 + kh) + '" stroke="' + farbe('linie') + '" stroke-width="1.5"/>' +
+           '<polyline fill="none" stroke="' + farbe('primaer') + '" stroke-width="2.5" data-bt-teil="kurve" points=""/>' +
+           '<text x="656" y="42" text-anchor="end" font-size="12" font-family="var(--fest)" fill="' + farbe('leise') +
+           '" data-bt-teil="kmax"></text>' +
+           '<text x="656" y="' + (34 + kh) + '" text-anchor="end" font-size="12" font-family="var(--fest)" fill="' +
+           farbe('leise') + '" data-bt-teil="kmin"></text>' +
+           '<text x="990" y="' + (54 + kh) + '" text-anchor="end" font-size="13" font-family="var(--fest)" fill="' +
+           farbe('leise') + '" data-bt-teil="kepisoden"></text>');
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="werte"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function qlEpisoden(o, n, spiel) {
+    return Math.min(QL_EPISODEN_MAX, (n > 0 ? o.zeigen[Math.min(n, o.zeigen.length) - 1] : 0) + spiel.plus);
+  }
+
+  function qlernenStand(w, o, n, spiel) {
+    var M = gwModell(o), m = qlMasse(M);
+    var e = qlEpisoden(o, n, spiel);
+    var T = qlTraining(o, spiel.alpha, spiel.eps, e);
+    var gross = 0;
+    for (var r0 = 0; r0 < M.R; r0++) {
+      for (var c0 = 0; c0 < M.C; c0++) gross = Math.max(gross, Math.abs(Math.max.apply(null, T.Q[r0][c0])));
+    }
+    var weg = e > 0 ? qlWeg(M, o, T.Q) : null;
+    var aufWeg = Object.create(null);
+    if (weg) weg.felder.forEach(function (p) { aufWeg[p[0] + '_' + p[1]] = true; });
+    var wahl = spiel.wahl && spiel.wahl[0] < M.R && spiel.wahl[1] < M.C ? spiel.wahl : null;
+
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        var g = teil(w, 'f' + r + '_' + c);
+        if (!g) continue;
+        var f = M.z[r][c], q = T.Q[r][c];
+        var bekannt = T.besuche[r][c] > 0 && gwAktiv(M, r, c);
+        var v = Math.max.apply(null, q);
+        var k = g.querySelector('[data-bt-kasten]');
+        var gewaehlt = wahl && wahl[0] === r && wahl[1] === c;
+        var fuell = farbe('karte'), deck = '1';
+        if (f.art === 'wand') fuell = farbe('tinte');
+        else if (f.art === 'sonder') fuell = farbe(f.f.belohnung >= 0 ? 'gutWeich' : 'schlechtWeich');
+        else if (bekannt && gross > 0 && v !== 0) {
+          fuell = farbe(v > 0 ? 'primaer' : 'schlecht');
+          deck = String(Math.round((0.08 + 0.42 * Math.abs(v) / gross) * 100) / 100);
+        }
+        k.setAttribute('fill', fuell);
+        k.setAttribute('fill-opacity', f.art === 'wand' ? '0.85' : deck);
+        var amWeg = aufWeg[r + '_' + c] && !gewaehlt;
+        k.setAttribute('stroke', gewaehlt || amWeg ? farbe('primaer') : farbe('linie'));
+        k.setAttribute('stroke-width', gewaehlt ? '4' : amWeg ? '2.5' : '1.5');
+        if (amWeg) k.setAttribute('stroke-dasharray', '6 4'); else k.removeAttribute('stroke-dasharray');
+        var wt = g.querySelector('[data-bt-wert]');
+        if (wt) {
+          wt.textContent = bekannt ? gwZahl(v) : '';
+          wt.setAttribute('fill', farbe('tinte'));
+        }
+        var pf = g.querySelector('[data-bt-pfeil]');
+        if (pf) pf.textContent = bekannt ? qlBeste(q).map(function (a) { return GW_PFEIL[a]; }).join('') : '';
+      }
+    }
+
+    var kh = m.hoehe - 70;
+    var K = kurvePunkte(T.verlauf.map(function (x) { return x.lohn; }), 666, 40, 320, kh - 12);
+    teil(w, 'kurve').setAttribute('points', K.punkte);
+    teil(w, 'kmax').textContent = e ? gwZahl(K.max) : '';
+    teil(w, 'kmin').textContent = e ? gwZahl(K.min) : '';
+    teil(w, 'kepisoden').textContent = e ? e + (e === 1 ? ' Episode' : ' Episoden') : '';
+    teil(w, 'werte').textContent = 'α = ' + gwZahl(spiel.alpha) + ' · ε = ' + gwZahl(spiel.eps) + ' · γ = ' + gwZahl(o.gamma);
+
+    var text = teil(w, 'text');
+    if (wahl && gwAktiv(M, wahl[0], wahl[1])) {
+      var qw = T.Q[wahl[0]][wahl[1]];
+      text.innerHTML = '<b>Zeile ' + (wahl[0] + 1) + ', Spalte ' + (wahl[1] + 1) + '</b> · ' +
+        qw.map(function (x, a) { return GW_PFEIL[a] + ' ' + gwZahl(x); }).join(' · ') + ' · ' +
+        T.besuche[wahl[0]][wahl[1]] + '-mal besucht<br>Jeder Besuch: Q ← Q + α · (Belohnung + γ · max Q dahinter − Q)';
+    } else if (wahl) {
+      var sf = M.z[wahl[0]][wahl[1]];
+      text.innerHTML = sf.art === 'sonder' ? '<b>' + esc(gwFeldName(sf.f)) + '</b>: ' + esc(zahlText(sf.f.belohnung)) +
+        (sf.f.ende !== false ? ', die Episode endet hier.' : '.') + ' ' + T.besuche[wahl[0]][wahl[1]] + '-mal erreicht.' : '';
+    } else if (!e) {
+      text.innerHTML = 'Der Agent kennt die Welt nicht: alle Q-Werte 0. Er probiert - mit ε = ' + gwZahl(spiel.eps) +
+        ' wählt er so oft zufällig, sonst den besten bekannten Schritt.';
+    } else {
+      var l = T.verlauf[T.verlauf.length - 1];
+      var wohin = weg && weg.ende ? 'zu „' + esc(gwFeldName(weg.ende.f)) + '“ in ' + (weg.felder.length - 1) + ' Schritten' :
+        weg && weg.kreis ? 'im Kreis - noch nicht gelernt' : 'noch nirgends hin - dort ist alles 0';
+      text.innerHTML = 'Nach ' + e + (e === 1 ? ' Episode' : ' Episoden') + '. Die letzte: ' + l.schritte + ' Schritte, Return ' +
+        gwZahl(l.lohn) + (l.ziel ? '' : ' (abgebrochen nach ' + o.maxSchritte + ')') + '.<br>Gierig vom Start: ' + wohin + '.';
+    }
+  }
+
+  function qlernenBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var M = gwModell(o);
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    for (var r = 0; r < M.R; r++) {
+      for (var c = 0; c < M.C; c++) {
+        (function (r, c) {
+          var g = teil(w, 'f' + r + '_' + c);
+          if (!g || M.z[r][c].art === 'wand') return;
+          var waehlen = function (ev) {
+            if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.stopPropagation();
+            ev.preventDefault();
+            spiel.wahl = spiel.wahl && spiel.wahl[0] === r && spiel.wahl[1] === c ? null : [r, c];
+            neu();
+          };
+          hoeren(g, 'click', waehlen);
+          hoeren(g, 'keydown', waehlen);
+        })(r, c);
+      }
+    }
+    box.innerHTML = '';
+    if (o.regler) {
+      [['alpha', 'α', 'Lernrate α'], ['eps', 'ε', 'Erkundung ε']].forEach(function (d) {
+        var l = document.createElement('label');
+        var nm = document.createElement('span');
+        nm.className = 'bt-bandtext';
+        nm.textContent = d[1];
+        var rg = document.createElement('input');
+        rg.type = 'range';
+        rg.min = '0';
+        rg.max = '1';
+        rg.step = '0.05';
+        rg.value = String(spiel[d[0]]);
+        rg.style.width = '150px';
+        rg.setAttribute('data-bt-teil', 'regler-' + d[0]);
+        rg.setAttribute('aria-label', d[2]);
+        l.appendChild(nm);
+        l.appendChild(rg);
+        box.appendChild(l);
+        hoeren(rg, 'input', function () {
+          spiel[d[0]] = Number(rg.value);
+          neu();
+        });
+      });
+    }
+    [1, 10, 100].forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '+' + k;
+      b.title = k === 1 ? 'eine Episode mehr' : k + ' Episoden mehr';
+      b.setAttribute('data-bt-teil', 'plus' + k);
+      hoeren(b, 'click', function (ev) {
+        ev.stopPropagation();
+        spiel.plus = Math.min(QL_EPISODEN_MAX, spiel.plus + k);
+        neu();
+      });
+      box.appendChild(b);
+    });
+    var z = document.createElement('button');
+    z.type = 'button';
+    z.textContent = '↺';
+    z.title = 'zurück zum Stand der Folie';
+    hoeren(z, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.alpha = o.alpha;
+      spiel.eps = o.epsilon;
+      spiel.plus = 0;
+      spiel.wahl = null;
+      var ra = teil(w, 'regler-alpha'), re = teil(w, 'regler-eps');
+      if (ra) ra.value = String(o.alpha);
+      if (re) re.value = String(o.epsilon);
+      neu();
+    });
+    box.appendChild(z);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  definiere('qlernen', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Q-Learning in einer Gitterwelt: Der Agent kennt die Karte nicht und lernt durch Ausprobieren - ' +
+        'ε-gierig, mit Lernrate α und Diskontfaktor γ. Gezeigt werden je Feld der beste Q-Wert und die gierigen ' +
+        'Schritte, der Weg, den der Agent jetzt nähme, und rechts die Lernkurve (Return je Episode). Der Zufall ' +
+        'kommt aus einer festen Saat: Jeder Stand ist auf jedem Rechner und im PDF derselbe.',
+      passt: 'Q-Learning, Exploration gegen Exploitation (ε), Lernrate, Episoden, Lernkurve, Unterschied zur ' +
+        'Wertiteration (dafür daneben BAUTEIL.gitterwelt mit derselben Karte).',
+      passtNicht: 'exakte Werte und die Bellman-Gleichung Schritt für Schritt (dafür BAUTEIL.gitterwelt); ' +
+        'Q-Werte als Zahl aus dem Material belegen - sie hängen am Zufall, belegen lässt sich nur, wohin der ' +
+        'gierige Weg führt; tiefe Netze (DQN); Gitter größer als 8 × 10.',
+      schritte: 'ein Klick je Eintrag in `zeigen` (Vorgabe [1, 10, 50, 200]): der Stand nach so vielen Episoden ' +
+        'insgesamt. Die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Feld an und sieht seine vier Q-Werte und ' +
+        'wie oft es besucht wurde; Knöpfe +1, +10, +100 Episoden; mit `regler` (Vorgabe an) Regler für α und ε - ' +
+        'dann wird mit denselben Episoden neu gelernt.'
+    },
+    optionen: {
+      required: ['karte', 'felder'],
+      properties: {
+        karte: DEF.gitterwelt.optionen.properties.karte,
+        felder: DEF.gitterwelt.optionen.properties.felder,
+        schrittkosten: DEF.gitterwelt.optionen.properties.schrittkosten,
+        gamma: DEF.gitterwelt.optionen.properties.gamma,
+        alpha: { type: 'number', minimum: 0, maximum: 1, 'default': 0.5, description: 'Lernrate' },
+        epsilon: { type: 'number', minimum: 0, maximum: 1, 'default': 0.2,
+          description: 'so oft wählt der Agent zufällig statt gierig' },
+        zeigen: { type: 'array', minItems: 1, maxItems: 8, 'default': [1, 10, 50, 200],
+          items: { type: 'integer', minimum: 1, maximum: QL_EPISODEN_MAX },
+          description: 'Episoden insgesamt nach jedem Klick, aufsteigend' },
+        saat: { type: 'integer', minimum: 1, maximum: 999999999, 'default': 1,
+          description: 'Saat des Zufalls - eine andere Zahl ist ein anderer Lauf' },
+        maxSchritte: { type: 'integer', minimum: 5, maximum: 500, 'default': 100,
+          description: 'eine Episode bricht nach so vielen Schritten ab' },
+        regler: { type: 'boolean', 'default': true, description: 'Regler für α und ε' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 6,
+          description: '{endetIn: "G", nachEpisoden?: 200}: der gierige Weg vom Start endet nach so vielen ' +
+            'Episoden (Vorgabe: der letzte Eintrag von zeigen) in diesem Feld',
+          items: { type: 'object', required: ['endetIn'], additionalProperties: false, properties: {
+            endetIn: { type: 'string', pattern: '^[A-RT-Za-z]$' },
+            nachEpisoden: { type: 'integer', minimum: 1, maximum: QL_EPISODEN_MAX }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = gwKartePruefen(o);
+      for (var i = 1; i < o.zeigen.length; i++) {
+        if (o.zeigen[i] <= o.zeigen[i - 1]) { f.push('zeigen muss aufsteigen: ' + o.zeigen.join(', ')); break; }
+      }
+      if (!isFinite(o.alpha) || !isFinite(o.epsilon)) f.push('alpha und epsilon müssen endliche Zahlen sein');
+      if (f.length) return f;
+      var M = gwModell(o);
+      (o.belege || []).forEach(function (b, k) {
+        var e = b.nachEpisoden || o.zeigen[o.zeigen.length - 1];
+        var w = qlWeg(M, o, qlTraining(o, o.alpha, o.epsilon, e).Q);
+        var ist = w.ende ? w.ende.zeichen : null;
+        if (ist !== b.endetIn) {
+          f.push('Beleg ' + (k + 1) + ': erwartet endet der gierige Weg nach ' + e + (e === 1 ? ' Episode' : ' Episoden') + ' in „' + b.endetIn +
+                 '“, gelernt ' + (ist ? 'in „' + ist + '“' : w.kreis ? 'nirgends (er läuft im Kreis)' : 'nirgends (noch alles 0)') +
+                 ' (Saat ' + o.saat + ')');
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.zeigen.length; },
+    zeichne: qlernenZeichnen,
+    spielNeu: function (o) { return { wahl: null, alpha: o.alpha, eps: o.epsilon, plus: 0 }; },
+    stand: qlernenStand,
+    bedienen: qlernenBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Lernen durch Ausprobieren\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.qlernen({',
+      '      karte: [',
+      '        \'S...\',',
+      '        \'.#.F\',',
+      '        \'...G\'',
+      '      ],',
+      '      felder: [',
+      '        { zeichen: \'G\', belohnung: 1, name: \'Ziel\' },',
+      '        { zeichen: \'F\', belohnung: -1, name: \'Falle\' }',
+      '      ],',
+      '      schrittkosten: -0.04,',
+      '      gamma: 0.9,',
+      '      alpha: 0.5,',
+      '      epsilon: 0.2,',
+      '      zeigen: [1, 10, 50, 200],',
+      '      belege: [{ endetIn: \'G\' }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Klick für Klick mehr Episoden: Erst irrt der Agent, dann kennt er den Weg zum Ziel. \' +',
+      '    \'ε auf 0 ziehen - dann erkundet er nicht mehr und bleibt beim ersten Weg, den er fand.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:qlernen */
+
+  /* ============================================================ backprop */
+  /* bauteil:backprop */
+
+  /* Backpropagation an einem kleinen Netz (Nutzer, 29. November 2026, aus
+     dem Netzlabor des RL-Vortrags): vorwaerts, Fehler, die δ Schicht fuer
+     Schicht rueckwaerts, die neuen Gewichte - und auf Wunsch viele Epochen
+     mit Lernkurve. Kein Zufall: Startgewichte kommen aus den Optionen oder
+     sind fest. Fehler ist ½ · Σ (ŷ − y)², gemittelt ueber die Daten. */
+
+  var BP_ABL = {
+    relu: function (z) { return z > 0 ? 1 : 0; },
+    sigmoid: function (z, a) { return a * (1 - a); },
+    tanh: function (z, a) { return 1 - a * a; },
+    linear: function () { return 1; }
+  };
+  var BP_EPOCHEN_MAX = 2000;
+
+  function bpZahl(x) {
+    var s = (Math.round(x * 1000) / 1000).toFixed(3);
+    if (s === '-0.000') s = '0.000';
+    return s.replace('.', ',').replace('-', '−');
+  }
+
+  function bpFehlerText(x) {
+    if (x === 0 || Math.abs(x) >= 0.001) return bpZahl(x);
+    return x.toPrecision(2).replace('.', ',');
+  }
+
+  function bpAkt(o, l) { return l === o.schichten.length - 2 ? o.ausgabeAktivierung : o.aktivierung; }
+
+  function bpAnfang(o) {
+    var W = nzGewichte(o);
+    var B = o.schichten.slice(1).map(function (n, l) {
+      var aus = [];
+      for (var j = 0; j < n; j++) aus.push(nzBias(o, l, j));
+      return aus;
+    });
+    return { W: W, B: B };
+  }
+
+  /** Vorwaerts mit gegebenen Gewichten: a[l], z[l] je Schicht. */
+  function bpVor(o, P, x) {
+    var L = o.schichten.length, a = [x.slice()], z = [null];
+    for (var l = 0; l < L - 1; l++) {
+      var f = NZ_AKT[bpAkt(o, l)].f, zl = [], al = [];
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        var s = P.B[l][j];
+        for (var i = 0; i < o.schichten[l]; i++) s += P.W[l][j][i] * a[l][i];
+        zl.push(s);
+        al.push(f(s));
+      }
+      z.push(zl);
+      a.push(al);
+    }
+    return { a: a, z: z };
+  }
+
+  function bpFehler(aus, y) {
+    var s = 0;
+    aus.forEach(function (v, k) { s += (v - y[k]) * (v - y[k]); });
+    return s / 2;
+  }
+
+  /** Die δ jeder Schicht (Index wie a), von der Ausgabe rueckwaerts. */
+  function bpRueck(o, P, R, y) {
+    var L = o.schichten.length, d = [];
+    for (var l = L - 1; l >= 1; l--) {
+      var abl = BP_ABL[bpAkt(o, l - 1)], dl = [];
+      for (var j = 0; j < o.schichten[l]; j++) {
+        var g;
+        if (l === L - 1) g = R.a[l][j] - y[j];
+        else {
+          g = 0;
+          for (var k = 0; k < o.schichten[l + 1]; k++) g += P.W[l][k][j] * d[l + 1][k];
+        }
+        dl.push(g * abl(R.z[l][j], R.a[l][j]));
+      }
+      d[l] = dl;
+    }
+    return d;
+  }
+
+  /** Ein Schritt des Gradientenabstiegs auf einem Paar - neue Gewichte, die alten bleiben. */
+  function bpSchritt(o, P, x, y, eta) {
+    var R = bpVor(o, P, x), d = bpRueck(o, P, R, y);
+    var W = P.W.map(function (lage, l) {
+      return lage.map(function (zeile, j) {
+        return zeile.map(function (w, i) { return w - eta * d[l + 1][j] * R.a[l][i]; });
+      });
+    });
+    var B = P.B.map(function (b, l) { return b.map(function (v, j) { return v - eta * d[l + 1][j]; }); });
+    return { W: W, B: B, R: R, d: d };
+  }
+
+  function bpMittel(o, P) {
+    var s = 0;
+    o.daten.forEach(function (p) { s += bpFehler(bpVor(o, P, p.eingabe).a[o.schichten.length - 1], p.ziel); });
+    return s / o.daten.length;
+  }
+
+  var BP_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  /** e Epochen, je Epoche jedes Paar einmal der Reihe nach: Gewichte und
+      der Fehler vor der ersten und nach jeder Epoche. */
+  function bpTraining(o, eta, e) {
+    var schluessel = eta + '|' + e;
+    var ablage = BP_CACHE && BP_CACHE.get(o);
+    if (!ablage || Object.keys(ablage).length > 300) {
+      ablage = Object.create(null);
+      if (BP_CACHE) BP_CACHE.set(o, ablage);
+    }
+    if (ablage[schluessel]) return ablage[schluessel];
+    var P = bpAnfang(o), verlauf = [bpMittel(o, P)];
+    for (var ep = 0; ep < e; ep++) {
+      o.daten.forEach(function (p) { P = bpSchritt(o, P, p.eingabe, p.ziel, eta); });
+      verlauf.push(bpMittel(o, P));
+    }
+    var aus = { P: { W: P.W, B: P.B }, verlauf: verlauf };
+    ablage[schluessel] = aus;
+    return aus;
+  }
+
+  function backpropZeichnen(o) {
+    var P = nzLagen(o), L = o.schichten.length;
+    var t = ['<svg viewBox="0 0 1000 320" role="img" aria-label="' +
+             esc('Backpropagation an einem Netz ' + o.schichten.join('-')) + '"' + (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    for (var l = 0; l < L - 1; l++) {
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        for (var i = 0; i < o.schichten[l]; i++) {
+          t.push('<line x1="' + r1(P.xs[l]) + '" y1="' + r1(P.ys[l][i]) + '" x2="' + r1(P.xs[l + 1]) + '" y2="' +
+                 r1(P.ys[l + 1][j]) + '" data-bt-kante="' + l + '_' + j + '_' + i + '"/>');
+        }
+      }
+    }
+    for (var k = 0; k < L; k++) {
+      for (var n = 0; n < o.schichten[k]; n++) {
+        var x = r1(P.xs[k]), y = r1(P.ys[k][n]);
+        t.push('<g data-bt-teil="n' + k + '_' + n + '"' + (o.bedienung ? ' tabindex="0" role="button" aria-label="' +
+               esc(nzName(o, k, n)) + '"' : '') + '>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="25" stroke-width="2.4" data-bt-punkt="1"/>' +
+          '<text x="' + x + '" y="' + (y + 5) + '" text-anchor="middle" font-size="14" font-family="var(--fest)" ' +
+          'data-bt-wert="1"></text>' +
+          '<text x="' + x + '" y="' + (y + 43) + '" text-anchor="middle" font-size="13" font-family="var(--fest)" ' +
+          'fill="' + farbe('warn') + '" data-bt-delta="1"></text>');
+        if (k === 0) {
+          t.push('<text x="' + (x - 36) + '" y="' + (y + 6) + '" text-anchor="end" font-size="17" font-weight="600" fill="' +
+                 farbe('tinte') + '">' + esc(nzName(o, k, n)) + '</text>');
+        } else if (k === L - 1) {
+          t.push('<text x="' + (x + 36) + '" y="' + (y + 6) + '" font-size="17" font-weight="600" fill="' +
+                 farbe('tinte') + '">' + esc(nzName(o, k, n)) + '</text>' +
+                 '<text x="' + (x + 36) + '" y="' + (y + 26) + '" font-size="13" font-family="var(--fest)" fill="' +
+                 farbe('leise') + '">Ziel ' + esc(bpZahl(o.daten[0].ziel[n])) + '</text>');
+        }
+        t.push('</g>');
+      }
+      if (k > 0) {
+        t.push('<text x="' + r1(P.xs[k]) + '" y="314" text-anchor="middle" font-size="14" font-family="var(--fest)" ' +
+               'fill="' + farbe('leise') + '">' + esc(NZ_AKT[bpAkt(o, k - 1)].name) + '</text>');
+      }
+    }
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<svg class="bt-kurve" viewBox="0 0 260 72" aria-hidden="true" data-bt-teil="kurvenbild">' +
+           '<line x1="4" y1="64" x2="256" y2="64" stroke="' + farbe('linie') + '" stroke-width="1.5"/>' +
+           '<polyline fill="none" stroke="' + farbe('primaer') + '" stroke-width="2.5" data-bt-teil="kurve" points=""/></svg>' +
+           '<div class="bt-urteil" data-bt-teil="ausgabe"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function backpropStand(w, o, n, spiel) {
+    var L = o.schichten.length, paar = o.daten[0];
+    var anfang = bpAnfang(o);
+    var lernen = spiel.plus > 0 || n > 2 * L;
+    var epochen = lernen ? Math.min(BP_EPOCHEN_MAX, (n > 2 * L ? o.epochen : 0) + spiel.plus) : 0;
+    var T = lernen ? bpTraining(o, spiel.eta, epochen) : null;
+    var P = lernen ? T.P : anfang;
+    var R = bpVor(o, P, paar.eingabe);
+    var fertig = lernen ? L - 1 : Math.min(n, L - 1);
+    var fehlerDa = lernen || n >= L;
+    var deltaAb = lernen ? L : n > L ? 2 * L - n : L;       // δ bekannt fuer Schichten >= deltaAb
+    var neuDa = !lernen && n >= 2 * L;
+    var d = bpRueck(o, P, R, paar.ziel);
+    var S = neuDa ? bpSchritt(o, P, paar.eingabe, paar.ziel, spiel.eta) : null;
+    var zeigeW = S ? S.W : P.W;
+    var gross = 0;
+    zeigeW.forEach(function (lage) { lage.forEach(function (z) { z.forEach(function (x) { gross = Math.max(gross, Math.abs(x)); }); }); });
+    var wahl = spiel.wahl;
+
+    for (var l = 0; l < L - 1; l++) {
+      for (var j = 0; j < o.schichten[l + 1]; j++) {
+        for (var i = 0; i < o.schichten[l]; i++) {
+          var kante = w.querySelector('[data-bt-kante="' + l + '_' + j + '_' + i + '"]');
+          if (!kante) continue;
+          var gw = zeigeW[l][j][i];
+          var zuWahl = wahl && wahl[0] === l + 1 && wahl[1] === j;
+          var jetzt = !lernen && (n === l + 1 && n < L || n > L && n < 2 * L && l === deltaAb || neuDa);
+          kante.setAttribute('stroke', farbe(gw >= 0 ? 'gut' : 'schlecht'));
+          kante.setAttribute('stroke-width', String(r1(1 + 4 * (gross ? Math.abs(gw) / gross : 0))));
+          kante.setAttribute('stroke-opacity', zuWahl || jetzt ? '0.95' : l + 1 <= fertig ? '0.45' : '0.18');
+        }
+      }
+    }
+    for (var k = 0; k < L; k++) {
+      for (var m = 0; m < o.schichten[k]; m++) {
+        var g = teil(w, 'n' + k + '_' + m);
+        if (!g) continue;
+        var da = k <= fertig;
+        var gewaehlt = wahl && wahl[0] === k && wahl[1] === m;
+        var p = g.querySelector('[data-bt-punkt]');
+        var rueckJetzt = !lernen && n > L && n < 2 * L && k === deltaAb;
+        p.setAttribute('fill', !lernen && k > 0 && (k === n || rueckJetzt) ? farbe('primaerWeich') : farbe('karte'));
+        p.setAttribute('stroke', gewaehlt ? farbe('primaer') : da ? farbe('tinte') : farbe('linie'));
+        p.setAttribute('stroke-width', gewaehlt ? '4' : '2.4');
+        var wt = g.querySelector('[data-bt-wert]');
+        wt.textContent = da ? bpZahl(R.a[k][m]) : '';
+        wt.setAttribute('fill', farbe('tinte'));
+        var dt = g.querySelector('[data-bt-delta]');
+        dt.textContent = k > 0 && k >= deltaAb && !lernen ? 'δ ' + bpZahl(d[k][m]) : '';
+      }
+    }
+
+    var fehler = bpFehler(R.a[L - 1], paar.ziel);
+    var bild = teil(w, 'kurvenbild');
+    if (lernen) {
+      var K = kurvePunkte(T.verlauf, 6, 6, 248, 54);
+      teil(w, 'kurve').setAttribute('points', K.punkte);
+      bild.style.display = '';
+    } else {
+      teil(w, 'kurve').setAttribute('points', '');
+      bild.style.display = 'none';
+    }
+    teil(w, 'ausgabe').textContent = lernen ? 'Fehler ' + bpFehlerText(T.verlauf[epochen]) :
+      fehlerDa ? 'Fehler ' + bpFehlerText(fehler) : '';
+
+    var text = teil(w, 'text');
+    var eta = bpZahl(spiel.eta).replace(/0+$/, '').replace(/,$/, '');
+    if (wahl && wahl[0] > 0 && wahl[0] <= fertig) {
+      var wl = wahl[0], wj = wahl[1], fn = NZ_AKT[bpAkt(o, wl - 1)].name;
+      var name = '<b>' + esc(nzName(o, wl, wj)) + '</b>';
+      if (neuDa) {
+        text.innerHTML = name + ': neue Gewichte w ← w − η · δ · a<br>' + P.W[wl - 1][wj].map(function (alt, i) {
+          return bpZahl(alt) + ' − ' + eta + ' · ' + bpZahl(d[wl][wj]) + ' · ' + bpZahl(R.a[wl - 1][i]) + ' = <b>' +
+            bpZahl(S.W[wl - 1][wj][i]) + '</b>';
+        }).join('; ');
+      } else if (wl >= deltaAb && !lernen) {
+        var abl = BP_ABL[bpAkt(o, wl - 1)](R.z[wl][wj], R.a[wl][wj]);
+        var formel, zahlen;
+        if (wl === L - 1) {
+          formel = '(ŷ − y)';
+          zahlen = '(' + bpZahl(R.a[wl][wj]) + ' − ' + bpZahl(paar.ziel[wj]) + ')';
+        } else {
+          var teile = [];
+          for (var q = 0; q < o.schichten[wl + 1]; q++) teile.push(bpZahl(P.W[wl][q][wj]) + ' · ' + bpZahl(d[wl + 1][q]));
+          formel = '(Σ w · δ dahinter)';
+          zahlen = '(' + teile.join(' + ') + ')';
+        }
+        text.innerHTML = name + ': δ = ' + formel + ' · ' + esc(fn) + '′(z)<br>= ' + zahlen + ' · ' + bpZahl(abl) +
+          ' = <b>' + bpZahl(d[wl][wj]) + '</b>';
+      } else {
+        var summe = P.W[wl - 1][wj].map(function (x, i) { return bpZahl(x) + ' · ' + bpZahl(R.a[wl - 1][i]); }).join(' + ');
+        text.innerHTML = name + ': z = ' + summe + ' + ' + bpZahl(P.B[wl - 1][wj]) + ' = ' + bpZahl(R.z[wl][wj]) +
+          '<br>' + esc(fn) + '(' + bpZahl(R.z[wl][wj]) + ') = <b>' + bpZahl(R.a[wl][wj]) + '</b>';
+      }
+    } else if (wahl && wahl[0] === 0) {
+      text.innerHTML = '<b>' + esc(nzName(o, 0, wahl[1])) + '</b> = ' + bpZahl(paar.eingabe[wahl[1]]) + ' - eine Eingabe.';
+    } else if (lernen) {
+      text.innerHTML = 'Nach ' + epochen + (epochen === 1 ? ' Epoche' : ' Epochen') + ' (η = ' + eta + ', ' +
+        o.daten.length + (o.daten.length === 1 ? ' Paar' : ' Paare') + ' je Epoche): Fehler ' +
+        bpFehlerText(T.verlauf[0]) + ' → <b>' + bpFehlerText(T.verlauf[epochen]) + '</b>.';
+    } else if (neuDa) {
+      var nachher = bpFehler(bpVor(o, S, paar.eingabe).a[L - 1], paar.ziel);
+      text.innerHTML = 'Jedes Gewicht: w ← w − η · δ · a (η = ' + eta + '). Mit den neuen Gewichten: Fehler ' +
+        bpFehlerText(fehler) + ' → <b>' + bpFehlerText(nachher) + '</b>. Ein Neuron anklicken: seine neuen Gewichte.';
+    } else if (n > L) {
+      text.innerHTML = deltaAb === L - 1
+        ? 'Rückwärts, Ausgabe: δ = (ŷ − y) · f′(z) - wie stark der Fehler an diesem Neuron hängt.'
+        : 'Rückwärts, Schicht ' + deltaAb + ': δ = f′(z) · Σ Gewicht · δ der Schicht dahinter.';
+    } else if (n === L) {
+      text.innerHTML = 'Fehler: ½ · ' + R.a[L - 1].map(function (v, q) {
+        return '(' + bpZahl(v) + ' − ' + bpZahl(paar.ziel[q]) + ')²';
+      }).join(' + ') + ' = <b>' + bpFehlerText(fehler) + '</b>';
+    } else if (n === 0) {
+      text.innerHTML = 'Eingaben ' + paar.eingabe.map(function (x, i) { return esc(nzName(o, 0, i)) + ' = ' + bpZahl(x); }).join(', ') +
+        ', Ziel ' + paar.ziel.map(bpZahl).join(', ') + '. Erst vorwärts, dann der Fehler rückwärts.';
+    } else {
+      text.innerHTML = (n === L - 1 ? 'Ausgabe' : 'Schicht ' + n) + ' vorwärts: z = Σ Gewicht · Eingang + Bias, dann ' +
+        esc(NZ_AKT[bpAkt(o, n - 1)].name) + '.';
+    }
+  }
+
+  function backpropBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    o.schichten.forEach(function (n, k) {
+      for (var m = 0; m < n; m++) {
+        (function (k, m) {
+          var g = teil(w, 'n' + k + '_' + m);
+          if (!g) return;
+          var waehlen = function (ev) {
+            if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.stopPropagation();
+            ev.preventDefault();
+            spiel.wahl = spiel.wahl && spiel.wahl[0] === k && spiel.wahl[1] === m ? null : [k, m];
+            neu();
+          };
+          hoeren(g, 'click', waehlen);
+          hoeren(g, 'keydown', waehlen);
+        })(k, m);
+      }
+    });
+    box.innerHTML = '';
+    if (o.regler) {
+      var l = document.createElement('label');
+      var nm = document.createElement('span');
+      nm.className = 'bt-bandtext';
+      nm.textContent = 'η';
+      var rg = document.createElement('input');
+      rg.type = 'range';
+      rg.min = '0.05';
+      rg.max = '2';
+      rg.step = '0.05';
+      rg.value = String(spiel.eta);
+      rg.style.width = '170px';
+      rg.setAttribute('data-bt-teil', 'regler');
+      rg.setAttribute('aria-label', 'Lernrate η');
+      l.appendChild(nm);
+      l.appendChild(rg);
+      box.appendChild(l);
+      hoeren(rg, 'input', function () {
+        spiel.eta = Number(rg.value);
+        neu();
+      });
+    }
+    [1, 10, 100].forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '+' + k;
+      b.title = k === 1 ? 'eine Epoche lernen' : k + ' Epochen lernen';
+      b.setAttribute('data-bt-teil', 'plus' + k);
+      hoeren(b, 'click', function (ev) {
+        ev.stopPropagation();
+        spiel.plus = Math.min(BP_EPOCHEN_MAX, spiel.plus + k);
+        neu();
+      });
+      box.appendChild(b);
+    });
+    var z = document.createElement('button');
+    z.type = 'button';
+    z.textContent = '↺';
+    z.title = 'zurück zum Stand der Folie';
+    hoeren(z, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.eta = o.lernrate;
+      spiel.plus = 0;
+      spiel.wahl = null;
+      var rr = teil(w, 'regler');
+      if (rr) rr.value = String(o.lernrate);
+      neu();
+    });
+    box.appendChild(z);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  var BP_ZAHL = { type: 'number', minimum: -100, maximum: 100 };
+
+  definiere('backprop', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Backpropagation an einem kleinen Netz (bis 4 Schichten, je bis 4 Neuronen): erst vorwärts, dann der ' +
+        'Fehler, dann die δ Schicht für Schicht rückwärts, dann die neuen Gewichte - jede Zahl rechnet das Bauteil. ' +
+        'Auf Wunsch danach viele Epochen mit Lernkurve. Fehler ist ½ · Σ (ŷ − y)², über die Paare gemittelt.',
+      passt: 'Kettenregel im Netz, δ-Regel, Gradientenabstieg, Lernrate (zu groß, zu klein), Epochen, Lernkurve, ' +
+        'Sigmoid gegen ReLU beim Lernen, ein Trainingsschritt zum Nachrechnen.',
+      passtNicht: 'nur die Vorwärtsrechnung (dafür BAUTEIL.netz); große Netze, Faltungsnetze, Optimierer wie Adam, ' +
+        'Mini-Batches mit Zufall; Gewichte, die im Material nicht stehen - ohne `gewichte` nimmt das Bauteil ' +
+        'feste Beispielwerte, das sagt dann der Sprechzettel.',
+      schritte: 'für das erste Paar aus `daten`: ein Klick je Schicht vorwärts, einer für den Fehler, einer je ' +
+        'Schicht rückwärts (δ), einer für die neuen Gewichte; mit `epochen` ein letzter Schritt mit dem Stand nach ' +
+        'so vielen Epochen. Die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Neuron an und sieht seine Rechnung - ' +
+        'vorwärts z und a, rückwärts δ, beim Aktualisieren die neuen Gewichte; Knöpfe +1, +10, +100 Epochen mit ' +
+        'Lernkurve; mit `regler` (Vorgabe an) ein Regler für die Lernrate η.'
+    },
+    optionen: {
+      required: ['schichten', 'daten'],
+      properties: {
+        schichten: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'integer', minimum: 1, maximum: 4 },
+          description: 'Neuronen je Schicht, von der Eingabe bis zur Ausgabe, z. B. [2, 2, 1]' },
+        daten: { type: 'array', minItems: 1, maxItems: 4,
+          description: 'Trainingspaare; durchgerechnet wird das erste, gelernt mit allen der Reihe nach',
+          items: { type: 'object', required: ['eingabe', 'ziel'], additionalProperties: false, properties: {
+            eingabe: { type: 'array', minItems: 1, maxItems: 4, items: BP_ZAHL },
+            ziel: { type: 'array', minItems: 1, maxItems: 4, items: BP_ZAHL }
+          } } },
+        gewichte: { type: 'array', maxItems: 3,
+          description: 'Startgewichte gewichte[k][j][i]: von Neuron i der Schicht k zu Neuron j der Schicht k+1',
+          items: { type: 'array', maxItems: 4, items: { type: 'array', maxItems: 4, items: BP_ZAHL } } },
+        bias: { type: 'array', maxItems: 3, description: 'bias[k][j]: für Neuron j der Schicht k+1 (Vorgabe 0)',
+          items: { type: 'array', maxItems: 4, items: BP_ZAHL } },
+        aktivierung: { type: 'string', enum: NZ_AKT_NAMEN, 'default': 'sigmoid', description: 'der verdeckten Schichten' },
+        ausgabeAktivierung: { type: 'string', enum: NZ_AKT_NAMEN, 'default': 'sigmoid' },
+        lernrate: { type: 'number', minimum: 0.001, maximum: 10, 'default': 0.5, description: 'η' },
+        epochen: { type: 'integer', minimum: 0, maximum: BP_EPOCHEN_MAX, 'default': 0,
+          description: 'größer 0: ein letzter Schritt zeigt den Stand nach so vielen Epochen' },
+        eingabeNamen: { type: 'array', maxItems: 4, items: NZ_NAME },
+        ausgabeNamen: { type: 'array', maxItems: 4, items: NZ_NAME },
+        regler: { type: 'boolean', 'default': true },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 6,
+          description: 'Zahlen aus dem Material, auf drei Stellen: {fehler, epoche?} der mittlere Fehler nach so ' +
+            'vielen Epochen (Vorgabe 0: vor dem Lernen); {gewicht: [k, j, i], wert} ein Gewicht nach dem ersten ' +
+            'Schritt (erstes Paar, Indizes wie in gewichte)',
+          items: { type: 'object', additionalProperties: false, properties: {
+            fehler: { type: 'number' },
+            epoche: { type: 'integer', minimum: 0, maximum: BP_EPOCHEN_MAX },
+            gewicht: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'integer', minimum: 0, maximum: 3 } },
+            wert: { type: 'number' }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [], S = o.schichten, L = S.length;
+      o.daten.forEach(function (p, k) {
+        if (p.eingabe.length !== S[0]) f.push('daten[' + k + '].eingabe hat ' + p.eingabe.length + ' Zahlen, die erste Schicht ' + S[0] + ' Neuronen');
+        if (p.ziel.length !== S[L - 1]) f.push('daten[' + k + '].ziel hat ' + p.ziel.length + ' Zahlen, die Ausgabe ' + S[L - 1] + ' Neuronen');
+      });
+      // Dieselben Formprüfungen wie netz
+      var wie = DEF.netz.pruefe({ schichten: S, eingabe: o.daten[0].eingabe.concat([0, 0, 0, 0]).slice(0, S[0]),
+        gewichte: o.gewichte, bias: o.bias, aktivierung: o.aktivierung, ausgabeAktivierung: o.ausgabeAktivierung,
+        eingabeNamen: o.eingabeNamen, ausgabeNamen: o.ausgabeNamen, bereich: [-1, 1] });
+      wie.forEach(function (x) { if (x.indexOf('eingabe hat') !== 0) f.push(x); });
+      if (f.length) return f;
+      var anfang = bpTraining(o, o.lernrate, 0).verlauf[0];
+      if (!isFinite(anfang)) return ['der Fehler ist keine endliche Zahl'];
+      (o.belege || []).forEach(function (b, i) {
+        var wo = 'Beleg ' + (i + 1);
+        if (b.fehler !== undefined) {
+          var e = b.epoche || 0;
+          var ist = bpTraining(o, o.lernrate, e).verlauf[e];
+          if (Math.abs(ist - b.fehler) > 0.0005 + 1e-9) {
+            f.push(wo + ': Fehler nach ' + e + ' Epochen - erwartet ' + bpZahl(b.fehler) + ', gerechnet ' + bpFehlerText(ist));
+          }
+          return;
+        }
+        if (!b.gewicht || b.wert === undefined) { f.push(wo + ': braucht fehler - oder gewicht und wert'); return; }
+        var k = b.gewicht[0], j = b.gewicht[1], q = b.gewicht[2];
+        if (k > L - 2 || j >= S[k + 1] || q >= S[k]) { f.push(wo + ': das Gewicht [' + b.gewicht.join(', ') + '] gibt es nicht'); return; }
+        var neu = bpSchritt(o, bpAnfang(o), o.daten[0].eingabe, o.daten[0].ziel, o.lernrate).W[k][j][q];
+        if (Math.abs(neu - b.wert) > 0.0005 + 1e-9) {
+          f.push(wo + ': Gewicht [' + b.gewicht.join(', ') + '] nach dem ersten Schritt - erwartet ' + bpZahl(b.wert) +
+                 ', gerechnet ' + bpZahl(neu));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return 2 * o.schichten.length + (o.epochen > 0 ? 1 : 0); },
+    zeichne: backpropZeichnen,
+    spielNeu: function (o) { return { wahl: null, eta: o.lernrate, plus: 0 }; },
+    stand: backpropStand,
+    bedienen: backpropBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Der Fehler läuft rückwärts\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.backprop({',
+      '      schichten: [2, 2, 2],',
+      '      daten: [{ eingabe: [0.05, 0.1], ziel: [0.01, 0.99] }],',
+      '      gewichte: [',
+      '        [[0.15, 0.2], [0.25, 0.3]],',
+      '        [[0.4, 0.45], [0.5, 0.55]]',
+      '      ],',
+      '      bias: [[0.35, 0.35], [0.6, 0.6]],',
+      '      lernrate: 0.5,',
+      '      epochen: 1000,',
+      '      belege: [{ fehler: 0.298 }, { gewicht: [1, 0, 0], wert: 0.359 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Erst vorwärts, dann der Fehler, dann rückwärts die δ - zuerst an der Ausgabe, dann eine \' +',
+      '    \'Schicht davor. Danach die neuen Gewichte; am Ende 1000 Epochen. Lernrate hochziehen und vergleichen.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:backprop */
 
   return api;
 })();

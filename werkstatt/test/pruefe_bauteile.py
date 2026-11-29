@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz", "qlernen", "backprop"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -864,6 +864,166 @@ def lernen(b, tmp):
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
 
 
+LERNEN2_FOLIEN = r"""(function () {
+  var folien = [];
+  function bsp(name) { return new Function('return ' + BAUTEIL.beispiel(name))(); }
+  folien.push(bsp('qlernen'));
+  folien.push(bsp('backprop'));
+  // 3: qlernen mit falschem Ausgang, 4: backprop mit falschem Fehler
+  folien.push({ titel: 'QL-Beleg', inhalt: function () { return BAUTEIL.qlernen({ karte: ['S.G'],
+    felder: [{ zeichen: 'G', belohnung: 1 }], zeigen: [1], belege: [{ endetIn: 'G' }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  folien.push({ titel: 'BP-Beleg', inhalt: function () { return BAUTEIL.backprop({ schichten: [1, 1],
+    daten: [{ eingabe: [1], ziel: [1] }], gewichte: [[[1]]], ausgabeAktivierung: 'linear', belege: [{ fehler: 0.5 }] }); },
+    start: BAUTEIL.start, schritt: BAUTEIL.schritt });
+  window.FOLIEN = folien;
+})();
+"""
+
+
+def lernen2(b, tmp):
+    print("")
+    print("== qlernen und backprop (29. November 2026)")
+    ort = os.path.join(tmp, "lernen2")
+    os.makedirs(ort)
+    seite = testvortrag(ort, LERNEN2_FOLIEN)
+    laden(b, url(seite, "?pruefen", "#1"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    b.ruhe(0.4)
+    meldungen = [z for z in prueffehler(b).splitlines() if z.strip()]
+    pruefe("die Beispiele gehen durch, nur die zwei falschen Belege melden sich",
+           len(meldungen) == 2 and "qlernen" in meldungen[0] and "backprop" in meldungen[1], meldungen)
+    pruefe("qlernen: nach einer Episode ist der Weg noch nicht gelernt",
+           "gelernt nirgends (noch alles 0)" in "".join(meldungen[:1]), meldungen[:1])
+    pruefe("backprop: der falsche Fehler wird nachgerechnet", "erwartet 0,500, gerechnet 0" in "".join(meldungen[1:]),
+           meldungen[1:])
+    bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+    pruefe("Schritte: 4 Staende; 2 vor + Fehler + 2 rueck + neu + Epochen", [bf[0]["schritte"], bf[1]["schritte"]] == [4, 7],
+           bf[:2])
+    pruefe("beide passen auf die Buehne und ragen nirgends hinein",
+           all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:2]), bf[:2])
+    pruefe("kein Bauteil vergibt eine id",
+           b.js("document.querySelectorAll('.bauteil-qlernen [id], .bauteil-backprop [id]').length") == 0)
+
+    def p(name, o):
+        return b.js("BAUTEIL.pruefen(%s, %s)" % (json.dumps(name), o))
+    pruefe("qlernen: dieselbe Kartenpruefung wie gitterwelt",
+           p("qlernen", "{karte: ['S.X'], felder: [{zeichen: 'G', belohnung: 1}]}") ==
+           ["„X“ steht in der Karte, aber nicht in felder", "Feld „G“ kommt in der Karte nicht vor"])
+    pruefe("qlernen: zeigen muss aufsteigen",
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [5, 5]}") ==
+           ["zeigen muss aufsteigen: 5, 5"])
+    pruefe("qlernen: 2000 Episoden gehen, 2001 nicht",
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [2000]}") == [] and
+           p("qlernen", "{karte: ['S.G'], felder: [{zeichen: 'G', belohnung: 1}], zeigen: [2001]}") != [])
+    pruefe("qlernen: dieselbe Saat, zweimal gezeichnet, ist derselbe Lauf",
+           b.js("(function(){var o={karte:['S...','.#.F','...G'],felder:[{zeichen:'G',belohnung:1},{zeichen:'F',belohnung:-1}],"
+                "zeigen:[30],saat:7,regler:false}; var f=document.querySelectorAll('.folie')[2];"
+                " var a=document.createElement('div'), c=document.createElement('div'); f.appendChild(a); f.appendChild(c);"
+                " a.innerHTML=BAUTEIL.qlernen(o); c.innerHTML=BAUTEIL.qlernen(JSON.parse(JSON.stringify(o)));"
+                " BAUTEIL.schritt(a,1); BAUTEIL.schritt(c,1);"
+                " var x=a.querySelector('svg').innerHTML===c.querySelector('svg').innerHTML; a.remove(); c.remove(); return x;})()"))
+    pruefe("backprop: Paare passen nicht zu den Schichten",
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1], ziel: [1, 2]}]}") ==
+           ["daten[0].eingabe hat 1 Zahlen, die erste Schicht 2 Neuronen",
+            "daten[0].ziel hat 2 Zahlen, die Ausgabe 1 Neuronen"],
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1], ziel: [1, 2]}]}"))
+    pruefe("backprop: Gewichte in falscher Form wie bei netz",
+           p("backprop", "{schichten: [2, 1], daten: [{eingabe: [1, 1], ziel: [1]}], gewichte: [[[1]]]}") ==
+           ["gewichte[0][0] braucht 2 Zahlen (Neuronen der Schicht 1)"])
+    pruefe("backprop: 4 Neuronen gehen, 5 nicht",
+           p("backprop", "{schichten: [4, 1], daten: [{eingabe: [1, 1, 1, 1], ziel: [1]}]}") == [] and
+           p("backprop", "{schichten: [5, 1], daten: [{eingabe: [1, 1, 1, 1, 1], ziel: [1]}]}") != [])
+    pruefe("backprop: ein Gewicht, das es nicht gibt",
+           p("backprop", "{schichten: [1, 1], daten: [{eingabe: [1], ziel: [1]}], belege: [{gewicht: [1, 0, 0], wert: 1}]}") ==
+           ["Beleg 1: das Gewicht [1, 0, 0] gibt es nicht"])
+
+    print("")
+    print("== qlernen: Episoden, Saat, Feld anklicken, Regler")
+    w1 = "document.querySelectorAll('.folie')[0]"
+    text = lambda f: b.js("document.querySelectorAll('.folie')[%d].querySelector('[data-bt-teil=text]').textContent" % f)
+    wert = lambda r, c: b.js(w1 + ".querySelector('[data-bt-teil=f%d_%d] [data-bt-wert]').textContent" % (r, c))
+    laden(b, url(seite, "", "#1.0"))
+    pruefe("Schritt 0: alles 0, keine Werte", wert(0, 0) == "" and "kennt die Welt nicht" in text(0), text(0))
+    laden(b, url(seite, "", "#1.2"))
+    frisch = stand(b, 1)
+    pruefe("Schritt 2: nach 10 Episoden", "Nach 10 Episoden" in text(0), text(0))
+    gehe(b, 1, 4)
+    gehe(b, 1, 2)
+    pruefe("nach vor und zurueck derselbe Stand (feste Saat)", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.2"))
+    pruefe("... auch nach neuem Laden", stand(b, 1) == frisch)
+    laden(b, url(seite, "", "#1.4"))
+    pruefe("Schritt 4: 200 Episoden, der gierige Weg fuehrt zum Ziel",
+           "Nach 200 Episoden" in text(0) and "zu „Ziel“" in text(0), text(0))
+    pruefe("... die Lernkurve ist gezeichnet",
+           b.js(w1 + ".querySelector('[data-bt-teil=kurve]').getAttribute('points').split(' ').length") > 20)
+    vorher = b.js("location.hash")
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=plus10]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("+10: 210 Episoden, und es blaettert nicht weiter",
+           "Nach 210 Episoden" in text(0) and b.js("location.hash") == vorher, (text(0), b.js("location.hash")))
+    x, y = mitte(b, w1 + ".querySelector('[data-bt-teil=f0_0]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Start angeklickt: vier Q-Werte, Besuche, die Regel", "-mal besucht" in text(0) and "Q ← Q + α" in text(0)
+           and text(0).count("·") >= 4, text(0))
+    b.js("(function(){var r=" + w1 + ".querySelector('[data-bt-teil=regler-eps]'); r.value='0';"
+         " r.dispatchEvent(new Event('input', {bubbles: true}));})()")
+    b.ruhe(0.3)
+    pruefe("ε auf 0: neu gelernt, angezeigt", "ε = 0,00" in b.js(w1 + ".querySelector('[data-bt-teil=werte]').textContent"))
+    gehe(b, 2, 0)
+    gehe(b, 1, 2)
+    pruefe("neu aufgeschlagen: der Stand der Folie", stand(b, 1) == frisch)
+
+    print("")
+    print("== backprop: vorwaerts, Fehler, rueckwaerts, neue Gewichte, Epochen")
+    w2 = "document.querySelectorAll('.folie')[1]"
+    nwert = lambda k, m: b.js(w2 + ".querySelector('[data-bt-teil=n%d_%d] [data-bt-wert]').textContent" % (k, m))
+    delta = lambda k, m: b.js(w2 + ".querySelector('[data-bt-teil=n%d_%d] [data-bt-delta]').textContent" % (k, m))
+    ausgabe = lambda: b.js(w2 + ".querySelector('[data-bt-teil=ausgabe]').textContent")
+    laden(b, url(seite, "", "#2.0"))
+    pruefe("Schritt 0: nur die Eingaben", (nwert(0, 0), nwert(1, 0), nwert(2, 0)) == ("0,050", "", ""),
+           (nwert(0, 0), nwert(1, 0), nwert(2, 0)))
+    laden(b, url(seite, "", "#2.1"))
+    pruefe("Schritt 1: verdeckt 0,593 und 0,597", (nwert(1, 0), nwert(1, 1), nwert(2, 0)) == ("0,593", "0,597", ""),
+           (nwert(1, 0), nwert(1, 1)))
+    laden(b, url(seite, "", "#2.3"))
+    pruefe("Schritt 3: Ausgaben 0,751 und 0,773, Fehler 0,298",
+           (nwert(2, 0), nwert(2, 1)) == ("0,751", "0,773") and ausgabe() == "Fehler 0,298", (nwert(2, 0), ausgabe()))
+    pruefe("... noch kein δ", delta(2, 0) == "" and delta(1, 0) == "")
+    laden(b, url(seite, "", "#2.4"))
+    pruefe("Schritt 4: δ an der Ausgabe", (delta(2, 0), delta(2, 1), delta(1, 0)) == ("δ 0,138", "δ −0,038", ""),
+           (delta(2, 0), delta(2, 1), delta(1, 0)))
+    laden(b, url(seite, "", "#2.5"))
+    pruefe("Schritt 5: δ der verdeckten Schicht", delta(1, 0) == "δ 0,009", delta(1, 0))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=n1_0]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("verdecktes Neuron angeklickt: δ aus den Gewichten dahinter",
+           "Σ w · δ dahinter" in text(1) and "0,400 · 0,138 + 0,500 · −0,038" in text(1) and "= 0,009" in text(1), text(1))
+    laden(b, url(seite, "", "#2.6"))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=n2_0] [data-bt-punkt]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("Schritt 6, Ausgabe angeklickt: das neue Gewicht 0,359",
+           "0,400 − 0,5 · 0,138 · 0,593 = 0,359" in text(1), text(1))
+    laden(b, url(seite, "", "#2.7"))
+    pruefe("Schritt 7: nach 1000 Epochen, Fehler kleiner, Kurve sichtbar",
+           "Nach 1000 Epochen" in text(1) and "0,298 →" in text(1) and
+           b.js(w2 + ".querySelector('[data-bt-teil=kurvenbild]').style.display") == "", text(1))
+    x, y = mitte(b, w2 + ".querySelector('[data-bt-teil=plus100]')")
+    klick(b, x, y)
+    b.ruhe(0.3)
+    pruefe("+100: 1100 Epochen", "Nach 1100 Epochen" in text(1), text(1))
+    gehe(b, 1, 0)
+    gehe(b, 2, 6)
+    pruefe("Schritt 6 neu aufgeschlagen: neue Gewichte, keine Epochen",
+           "Fehler 0,298 →" in text(1) and "Epochen" not in text(1), text(1))
+    pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
+
+
 def main():
     statisch()
     tmp = tempfile.mkdtemp(prefix="slidewright-bauteile-")
@@ -873,6 +1033,7 @@ def main():
             ueberlappung(b, tmp)
             klassen(b, tmp)
             lernen(b, tmp)
+            lernen2(b, tmp)
             testfolien(b, tmp)
             export(b, tmp)
     finally:
