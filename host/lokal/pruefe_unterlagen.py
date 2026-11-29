@@ -105,6 +105,18 @@ def main():
         g = U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"][0]
         pruefe("Suche: die Dateien mit Treffern bleiben, der Suchtext nicht",
                g.get("dateien") == ["a.md", "b/c.md"] and "text" not in g, g)
+
+        # Die rohe Antwort einer abgelehnten Runde (29. November 2026)
+        roh = [dict(runde, roh='{"folie":"%d"}' % i) for i in range(U.ROH_ANZAHL + 3)]
+        roh += [dict(runde, roh="x" * (U.CHAT_ROH + 1)), dict(runde, roh=""), dict(runde, roh={"folie": 1}),
+                dict(runde, roh="y" * U.CHAT_ROH)]
+        U.einstellungen_schreiben(vortrag, {"chat": roh})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        mit = [r["roh"] for r in c if "roh" in r]
+        pruefe("roh: zu lang, leer oder kein Text faellt weg; genau an der Grenze bleibt",
+               "y" * U.CHAT_ROH in mit and not any(len(x) > U.CHAT_ROH or not x for x in mit), len(mit))
+        pruefe("roh: nur die juengsten ROH_ANZAHL bleiben",
+               len(mit) == U.ROH_ANZAHL and mit[0] == '{"folie":"%d"}' % 4, mit[:2])
         U.einstellungen_schreiben(vortrag, {"chat": []})
 
         datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")

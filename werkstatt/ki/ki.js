@@ -486,7 +486,10 @@
     if (bisher.length) {
       dazu('Bisher (' + bisher.length + ')', abschnitt('bisher', bisher.map(function (r) {
         return 'Wunsch: ' + r.wunsch + '\nAntwort: ' + r.antwort +
-               '\nErgebnis: ' + (r.ergebnis || 'offen');
+               '\nErgebnis: ' + (r.ergebnis || 'offen') +
+               // „Korrigieren lassen“: der abgelehnte Vorschlag, zum Ausbessern
+               (typeof r.vorschlag === 'string' && r.vorschlag
+                 ? '\nAbgelehnter Vorschlag (folie):\n' + r.vorschlag.slice(0, 12000) : '');
       }).join('\n\n')));
     }
     // Quellen, die der Nutzer im Dateibaum markiert hat - nur Pfade (Regel 6:

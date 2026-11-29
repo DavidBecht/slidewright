@@ -1162,6 +1162,10 @@
     box.appendChild(el('div', '', 'kern/ dieses Vortrags ist älter als die Werkstatt' +
       (bauteileStand === 'aktuell' ? '.' : ' - Bauteile gibt es darin noch nicht.')));
     var k = box.appendChild(knopf('kern/ aktualisieren', 'klein', function () {
+      // Nie unter einer laufenden Frage: Die Antwort wird gegen den Stand
+      // beim Senden geprueft - ein neues kern/ dazwischen liess sie scheitern
+      // und kostete die Token (Nutzer, 29. November 2026)
+      if (kiLaeuft) { melden('Erst, wenn die Antwort da ist — sonst passt sie nicht mehr zum Vortrag.', 'warn'); return; }
       if (!k.dataset.sicher) {
         k.dataset.sicher = '1';
         k.textContent = 'Ersetzen: ' + kernWas() + '? Der alte Stand kommt in den Verlauf';
@@ -1184,6 +1188,17 @@
     }));
     k.title = 'Ersetzt stil.css, vortrag.js, helfer.js und bauteile.js in kern/ durch die der Werkstatt ' +
       'und trägt bauteile.js in die index.html ein. folien.js bleibt, wie sie ist.';
+    if (kiLaeuft) {
+      k.disabled = true;
+      k.title = 'Geht erst, wenn die laufende Anfrage fertig ist.';
+    }
+  }
+
+  /** Eine Frage oder ein Bau laeuft: Senden und kern/ aktualisieren sind gesperrt. */
+  function laeuftSetzen(an) {
+    kiLaeuft = an;
+    E('b-chat').disabled = an;
+    kernHinweisZeigen();
   }
 
   var wegUhr = null;
@@ -1406,8 +1421,12 @@
     clearTimeout(chatUhr);
     chatUhr = setTimeout(function () {
       HOST.chatSchreiben(kiBisher.slice(-CHAT_MAX).map(function (r) {
-        return { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
-                 ergebnis: r.ergebnis, zeit: r.zeit, gelesen: r.gelesen || [] };
+        var aus = { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
+                    ergebnis: r.ergebnis, zeit: r.zeit, gelesen: r.gelesen || [] };
+        // Aufgehoben wird nur, was sich noch neu pruefen laesst: abgelehnt
+        // oder offen - ein uebernommener Vorschlag steht in folien.js
+        if (r.roh && !/^(übernommen|verworfen)/.test(r.ergebnis || '')) aus.roh = r.roh;
+        return aus;
       })).catch(function (e) { melden('Chatverlauf nicht gespeichert: ' + e, 'schlecht'); });
     }, 400);
   }
@@ -1419,32 +1438,39 @@
     if (!kannChatSpeichern()) return;
     HOST.chatLesen().then(function (liste) {
       if (!liste || !liste.length) return;
-      kiBisher = liste.map(function (r) {
+      var geladen = liste.map(function (r) {
         // .slidewright/ reist mit einem weitergegebenen Projekt mit - hart
         // in Form bringen (sicherheits-pruefer, 6c: eine Zahl als ergebnis
         // liess chatNummern nach dem Schreiben werfen)
         var text = function (x) { return typeof x === 'string' ? x : ''; };
         return { folieNr: Number.isInteger(r.folie) && r.folie >= 1 ? r.folie - 1 : -1,
                  wunsch: text(r.wunsch), antwort: text(r.antwort), ergebnis: text(r.ergebnis),
-                 zeit: text(r.zeit), gelesen: Array.isArray(r.gelesen) ? r.gelesen : [] };
-      }).concat(kiBisher);
+                 zeit: text(r.zeit), gelesen: Array.isArray(r.gelesen) ? r.gelesen : [],
+                 roh: rohLesen(r.roh) ? r.roh : null };
+      });
+      kiBisher = geladen.concat(kiBisher);
+      // Fruehere Eingaben fuer ↑ - die eigenen, aelteste zuerst
+      eingaben = geladen.map(function (r) { return r.wunsch; }).filter(Boolean)
+        .filter(function (w, i, a) { return i === 0 || a[i - 1] !== w; }).slice(-CHAT_MAX).concat(eingaben);
       var trenner = document.createElement('p');
       trenner.className = 'leer geladen';
-      trenner.textContent = 'Frühere Runden aus werkstatt.json — zum Nachlesen; ' +
-        'übernehmen lässt sich davon nichts mehr.';
+      trenner.textContent = 'Frühere Runden — zum Nachlesen. Eine abgelehnte Antwort lässt sich ' +
+        'mit „Neu prüfen“ noch einmal gegen den Stand von jetzt prüfen.';
       var verlauf = E('chatverlauf');
       var leer = verlauf.querySelector('.leer:not(.geladen)');
       if (leer) leer.remove();
       verlauf.insertBefore(trenner, verlauf.firstChild);
       var vor = trenner.nextSibling;
-      liste.forEach(function (r) {
-        var ich = chatSagen('ich', (r.folie ? 'Folie ' + r.folie + ' · ' : '') + (r.wunsch || ''));
+      geladen.forEach(function (r) {
+        var ich = chatSagen('ich', (r.folieNr >= 0 ? 'Folie ' + (r.folieNr + 1) + ' · ' : '') + (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
         if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
         ich.classList.add('alt');
         es.classList.add('alt');
         es.querySelector('.wer').textContent = 'Slidewright · ' +
           [r.ergebnis, r.zeit].filter(Boolean).join(' · ');
+        // Eine abgelehnte Antwort laesst sich auch nach einem Neustart neu pruefen
+        if (r.roh && /^abgelehnt/.test(r.ergebnis)) nachpruefKnoepfe(es, r, null, false);
         verlauf.insertBefore(ich, vor);
         verlauf.insertBefore(es, vor);
       });
@@ -1804,7 +1830,10 @@
     z.textContent = (gesendet ? 'gesendet → ' : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
       a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
       (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, ' + grenzeText(lesenGrenzen.lesen_anfrage)
-               : ' · Unterlagen gehen in diesem Schritt nicht mit');
+               : ' · Unterlagen gehen in diesem Schritt nicht mit') +
+      // Vorher sagen, was fehlt - nicht erst, wenn die Antwort scheitert
+      (kernStand === 'veraltet' && bauteileStand !== 'aktuell' && !gesendet
+        ? ' · ⚠ ohne Bauteile: kern/ ist veraltet — erst links „kern/ aktualisieren“?' : '');
     var mitQuellen = a.teile.some(function (t) { return /^Quellen /.test(t.was); });
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
@@ -2080,17 +2109,12 @@
     sendezeileAus(anfrage, true);
 
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
-    var lage = {
-      quelltext: quelltext, folieNr: jetzt, wunsch: text,
-      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi(),
-      // Neue Klassen: nur, wenn das Gehaeuse eigen.css kennt - sonst lehnt die Pruefung ab
-      cssKlassen: cssStand ? cssStand.klassen : null, cssStand: cssStand
-    };
+    var lage = lageJetzt(jetzt, text);
     var warte = chatSagen('es', kiStand.modell + ' denkt nach … (' + zahl(anfrage.zeichen) +
                           ' Zeichen gesendet)');
     warte.classList.add('wartet');
-    kiLaeuft = true;
-    E('b-chat').disabled = true;
+    eingabeMerken(text);
+    laeuftSetzen(true);
     kiWegSetzen();
 
     modellFragen(anfrage, warte)
@@ -2106,9 +2130,8 @@
         }
         var g = KI.antwortPruefen(r.antwort, lage);
         var runde = { folieNr: lage.folieNr, wunsch: text, antwort: g.antwort || '',
-                      ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler
-                              : g.aendert ? 'vorgeschlagen' : 'nichts geändert',
-                      zeit: jetztText(), gelesen: r.gelesen || [] };
+                      ergebnis: rundeErgebnis(g), zeit: jetztText(), gelesen: r.gelesen || [],
+                      roh: rohFassung(r.antwort) };
         kiBisher.push(runde);
         if (kiBisher.length > CHAT_MAX) kiBisher.shift();
         chatSpeichern();
@@ -2119,11 +2142,143 @@
         chatSagen('es', 'Das Gehäuse antwortet nicht: ' + e).classList.add('fehler');
       })
       .then(function () {
-        kiLaeuft = false;
-        E('b-chat').disabled = false;
+        laeuftSetzen(false);
         kiWegSetzen();
         sendezeileSetzen();
       });
+  }
+
+  /** Was jetzt gilt: Quelltext, Helfer, Bauteile, eigen.css. Gegen diesen
+      Stand wird eine Antwort geprueft und geschrieben. */
+  function lageJetzt(folieNr, wunsch) {
+    return {
+      quelltext: quelltext, folieNr: folieNr, wunsch: wunsch,
+      helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi(),
+      // Neue Klassen: nur, wenn das Gehaeuse eigen.css kennt - sonst lehnt die Pruefung ab
+      cssKlassen: cssStand ? cssStand.klassen : null, cssStand: cssStand
+    };
+  }
+
+  function rundeErgebnis(g) {
+    return g.fehler ? 'abgelehnt: ' + g.fehler : g.aendert ? 'vorgeschlagen' : 'nichts geändert';
+  }
+
+  /* Eine Antwort, die etwas aendern wollte, wird aufgehoben - roh, wie sie
+     vom Modell kam (Nutzer, 29. November 2026: Eine Antwort scheiterte,
+     weil kern/ waehrend der Frage aktualisiert wurde, und die Token waren
+     weg). „Neu prüfen“ prueft sie gegen den Stand von jetzt, ohne das
+     Modell zu fragen. Was im Verlauf liegt, ist Material wie jeder
+     Vorschlag: Es geht durch dieselbe Pruefung, den Probelauf, den Diff
+     und den Klick. */
+  var ROH_MAX = 120000;
+
+  function rohFassung(antwort) {
+    if (!antwort || typeof antwort !== 'object' || !antwort.folie && !(antwort.weitere || []).length) return null;
+    try {
+      var s = JSON.stringify(antwort);
+      return s.length <= ROH_MAX ? s : null;
+    } catch (e) { return null; }
+  }
+
+  function rohLesen(s) {
+    if (typeof s !== 'string' || !s || s.length > ROH_MAX) return null;
+    try {
+      var o = JSON.parse(s);
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+    } catch (e) { return null; }
+  }
+
+  /** Dieselbe Antwort gegen den Stand von jetzt pruefen - keine Anfrage, keine Token. */
+  function neuPruefen(runde, r) {
+    var roh = rohLesen(runde.roh);
+    if (!roh) { melden('Von dieser Antwort ist nichts aufgehoben.', 'schlecht'); return; }
+    if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+    if (runde.folieNr < 0 || runde.folieNr >= folien.length) {
+      melden('Die Folie dieser Antwort gibt es nicht mehr.', 'schlecht');
+      return;
+    }
+    var lage = lageJetzt(runde.folieNr, runde.wunsch);
+    var g = KI.antwortPruefen(roh, lage);
+    runde.ergebnis = rundeErgebnis(g);
+    chatSpeichern();
+    protokoll('klick', { id: 'neu-pruefen' });
+    karteZeigen(g, { ok: true, gelesen: [], neuGeprueft: true, modell: r && r.modell }, lage, runde);
+  }
+
+  /** Das Modell soll seinen abgelehnten Vorschlag ausbessern: dieselbe
+      Folie, der Grund und der Vorschlag gehen ueber <bisher-K> mit. */
+  function korrigierenLassen(runde) {
+    if (kiLaeuft) return;
+    if (runde.folieNr < 0 || runde.folieNr >= folien.length) {
+      melden('Die Folie dieser Antwort gibt es nicht mehr.', 'schlecht');
+      return;
+    }
+    if (runde.folieNr !== jetzt) gehe(runde.folieNr, 0);
+    var roh = rohLesen(runde.roh);
+    runde.vorschlag = roh && typeof roh.folie === 'string' ? roh.folie.slice(0, 12000) : '';
+    E('chateingabe').value = 'Dein letzter Vorschlag zu dieser Folie wurde abgelehnt (Grund unter Ergebnis). ' +
+      'Bessere ihn aus, statt neu anzufangen.';
+    chatSenden();
+  }
+
+  /** Die Knoepfe unter einer abgelehnten oder veralteten Antwort. */
+  function nachpruefKnoepfe(ziel, runde, r, korrigieren) {
+    if (!runde || !rohLesen(runde.roh)) return;
+    var leiste = document.createElement('div');
+    leiste.className = 'knoepfe nachpruefen';
+    var neu = document.createElement('button');
+    neu.className = 'neupruefen';
+    neu.textContent = 'Neu prüfen';
+    neu.title = 'Dieselbe Antwort gegen den Stand von jetzt prüfen — ohne neue Anfrage, ohne Token.';
+    neu.addEventListener('click', function () { leiste.remove(); neuPruefen(runde, r); });
+    leiste.appendChild(neu);
+    if (korrigieren && kannKi()) {
+      var bess = document.createElement('button');
+      bess.textContent = 'Korrigieren lassen';
+      bess.title = 'Das Modell bessert seinen Vorschlag mit dem Grund der Ablehnung aus — eine neue Anfrage, ' +
+        'aber das meiste kommt aus dem Cache.';
+      bess.addEventListener('click', function () { if (!kiLaeuft) { leiste.remove(); korrigierenLassen(runde); } });
+      leiste.appendChild(bess);
+    }
+    ziel.appendChild(leiste);
+  }
+
+  /* ↑/↓ im Eingabefeld holen fruehere Eingaben zurueck, wie in einer
+     Konsole (Nutzer, 29. November 2026). Nur in der ersten bzw. letzten
+     Zeile - sonst bewegen die Pfeile den Cursor im mehrzeiligen Wunsch.
+     Was gerade getippt war, steht ganz unten wieder da. */
+  var eingaben = [];
+  var eingabeStelle = -1;            // -1: der eigene Entwurf
+  var eingabeEntwurf = '';
+
+  function eingabeMerken(text) {
+    if (text && eingaben[eingaben.length - 1] !== text) eingaben.push(text);
+    if (eingaben.length > CHAT_MAX) eingaben.shift();
+    eingabeStelle = -1;
+    eingabeEntwurf = '';
+  }
+
+  function eingabeBlaettern(feld, rauf) {
+    if (!eingaben.length) return false;
+    var vor = feld.value.slice(0, feld.selectionStart);
+    var nach = feld.value.slice(feld.selectionEnd);
+    if (rauf && vor.indexOf('\n') >= 0) return false;
+    if (!rauf && nach.indexOf('\n') >= 0) return false;
+    if (rauf) {
+      if (eingabeStelle === -1) { eingabeEntwurf = feld.value; eingabeStelle = eingaben.length; }
+      if (eingabeStelle === 0) return true;
+      eingabeStelle--;
+      feld.value = eingaben[eingabeStelle];
+    } else {
+      if (eingabeStelle === -1) return false;
+      eingabeStelle++;
+      if (eingabeStelle >= eingaben.length) { eingabeStelle = -1; feld.value = eingabeEntwurf; }
+      else feld.value = eingaben[eingabeStelle];
+    }
+    var ende = rauf ? Math.min(feld.value.length, (feld.value + '\n').indexOf('\n')) : feld.value.length;
+    feld.setSelectionRange(ende, ende);
+    feld.dispatchEvent(new Event('input'));
+    return true;
   }
 
   function nutzungText(r) {
@@ -2166,6 +2321,7 @@
       ab.className = 'befund schlecht';
       ab.textContent = 'Nicht übernommen, weil: ' + g.fehler;
       k.appendChild(ab);
+      nachpruefKnoepfe(k, runde, r, true);
     }
 
     if (g.aendert && !g.fehler) {
@@ -2248,8 +2404,9 @@
       });
       ja.addEventListener('click', function () {
         if (quelltext !== lage.quelltext) {
-          melden('Die Datei hat sich seit der Frage geändert — bitte neu fragen.', 'schlecht');
+          melden('Die Datei hat sich seit der Frage geändert — „Neu prüfen“ setzt den Vorschlag auf den Stand von jetzt.', 'warn');
           erledigt('Veraltet — die Datei hat sich seither geändert.', 'warn');
+          nachpruefKnoepfe(knoepfe, runde, r, false);
           return;
         }
         // Erst die neuen Klassen, dann die Folie: Scheitert die Folie, bleibt
@@ -2293,7 +2450,8 @@
 
     var fuss = document.createElement('div');
     fuss.className = 'zahl kifuss';
-    fuss.textContent = nutzungText(r);
+    fuss.textContent = r && r.neuGeprueft ? 'Neu geprüft gegen den Stand von jetzt — ohne Anfrage, keine Token.'
+                                          : nutzungText(r);
     k.appendChild(fuss);
 
     E('chatverlauf').appendChild(k);
@@ -3011,7 +3169,9 @@
   }
   E('chateingabe').addEventListener('input', sendezeileSetzen);
   E('chateingabe').addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); }
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatSenden(); return; }
+    if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey &&
+        eingabeBlaettern(E('chateingabe'), ev.key === 'ArrowUp')) ev.preventDefault();
   });
   E('b-chatauswahl-weg').addEventListener('click', auswahlLoesen);
 
@@ -3740,10 +3900,7 @@
     });
   }
 
-  function bauLaeuft(an) {
-    kiLaeuft = an;
-    E('b-chat').disabled = an;
-  }
+  function bauLaeuft(an) { laeuftSetzen(an); }
 
   function quellenText(f) {
     return f.quellen.length ? f.quellen.map(function (q) { return BAU.quelleText(q) + (q.gelesen ? '' : ' ?'); }).join(', ') : '—';

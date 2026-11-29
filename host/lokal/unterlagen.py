@@ -52,6 +52,8 @@ LEER = {"version": 1, "unterlagen": [], "vorlagen": [], "chat": []}
 # mehr uebernommen werden koennen. Gekappt, damit die Datei lesbar bleibt.
 CHAT_MAX = 200
 CHAT_TEXT = 4000
+CHAT_ROH = 120000          # eine aufgehobene Antwort (werkstatt.js ROH_MAX)
+ROH_ANZAHL = 5             # so viele davon bleiben im Verlauf
 
 
 # --------------------------------------------------------------- Pfade
@@ -167,7 +169,18 @@ def chat_saeubern(liste):
         gelesen = gelesen_saeubern(r.get("gelesen"))
         if gelesen:
             runde["gelesen"] = gelesen
+        # Die rohe Antwort einer abgelehnten Runde, fuer „Neu prüfen“ ohne
+        # neue Anfrage (29. November 2026). Nur Text; die Oberflaeche prueft
+        # sie wie jeden Vorschlag, bevor etwas geschrieben werden kann.
+        roh = r.get("roh")
+        if isinstance(roh, str) and 0 < len(roh) <= CHAT_ROH:
+            runde["roh"] = roh
         aus.append(runde)
+    # Nur die juengsten Rohfassungen behalten - sonst waechst chat.json mit
+    # jeder Ablehnung um bis zu 120 000 Zeichen
+    mit = [r for r in aus[-CHAT_MAX:] if "roh" in r]
+    for r in mit[:-ROH_ANZAHL]:
+        del r["roh"]
     return aus[-CHAT_MAX:]
 
 
