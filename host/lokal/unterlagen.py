@@ -175,6 +175,10 @@ def chat_saeubern(liste):
         roh = r.get("roh")
         if isinstance(roh, str) and 0 < len(roh) <= CHAT_ROH:
             runde["roh"] = roh
+        # Eine Runde zum Arbeitsblatt (0.8.1) - sonst ist alles wie bei Folien
+        if r.get("art") == "blatt":
+            runde["art"] = "blatt"
+            runde["folie"] = 0
         aus.append(runde)
     # Nur die juengsten Rohfassungen behalten - sonst waechst chat.json mit
     # jeder Ablehnung um bis zu 120 000 Zeichen

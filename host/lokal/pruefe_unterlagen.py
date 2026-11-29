@@ -117,6 +117,14 @@ def main():
                "y" * U.CHAT_ROH in mit and not any(len(x) > U.CHAT_ROH or not x for x in mit), len(mit))
         pruefe("roh: nur die juengsten ROH_ANZAHL bleiben",
                len(mit) == U.ROH_ANZAHL and mit[0] == '{"folie":"%d"}' % 4, mit[:2])
+        # Runden zum Arbeitsblatt (0.8.1): art bleibt, immer ohne Folie; eine
+        # fremde art faellt weg
+        U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, art="blatt", folie=3, roh='{"blatt":"{}"}'),
+                                                     dict(runde, art="<b>")]})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        pruefe("Blatt-Runde: art bleibt, folie 0, roh bleibt",
+               c[0].get("art") == "blatt" and c[0]["folie"] == 0 and c[0].get("roh") == '{"blatt":"{}"}', c[0])
+        pruefe("eine fremde art faellt weg", "art" not in c[1], c[1])
         U.einstellungen_schreiben(vortrag, {"chat": []})
 
         datei(os.path.join(vortrag, "werkstatt.json"), "{kaputt")

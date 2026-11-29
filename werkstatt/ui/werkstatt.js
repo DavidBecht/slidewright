@@ -1496,6 +1496,7 @@
       HOST.chatSchreiben(kiBisher.slice(-CHAT_MAX).map(function (r) {
         var aus = { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
                     ergebnis: r.ergebnis, zeit: r.zeit, gelesen: r.gelesen || [] };
+        if (r.art === 'blatt') { aus.art = 'blatt'; aus.folie = 0; }
         // Aufgehoben wird nur, was sich noch neu pruefen laesst: abgelehnt
         // oder offen - ein uebernommener Vorschlag steht in folien.js
         if (r.roh && !/^(übernommen|verworfen)/.test(r.ergebnis || '')) aus.roh = r.roh;
@@ -1519,7 +1520,7 @@
         return { folieNr: Number.isInteger(r.folie) && r.folie >= 1 ? r.folie - 1 : -1,
                  wunsch: text(r.wunsch), antwort: text(r.antwort), ergebnis: text(r.ergebnis),
                  zeit: text(r.zeit), gelesen: Array.isArray(r.gelesen) ? r.gelesen : [],
-                 roh: rohLesen(r.roh) ? r.roh : null };
+                 roh: rohLesen(r.roh) ? r.roh : null, art: r.art === 'blatt' ? 'blatt' : undefined };
       });
       kiBisher = geladen.concat(kiBisher);
       // Fruehere Eingaben fuer ↑ - die eigenen, aelteste zuerst
@@ -1540,7 +1541,8 @@
       verlauf.insertBefore(trenner, verlauf.firstChild);
       var vor = trenner.nextSibling;
       geladen.forEach(function (r) {
-        var ich = chatSagen('ich', (r.folieNr >= 0 ? 'Folie ' + (r.folieNr + 1) + ' · ' : '') + (r.wunsch || ''));
+        var ich = chatSagen('ich', (r.art === 'blatt' ? 'Arbeitsblatt · ' : r.folieNr >= 0 ? 'Folie ' + (r.folieNr + 1) + ' · ' : '') +
+                            (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
         if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
         ich.classList.add('alt');
@@ -1548,7 +1550,8 @@
         es.querySelector('.wer').textContent = 'Slidewright · ' +
           [r.ergebnis, r.zeit].filter(Boolean).join(' · ');
         // Eine abgelehnte Antwort laesst sich auch nach einem Neustart neu pruefen
-        if (r.roh && /^abgelehnt/.test(r.ergebnis)) nachpruefKnoepfe(es, r, null, false);
+        // Beim Blatt auch „Korrigieren lassen“ - dort fehlt sonst jeder Weg zurueck zur Antwort
+        if (r.roh && /^abgelehnt/.test(r.ergebnis)) nachpruefKnoepfe(es, r, null, r.art === 'blatt');
         verlauf.insertBefore(ich, vor);
         verlauf.insertBefore(es, vor);
       });
@@ -2275,6 +2278,7 @@
 
   /** Dieselbe Antwort gegen den Stand von jetzt pruefen - keine Anfrage, keine Token. */
   function neuPruefen(runde, r) {
+    if (runde.art === 'blatt') return blattNeuPruefen(runde, r);
     var roh = rohLesen(runde.roh);
     if (!roh) { melden('Von dieser Antwort ist nichts aufgehoben.', 'schlecht'); return; }
     if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
@@ -2293,7 +2297,10 @@
   /** Das Modell soll seinen abgelehnten Vorschlag ausbessern: dieselbe
       Folie, der Grund und der Vorschlag gehen ueber <bisher-K> mit. */
   function korrigierenLassen(runde) {
+    if (runde.art === 'blatt') return blattKorrigierenLassen(runde);
     if (kiLaeuft) return;
+    // Sonst ginge der Wunsch zur Folie als Anfrage zum Blatt hinaus (sicherheits-pruefer 0.8.1, N1)
+    if (blattOffen()) blattZu();
     if (runde.folieNr < 0 || runde.folieNr >= folien.length) {
       melden('Die Folie dieser Antwort gibt es nicht mehr.', 'schlecht');
       return;
@@ -2312,6 +2319,8 @@
   /** Die Knoepfe unter einer abgelehnten oder veralteten Antwort. */
   function nachpruefKnoepfe(ziel, runde, r, korrigieren) {
     if (!runde || !rohLesen(runde.roh)) return;
+    // Ein Gehaeuse ohne Arbeitsblatt zeigt fuer Blatt-Runden keine Knoepfe (sicherheits-pruefer 0.8.1, N2)
+    if (runde.art === 'blatt' && !kannBlatt()) return;
     var leiste = document.createElement('div');
     leiste.className = 'knoepfe nachpruefen';
     var neu = document.createElement('button');
@@ -3360,7 +3369,16 @@
   var blattFassung = 'blatt';     // 'blatt' | 'loesung'
   var blattGezeigt = null;        // das Objekt in der Ansicht
   var blattVorschlag = false;     // ist es ein Vorschlag (noch nicht geschrieben)?
-  var blattBisher = [];
+  function blattRunden() { return kiBisher.filter(function (r) { return r.art === 'blatt'; }); }
+
+  /** Die rohe Antwort eines Blatts, wenn sie sich noch pruefen liesse. */
+  function blattRoh(antwort) {
+    if (!antwort || typeof antwort !== 'object' || typeof antwort.blatt !== 'string' || !antwort.blatt) return null;
+    try {
+      var s = JSON.stringify(antwort);
+      return s.length <= ROH_MAX ? s : null;
+    } catch (e) { return null; }
+  }
   var readmeText = '';
 
   var BLATT_SEITE = '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
@@ -3465,7 +3483,7 @@
       blatt: blattStand ? blattStand.text : '',
       lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
       quellen: praesentieren ? [] : quellen,
-      vortrag: projektName || '', bisher: blattBisher
+      vortrag: projektName || '', bisher: blattRunden()
     });
   }
 
@@ -3478,6 +3496,8 @@
     try { anfrage = blattAnfrage(text); }
     catch (e) { chatSagen('es', String(e.message || e)); return; }
     sendezeileAus(anfrage, true);
+    // Ein abgelehnter Vorschlag geht genau einmal mit (wie bei Folien)
+    kiBisher.forEach(function (x) { if (x.art === 'blatt') delete x.vorschlag; });
     // Gegen diesen Stand wird geschrieben - aendert sich blatt.js inzwischen, sagt der Dienst 409
     var stand = { text: blattStand ? blattStand.text : '', summe: blattStand ? blattStand.summe : '' };
     var warte = chatSagen('es', kiStand.modell + ' denkt nach … (Arbeitsblatt, ' + zahl(anfrage.zeichen) + ' Zeichen gesendet)');
@@ -3496,10 +3516,12 @@
           return;
         }
         var g = BLATTKI.antwortPruefen(r.antwort, { blatt: stand.text, gelesen: r.gelesen || [] });
-        blattBisher.push({ wunsch: text, antwort: g.antwort || '',
-                           ergebnis: g.fehler ? 'abgelehnt: ' + g.fehler : g.aendert ? 'vorgeschlagen' : 'nichts geändert' });
-        if (blattBisher.length > 6) blattBisher.shift();
-        blattKarte(g, r, stand);
+        var runde = { art: 'blatt', folieNr: -1, wunsch: text, antwort: g.antwort || '', ergebnis: blattErgebnis(g),
+                      zeit: jetztText(), gelesen: r.gelesen || [], roh: blattRoh(r.antwort) };
+        kiBisher.push(runde);
+        if (kiBisher.length > CHAT_MAX) kiBisher.shift();
+        chatSpeichern();
+        blattKarte(g, r, stand, runde);
       })
       .catch(function (e) {
         warte.remove();
@@ -3512,16 +3534,56 @@
       });
   }
 
-  function blattKarte(g, r, stand) {
+  function blattErgebnis(g) {
+    return g.fehler ? 'abgelehnt: ' + g.fehler : g.aendert ? 'vorgeschlagen' : 'nichts geändert';
+  }
+
+  /** Eine aufgehobene Antwort zum Blatt gegen den Stand von jetzt pruefen -
+      ohne Anfrage, ohne Token (wie neuPruefen fuer Folien). */
+  function blattNeuPruefen(runde, r) {
+    if (!kannBlatt()) return;
+    var roh = rohLesen(runde.roh);
+    if (!roh) { melden('Von dieser Antwort ist nichts aufgehoben.', 'schlecht'); return; }
+    if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+    protokoll('klick', { id: 'neu-pruefen' });
+    blattLaden().then(function () {
+      var stand = { text: blattStand.text || '', summe: blattStand.summe || '' };
+      var g = BLATTKI.antwortPruefen(roh, { blatt: stand.text, gelesen: (r && r.gelesen) || runde.gelesen || [] });
+      runde.ergebnis = blattErgebnis(g);
+      chatSpeichern();
+      blattKarte(g, { gelesen: [] }, stand, runde, true);
+    }).catch(function (e) { melden('Das Arbeitsblatt lässt sich nicht laden: ' + e, 'schlecht'); });
+  }
+
+  /** Das Modell bessert sein abgelehntes Blatt aus: der Vorschlag geht einmal
+      ueber <bisher-K> mit. Nicht selbst senden - die Sendezeile zeigt erst,
+      was mitgeht (Regel 6). */
+  function blattKorrigierenLassen(runde) {
+    if (kiLaeuft || !kannBlatt()) return;
+    var roh = rohLesen(runde.roh);
+    runde.vorschlag = roh && typeof roh.blatt === 'string' ? roh.blatt.slice(0, 40000) : '';
+    if (!blattOffen()) blattAuf();
+    E('chateingabe').value = 'Dein letztes Arbeitsblatt wurde abgelehnt (Grund unter Ergebnis). ' +
+      'Bessere es aus, statt neu anzufangen.';
+    sendezeileSetzen();
+    E('chateingabe').focus();
+  }
+
+  function blattKarte(g, r, stand, runde, neuGeprueft) {
     var k = el('div', 'nachricht karte-ki karte-blatt');
     k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? 'Vorschlag für das Arbeitsblatt' : 'Neues Arbeitsblatt')
                                                        : 'Slidewright'));
     if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
     if (g.antwort) k.appendChild(el('div', 'text', g.antwort));
+    if (neuGeprueft) k.appendChild(el('div', 'befund', 'Neu geprüft gegen den Stand von jetzt — ohne neue Anfrage.'));
     E('chatverlauf').appendChild(k);
     E('chatverlauf').scrollTop = E('chatverlauf').scrollHeight;
     protokoll('karte', { ergebnis: g.fehler ? 'abgelehnt' : g.aendert ? 'vorschlag' : 'nichts', aenderung: 'blatt' });
-    if (g.fehler) { k.appendChild(el('div', 'befund schlecht', 'Nicht übernommen, weil: ' + g.fehler)); return; }
+    if (g.fehler) {
+      k.appendChild(el('div', 'befund schlecht', 'Nicht übernommen, weil: ' + g.fehler));
+      if (runde) nachpruefKnoepfe(k, runde, r, true);
+      return;
+    }
     if (!g.aendert) return;
     var befund = k.appendChild(el('div', 'befund', 'Wird gesetzt …'));
     var liste = k.appendChild(el('pre', 'kidiff'));
@@ -3566,6 +3628,7 @@
     });
     ansehen.addEventListener('click', zeigen);
     nein.addEventListener('click', function () {
+      if (runde) { runde.ergebnis = 'verworfen'; chatSpeichern(); }
       protokoll('karte', { ergebnis: 'verworfen', aenderung: 'blatt' });
       erledigt('Verworfen.');
       if (blattVorschlag && blattGezeigt === g.obj) blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
@@ -3574,6 +3637,7 @@
       if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
       ja.disabled = true;
       HOST.blattSchreiben(g.neuText, stand.summe).then(function (d) {
+        if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }
         protokoll('karte', { ergebnis: 'uebernommen', aenderung: 'blatt' });
         erledigt(d.html_angelegt ? 'Übernommen — blatt.js und blatt.html liegen im Vortragsordner.' : 'Übernommen.', 'gut');
         return blattLaden().then(function () { return blattZeigen(BLATTKI.lesen(blattStand.text), false); });

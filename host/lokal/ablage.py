@@ -417,7 +417,7 @@ def blatt_text(obj):
     return BLATT_KOPF + "\nBLATT.setze(" + json.dumps(obj, ensure_ascii=False, indent=2) + ");\n"
 
 
-_LUECKE = re.compile(r"\[\[([^\]\n]*)\]\]")
+_LUECKE = re.compile(r"\[\[([^\]\n]{0,400})\]\]")
 
 
 def ohne_loesung(x):

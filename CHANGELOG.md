@@ -1,5 +1,38 @@
 # Änderungen
 
+## 0.8.1 — 29. November 2026
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher, kein mittlerer Befund. Behoben vor dem Release:
+- „Korrigieren lassen“ zu einer Folie ging bei offener Blattansicht als
+  Anfrage zum Blatt hinaus — die Ansicht schließt jetzt vorher.
+- Ein Gehäuse ohne Arbeitsblatt zeigt für Blatt-Runden keine Knöpfe.
+- Eine Lücke `[[…]]` hat höchstens 400 Zeichen; ein langer Text voller `[`
+  wird schnell abgelehnt statt quadratisch lang geprüft.
+
+### Arbeitsblatt: keine 400-Zeichen-Grenze mehr
+
+Ein Arbeitsblatt mit der Aufgabe „aus einem Text Klassen ableiten und ein
+UML zeichnen“ wurde abgelehnt: Der Text einer Frage durfte höchstens 400
+Zeichen haben — und das Modell wusste es nicht. Jetzt haben der Text einer
+Frage und die Anleitung keine eigene Grenze mehr (es zählen das ganze Blatt
+und ob eine Aufgabe auf eine Seite passt), und die übrigen Grenzen stehen
+in der Beschreibung, die das Modell bekommt.
+
+### Arbeitsblatt: Neu prüfen und Korrigieren lassen
+
+Ein abgelehntes Arbeitsblatt kostet keine Token mehr: Die Antwort wird
+aufgehoben (in `.slidewright/chat.json`, wie bei Folien), auch nach einem
+Neuladen.
+- **Neu prüfen** prüft sie gegen den Stand von jetzt — ohne neue Anfrage.
+- **Korrigieren lassen** schreibt den Wunsch ins Feld; beim Senden geht
+  das abgelehnte Blatt einmal mit, und das Modell bessert es aus, statt
+  neu anzufangen.
+
+Die Runden zum Blatt stehen jetzt im Chatverlauf, mit „Arbeitsblatt ·“
+davor.
+
 ## 0.8.0 — 29. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

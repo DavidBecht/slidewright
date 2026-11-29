@@ -1685,7 +1685,15 @@ Vortrag, aus dem Vortrag erzeugt.
   `werkstatt/vorlagen/`, `kern/` wie die `index.html`, nur wenn sie
   fehlt). *Veröffentlichen* schreibt `<Ordner>-arbeitsblatt.html` (aus dem
   geprüften Objekt neu geschrieben, ohne Lösung) und `<Ordner>-loesung.html`.
-- **Noch nicht:** Blätter im Chatverlauf (`chat.json`), Bauteile als
+- **Seit 0.8.1** (Nutzer): Text einer Frage und Anleitung ohne eigene
+  Grenze (eine Fallbeschreibung zum Klassenableiten scheiterte an 400
+  Zeichen, und die Beschreibung fürs Modell nannte die Grenze nicht — jede
+  Grenze, die geprüft wird, steht jetzt in `BLATT.beschreibung`). Runden
+  zum Blatt stehen in `chat.json` (`art: "blatt"`, `folie: 0`), eine
+  abgelehnte mit `roh`; *Neu prüfen* und *Korrigieren lassen* wie bei
+  Folien (der Vorschlag geht einmal als „Abgelehnter Vorschlag (blatt)“ in
+  `<bisher-K>`).
+- **Noch nicht:** Bauteile als
   Abbildung auf dem Blatt (erst Lesbarkeit messen), ein Blatt allein aus
   Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
   Vortrag, PDF über `pdf_erzeugen.py` (bis dahin Strg+P).
