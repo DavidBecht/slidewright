@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.8.2 — 29. November 2026
+
+### Arbeitsblatt: keine Grenzen mehr
+
+Wieder scheiterte ein Blatt an einer Grenze, die das Modell nicht kannte:
+eine Spaltenüberschrift mit mehr als 40 Zeichen. Jetzt gibt es bei
+Arbeitsblättern keine Längen- und Mengengrenzen mehr — beliebig viele
+Aufgaben, Spalten, Zeilen, Lernziele, Seiten, Zeichen. Geprüft wird nur
+noch, was die Sache verlangt: jede Aufgabe nennt eine Quelle, eine Tabelle
+hat etwas auszufüllen, eine Reihenfolge mindestens zwei Schritte, eine
+Auswahl mindestens zwei Optionen, und die Lösung steht nur in `loesung` und
+`[[ ]]`. Was bleibt, ist das Papier: Eine Aufgabe, die größer ist als eine
+Seite, ist ein Befund.
+
 ## 0.8.1 — 29. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

@@ -1658,7 +1658,14 @@ Vortrag, aus dem Vortrag erzeugt.
   Text ist Text: maskiert, nur `**fett**` und `` `code` ``.
 - **Fünf Typen** (aus den 85 Aufgaben der MegaCard-Blätter): `tabelle`,
   `reihenfolge`, `luecken` (Text oder Code, Wortkasten), `auswahl`,
-  `frage` (Schreiblinien). Grenzen: 8 Aufgaben, 4 Seiten, 30 000 Zeichen.
+  `frage` (Schreiblinien). **Keine Längen- und Mengengrenzen** (seit
+  0.8.2, Nutzer: „mach alle grenzen bei den arbeitsblättern weg“) — geprüft
+  wird nur die Form (Typen, Pflichtfelder, was die Sache verlangt: eine
+  Quelle je Aufgabe, eine Lücke in einer Tabelle, zwei Schritte für eine
+  Reihenfolge, zwei Optionen für eine Auswahl). Was bleibt, ist keine
+  inhaltliche Grenze: eine Aufgabe muss auf eine Seite passen, eine Lücke
+  `[[…]]` ist ein Wort (höchstens 400 Zeichen, sonst quadratische
+  Ausdrücke), `blatt.js` höchstens 200 KB (`ablage.BLATT_GROESSE`).
   Signal- und Zeichenaufgaben (PWM, SPI) kann keiner — Kandidat für ein
   Bauteil `signal`.
 - **Eine Lösung steht nur in `loesung` und `[[…]]`** — erzwungen von
@@ -1669,7 +1676,7 @@ Vortrag, aus dem Vortrag erzeugt.
   zurücknehmbar**, sobald Blätter draußen sind: ein neuer Typ, der die
   Regel bricht, macht die Schülerfassung undicht.
 - **Seiten setzt der Renderer**, nie mitten in einer Aufgabe; Befund bei
-  einer Aufgabe größer als eine Seite, bei mehr als 4 Seiten, bei einer
+  einer Aufgabe größer als eine Seite, bei einer
   Musterlösung, die nicht in ihre Zeilen passt. *Übernehmen* geht erst,
   wenn das Blatt passt.
 - **In der Werkstatt:** Knopf *Arbeitsblatt* öffnet die Ansicht über der
@@ -1685,10 +1692,9 @@ Vortrag, aus dem Vortrag erzeugt.
   `werkstatt/vorlagen/`, `kern/` wie die `index.html`, nur wenn sie
   fehlt). *Veröffentlichen* schreibt `<Ordner>-arbeitsblatt.html` (aus dem
   geprüften Objekt neu geschrieben, ohne Lösung) und `<Ordner>-loesung.html`.
-- **Seit 0.8.1** (Nutzer): Text einer Frage und Anleitung ohne eigene
-  Grenze (eine Fallbeschreibung zum Klassenableiten scheiterte an 400
-  Zeichen, und die Beschreibung fürs Modell nannte die Grenze nicht — jede
-  Grenze, die geprüft wird, steht jetzt in `BLATT.beschreibung`). Runden
+- **Seit 0.8.1/0.8.2** (Nutzer): Zwei Blätter scheiterten an Grenzen,
+  die das Modell nicht kannte (400 Zeichen für eine Fallbeschreibung, 40
+  für eine Spaltenüberschrift) — jetzt gibt es keine mehr. Runden
   zum Blatt stehen in `chat.json` (`art: "blatt"`, `folie: 0`), eine
   abgelehnte mit `roh`; *Neu prüfen* und *Korrigieren lassen* wie bei
   Folien (der Vorschlag geht einmal als „Abgelehnter Vorschlag (blatt)“ in
