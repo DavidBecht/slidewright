@@ -1765,6 +1765,8 @@
     var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
+    // Ein Arbeitsblatt probiert das Modell als ganzes Blatt aus (werkstatt.blattprobierer)
+    if (anfrage.probeBlatt) daten.probe_blatt = true;
     // Ausprobieren: der Rahmen geht an den Dienst, der damit zeichnet
     if (anfrage.probeRahmen) {
       daten.probe_rahmen = anfrage.probeRahmen;
@@ -3481,9 +3483,10 @@
     return BLATTKI.anfrageBauen({
       quelltext: quelltext, readme: readmeText, wunsch: text,
       blatt: blattStand ? blattStand.text : '',
+      vorschlag: blattVorschlag && blattGezeigt ? blattGezeigt : null,
       lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
       quellen: praesentieren ? [] : quellen,
-      vortrag: projektName || '', bisher: blattRunden()
+      vortrag: projektName || '', bisher: blattRunden(), probieren: kannProbieren()
     });
   }
 

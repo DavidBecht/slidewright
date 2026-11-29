@@ -386,8 +386,21 @@ def teil_werkstatt():
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
                            "blatt": json.dumps(BLATT, ensure_ascii=False)}, f, ensure_ascii=False)
+            # Vorher probiert das Modell das Blatt aus (Werkzeug ausprobieren mit blatt)
+            welt.nachschlagen([{"name": "ausprobieren", "eingabe": {"blatt": json.dumps(BLATT, ensure_ascii=False)}}])
             b.js("document.getElementById('b-chat').click()")
-            b.warte("document.querySelector('.karte-blatt .befund.gut, .karte-blatt .befund.warn, .karte-blatt .befund.schlecht')", 40)
+            b.warte("document.querySelector('.karte-blatt .befund.gut, .karte-blatt .befund.warn, .karte-blatt .befund.schlecht')", 90)
+            os.remove(welt.lesen)
+            bildinfo = json.loads(io.open(welt.mitschrift + ".bild", encoding="utf-8").read()) \
+                if os.path.isfile(welt.mitschrift + ".bild") else {}
+            pruefe("ausprobieren mit blatt: Seitenbild und Befund gehen zum Modell",
+                   bildinfo.get("media_type") == "image/png" and bildinfo.get("laenge", 0) > 10000 and
+                   "Probelauf (Loesungsfassung): 2 Seiten A4" in (bildinfo.get("text") or "") and
+                   "leer je Seite" in (bildinfo.get("text") or ""), {k: v for k, v in bildinfo.items() if k != "laenge"})
+            pruefe("... und steht in der Leseliste der Runde",
+                   "ausprobiert" in b.js("document.querySelector('.karte-blatt').textContent") or
+                   "auf der Bühne angesehen" in b.js("document.querySelector('.karte-blatt').textContent"),
+                   b.js("document.querySelector('.karte-blatt').textContent")[:200])
             karte = b.js("document.querySelector('.karte-blatt').textContent")
             pruefe("die Karte: neues Blatt, Aufgaben, Befund mit Seiten", "Neues Arbeitsblatt" in karte and
                    "Begriffe (tabelle)" in karte and "Seite" in karte, karte[:300])
@@ -515,6 +528,8 @@ def teil_werkstatt():
             b.js("document.getElementById('chateingabe').value = 'Noch eine Aufgabe dazu'")
             b.js("document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.karte-blatt').length === 4", 40)
+            pruefe("eine Rueckfrage traegt den angezeigten Vorschlag (<vorschlag-K>)",
+                   "<vorschlag-" in io.open(welt.mitschrift, encoding="utf-8").read())
             pruefe("... und geht genau einmal mit",
                    "Abgelehnter Vorschlag (blatt)" not in io.open(welt.mitschrift, encoding="utf-8").read())
             # Nach einem Neuladen: die abgelehnte Antwort laesst sich neu pruefen

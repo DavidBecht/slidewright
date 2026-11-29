@@ -345,8 +345,14 @@ window.BLATT = (function () {
     });
     var seiten = wurzel.querySelectorAll('.bl-seite');
     befund.seiten = seiten.length;
+    // Wie viel jeder Seite leer bleibt (in Prozent) - fuer ausprobieren: Halb
+    // leere Seiten waren der sichtbarste Unterschied zu Claude Code
+    befund.frei = [];
     Array.prototype.forEach.call(seiten, function (s, i) {
       s.querySelector('.bl-seitenzahl').textContent = 'Seite ' + (i + 1) + ' / ' + seiten.length;
+      var inh = s.querySelector('.bl-inhalt'), letzter = inh.lastElementChild;
+      var belegt = letzter ? letzter.offsetTop - inh.offsetTop + letzter.offsetHeight : 0;
+      befund.frei.push(inh.clientHeight ? Math.max(0, Math.round(100 * (inh.clientHeight - belegt) / inh.clientHeight)) : 0);
     });
     // Eine Loesung, die nicht in ihre Zeilen passt
     if (loesung) {

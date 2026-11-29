@@ -84,6 +84,40 @@ def _pre(dom, kennung):
     return html.unescape(dom.split(marke, 1)[1].split(">", 1)[1].split("</pre>", 1)[0])
 
 
+def blatt_laufen(port, seite):
+    """Ein Arbeitsblatt (werkstatt/ui/blattprobe.html?probe=ID): erst der
+    Befund des Renderers (Loesungsfassung), dann ein Bild aller Seiten
+    untereinander. Liefert {befund, bild} oder wirft."""
+    if not browser():
+        raise RuntimeError("Weder Chrome noch Edge gefunden.")
+    basis = "http://127.0.0.1:%d" % port
+    pruef = _chrome(port, ["--window-size=900,1200", "--dump-dom", basis + seite + "&pruefen#loesung"])
+    dom = (pruef.stdout or "")[:4_000_000]
+    befund = None
+    marke = 'id="pruefbefund"'
+    if marke in dom:
+        roh = html.unescape(dom.split(marke, 1)[1].split(">", 1)[1].split("</script>", 1)[0])[:200_000]
+        try:
+            befund = json.loads(roh)
+        except ValueError:
+            befund = None
+    seiten = (befund or {}).get("seiten") or 1
+    seiten = max(1, min(int(seiten) if isinstance(seiten, int) else 1, 12))
+    bild = None
+    ziel = tempfile.mkdtemp(prefix="slidewright-blattbild-")
+    try:
+        datei = os.path.join(ziel, "blatt.png")
+        # A4 bei 96 dpi: 794 x 1123, dazu der Rand zwischen den Seiten
+        _chrome(port, ["--window-size=860,%d" % (seiten * 1161 + 40), "--force-device-scale-factor=0.75",
+                       "--screenshot=" + datei, basis + seite + "#loesung"])
+        if os.path.isfile(datei):
+            with open(datei, "rb") as f:
+                bild = "data:image/png;base64," + base64.b64encode(f.read()).decode()
+    finally:
+        shutil.rmtree(ziel, ignore_errors=True)
+    return {"befund": befund, "bild": bild}
+
+
 def laufen(port, seite, folie):
     """seite: Adresse der Probe ohne Host (".../index.html?probe=ID").
     folie: einsbasiert. Liefert {befunde, fehler, bild} oder wirft."""
