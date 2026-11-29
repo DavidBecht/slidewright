@@ -20,6 +20,7 @@ import base64
 import hashlib
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -219,6 +220,25 @@ def druckbild(b, adresse):
     return anzahl, bild, hoehe, inhalt
 
 
+def teil_bauteile():
+    print("== Unbenutzte Bauteile fallen weg (29. November 2026)")
+    code = io.open(os.path.join(WURZEL, "kern", "bauteile.js"), encoding="utf-8", newline="").read()
+    alle = re.findall(r"/\* bauteil:(\w+) \*/", code)
+    e = E.bauen(os.path.join(WURZEL, "vorlage"))
+    pruefe("die Vorlage benutzt keines: alle weg", sorted(e["weggelassen"]) == sorted(alle), e["weggelassen"])
+    pruefe("... aber der gemeinsame Rahmen bleibt", "window.BAUTEIL" in e["html"] and "bauteil:" not in e["html"])
+    k, weg = E.bauteile_kuerzen(code, ["BAUTEIL.qlernen({})"])
+    pruefe("qlernen behaelt gitterwelt", sorted(set(alle) - set(weg)) == ["gitterwelt", "qlernen"], weg)
+    for dyn in ("BAUTEIL['netz']({})", "var B = BAUTEIL; B.netz()", "window['BAUTEIL'].netz()",
+                "BAUTEIL.beispiel('netz')", "f(BAUTEIL)", "BAUTEIL . namen()"):
+        pruefe("dynamisch angesprochen, alles bleibt: " + dyn, E.bauteile_kuerzen(code, [dyn]) == (code, []))
+    pruefe("ohne Marken bleibt alles", E.bauteile_kuerzen("var x = 1;", ["BAUTEIL.netz()"]) == ("var x = 1;", []))
+    pruefe("ein Leerzeichen im Aufruf zaehlt mit",
+           "netz" not in E.bauteile_kuerzen(code, ["BAUTEIL . netz({})"])[1])
+    pruefe("ein Kommentar mit dem Namen haelt ihn (lieber zu viel als zu wenig)",
+           "netz" not in E.bauteile_kuerzen(code, ["// BAUTEIL.netz kommt spaeter"])[1])
+
+
 def teil_im_browser(tmp):
     print("== Die exportierte Vorlage im Browser")
     e = E.bauen(os.path.join(WURZEL, "vorlage"))
@@ -385,6 +405,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="slidewright-export-")
     try:
         teil_ohne_browser(os.path.join(tmp, "werk"))
+        teil_bauteile()
         teil_im_browser(tmp)
         teil_werkstatt(tmp)
     finally:

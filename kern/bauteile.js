@@ -421,12 +421,71 @@ window.BAUTEIL = (function () {
 
   api._schema = schemaPruefen;   // fuer test.html
 
-  /* ============================================================ automat */
-  /* bauteil:automat */
+  /* ========================================================= gemeinsam */
+
+  /* Was mehrere Bauteile brauchen, steht hier und nicht in einem Bauteil-
+     block: Der Export laesst unbenutzte Bloecke weg (einzeldatei.py), und
+     ein Block darf dann nur auf diesen Abschnitt und auf die Bloecke
+     zaehlen, die er mit „braucht:“ nennt. */
 
   var AB_SCHEMA = { type: 'integer', minimum: 1, maximum: 30, 'default': 1,
     description: 'ab welchem Klick der erste Schritt kommt - nur nötig, wenn die Folie selbst ' +
                  'schon data-ab-Stufen hat' };
+
+  function r1(x) { return Math.round(x * 10) / 10; }
+
+  /** Was gezeichnet ist, soll ganz zu sehen sein - der Rahmen der Zeichnung. */
+  function kasten0() { return { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; }
+
+  function dazu(k, x, y, rx, ry) {
+    rx = rx || 0; ry = ry === undefined ? rx : ry;
+    k.x0 = Math.min(k.x0, x - rx); k.x1 = Math.max(k.x1, x + rx);
+    k.y0 = Math.min(k.y0, y - ry); k.y1 = Math.max(k.y1, y + ry);
+  }
+
+  function textBreite(t, groesse) { return Array.from(String(t)).length * groesse * 0.56; }
+
+  function teil(w, name) { return w.querySelector('[data-bt-teil="' + name + '"]'); }
+
+  function zahlText(x) {
+    var r = Math.round(x * 1e6) / 1e6;
+    return String(r).replace('.', ',').replace('-', '−');
+  }
+
+  /** Zwei Stellen, Komma, echtes Minus - wie die Zahl auf der Folie steht. */
+  function gwZahl(x) {
+    var s = (Math.round(x * 100) / 100).toFixed(2);
+    if (s === '-0.00') s = '0.00';
+    return s.replace('.', ',').replace('-', '−');
+  }
+
+  /** Eine kleine Kurve: Werte je Episode, bei vielen gemittelt. */
+  function kurvePunkte(werte, x0, y0, b, h) {
+    if (!werte.length) return { punkte: '', min: 0, max: 0 };
+    var stuecke = Math.min(werte.length, 120), mittel = [];
+    for (var k = 0; k < stuecke; k++) {
+      var von = Math.floor(k * werte.length / stuecke), bis = Math.floor((k + 1) * werte.length / stuecke);
+      var s = 0;
+      for (var i = von; i < bis; i++) s += werte[i];
+      mittel.push(s / Math.max(1, bis - von));
+    }
+    var min = Math.min.apply(null, mittel), max = Math.max.apply(null, mittel);
+    var spanne = max - min || 1;
+    var punkte = mittel.map(function (v, k) {
+      var x = x0 + (mittel.length === 1 ? b : k * b / (mittel.length - 1));
+      return r1(x) + ',' + r1(y0 + h - (v - min) / spanne * h);
+    }).join(' ');
+    return { punkte: punkte, min: min, max: max };
+  }
+
+  function weichVon(rolle) {
+    var F = (window.H && window.H.F) || {};
+    return F[rolle + 'Weich'] || F.primaerWeich || '#ebe8fd';
+  }
+
+  /* ============================================================ automat */
+  /* bauteil:automat */
+
 
   /** Die Eingabe als Liste von Zeichen bzw. Ereignissen. */
   function symbole(e) {
@@ -489,7 +548,6 @@ window.BAUTEIL = (function () {
     return pos;
   }
 
-  function r1(x) { return Math.round(x * 10) / 10; }
 
   /** Kanten mit gleichem Paar (von, nach) werden eine Linie mit allen Zeichen. */
   function kantenGruppen(o) {
@@ -504,14 +562,6 @@ window.BAUTEIL = (function () {
     return gruppen;
   }
 
-  /** Was gezeichnet ist, soll ganz zu sehen sein - der Rahmen der Zeichnung. */
-  function kasten0() { return { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; }
-  function dazu(k, x, y, rx, ry) {
-    rx = rx || 0; ry = ry === undefined ? rx : ry;
-    k.x0 = Math.min(k.x0, x - rx); k.x1 = Math.max(k.x1, x + rx);
-    k.y0 = Math.min(k.y0, y - ry); k.y1 = Math.max(k.y1, y + ry);
-  }
-  function textBreite(t, groesse) { return Array.from(String(t)).length * groesse * 0.56; }
 
   function kanteZeichnen(o, g, gi, pos, ids, k) {
     var a = pos[g.von], b = pos[g.nach], R = AB.r;
@@ -624,7 +674,6 @@ window.BAUTEIL = (function () {
     return t.join('');
   }
 
-  function teil(w, name) { return w.querySelector('[data-bt-teil="' + name + '"]'); }
 
   function automatStand(w, o, n, spiel) {
     var eingabe = spiel.eingabe || symbole(o.eingabe);
@@ -843,10 +892,6 @@ window.BAUTEIL = (function () {
 
   /** Eine Zahl, wie sie auf der Folie steht: Komma, echtes Minus, keine
       Tausenderpunkte (1969 ist ein Jahr, nicht „1.969“). */
-  function zahlText(x) {
-    var r = Math.round(x * 1e6) / 1e6;
-    return String(r).replace('.', ',').replace('-', '−');
-  }
 
   function abstandWert(a, b) { return Math.round(Math.abs(b - a) * 1e6) / 1e6; }
 
@@ -2329,12 +2374,6 @@ window.BAUTEIL = (function () {
   var GW_PFEIL = ['↑', '↓', '←', '→'];
   var GW_MAX_RUNDEN = 1000;
 
-  /** Zwei Stellen, Komma, echtes Minus - wie die Zahl auf der Folie steht. */
-  function gwZahl(x) {
-    var s = (Math.round(x * 100) / 100).toFixed(2);
-    if (s === '-0.00') s = '0.00';
-    return s.replace('.', ',').replace('-', '−');
-  }
 
   var GW_MODELL = typeof WeakMap === 'function' ? new WeakMap() : null;
 
@@ -3253,6 +3292,7 @@ window.BAUTEIL = (function () {
 
   /* ============================================================= qlernen */
   /* bauteil:qlernen */
+  /* braucht: gitterwelt */
 
   /* Q-Learning in derselben Gitterwelt (Nutzer, 29. November 2026, aus der
      Spielwiese und dem Explorationslabor des RL-Vortrags). Der Agent kennt
@@ -3360,24 +3400,6 @@ window.BAUTEIL = (function () {
     return { z: z, x0: Math.max(0, Math.round((620 - b) / 2)), y0: 4, hoehe: Math.max(h + 8, 200) };
   }
 
-  /** Eine kleine Kurve: Werte je Episode, bei vielen gemittelt. */
-  function kurvePunkte(werte, x0, y0, b, h) {
-    if (!werte.length) return { punkte: '', min: 0, max: 0 };
-    var stuecke = Math.min(werte.length, 120), mittel = [];
-    for (var k = 0; k < stuecke; k++) {
-      var von = Math.floor(k * werte.length / stuecke), bis = Math.floor((k + 1) * werte.length / stuecke);
-      var s = 0;
-      for (var i = von; i < bis; i++) s += werte[i];
-      mittel.push(s / Math.max(1, bis - von));
-    }
-    var min = Math.min.apply(null, mittel), max = Math.max.apply(null, mittel);
-    var spanne = max - min || 1;
-    var punkte = mittel.map(function (v, k) {
-      var x = x0 + (mittel.length === 1 ? b : k * b / (mittel.length - 1));
-      return r1(x) + ',' + r1(y0 + h - (v - min) / spanne * h);
-    }).join(' ');
-    return { punkte: punkte, min: min, max: max };
-  }
 
   function qlernenZeichnen(o) {
     var M = gwModell(o), m = qlMasse(M), z = m.z;
@@ -3700,6 +3722,7 @@ window.BAUTEIL = (function () {
 
   /* ============================================================ backprop */
   /* bauteil:backprop */
+  /* braucht: netz */
 
   /* Backpropagation an einem kleinen Netz (Nutzer, 29. November 2026, aus
      dem Netzlabor des RL-Vortrags): vorwaerts, Fehler, die δ Schicht fuer
@@ -4191,6 +4214,1009 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:backprop */
+
+  /* ============================================================= bitfeld */
+  /* bauteil:bitfeld */
+
+  /* Ein Befehlswort oder Register als Bitfeld (Fahrplan 7d; Nutzer,
+     29. November 2026, aus dem Befehls-Baukasten des ISA-Vortrags). Das
+     Muster steht so im Handbuch: 0 und 1 fest, Buchstaben fuer Felder. Jeder
+     Buchstabe sammelt seine Stellen von links nach rechts, die erste ist das
+     hoechstwertige Bit - diese eine Regel reicht fuer alle Befehle. Kein
+     Befehlssatz in kern/: Muster und Felder kommen aus dem Material, und
+     belege rechnet Maschinenworte aus dem Assembler nach (Regel 5). */
+
+  var BF_FARBEN = ['primaer', 'gut', 'warn', 'schlecht', 'leise', 'primaer'];
+
+  function bfBits(o) { return o.muster.replace(/ /g, '').split(''); }
+
+  function bfStellen(o) {
+    var st = Object.create(null);
+    bfBits(o).forEach(function (c, i) {
+      if (c === '0' || c === '1') return;
+      (st[c] = st[c] || []).push(i);
+    });
+    return st;
+  }
+
+  function bfFeld(o, c) {
+    for (var i = 0; i < o.felder.length; i++) if (o.felder[i].zeichen === c) return o.felder[i];
+    return null;
+  }
+
+  function bfBereich(f, n) {
+    var v = f.versatz || 0;
+    if (f.zweier) return [-Math.pow(2, n - 1) + v, Math.pow(2, n - 1) - 1 + v];
+    return [v, Math.pow(2, n) - 1 + v];
+  }
+
+  function bfGrenzen(o, f) {
+    var n = bfStellen(o)[f.zeichen].length, b = bfBereich(f, n);
+    return [f.von !== undefined ? f.von : b[0], f.bis !== undefined ? f.bis : b[1]];
+  }
+
+  /** Das Wort als Liste aus '0'/'1' zu den Werten (je Buchstabe). */
+  function bfKodiere(o, werte) {
+    var bits = bfBits(o), st = bfStellen(o);
+    Object.keys(st).forEach(function (c) {
+      var liste = st[c], n = liste.length, f = bfFeld(o, c);
+      var roh = (werte[c] - (f.versatz || 0));
+      var w = n >= 32 ? roh >>> 0 : ((roh % Math.pow(2, n)) + Math.pow(2, n)) % Math.pow(2, n);
+      liste.forEach(function (i, k) { bits[i] = Math.floor(w / Math.pow(2, n - 1 - k)) % 2 ? '1' : '0'; });
+    });
+    return bits;
+  }
+
+  function bfHex(bits) {
+    var t = '';
+    var b = bits.slice();
+    while (b.length % 4) b.unshift('0');
+    for (var i = 0; i < b.length; i += 4) t += parseInt(b.slice(i, i + 4).join(''), 2).toString(16).toUpperCase();
+    return t;
+  }
+
+  function bfGruppen(bits) {
+    var t = [];
+    for (var i = 0; i < bits.length; i++) {
+      if (i && (bits.length - i) % 4 === 0) t.push(' ');
+      t.push(bits[i]);
+    }
+    return t.join('');
+  }
+
+  function bfWertText(f, w) {
+    return f.hex ? '0x' + (w < 0 ? '−' + (-w).toString(16).toUpperCase() : w.toString(16).toUpperCase()) : zahlText(w);
+  }
+
+  function bfAsm(o, werte) {
+    if (!o.asm) return '';
+    return o.asm.replace(/\{([A-Za-z])(:hex)?\}/g, function (m, c, h) {
+      if (!(c in werte)) return m;
+      var w = werte[c];
+      if (h) { var s = Math.abs(w).toString(16).toUpperCase(); return (w < 0 ? '−' : '') + '0x' + (s.length < 2 ? '0' + s : s); }
+      return String(w);
+    });
+  }
+
+  function bfMasse(o) {
+    var N = bfBits(o).length;
+    var z = Math.min(56, Math.floor(920 / N));
+    return { N: N, z: z, x0: Math.round((1000 - z * N) / 2) };
+  }
+
+  function bitfeldZeichnen(o) {
+    var m = bfMasse(o), bits = bfBits(o), st = bfStellen(o);
+    var t = ['<svg viewBox="0 0 1000 200" role="img" aria-label="' + esc('Bitfeld ' + (o.befehl || o.muster)) + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    if (o.befehl) {
+      t.push('<text x="500" y="22" text-anchor="middle" font-size="20" font-weight="700" font-family="var(--fest)" fill="' +
+             farbe('tinte') + '">' + esc(o.befehl) + '</text>');
+    }
+    for (var i = 0; i < m.N; i++) {
+      var x = m.x0 + i * m.z;
+      t.push('<text x="' + (x + m.z / 2) + '" y="48" text-anchor="middle" font-size="12" font-family="var(--fest)" fill="' +
+             farbe('leise') + '">' + (m.N - 1 - i) + '</text>');
+      t.push('<g data-bt-teil="b' + i + '"' + (o.bedienung && bits[i] !== '0' && bits[i] !== '1' ? ' tabindex="0" role="button" aria-label="' +
+             esc('Bit ' + (m.N - 1 - i)) + '"' : '') + '><rect x="' + (x + 1) + '" y="56" width="' + (m.z - 2) +
+             '" height="50" rx="5" stroke-width="1.5" data-bt-kasten="1"/>' +
+             '<text x="' + (x + m.z / 2) + '" y="89" text-anchor="middle" font-size="' + Math.min(22, Math.round(m.z * 0.6)) +
+             '" font-family="var(--fest)" data-bt-wert="1"></text></g>');
+      if (i && (m.N - i) % 4 === 0) {
+        t.push('<line x1="' + x + '" y1="52" x2="' + x + '" y2="110" stroke="' + farbe('leise') + '" stroke-width="1.5" stroke-dasharray="3 3"/>');
+      }
+    }
+    // Klammern unter den Feldern, je zusammenhaengendem Stueck
+    o.felder.forEach(function (f, k) {
+      var liste = st[f.zeichen] || [];
+      var stuecke = [], an = null;
+      liste.forEach(function (p) {
+        if (an && p === an[1] + 1) an[1] = p; else { an = [p, p]; stuecke.push(an); }
+      });
+      stuecke.forEach(function (s, si) {
+        var x1 = m.x0 + s[0] * m.z + 4, x2 = m.x0 + (s[1] + 1) * m.z - 4;
+        t.push('<g data-bt-teil="klammer' + k + '_' + si + '"><path d="M ' + x1 + ' 116 V 124 H ' + x2 + ' V 116" fill="none" stroke="' +
+               farbe(BF_FARBEN[k]) + '" stroke-width="2"/>' +
+               '<text x="' + ((x1 + x2) / 2) + '" y="142" text-anchor="middle" font-size="15" font-weight="700" fill="' +
+               farbe(BF_FARBEN[k]) + '">' + esc(f.name) + '</text></g>');
+      });
+    });
+    t.push('<text x="500" y="182" text-anchor="middle" font-size="18" font-family="var(--fest)" fill="' + farbe('tinte') +
+           '" data-bt-teil="wort"></text>');
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="asm"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function bfWerte(o, spiel) {
+    var w = {};
+    o.felder.forEach(function (f) { w[f.zeichen] = spiel.geaendert ? spiel.werte[f.zeichen] : f.wert; });
+    return w;
+  }
+
+  function bitfeldStand(w, o, n, spiel) {
+    var bits = bfBits(o), werte = bfWerte(o, spiel), wort = bfKodiere(o, werte);
+    var alle = spiel.geaendert || o.aufbau === 'ganz' && n > 0 || n > o.felder.length;
+    var offen = Object.create(null);
+    o.felder.forEach(function (f, k) { if (alle || k < n) offen[f.zeichen] = k; });
+    var wahl = spiel.wahl;
+    for (var i = 0; i < bits.length; i++) {
+      var g = teil(w, 'b' + i);
+      var c = bits[i], fest = c === '0' || c === '1';
+      var k = fest ? -1 : o.felder.indexOf(bfFeld(o, c));
+      var rect = g.querySelector('[data-bt-kasten]'), tx = g.querySelector('[data-bt-wert]');
+      var sichtbar = fest || c in offen;
+      var markiert = wahl !== null && !fest && bits[wahl] === c;
+      rect.setAttribute('fill', fest ? farbe('karte') : sichtbar ? weichVon(BF_FARBEN[k]) : farbe('karte'));
+      rect.setAttribute('stroke', markiert ? farbe('tinte') : fest ? farbe('linie') : farbe(BF_FARBEN[k]));
+      rect.setAttribute('stroke-width', markiert ? '3.5' : '1.5');
+      tx.textContent = sichtbar ? wort[i] : c;
+      tx.setAttribute('fill', fest ? farbe('leise') : sichtbar ? farbe('tinte') : farbe(BF_FARBEN[k]));
+    }
+    var fertig = alle;
+    teil(w, 'wort').textContent = fertig ? '0x' + bfHex(wort) + '   ·   ' + bfGruppen(wort) : '';
+    teil(w, 'asm').textContent = fertig ? bfAsm(o, werte) : '';
+    var text = teil(w, 'text');
+    var zeigeFeld = function (f) {
+      var liste = bfStellen(o)[f.zeichen];
+      var roh = liste.map(function (p) { return wort[p]; }).join('');
+      return '<b>' + esc(f.name) + '</b> = ' + esc(bfWertText(f, werte[f.zeichen])) +
+        (f.versatz ? ' (im Befehl steht ' + esc(zahlText(werte[f.zeichen] - f.versatz)) + ')' : '') +
+        ' → ' + liste.length + ' Bit: ' + roh + (f.text ? '<br>' + esc(f.text) : '');
+    };
+    if (wahl !== null && !(bits[wahl] === '0' || bits[wahl] === '1')) {
+      text.innerHTML = 'Bit ' + (bits.length - 1 - wahl) + ' gehört zu ' + zeigeFeld(bfFeld(o, bits[wahl]));
+    } else if (fertig) {
+      text.innerHTML = 'Das ganze Wort: ' + bits.length + ' Bit, 0x' + bfHex(wort) + '. ' +
+        o.felder.map(function (f) { return esc(f.name) + ' = ' + esc(bfWertText(f, werte[f.zeichen])); }).join(', ') + '.';
+    } else if (n > 0) {
+      text.innerHTML = zeigeFeld(o.felder[n - 1]);
+    } else {
+      var fest = bits.filter(function (c) { return c === '0' || c === '1'; }).length;
+      text.innerHTML = fest + ' Bit stehen fest - sie sagen, welcher Befehl es ist. In den ' + (bits.length - fest) +
+        ' übrigen stecken die Operanden.';
+    }
+  }
+
+
+  function bitfeldBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    bfBits(o).forEach(function (c, i) {
+      if (c === '0' || c === '1') return;
+      var g = teil(w, 'b' + i);
+      var waehlen = function (ev) {
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        spiel.wahl = spiel.wahl === i ? null : i;
+        neu();
+      };
+      hoeren(g, 'click', waehlen);
+      hoeren(g, 'keydown', waehlen);
+    });
+    box.innerHTML = '';
+    if (o.regler) {
+      o.felder.forEach(function (f) {
+        var gr = bfGrenzen(o, f);
+        var l = document.createElement('label');
+        var nm = document.createElement('span');
+        nm.className = 'bt-bandtext';
+        nm.textContent = f.name;
+        var rg = document.createElement('input');
+        rg.type = 'range';
+        rg.min = String(gr[0]);
+        rg.max = String(gr[1]);
+        rg.step = '1';
+        rg.value = String(spiel.werte[f.zeichen]);
+        rg.style.width = o.felder.length > 2 ? '120px' : '200px';
+        rg.setAttribute('data-bt-teil', 'regler-' + f.zeichen);
+        rg.setAttribute('aria-label', f.name);
+        l.appendChild(nm);
+        l.appendChild(rg);
+        box.appendChild(l);
+        hoeren(rg, 'input', function () {
+          spiel.werte[f.zeichen] = Number(rg.value);
+          spiel.geaendert = true;
+          neu();
+        });
+      });
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '↺';
+    b.title = 'zurück zum Stand der Folie';
+    hoeren(b, 'click', function (ev) {
+      ev.stopPropagation();
+      o.felder.forEach(function (f) {
+        spiel.werte[f.zeichen] = f.wert;
+        var r = teil(w, 'regler-' + f.zeichen);
+        if (r) r.value = String(f.wert);
+      });
+      spiel.geaendert = false;
+      spiel.wahl = null;
+      neu();
+    });
+    box.appendChild(b);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  definiere('bitfeld', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ein Befehlswort oder Register als Reihe von Bits: feste Bits (0/1) und Felder (Buchstaben im Muster, ' +
+        'so wie im Handbuch: „0000 11rd dddd rrrr“). Klick für Klick füllen sich die Felder mit den Bits ihrer ' +
+        'Werte, am Ende steht das ganze Wort als Hex und Binär. Das Bauteil kodiert selbst; belege prüft ' +
+        'Maschinenworte aus dem Assembler oder Datenblatt nach.',
+      passt: 'Befehlskodierung (Opcode, Operanden, Register, Konstante), Felder eines Steuerregisters, ' +
+        'Zweierkomplement eines Sprungs, warum ein Befehl nur R16-R31 kann (versatz), Hex und Binär.',
+      passtNicht: 'Muster und Werte, die nicht im Material stehen - erfinde keine Kodierung, nimm sie aus dem ' +
+        'Handbuch und belege das Wort; Wörter über 32 Bit; Rechnen mit Registerinhalten (das ist kein Bitfeld).',
+      schritte: 'n Felder, je ein Klick in der Reihenfolge von `felder`, dann ein Klick für das ganze Wort ' +
+        '(`aufbau: "ganz"`: nur dieser eine). Die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum ein Bit an und sieht, zu welchem Feld es ' +
+        'gehört; mit `regler` (Vorgabe an) je Feld ein Regler - die Bits ändern sich sofort.'
+    },
+    optionen: {
+      required: ['muster', 'felder'],
+      properties: {
+        muster: { type: 'string', minLength: 4, maxLength: 40, pattern: '^[01A-Za-z ]+$',
+          description: '0 und 1 fest, je Feld ein Buchstabe, Leerzeichen nur zum Lesen - wie im Handbuch, höchstwertiges Bit links' },
+        felder: { type: 'array', minItems: 1, maxItems: 6,
+          items: { type: 'object', required: ['zeichen', 'name', 'wert'], additionalProperties: false, properties: {
+            zeichen: { type: 'string', pattern: '^[A-Za-z]$', description: 'der Buchstabe im Muster' },
+            name: { type: 'string', minLength: 1, maxLength: 12, description: 'z. B. "Rd" oder "K"' },
+            text: { type: 'string', maxLength: 90, description: 'was das Feld bedeutet' },
+            wert: { type: 'integer', description: 'der Wert auf der Folie' },
+            versatz: { type: 'integer', minimum: -1000, maximum: 1000, 'default': 0,
+              description: 'im Muster steht wert − versatz (LDI: Rd − 16)' },
+            zweier: { type: 'boolean', 'default': false, description: 'Zweierkomplement (relative Sprünge)' },
+            hex: { type: 'boolean', 'default': false, description: 'Wert hexadezimal zeigen' },
+            von: { type: 'integer', description: 'kleinster Wert des Reglers (Vorgabe: was die Bits fassen)' },
+            bis: { type: 'integer', description: 'größter Wert des Reglers' }
+          } } },
+        befehl: { type: 'string', maxLength: 40, description: 'Überschrift, z. B. "ADD Rd, Rr"' },
+        asm: { type: 'string', maxLength: 48,
+          description: 'die Zeile mit eingesetzten Werten: {d} dezimal, {K:hex} hexadezimal, z. B. "ADD R{d}, R{r}"' },
+        aufbau: { type: 'string', enum: ['felder', 'ganz'], 'default': 'felder' },
+        regler: { type: 'boolean', 'default': true },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 8,
+          description: 'Maschinenworte aus dem Material: {werte: {d: 17, r: 18}, hex: "0F12"} - fehlende Felder nehmen wert',
+          items: { type: 'object', required: ['hex'], additionalProperties: false, properties: {
+            werte: { type: 'object' },
+            hex: { type: 'string', pattern: '^(0x)?[0-9A-Fa-f]{1,8}$' }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [], bits = bfBits(o), st = bfStellen(o);
+      if (bits.length < 4 || bits.length > 32) f.push('das Muster hat ' + bits.length + ' Bits, erlaubt sind 4 bis 32');
+      var def = Object.create(null);
+      o.felder.forEach(function (x) {
+        if (x.zeichen === '0' || x.zeichen === '1') return;
+        if (def[x.zeichen]) f.push('Feld „' + x.zeichen + '“ steht doppelt in felder');
+        def[x.zeichen] = true;
+        if (!st[x.zeichen]) f.push('Feld „' + x.zeichen + '“ kommt im Muster nicht vor');
+      });
+      Object.keys(st).forEach(function (c) { if (!def[c]) f.push('„' + c + '“ steht im Muster, aber nicht in felder'); });
+      if (f.length) return f;
+      o.felder.forEach(function (x) {
+        var n = st[x.zeichen].length, b = bfBereich(x, n), g = bfGrenzen(o, x);
+        if (x.wert < b[0] || x.wert > b[1]) {
+          f.push(x.name + ' = ' + x.wert + ' passt nicht in ' + n + ' Bit' + (x.versatz ? ' (mit versatz ' + x.versatz + ')' : '') +
+                 ': erlaubt ' + b[0] + ' bis ' + b[1]);
+        }
+        else if (g[0] < b[0] || g[1] > b[1] || g[0] > g[1]) f.push(x.name + ': von/bis liegen außerhalb von ' + b[0] + ' bis ' + b[1]);
+        else if (x.wert < g[0] || x.wert > g[1]) f.push(x.name + ': wert liegt außerhalb von von/bis');
+      });
+      if (f.length) return f;
+      (o.belege || []).forEach(function (b, i) {
+        var werte = {};
+        o.felder.forEach(function (x) { werte[x.zeichen] = x.wert; });
+        var fremd = Object.keys(b.werte || {}).filter(function (c) { return !def[c]; });
+        if (fremd.length) { f.push('Beleg ' + (i + 1) + ': kein Feld „' + fremd[0] + '“'); return; }
+        Object.keys(b.werte || {}).forEach(function (c) { werte[c] = b.werte[c]; });
+        var schlecht = o.felder.filter(function (x) {
+          var r = bfBereich(x, st[x.zeichen].length);
+          return typeof werte[x.zeichen] !== 'number' || werte[x.zeichen] % 1 || werte[x.zeichen] < r[0] || werte[x.zeichen] > r[1];
+        });
+        if (schlecht.length) { f.push('Beleg ' + (i + 1) + ': ' + schlecht[0].name + ' passt nicht in sein Feld'); return; }
+        var ist = bfHex(bfKodiere(o, werte));
+        var soll = b.hex.replace(/^0x/, '').toUpperCase();
+        if (parseInt(ist, 16) !== parseInt(soll, 16)) {
+          f.push('Beleg ' + (i + 1) + ': erwartet 0x' + soll + ', kodiert 0x' + ist +
+                 (o.asm ? ' (' + bfAsm(o, werte) + ')' : ''));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.aufbau === 'ganz' ? 1 : o.felder.length + 1; },
+    zeichne: bitfeldZeichnen,
+    spielNeu: function (o) {
+      var werte = {};
+      o.felder.forEach(function (f) { werte[f.zeichen] = f.wert; });
+      return { wahl: null, werte: werte, geaendert: false };
+    },
+    stand: bitfeldStand,
+    bedienen: bitfeldBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Wie ADD in 16 Bit passt\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.bitfeld({',
+      '      befehl: \'ADD Rd, Rr\',',
+      '      muster: \'0000 11rd dddd rrrr\',',
+      '      felder: [',
+      '        { zeichen: \'d\', name: \'Rd\', wert: 17, text: \'Ziel und erster Summand\' },',
+      '        { zeichen: \'r\', name: \'Rr\', wert: 18, text: \'zweiter Summand\' }',
+      '      ],',
+      '      asm: \'ADD R{d}, R{r}\',',
+      '      belege: [{ hex: \'0F12\' }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Sechs Bit sagen „ADD“, die übrigen zehn sind zwei Registernummern zu je fünf Bit. \' +',
+      '    \'Rr ist zerrissen: sein höchstes Bit steht vorn. Den Regler für Rd ziehen.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:bitfeld */
+
+  /* ============================================================ pipeline */
+  /* bauteil:pipeline */
+
+  /* Befehle in Stufen, Takt fuer Takt (Nutzer, 29. November 2026, aus den
+     Pipelines des CPU-Vortrags). Mit und ohne Pipeline, und wahlweise ein
+     gemeinsamer Bus fuer Befehle und Daten (Von Neumann): dann wartet das
+     Holen, solange ein aelterer Befehl auf den Speicher zugreift. Der
+     Fahrplan wird gerechnet, nicht gezeichnet. */
+
+  var PL_FARBEN = ['primaer', 'gut', 'warn', 'schlecht', 'leise', 'primaer'];
+  var PL_MAX_TAKTE = 60;
+
+  function plBefehle(o, anzahl) {
+    if (Array.isArray(o.befehle)) return o.befehle;
+    var aus = [];
+    for (var i = 0; i < anzahl; i++) aus.push({ name: 'Befehl ' + (i + 1) });
+    return aus;
+  }
+
+  /** Fahrplan: zeit[i][s] = Takt (ab 0) von Befehl i in Stufe s; dazu, wo gewartet wurde. */
+  function plFahrplan(o, befehle, mit, einBus) {
+    var k = o.stufen.length, zeit = [], warten = [], belegt = Object.create(null);
+    var busStufe = function (b, s) {
+      return o.stufen[s].bus || (b.speicher && o.stufen[s].daten);
+    };
+    for (var i = 0; i < befehle.length; i++) {
+      zeit.push([]);
+      warten.push(0);
+      for (var s = 0; s < k; s++) {
+        var t;
+        if (!mit) t = i === 0 && s === 0 ? 0 : s === 0 ? zeit[i - 1][k - 1] + 1 : zeit[i][s - 1] + 1;
+        else {
+          t = s === 0 ? (i === 0 ? 0 : zeit[i - 1][0] + 1) : zeit[i][s - 1] + 1;
+          if (i > 0) t = Math.max(t, zeit[i - 1][s] + 1);
+        }
+        if (einBus && busStufe(befehle[i], s)) {
+          while (belegt[t]) { t++; warten[i]++; }
+          belegt[t] = true;
+        }
+        zeit[i].push(t);
+      }
+    }
+    var takte = 0;
+    zeit.forEach(function (z) { takte = Math.max(takte, z[k - 1] + 1); });
+    return { zeit: zeit, warten: warten, takte: takte };
+  }
+
+  function plSpiel(o, spiel) {
+    var anzahl = spiel.anzahl;
+    var befehle = plBefehle(o, anzahl);
+    var einBus = o.busse === 1 && !spiel.zweiBusse;
+    return { befehle: befehle, mit: spiel.mit, einBus: einBus, F: plFahrplan(o, befehle, spiel.mit, einBus) };
+  }
+
+  function plMasse(o, zeilen, takte) {
+    var zh = Math.min(30, Math.floor(250 / (zeilen + 1)));
+    var links = 150, b = Math.min(44, Math.floor((990 - links) / Math.max(1, takte)));
+    return { zh: zh, links: links, b: b, oben: 30, hoehe: 30 + zh * (zeilen + 1) + 10 };
+  }
+
+  function pipelineZeichnen(o) {
+    var n = Array.isArray(o.befehle) ? o.befehle.length : 10;
+    var m = plMasse(o, n, PL_MAX_TAKTE);
+    var t = ['<svg viewBox="0 0 1000 ' + Math.max(m.hoehe, 120) + '" role="img" aria-label="' +
+             esc('Pipeline mit ' + o.stufen.length + ' Stufen') + '"' + (o.bedienung ? ' class="kein-klick"' : '') + '>' +
+             '<g data-bt-teil="gitter"></g></svg>'];
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="takte"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function pipelineStand(w, o, n, spiel) {
+    var S = plSpiel(o, spiel), F = S.F, k = o.stufen.length;
+    var bis = spiel.geaendert || o.aufbau === 'ganz' && n > 0 ? F.takte : o.aufbau === 'ganz' ? 0 : n;
+    var m = plMasse(o, S.befehle.length, F.takte);
+    var svg = w.querySelector('svg');
+    svg.setAttribute('viewBox', '0 0 1000 ' + Math.max(m.hoehe, 120));
+    var t = [];
+    for (var c = 0; c < F.takte; c++) {
+      t.push('<text x="' + (m.links + c * m.b + m.b / 2) + '" y="' + (m.oben - 8) + '" text-anchor="middle" font-size="12" ' +
+             'font-family="var(--fest)" fill="' + farbe(c < bis ? 'tinte' : 'linie') + '">' + (c + 1) + '</text>');
+    }
+    S.befehle.forEach(function (b, i) {
+      var y = m.oben + i * m.zh;
+      t.push('<text x="' + (m.links - 10) + '" y="' + (y + m.zh * 0.68) + '" text-anchor="end" font-size="' +
+             Math.min(15, m.zh - 6) + '" font-family="var(--fest)" fill="' + farbe('tinte') + '">' + esc(b.name) + '</text>');
+      for (var s = 0; s < k; s++) {
+        var c2 = F.zeit[i][s];
+        if (c2 >= bis) continue;
+        var x = m.links + c2 * m.b;
+        var bus = S.einBus && (o.stufen[s].bus || b.speicher && o.stufen[s].daten);
+        t.push('<rect x="' + (x + 1) + '" y="' + (y + 2) + '" width="' + (m.b - 2) + '" height="' + (m.zh - 4) +
+               '" rx="4" fill="' + weichVon(PL_FARBEN[s]) + '" stroke="' + farbe(PL_FARBEN[s]) + '" stroke-width="' +
+               (bus ? 2.5 : 1.2) + '"/>' +
+               '<text x="' + (x + m.b / 2) + '" y="' + (y + m.zh * 0.68) + '" text-anchor="middle" font-size="' +
+               Math.min(15, m.zh - 8, m.b - 10) + '" font-weight="700" fill="' + farbe(PL_FARBEN[s]) + '">' +
+               esc(o.stufen[s].kurz) + '</text>');
+      }
+      // Wartetakte: zwischen den Stufen leer, gestrichelt
+      for (var s2 = 1; s2 < k; s2++) {
+        for (var c3 = F.zeit[i][s2 - 1] + 1; c3 < F.zeit[i][s2] && c3 < bis; c3++) {
+          t.push('<rect x="' + (m.links + c3 * m.b + 3) + '" y="' + (y + 4) + '" width="' + (m.b - 6) + '" height="' + (m.zh - 8) +
+                 '" rx="3" fill="none" stroke="' + farbe('leise') + '" stroke-dasharray="3 3"/>');
+        }
+      }
+      var c0 = i > 0 ? (S.mit ? F.zeit[i - 1][0] + 1 : F.zeit[i - 1][k - 1] + 1) : 0;
+      for (var c4 = c0; c4 < F.zeit[i][0] && c4 < bis; c4++) {
+        t.push('<rect x="' + (m.links + c4 * m.b + 3) + '" y="' + (y + 4) + '" width="' + (m.b - 6) + '" height="' + (m.zh - 8) +
+               '" rx="3" fill="none" stroke="' + farbe('schlecht') + '" stroke-dasharray="3 3"/>');
+      }
+    });
+    if (bis > 0 && bis <= F.takte) {
+      var xl = m.links + Math.min(bis, F.takte) * m.b;
+      t.push('<line x1="' + xl + '" y1="' + (m.oben - 4) + '" x2="' + xl + '" y2="' + (m.oben + S.befehle.length * m.zh) +
+             '" stroke="' + farbe('primaer') + '" stroke-width="2"/>');
+    }
+    teil(w, 'gitter').innerHTML = t.join('');
+    var nb = S.befehle.length, fertig = bis >= F.takte;
+    var warten = F.warten.reduce(function (a, b) { return a + b; }, 0);
+    teil(w, 'takte').textContent = fertig ? F.takte + ' Takte' : bis > 0 ? 'Takt ' + bis : '';
+    var text = teil(w, 'text');
+    if (!fertig) {
+      text.innerHTML = bis === 0 ? nb + ' Befehle, ' + k + ' Stufen: ' + o.stufen.map(function (s) {
+        return '<b>' + esc(s.kurz) + '</b> ' + esc(s.name || '');
+      }).join(' · ') + '.' : (S.mit ? 'Mit Pipeline: in jedem Takt arbeitet jede Stufe an einem anderen Befehl.' :
+        'Ohne Pipeline: ein Befehl nach dem anderen, alle anderen Stufen warten.');
+      return;
+    }
+    var ohne = plFahrplan(o, S.befehle, false, false).takte;
+    var ideal = k + nb - 1;
+    text.innerHTML = S.mit
+      ? 'Mit Pipeline: k + n − 1 = ' + k + ' + ' + nb + ' − 1 = ' + ideal + ' Takte' +
+        (warten ? ', dazu <b>' + warten + ' Takt' + (warten > 1 ? 'e' : '') + ' Warten</b> am gemeinsamen Bus (rot gestrichelt)' : '') +
+        '. Ohne: n · k = ' + ohne + '.'
+      : 'Ohne Pipeline: n · k = ' + nb + ' · ' + k + ' = ' + ohne + ' Takte. Mit Pipeline wären es ' + ideal +
+        (o.busse === 1 && !spiel.zweiBusse ? ' (ohne Buskonflikt)' : '') + '.';
+  }
+
+  function pipelineBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    box.innerHTML = '';
+    var knopf = function (text, teilname, tun) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.setAttribute('data-bt-teil', teilname);
+      hoeren(b, 'click', function (ev) { ev.stopPropagation(); tun(b); neu(); });
+      box.appendChild(b);
+      return b;
+    };
+    knopf(spiel.mit ? 'ohne Pipeline' : 'mit Pipeline', 'modus', function (b) {
+      spiel.mit = !spiel.mit;
+      spiel.geaendert = true;
+      b.textContent = spiel.mit ? 'ohne Pipeline' : 'mit Pipeline';
+    });
+    if (o.busse === 1) {
+      knopf('zwei Busse', 'busse', function (b) {
+        spiel.zweiBusse = !spiel.zweiBusse;
+        spiel.geaendert = true;
+        b.textContent = spiel.zweiBusse ? 'ein Bus' : 'zwei Busse';
+      });
+    }
+    if (!Array.isArray(o.befehle) && o.regler) {
+      var l = document.createElement('label');
+      var nm = document.createElement('span');
+      nm.className = 'bt-bandtext';
+      nm.textContent = 'n';
+      var rg = document.createElement('input');
+      rg.type = 'range';
+      rg.min = '1';
+      rg.max = '10';
+      rg.step = '1';
+      rg.value = String(spiel.anzahl);
+      rg.style.width = '160px';
+      rg.setAttribute('data-bt-teil', 'regler');
+      rg.setAttribute('aria-label', 'Zahl der Befehle');
+      l.appendChild(nm);
+      l.appendChild(rg);
+      box.insertBefore(l, box.firstChild);
+      hoeren(rg, 'input', function () {
+        spiel.anzahl = Number(rg.value);
+        spiel.geaendert = true;
+        neu();
+      });
+    }
+    knopf('↺', 'zurueck', function () {
+      spiel.mit = o.pipeline;
+      spiel.zweiBusse = false;
+      spiel.anzahl = Array.isArray(o.befehle) ? o.befehle.length : o.befehle;
+      spiel.geaendert = false;
+      var m = teil(w, 'modus'), b = teil(w, 'busse'), r = teil(w, 'regler');
+      if (m) m.textContent = o.pipeline ? 'ohne Pipeline' : 'mit Pipeline';
+      if (b) b.textContent = 'zwei Busse';
+      if (r) r.value = String(spiel.anzahl);
+    });
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  var PL_STUFEN = [{ kurz: 'F', name: 'Fetch', bus: true }, { kurz: 'D', name: 'Decode' },
+    { kurz: 'E', name: 'Execute' }, { kurz: 'M', name: 'Memory', daten: true }, { kurz: 'W', name: 'Write back' }];
+
+  definiere('pipeline', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Befehle laufen durch Stufen, Takt für Takt, als Gitter: mit Pipeline überlappen sie, ohne läuft einer ' +
+        'nach dem anderen. Wahlweise teilen sich Befehle und Daten einen Bus (Von Neumann) - dann wartet das ' +
+        'Holen, solange ein älterer Befehl auf den Speicher zugreift. Das Bauteil rechnet den Fahrplan und die ' +
+        'Taktzahl (k + n − 1 gegen n · k) selbst.',
+      passt: 'Pipelining, Durchsatz gegen Latenz, k + n − 1, struktureller Konflikt am gemeinsamen Bus, Von Neumann ' +
+        'gegen Harvard, Fetch/Execute der AVR-Pipeline (zwei Stufen).',
+      passtNicht: 'Datenabhängigkeiten mit Forwarding, Sprungvorhersage, Caches, superskalare Prozessoren; Takte ' +
+        'einzelner Befehle aus dem Datenblatt (jede Stufe dauert hier einen Takt).',
+      schritte: 'ein Klick je Takt (`aufbau: "takte"`, Vorgabe), mit `aufbau: "ganz"` ein Klick für den ganzen ' +
+        'Fahrplan. Die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) schaltet das Publikum zwischen mit und ohne Pipeline, bei ' +
+        '`busse: 1` zwischen einem und zwei Bussen, und zieht bei `befehle` als Zahl die Zahl der Befehle.'
+    },
+    optionen: {
+      required: [],
+      properties: {
+        stufen: { type: 'array', minItems: 1, maxItems: 6, 'default': PL_STUFEN,
+          description: 'die Stufen in Reihenfolge; bus: holt den Befehl über den Bus, daten: hier greift ein Befehl mit speicher auf die Daten zu',
+          items: { type: 'object', required: ['kurz'], additionalProperties: false, properties: {
+            kurz: { type: 'string', minLength: 1, maxLength: 3 },
+            name: { type: 'string', maxLength: 16 },
+            bus: { type: 'boolean' },
+            daten: { type: 'boolean' }
+          } } },
+        befehle: { type: ['integer', 'array'], minimum: 1, maximum: 10, minItems: 1, maxItems: 10, 'default': 5,
+          description: 'Zahl der Befehle, oder je Befehl {name, speicher?} - speicher: greift in der daten-Stufe auf den Speicher zu',
+          items: { type: 'object', required: ['name'], additionalProperties: false, properties: {
+            name: { type: 'string', minLength: 1, maxLength: 16 },
+            speicher: { type: 'boolean' }
+          } } },
+        pipeline: { type: 'boolean', 'default': true, description: 'false: ohne Pipeline' },
+        busse: { type: 'integer', minimum: 1, maximum: 2, 'default': 2,
+          description: '1: Befehle und Daten über einen Bus (Von Neumann), 2: getrennt (Harvard)' },
+        aufbau: { type: 'string', enum: ['takte', 'ganz'], 'default': 'takte' },
+        regler: { type: 'boolean', 'default': true },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 4,
+          description: 'Taktzahlen aus dem Material: {takte, pipeline?, busse?} - das Bauteil rechnet nach',
+          items: { type: 'object', required: ['takte'], additionalProperties: false, properties: {
+            takte: { type: 'integer', minimum: 1 },
+            pipeline: { type: 'boolean' },
+            busse: { type: 'integer', minimum: 1, maximum: 2 }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      var namen = Object.create(null);
+      o.stufen.forEach(function (s) {
+        if (namen[s.kurz]) f.push('Stufe „' + s.kurz + '“ steht doppelt');
+        namen[s.kurz] = true;
+      });
+      if (Array.isArray(o.befehle) && o.befehle.some(function (b) { return b.speicher; }) &&
+          !o.stufen.some(function (s) { return s.daten; })) {
+        f.push('ein Befehl hat speicher, aber keine Stufe hat daten');
+      }
+      if (f.length) return f;
+      var befehle = plBefehle(o, Array.isArray(o.befehle) ? 0 : o.befehle);
+      var T = plFahrplan(o, befehle, o.pipeline, o.busse === 1).takte;
+      var langsam = plFahrplan(o, befehle, false, false).takte;
+      if (Math.max(T, langsam) > PL_MAX_TAKTE) f.push('zu viele Takte (' + Math.max(T, langsam) + '), höchstens ' + PL_MAX_TAKTE);
+      (o.belege || []).forEach(function (b, i) {
+        var mit = b.pipeline !== undefined ? b.pipeline : o.pipeline;
+        var ein = (b.busse !== undefined ? b.busse : o.busse) === 1;
+        var ist = plFahrplan(o, befehle, mit, ein).takte;
+        if (ist !== b.takte) {
+          f.push('Beleg ' + (i + 1) + ': erwartet ' + b.takte + ' Takte (' + (mit ? 'mit' : 'ohne') + ' Pipeline' +
+                 (ein ? ', ein Bus' : '') + '), gerechnet ' + ist);
+        }
+      });
+      return f;
+    },
+    stufen: function (o) {
+      if (o.aufbau === 'ganz') return 1;
+      var befehle = plBefehle(o, Array.isArray(o.befehle) ? 0 : o.befehle);
+      return Math.min(PL_MAX_TAKTE, plFahrplan(o, befehle, o.pipeline, o.busse === 1).takte);
+    },
+    zeichne: pipelineZeichnen,
+    spielNeu: function (o) {
+      return { mit: o.pipeline, zweiBusse: false, anzahl: Array.isArray(o.befehle) ? o.befehle.length : o.befehle, geaendert: false };
+    },
+    stand: pipelineStand,
+    bedienen: pipelineBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Fünf Befehle, fünf Stufen\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.pipeline({',
+      '      befehle: 5,',
+      '      belege: [{ takte: 9 }, { takte: 25, pipeline: false }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Takt für Takt: Ab Takt 5 arbeiten alle fünf Stufen zugleich. Neun Takte statt 25. \' +',
+      '    \'Mit dem Knopf auf ohne Pipeline schalten, mit dem Regler mehr Befehle nehmen.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:pipeline */
+
+  /* ======================================================== speicherkarte */
+  /* bauteil:speicherkarte */
+
+  /* Ein Adressraum als Band: Bereiche nebeneinander, eine Adresse zum
+     Ziehen - in welchem Bereich liegt sie, wie heisst sie, wie kommt man
+     hin, wie viele Takte (Nutzer, 29. November 2026, aus der Spielwiese des
+     Speicher-Vortrags). Bereiche, Namen und Takte kommen aus dem Material. */
+
+  function skHex(o, a) {
+    var s = Math.max(0, a).toString(16).toUpperCase();
+    while (s.length < o.stellen) s = '0' + s;
+    return '0x' + s;
+  }
+
+  function skBereich(o, a) {
+    for (var i = 0; i < o.bereiche.length; i++) if (a >= o.bereiche[i].von && a <= o.bereiche[i].bis) return i;
+    return -1;
+  }
+
+  function skName(o, a) {
+    var n = (o.namen || []).filter(function (x) { return x.adresse === a; })[0];
+    return n ? n.name : null;
+  }
+
+  /** Lage der Bereiche auf dem Band: gleich breit oder nach Groesse (mindestens 70 px). */
+  function skLagen(o) {
+    var links = 30, rechts = 970, B = o.bereiche.length, breite = rechts - links;
+    var gewichte = o.bereiche.map(function (b) { return o.skala === 'linear' ? b.bis - b.von + 1 : 1; });
+    var summe = gewichte.reduce(function (a, b) { return a + b; }, 0);
+    var min = Math.min(70, breite / B);
+    var roh = gewichte.map(function (g) { return g / summe * breite; });
+    var klein = roh.filter(function (x) { return x < min; }).length;
+    var rest = breite - klein * min, gross = roh.filter(function (x) { return x >= min; }).reduce(function (a, b) { return a + b; }, 0);
+    var x = links;
+    return roh.map(function (r) {
+      var b = r < min ? min : r / gross * rest;
+      var l = { x: x, b: b };
+      x += b;
+      return l;
+    });
+  }
+
+  function skX(o, L, a) {
+    var i = skBereich(o, a);
+    if (i < 0) {
+      // Zwischen zwei Bereichen: an die Kante des naechsten
+      for (var k = 0; k < o.bereiche.length; k++) if (a < o.bereiche[k].von) return L[k].x;
+      return L[L.length - 1].x + L[L.length - 1].b;
+    }
+    var b = o.bereiche[i], anteil = (a - b.von + 0.5) / (b.bis - b.von + 1);
+    return L[i].x + anteil * L[i].b;
+  }
+
+  function speicherkarteZeichnen(o) {
+    var L = skLagen(o);
+    var t = ['<svg viewBox="0 0 1000 190" role="img" aria-label="' + esc('Adressraum mit ' + o.bereiche.length + ' Bereichen') + '"' +
+             (o.bedienung ? ' class="kein-klick"' : '') + '>'];
+    o.bereiche.forEach(function (b, i) {
+      var l = L[i];
+      t.push('<g data-bt-teil="bereich' + i + '"' + (o.bedienung ? ' tabindex="0" role="button" aria-label="' + esc(b.name) + '"' : '') + '>' +
+             '<rect x="' + r1(l.x + 1) + '" y="60" width="' + r1(l.b - 2) + '" height="64" rx="6" stroke-width="1.8" data-bt-kasten="1"/>' +
+             '<text x="' + r1(l.x + l.b / 2) + '" y="98" text-anchor="middle" font-size="' + (l.b < 110 ? 13 : 16) +
+             '" font-weight="700" data-bt-name="1">' + esc(b.name) + '</text>' +
+             '<text x="' + r1(l.x + 4) + '" y="142" font-size="12" font-family="var(--fest)" fill="' + farbe('leise') +
+             '" data-bt-von="1">' + esc(skHex(o, b.von)) + '</text>' +
+             (i === o.bereiche.length - 1 || o.bereiche[i + 1].von !== b.bis + 1
+               ? '<text x="' + r1(l.x + l.b - 4) + '" y="160" text-anchor="end" font-size="12" font-family="var(--fest)" fill="' +
+                 farbe('leise') + '" data-bt-von="1">' + esc(skHex(o, b.bis)) + '</text>' : '') +
+             '</g>');
+    });
+    t.push('<g data-bt-teil="marke"><path d="M 0 52 l -9 -14 h 18 z" fill="' + farbe('primaer') + '"/>' +
+           '<line x1="0" y1="50" x2="0" y2="60" stroke="' + farbe('primaer') + '" stroke-width="2.5"/>' +
+           '<text x="0" y="30" text-anchor="middle" font-size="17" font-weight="700" font-family="var(--fest)" fill="' +
+           farbe('primaer') + '" data-bt-teil="adresse"></text></g>');
+    t.push('</svg>');
+    t.push('<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>' +
+           '<div class="bt-urteil" data-bt-teil="takte"></div></div>');
+    if (o.bedienung) t.push('<div class="bt-bedienung kein-klick" data-bt-teil="bedienung"></div>');
+    return t.join('');
+  }
+
+  function speicherkarteStand(w, o, n, spiel) {
+    var L = skLagen(o), B = o.bereiche.length;
+    var alle = spiel.geaendert || o.aufbau === 'ganz' && n > 0 || n > B;
+    var sicht = alle ? B : o.aufbau === 'ganz' ? 0 : n;
+    var markeDa = alle;
+    var a = spiel.adresse, bi = skBereich(o, a);
+    o.bereiche.forEach(function (b, i) {
+      var g = teil(w, 'bereich' + i);
+      var da = i < sicht, hier = markeDa && i === bi;
+      var k = g.querySelector('[data-bt-kasten]');
+      k.setAttribute('fill', hier ? farbe('primaerWeich') : da ? farbe('karte') : farbe('karte'));
+      k.setAttribute('stroke', hier ? farbe('primaer') : da ? farbe('tinte') : farbe('linie'));
+      k.setAttribute('stroke-width', hier ? '3' : '1.8');
+      k.setAttribute('stroke-dasharray', da ? '' : '5 4');
+      g.querySelector('[data-bt-name]').setAttribute('fill', da ? farbe('tinte') : 'transparent');
+      Array.prototype.forEach.call(g.querySelectorAll('[data-bt-von]'), function (x) {
+        x.setAttribute('fill', da ? farbe('leise') : 'transparent');
+      });
+      if (!da) k.setAttribute('fill-opacity', '0.5'); else k.removeAttribute('fill-opacity');
+    });
+    var marke = teil(w, 'marke');
+    marke.setAttribute('transform', 'translate(' + r1(skX(o, L, a)) + ',0)');
+    marke.style.display = markeDa ? '' : 'none';
+    var x = skX(o, L, a);
+    var at = teil(w, 'adresse');
+    at.textContent = skHex(o, a);
+    at.setAttribute('text-anchor', x < 80 ? 'start' : x > 920 ? 'end' : 'middle');
+    var text = teil(w, 'text'), takte = teil(w, 'takte');
+    if (!markeDa) {
+      takte.textContent = '';
+      var b0 = sicht > 0 ? o.bereiche[sicht - 1] : null;
+      text.innerHTML = b0 ? '<b>' + esc(b0.name) + '</b>: ' + esc(skHex(o, b0.von)) + ' bis ' + esc(skHex(o, b0.bis)) + ', ' +
+        zahlText(b0.bis - b0.von + 1) + ' Adressen' + (b0.text ? '. ' + esc(b0.text) : '') :
+        'Ein Adressraum: jede Adresse ist genau eine Stelle. Klick für Klick die Bereiche.';
+      return;
+    }
+    if (bi < 0) {
+      takte.textContent = '';
+      text.innerHTML = '<b>' + esc(skHex(o, a)) + '</b> liegt in keinem Bereich.';
+      return;
+    }
+    var b = o.bereiche[bi], name = skName(o, a);
+    takte.textContent = b.takte || '';
+    text.innerHTML = '<b>' + esc(skHex(o, a)) + '</b> · ' + esc(b.name) +
+      (b.relativ ? ' · ' + esc(b.relativ) + ' ' + esc(skHex({ stellen: 2 }, a - b.von)) : '') +
+      (name ? ' · <b>' + esc(name) + '</b>' : '') +
+      (b.zugriff ? '<br>Zugriff: ' + esc(b.zugriff) : '') + (b.text && !b.zugriff ? '<br>' + esc(b.text) : '');
+  }
+
+  function speicherkarteBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    var weg = [];
+    var hoeren = function (el, art, f) {
+      el.addEventListener(art, f);
+      weg.push(function () { el.removeEventListener(art, f); });
+    };
+    var min = o.bereiche[0].von, max = o.bereiche[o.bereiche.length - 1].bis;
+    var rg = document.createElement('input');
+    var setzen = function (a) {
+      spiel.adresse = Math.max(min, Math.min(max, a));
+      spiel.geaendert = true;
+      rg.value = String(spiel.adresse);
+      neu();
+    };
+    o.bereiche.forEach(function (b, i) {
+      var g = teil(w, 'bereich' + i);
+      var waehlen = function (ev) {
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        setzen(b.von);
+      };
+      hoeren(g, 'click', waehlen);
+      hoeren(g, 'keydown', waehlen);
+    });
+    box.innerHTML = '';
+    if (o.regler) {
+      var l = document.createElement('label');
+      var nm = document.createElement('span');
+      nm.className = 'bt-bandtext';
+      nm.textContent = 'Adresse';
+      rg.type = 'range';
+      rg.min = String(min);
+      rg.max = String(max);
+      rg.step = '1';
+      rg.value = String(spiel.adresse);
+      rg.style.width = '320px';
+      rg.setAttribute('data-bt-teil', 'regler');
+      rg.setAttribute('aria-label', 'Adresse');
+      l.appendChild(nm);
+      l.appendChild(rg);
+      box.appendChild(l);
+      hoeren(rg, 'input', function () { setzen(Number(rg.value)); });
+    }
+    [['−1', -1], ['+1', 1]].forEach(function (d) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = d[0];
+      b.setAttribute('data-bt-teil', d[1] < 0 ? 'minus' : 'plus');
+      hoeren(b, 'click', function (ev) { ev.stopPropagation(); setzen(spiel.adresse + d[1]); });
+      box.appendChild(b);
+    });
+    var z = document.createElement('button');
+    z.type = 'button';
+    z.textContent = '↺';
+    z.title = 'zurück zum Stand der Folie';
+    hoeren(z, 'click', function (ev) {
+      ev.stopPropagation();
+      spiel.adresse = o.adresse !== undefined ? o.adresse : o.bereiche[0].von;
+      spiel.geaendert = false;
+      rg.value = String(spiel.adresse);
+      neu();
+    });
+    box.appendChild(z);
+    return function () { weg.forEach(function (f) { f(); }); box.innerHTML = ''; };
+  }
+
+  definiere('speicherkarte', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Ein Adressraum als Band: Bereiche nebeneinander (Register, I/O, SRAM, Flash …), Klick für Klick ' +
+        'einer, am Ende eine Adresse als Marke. Das Publikum zieht die Adresse und sieht, in welchem Bereich sie ' +
+        'liegt, wie sie heißt, wie man hinkommt und wie viele Takte das kostet. Bereiche, Namen und Takte kommen ' +
+        'aus dem Material - das Bauteil kennt keinen Chip.',
+      passt: 'Speicherlandkarte eines Mikrocontrollers, Memory-mapped I/O, Registerdatei als Speicher, ' +
+        'I/O-Adresse gegen Datenadresse (relativ), Adressbereiche eines Prozesses (Text, Daten, Heap, Stack).',
+      passtNicht: 'Inhalte von Speicherzellen und Zeiger, die sich ändern; Caches; Seitentabellen; Bereiche und ' +
+        'Registernamen, die nicht im Material stehen.',
+      schritte: 'ein Klick je Bereich, dann einer für die Marke an `adresse` (`aufbau: "ganz"`: nur dieser eine). ' +
+        'Die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit `bedienung: true` (Vorgabe) klickt das Publikum einen Bereich an (die Marke springt an seinen ' +
+        'Anfang), zieht die Adresse mit dem Regler (`regler`, Vorgabe an) oder geht mit −1/+1 eine Adresse weiter.'
+    },
+    optionen: {
+      required: ['bereiche'],
+      properties: {
+        bereiche: { type: 'array', minItems: 1, maxItems: 8,
+          description: 'aufsteigend, ohne Überlappung',
+          items: { type: 'object', required: ['von', 'bis', 'name'], additionalProperties: false, properties: {
+            von: { type: 'integer', minimum: 0 },
+            bis: { type: 'integer', minimum: 0 },
+            name: { type: 'string', minLength: 1, maxLength: 20 },
+            text: { type: 'string', maxLength: 120, description: 'was hier liegt' },
+            zugriff: { type: 'string', maxLength: 120, description: 'mit welchen Befehlen man hinkommt' },
+            takte: { type: 'string', maxLength: 30, description: 'z. B. "1 Takt" - aus dem Datenblatt' },
+            relativ: { type: 'string', maxLength: 20,
+              description: 'Name der Adresse ab dem Anfang des Bereichs, z. B. "I/O-Adresse"' }
+          } } },
+        namen: { type: 'array', maxItems: 128, description: 'Namen einzelner Adressen, z. B. {adresse: 56, name: "PORTB"}',
+          items: { type: 'object', required: ['adresse', 'name'], additionalProperties: false, properties: {
+            adresse: { type: 'integer', minimum: 0 },
+            name: { type: 'string', minLength: 1, maxLength: 16 }
+          } } },
+        adresse: { type: 'integer', minimum: 0, description: 'wo die Marke steht (Vorgabe: Anfang des ersten Bereichs)' },
+        stellen: { type: 'integer', minimum: 1, maximum: 8, 'default': 4, description: 'Hex-Stellen' },
+        skala: { type: 'string', enum: ['gleich', 'linear'], 'default': 'gleich',
+          description: 'gleich: jeder Bereich gleich breit; linear: nach Größe (kleine mindestens lesbar)' },
+        aufbau: { type: 'string', enum: ['bereiche', 'ganz'], 'default': 'bereiche' },
+        regler: { type: 'boolean', 'default': true },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 8,
+          description: 'aus dem Material: {adresse, bereich?, name?} - liegt die Adresse in diesem Bereich, heißt sie so?',
+          items: { type: 'object', required: ['adresse'], additionalProperties: false, properties: {
+            adresse: { type: 'integer', minimum: 0 },
+            bereich: { type: 'string', maxLength: 20 },
+            name: { type: 'string', maxLength: 16 }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      o.bereiche.forEach(function (b, i) {
+        if (b.bis < b.von) f.push('Bereich „' + b.name + '“: bis ist kleiner als von');
+        if (i > 0 && b.von <= o.bereiche[i - 1].bis) f.push('Bereich „' + b.name + '“ überlappt den davor oder steht nicht aufsteigend');
+      });
+      var max = o.bereiche[o.bereiche.length - 1].bis;
+      if (max >= Math.pow(16, o.stellen)) f.push('die Adressen brauchen mehr als ' + o.stellen + ' Hex-Stellen');
+      if (o.adresse !== undefined && skBereich(o, o.adresse) < 0) f.push('adresse ' + o.adresse + ' liegt in keinem Bereich');
+      var gesehen = Object.create(null);
+      (o.namen || []).forEach(function (x) {
+        if (gesehen[x.adresse]) f.push('Adresse ' + x.adresse + ' hat zwei Namen');
+        gesehen[x.adresse] = true;
+        if (skBereich(o, x.adresse) < 0) f.push('„' + x.name + '“ (' + x.adresse + ') liegt in keinem Bereich');
+      });
+      if (f.length) return f;
+      (o.belege || []).forEach(function (b, i) {
+        var wo = 'Beleg ' + (i + 1) + ' (' + skHex(o, b.adresse) + ')';
+        var bi = skBereich(o, b.adresse);
+        if (b.bereich === undefined && b.name === undefined) { f.push(wo + ': braucht bereich oder name'); return; }
+        if (b.bereich !== undefined && (bi < 0 || o.bereiche[bi].name !== b.bereich)) {
+          f.push(wo + ': erwartet im Bereich „' + b.bereich + '“, liegt ' + (bi < 0 ? 'in keinem' : 'in „' + o.bereiche[bi].name + '“'));
+        }
+        if (b.name !== undefined && skName(o, b.adresse) !== b.name) {
+          f.push(wo + ': erwartet „' + b.name + '“, in namen steht ' + (skName(o, b.adresse) ? '„' + skName(o, b.adresse) + '“' : 'nichts'));
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return o.aufbau === 'ganz' ? 1 : o.bereiche.length + 1; },
+    zeichne: speicherkarteZeichnen,
+    spielNeu: function (o) { return { adresse: o.adresse !== undefined ? o.adresse : o.bereiche[0].von, geaendert: false }; },
+    stand: speicherkarteStand,
+    bedienen: speicherkarteBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'Ein Adressraum, drei Welten\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.speicherkarte({',
+      '      bereiche: [',
+      '        { von: 0, bis: 31, name: \'Register\', zugriff: \'im Befehl selbst: ADD, MOV, LDI\', takte: \'1 Takt\' },',
+      '        { von: 32, bis: 95, name: \'I/O-Register\', relativ: \'I/O-Adresse\',',
+      '          zugriff: \'IN/OUT mit der I/O-Adresse, oder LDS/STS\', takte: \'1 Takt (IN/OUT)\' },',
+      '        { von: 96, bis: 1119, name: \'SRAM\', zugriff: \'LDS/STS, LD/ST über X, Y, Z\', takte: \'2 Takte\' }',
+      '      ],',
+      '      namen: [{ adresse: 54, name: \'PINB\' }, { adresse: 56, name: \'PORTB\' }, { adresse: 95, name: \'SREG\' }],',
+      '      adresse: 56,',
+      '      belege: [{ adresse: 56, bereich: \'I/O-Register\', name: \'PORTB\' }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Register, I/O und SRAM des ATmega16 in einem Raum (Datenblatt, Memory Map). Die Marke steht auf\' +',
+      '    \'PORTB: Datenadresse 0x0038, I/O-Adresse 0x18 - derselbe Ort, zwei Namen. Adresse ziehen.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:speicherkarte */
 
   return api;
 })();
