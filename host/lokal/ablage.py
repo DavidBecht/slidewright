@@ -331,6 +331,45 @@ def lesen(ablage, rel, hoechstens):
         return f.read(hoechstens)
 
 
+# Was ablage.veroeffentlichen ueberschreiben darf: nur eine Datei, die
+# einzeldatei.py erzeugt hat (dort MARKE, hier doppelt, damit ablage.py
+# nichts importiert). Gesucht nur im Kopf.
+VEROEFFENTLICHT_MARKE = b"<!-- Slidewright: ein Vortrag als eine Datei."
+VEROEFFENTLICHT_MAX = 60_000_000
+
+
+def veroeffentlicht_name(ablage):
+    """<Ordnername>.html - der Name der veroeffentlichten Datei neben der
+    index.html. AblageFehler, wenn er nicht taugt oder index.html waere."""
+    name = os.path.basename(os.path.abspath(ablage)) + ".html"
+    if name.lower() == "index.html" or not name_taugt(name):
+        raise AblageFehler("Der Ordnername taugt nicht als Dateiname zum Veroeffentlichen.")
+    return name
+
+
+def veroeffentlichen(ablage, text):
+    """Schreibt die eine Datei (einzeldatei.bauen) neben die index.html des
+    Vortrags (Nutzer, 29. November 2026). Kein Schnappschuss: Sie ist
+    Ausgabe und laesst sich jederzeit neu bauen. Eine vorhandene Datei mit
+    diesem Namen wird nur ersetzt, wenn Slidewright sie erzeugt hat - eine
+    eigene des Nutzers bleibt, und es gibt einen Satz statt eines Verlusts.
+    Liefert den Dateinamen."""
+    ablage = _ablage_pruefen(ablage)
+    if not isinstance(text, str) or VEROEFFENTLICHT_MARKE.decode("ascii") not in text[:600]:
+        raise AblageFehler("Das ist keine veroeffentlichte Datei von Slidewright.")
+    roh = text.encode("utf-8")
+    if len(roh) > VEROEFFENTLICHT_MAX:
+        raise AblageFehler("Die Datei ist zu gross.")
+    name = veroeffentlicht_name(ablage)
+    ziel = os.path.join(ablage, name)
+    alt = _roh_lesen(ablage, name, VEROEFFENTLICHT_MAX)
+    if alt is not None and VEROEFFENTLICHT_MARKE not in alt[:600]:
+        raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt. "
+                           "Umbenennen, dann noch einmal veroeffentlichen." % name)
+    _ersetzen(ziel, roh)
+    return name
+
+
 def entfernen(ablage, rel):
     """Loescht ablage/rel - nur Schnappschuesse und Bauentwuerfe."""
     if not isinstance(rel, str) or not rel.startswith(".slidewright/"):

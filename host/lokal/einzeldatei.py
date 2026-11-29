@@ -20,7 +20,9 @@ index.html, die anderswo Dateien laedt, wird abgelehnt statt still
 ausgeliefert.
 
 Nur Ausgabe: Bearbeitet wird weiter folien.js, die exportierte Datei wird
-nie zurueckgelesen. Kein Netz, keine fremde Bibliothek.
+nie zurueckgelesen. Kein Netz, keine fremde Bibliothek. Die Werkstatt legt
+sie neben die index.html (ablage.veroeffentlichen, 29. November 2026);
+ueberschrieben wird dort nur eine Datei, die mit MARKE beginnt.
 """
 
 import html
@@ -31,6 +33,11 @@ import sys
 # Was eine index.html nachladen darf, damit der Export es einbetten kann
 ENDUNGEN = (".js", ".css")
 GROESSE_MAX = 20 * 1024 * 1024        # je Datei - ein Vortrag ist Text
+
+
+# Erkennungszeichen einer Datei, die Slidewright selbst erzeugt hat - nur
+# eine solche ueberschreibt ablage.veroeffentlichen
+MARKE = "<!-- Slidewright: ein Vortrag als eine Datei."
 
 
 class ExportFehler(Exception):
@@ -180,7 +187,7 @@ def bauen(ordner):
                 raise ExportFehler("In einer der Dateien steht ein Pfad dieses Rechners - "
                                    "der wuerde mit veroeffentlicht.")
 
-    kopf = ("<!-- Slidewright: ein Vortrag als eine Datei. Erzeugt aus "
+    kopf = (MARKE + " Erzeugt aus "
             + os.path.basename(ordner) + "/index.html. Bearbeitet wird die folien.js "
             "im Vortragsordner, nicht diese Datei. -->\n")
     seite = re.sub(r"(<!doctype html>\s*)", lambda m: m.group(1) + kopf, seite, count=1, flags=re.I) \

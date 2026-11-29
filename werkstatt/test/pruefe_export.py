@@ -275,7 +275,7 @@ def teil_im_browser(tmp):
 
 
 def teil_werkstatt(tmp):
-    """Der Knopf in der echten Werkstatt: Klick, herunterladen, vergleichen."""
+    """Der Knopf in der echten Werkstatt: Klick, neben die index.html, vergleichen."""
     print("== Der Knopf in der Werkstatt")
     import json
     import pruefe_ki_oberflaeche as P
@@ -302,6 +302,15 @@ def teil_werkstatt(tmp):
         except urllib.error.HTTPError as e:
             code = e.code
         pruefe("Export mit fremder Kennung: 409", code == 409, code)
+        for frage, erwartet in (("?vortrag=probe", 403), ("?vortrag=../kern&t=" + token, 409)):
+            try:
+                urllib.request.urlopen(urllib.request.Request(basis + "/api/veroeffentlichen" + frage,
+                                                              data=b"{}", method="POST"), timeout=10)
+                code = 200
+            except urllib.error.HTTPError as e:
+                code = e.code
+            pruefe("Veroeffentlichen %s: %d" % ("ohne Token" if erwartet == 403 else "mit fremder Kennung", erwartet),
+                   code == erwartet, code)
 
         with Browser() as b:
             try:
@@ -314,29 +323,58 @@ def teil_werkstatt(tmp):
             pruefe("der Knopf ist da", True)
 
             # Mit ungespeicherten Aenderungen wird nicht exportiert
+            datei = os.path.join(welt.vortrag, "probe.html")
             b.js("document.getElementById('speicherstand').classList.add('offen')")
             b.js("document.getElementById('b-export').click()")
             b.ruhe(1)
-            pruefe("ungespeichert: nichts heruntergeladen, ein Satz dazu",
-                   not os.listdir(ablage) and "ungespeichert" in b.js("document.getElementById('meldung').textContent"),
-                   (os.listdir(ablage), b.js("document.getElementById('meldung').textContent")))
+            pruefe("ungespeichert: nichts geschrieben, ein Satz dazu",
+                   not os.path.exists(datei) and "ungespeichert" in b.js("document.getElementById('meldung').textContent"),
+                   b.js("document.getElementById('meldung').textContent"))
             b.js("document.getElementById('speicherstand').classList.remove('offen')")
 
+            # Seit 29. November 2026: neben die index.html, nicht herunterladen
             b.js("document.getElementById('b-export').click()")
-            datei = os.path.join(ablage, "probe.html")
             for _ in range(100):
-                if os.path.isfile(datei) and not any(n.endswith(".crdownload") for n in os.listdir(ablage)):
+                if os.path.isfile(datei):
                     break
                 b.ruhe(0.1)
-            pruefe("probe.html heruntergeladen", os.path.isfile(datei), os.listdir(ablage))
+            pruefe("probe.html neben der index.html", os.path.isfile(datei), os.listdir(welt.vortrag))
+            pruefe("nichts heruntergeladen", not os.listdir(ablage), os.listdir(ablage))
             if os.path.isfile(datei):
                 inhalt = io.open(datei, encoding="utf-8", newline="").read()
                 pruefe("genau die gebaute Datei", inhalt == E.bauen(welt.vortrag)["html"])
                 pruefe("ohne Chat", "GEHEIMER-CHAT" not in inhalt)
+                pruefe("traegt die Marke im Kopf", E.MARKE in inhalt[:600])
+            b.warte("document.getElementById('b-meldeknopf')", 5)
             meldung = b.js("document.getElementById('meldung').textContent")
             print("     Meldung: " + meldung)
             pruefe("die Meldung nennt Name, Groesse und die entfernten Webschriften",
                    "probe.html" in meldung and "KB" in meldung and "Netz entfernt" in meldung, meldung)
+            b.js("document.getElementById('b-meldeknopf').click()")
+            b.ruhe(0.8)
+            pruefe("Im Explorer zeigen: kein Fehler", "schlecht" not in b.js("document.getElementById('meldung').className"),
+                   b.js("document.getElementById('meldung').textContent"))
+
+            # Ein zweites Mal ersetzt die eigene Datei
+            schreiben(os.path.join(welt.vortrag, "folien.js"),
+                      io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8").read() + "\n// zweite Fassung\n")
+            b.js("document.getElementById('b-export').click()")
+            for _ in range(100):
+                if "zweite Fassung" in io.open(datei, encoding="utf-8").read():
+                    break
+                b.ruhe(0.1)
+            pruefe("ein zweites Veroeffentlichen ersetzt die Datei",
+                   "zweite Fassung" in io.open(datei, encoding="utf-8").read())
+
+            # Eine eigene Datei des Nutzers mit diesem Namen bleibt
+            schreiben(datei, "<!doctype html><p>Meine eigene Seite</p>")
+            b.ruhe(2.8)
+            b.js("document.getElementById('b-export').click()")
+            b.warte("document.getElementById('meldung').className.indexOf('schlecht') >= 0", 10)
+            pruefe("eine eigene probe.html bleibt unangetastet",
+                   io.open(datei, encoding="utf-8").read() == "<!doctype html><p>Meine eigene Seite</p>")
+            pruefe("... mit einem Satz dazu", "eigene" in b.js("document.getElementById('meldung').textContent"),
+                   b.js("document.getElementById('meldung').textContent"))
             pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
     finally:
         dienst.kill()

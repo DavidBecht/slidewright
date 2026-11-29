@@ -60,6 +60,21 @@
     meldeUhr = setTimeout(function () { m.className = ''; }, art === 'schlecht' ? 6000 : 2600);
   }
 
+  /** Eine Meldung mit einem Knopf daran - steht länger, damit man ihn trifft. */
+  function meldenMitKnopf(text, art, knopfText, tun) {
+    melden(text, art);
+    var m = E('meldung');
+    var k = document.createElement('button');
+    k.type = 'button';
+    k.className = 'meldeknopf';
+    k.id = 'b-meldeknopf';
+    k.textContent = knopfText;
+    k.addEventListener('click', function () { m.className = ''; tun(); });
+    m.appendChild(k);
+    clearTimeout(meldeUhr);
+    meldeUhr = setTimeout(function () { m.className = ''; }, 9000);
+  }
+
   var standUhr = null;
   /** Die kleine Zeile in der Leiste: offen, gespeichert, Fehler. */
   // In der Huelle mit Reitern (6d)? Nur mit Fenster darueber und Schalter
@@ -910,9 +925,18 @@
   /* ------------------------------------------------------- Veroeffentlichen */
 
   /* Der Vortrag als eine .html-Datei zum Weitergeben (Fahrplan 4b). Das
-     Gehaeuse baut sie (host/lokal/einzeldatei.py) und schreibt nichts; hier
-     wird sie zum Herunterladen angeboten. Es geht nur hinaus, was die
-     index.html selbst laedt - kein Chat, keine Unterlagen, kein Verlauf. */
+     Gehaeuse baut sie (host/lokal/einzeldatei.py) und legt sie neben die
+     index.html (<Ordner>.html, 29. November 2026); ein Gehaeuse ohne
+     HOST.veroeffentlichen bietet sie wie frueher zum Herunterladen an. Es
+     geht nur hinaus, was die index.html selbst laedt - kein Chat, keine
+     Unterlagen, kein Verlauf. */
+
+  function entferntText(r) {
+    return r.entfernt && r.entfernt.length
+      ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
+        ' ins Netz entfernt (Webschriften)'
+      : '';
+  }
 
   function kbText(bytes) {
     return bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString('de-AT') + ' KB';
@@ -927,6 +951,21 @@
     }
     var knopf = E('b-export');
     knopf.disabled = true;
+    if (HOST.veroeffentlichen) {
+      HOST.veroeffentlichen().then(function (r) {
+        if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+        meldenMitKnopf(r.name + ' neben der index.html · ' + kbText(r.bytes) +
+                       ' · läuft per Doppelklick und offline' + entferntText(r), 'gut',
+                       'Im Explorer zeigen', function () {
+                         HOST.veroeffentlichen(true).then(function (z) {
+                           if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
+                         });
+                       });
+      }).catch(function (e) {
+        melden('Nicht veröffentlicht: ' + e, 'schlecht');
+      }).then(function () { knopf.disabled = false; });
+      return;
+    }
     HOST.exportieren().then(function (r) {
       if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
       var blob = new Blob([r.html], { type: 'text/html;charset=utf-8' });
@@ -939,10 +978,7 @@
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(adresse); }, 60000);
       melden(r.name + ' · ' + kbText(r.bytes) + ' · läuft per Doppelklick und offline' +
-             (r.entfernt && r.entfernt.length
-               ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
-                 ' ins Netz entfernt (Webschriften)'
-               : ''), 'gut');
+             entferntText(r), 'gut');
     }).catch(function (e) {
       melden('Nicht veröffentlicht: ' + e, 'schlecht');
     }).then(function () { knopf.disabled = false; });

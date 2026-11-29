@@ -292,6 +292,17 @@
       return api('export').then(alsJson);
     },
 
+    /** Dieselbe Datei, neben die index.html des Vortrags geschrieben
+        (<Ordner>.html, 29. November 2026): {ok, name, bytes, entfernt}
+        oder {ok: false, fehler}. Mit {zeigen: true} zeigt der Explorer sie. */
+    veroeffentlichen: function (zeigen) {
+      return api('veroeffentlichen', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(zeigen ? { zeigen: true } : {})
+      }).then(alsJson);
+    },
+
     /** Eine Anfrage im Hintergrund, bei der das Modell im Projekt lesen
         darf: {system, nachricht, schema, lesen, obergrenze} -> {runde}.
         Dann kiRundeStand(runde, ab) bis fertig; kiStopp(runde) haelt an. */

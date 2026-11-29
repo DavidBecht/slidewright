@@ -1445,7 +1445,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     BRAUCHT_PROJEKT = ("/api/folien", "/api/css", "/api/chat", "/api/verlauf",
                        "/api/lage", "/api/export", "/api/probe", "/api/probelauf",
                        "/api/ki/runde", "/api/ki/stopp", "/api/bau", "/api/readme", "/api/kern",
-                       "/api/quellen")
+                       "/api/quellen", "/api/veroeffentlichen")
 
     def _projekt_passt(self, pfad):
         """409, wenn ein Aufruf ein Projekt braucht und die Kennung nicht
@@ -1650,6 +1650,48 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         e["ok"] = True
         e["bytes"] = len(e["html"].encode("utf-8"))
         return self._json(e)
+
+    def _veroeffentlichen(self):
+        """Der Vortrag als eine Datei, neben seine index.html geschrieben
+        (Nutzer, 29. November 2026) - gebaut wie beim Herunterladen,
+        geschrieben nur ueber ablage.veroeffentlichen. Kein Rumpf: Was
+        hinausgeht, baut der Dienst selbst aus der Platte."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+            return
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8") or "{}") if laenge else {}
+        except ValueError:
+            daten = {}
+        if isinstance(daten, dict) and daten.get("zeigen"):
+            # Im Explorer zeigen - nur genau die Datei, die hier entsteht
+            try:
+                name = A.veroeffentlicht_name(ordner)
+            except A.AblageFehler as f:
+                return self._json({"ok": False, "fehler": str(f)})
+            ziel = os.path.join(ordner, name)
+            if not os.path.isfile(ziel) or A.ist_verweis(ziel):
+                return self._json({"ok": False, "fehler": "Noch nicht veroeffentlicht."})
+            if not PRUEFMODUS and os.name == "nt":
+                subprocess.Popen(["explorer", "/select,", ziel])   # noqa: S603 - fester Pfad
+            return self._json({"ok": True, "gezeigt": name})
+        try:
+            e = EZ.bauen(ordner)
+            name = A.veroeffentlichen(ordner, e["html"])
+        except (EZ.ExportFehler, A.AblageFehler) as f:
+            return self._json({"ok": False, "fehler": str(f)})
+        except Exception as f:
+            sys.stderr.write("veroeffentlichen: %r\n" % (f,))
+            return self._json({"ok": False, "fehler": "Nicht geschrieben (%s)." % type(f).__name__})
+        PR.ereignis("schreiben", ziel="veroeffentlicht", grund="hand")
+        return self._json({"ok": True, "name": name, "bytes": len(e["html"].encode("utf-8")),
+                           "eingebettet": e["eingebettet"], "entfernt": e["entfernt"]})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 
@@ -2444,6 +2486,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._fenster()
         if pfad == "/api/protokoll":
             return self._protokoll_nehmen()
+        if pfad == "/api/veroeffentlichen":
+            return self._veroeffentlichen()
         if pfad != "/api/folien":
             self.send_error(404)
             return

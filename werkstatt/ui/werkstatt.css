@@ -1189,6 +1189,8 @@ body.chatoffen { --unten: clamp(170px, 30vh, 320px); }
 #meldung.da { transform: translateX(-50%); visibility: visible; transition-delay: 0s; }
 #meldung.schlecht { background: var(--schlecht-flaeche); border-color: var(--schlecht); color: var(--tinte); }
 #meldung.gut { background: var(--gut-flaeche); border-color: var(--gut); color: var(--tinte); }
+/* Ein Knopf in der Meldung (Veroeffentlichen: „Im Explorer zeigen“) */
+#meldung .meldeknopf { margin-left: 12px; padding: 2px 10px; font-size: 12px; }
 
 /* --------------------------------------------------------- Gehaeuse-Thema */
 

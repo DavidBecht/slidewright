@@ -89,6 +89,49 @@ def main():
                not os.path.exists(os.path.join(pip, ".slidewright", "verlauf", "20261124-120000-123-hand.js")))
         abgelehnt("folien.js laesst sich nicht entfernen", lambda: A.entfernen(pip, "folien.js"), "entfernt")
 
+        print("== Veroeffentlichen neben die index.html (29. November 2026)")
+        marke = A.VEROEFFENTLICHT_MARKE.decode("ascii")
+        seite = "<!doctype html>\n" + marke + " Erzeugt aus pipelining/index.html. -->\n<p>x</p>"
+        pruefe("der Name ist <Ordner>.html", A.veroeffentlichen(pip, seite) == "pipelining.html")
+        pruefe("die Datei liegt neben der index.html",
+               io.open(os.path.join(pip, "pipelining.html"), encoding="utf-8").read() == seite)
+        A.veroeffentlichen(pip, seite.replace("<p>x</p>", "<p>y</p>"))
+        pruefe("eine eigene, aeltere Datei wird ersetzt",
+               "<p>y</p>" in io.open(os.path.join(pip, "pipelining.html"), encoding="utf-8").read())
+        abgelehnt("ohne Marke wird nichts geschrieben", lambda: A.veroeffentlichen(pip, "<p>fremd</p>"), "keine")
+        abgelehnt("Marke erst weit hinten zaehlt nicht",
+                  lambda: A.veroeffentlichen(pip, "x" * 700 + marke), "keine")
+        schreiben(os.path.join(pip, "pipelining.html"), "<p>meine eigene Seite</p>")
+        abgelehnt("eine fremde Datei mit diesem Namen bleibt", lambda: A.veroeffentlichen(pip, seite), "eigene")
+        pruefe("... und ist unveraendert",
+               io.open(os.path.join(pip, "pipelining.html"), encoding="utf-8").read() == "<p>meine eigene Seite</p>")
+        os.remove(os.path.join(pip, "pipelining.html"))
+        abgelehnt("zu gross", lambda: A.veroeffentlichen(pip, seite + "x" * A.VEROEFFENTLICHT_MAX), "gross")
+        abgelehnt("nicht ausserhalb eines Vortrags",
+                  lambda: A.veroeffentlichen(os.path.join(projekt, "skript"), seite), "kein Vortrag")
+        idx = os.path.join(projekt, "alt", "index")
+        schreiben(os.path.join(idx, "index.html"), "<html></html>")
+        schreiben(os.path.join(idx, "folien.js"), "folien.push({});\n")
+        abgelehnt("ein Vortrag namens index ueberschreibt nie die index.html",
+                  lambda: A.veroeffentlichen(idx, seite), "taugt nicht")
+        pruefe("... die index.html ist unveraendert",
+               io.open(os.path.join(idx, "index.html"), encoding="utf-8").read() == "<html></html>")
+        shutil.rmtree(idx)
+        if os.name == "nt":
+            ziel = os.path.join(tmp, "fremd.html")
+            schreiben(ziel, marke + " fremd")
+            try:
+                os.link(ziel, os.path.join(pip, "pipelining.html"))
+                abgelehnt("ein Hardlink mit diesem Namen wird nicht durchgeschrieben",
+                          lambda: A.veroeffentlichen(pip, seite), "Hardlink")
+                pruefe("... das Ziel des Hardlinks ist unveraendert",
+                       io.open(ziel, encoding="utf-8").read() == marke + " fremd")
+                os.remove(os.path.join(pip, "pipelining.html"))
+            except OSError as e:
+                print("     (Hardlink nicht pruefbar: %s)" % e)
+        pruefe("keine .neu liegen geblieben (Veroeffentlichen)",
+               not any(n.endswith(".neu") for _, _, ns in os.walk(pip) for n in ns))
+
         print("== Was nie geschrieben wird")
         # eigen.css ist seit 28.11. ein Ziel (neue Klassen, nur ueber
         # werkstatt._css_anhaengen) - Schreibweisen daneben bleiben zu
