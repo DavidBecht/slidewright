@@ -233,6 +233,22 @@ def teil_bauteile():
                 "BAUTEIL.beispiel('netz')", "f(BAUTEIL)", "BAUTEIL . namen()"):
         pruefe("dynamisch angesprochen, alles bleibt: " + dyn, E.bauteile_kuerzen(code, [dyn]) == (code, []))
     pruefe("ohne Marken bleibt alles", E.bauteile_kuerzen("var x = 1;", ["BAUTEIL.netz()"]) == ("var x = 1;", []))
+    # sicherheits-pruefer 0.8.0, N5 und M4
+    for dyn in ("BAUTEIL?.netz({})", "const B = BAUTEIL\nB.netz({})", "x = [BAUTEIL]"):
+        pruefe("unklar angesprochen, alles bleibt: " + dyn.replace("\n", " "), E.bauteile_kuerzen(code, [dyn]) == (code, []))
+    crlf = code.replace("\n", "\r\n")
+    k2, weg2 = E.bauteile_kuerzen(crlf, ["BAUTEIL.qlernen({})"])
+    pruefe("mit CRLF wird genauso gekuerzt", sorted(set(alle) - set(weg2)) == ["gitterwelt", "qlernen"] and
+           "/* bauteil:netz */" not in k2 and "\r\n" in k2, weg2)
+    import time as _t
+    boese = "/* bauteil:a */\n" * 60000
+    t0 = _t.time()
+    pruefe("60 000 offene Marken: nichts gekuerzt", E.bauteile_kuerzen(boese, ["BAUTEIL.a()"]) == (boese, []))
+    pruefe("... und schnell (unter einer Sekunde)", _t.time() - t0 < 1.0, _t.time() - t0)
+    viele = "".join("/* bauteil:b%d */\nx\n/* /bauteil:b%d */\n" % (i, i) for i in range(65))
+    pruefe("mehr als 64 Bloecke: nichts gekuerzt", E.bauteile_kuerzen(viele, ["BAUTEIL.b1()"]) == (viele, []))
+    gross = code + "/*" + "x" * E.BIBLIOTHEK_MAX + "*/"
+    pruefe("groesser als 2 MB: nichts gekuerzt", E.bauteile_kuerzen(gross, ["BAUTEIL.netz()"]) == (gross, []))
     pruefe("ein Leerzeichen im Aufruf zaehlt mit",
            "netz" not in E.bauteile_kuerzen(code, ["BAUTEIL . netz({})"])[1])
     pruefe("ein Kommentar mit dem Namen haelt ihn (lieber zu viel als zu wenig)",

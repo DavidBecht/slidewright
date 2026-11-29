@@ -95,6 +95,15 @@ def teil_ohne_browser(tmp):
             pruefe("abgelehnt: " + name, False, "angenommen")
         except A.AblageFehler:
             pruefe("abgelehnt: " + name, True)
+    for name, boese in [
+        ("__proto__ oben", t.replace('"fassung": 1', '"__proto__": {"wichtig": "Antwort B"}, "fassung": 1')),
+        ("__proto__ in einer Aufgabe", t.replace('"typ": "tabelle"', '"__proto__": {"anleitung": "x"}, "typ": "tabelle"')),
+    ]:
+        try:
+            A.blatt_text_pruefen(boese)
+            pruefe("abgelehnt (sicherheits-pruefer 0.8.0, M1): " + name, False, "angenommen")
+        except A.AblageFehler:
+            pruefe("abgelehnt (sicherheits-pruefer 0.8.0, M1): " + name, True)
     pruefe("CRLF und kein Zeilenende am Schluss gehen",
            A.blatt_text_pruefen(t.replace("\n", "\r\n")) == BLATT and A.blatt_text_pruefen(t.rstrip("\n")) == BLATT)
     s = A.ohne_loesung(BLATT)
@@ -149,6 +158,29 @@ def teil_ohne_browser(tmp):
     pruefe("... ohne eine einzige Loesung", "BLATT.setze(" in daten and not any(x in e["html"] for x in
            ("Interrupt Service Routine", "globale Freigabe", "Sonst darf der Compiler", "[[Flash]]")) and
            '"loesung"' not in daten, daten[:200])
+    # Eine blatt.html, die blatt.js anders laedt: Die Schuelerfassung wird nie
+    # aus ihr gebaut, und ein ersetzen, das nicht greift, ist ein Fehler (M2)
+    for name, seite in [("./blatt.js", A.blatt_seite(v, WURZEL).replace("'blatt.js'", "'./blatt.js'")),
+                        ("Blatt.js", A.blatt_seite(v, WURZEL).replace("'blatt.js'", "'Blatt.js'"))]:
+        try:
+            E.bauen(v, "blatt.html", {"blatt.js": A.blatt_text(A.ohne_loesung(BLATT))}, seite_text=seite)
+            pruefe("ersetzen greift nicht (" + name + "): abgelehnt", False, "gebaut")
+        except E.ExportFehler:
+            pruefe("ersetzen greift nicht (" + name + "): abgelehnt", True)
+    pruefe("die Seite fuer das Blatt kommt aus der Vorlage, kern/ wie die index.html",
+           "'kern/arbeitsblatt.js', 'blatt.js'" in A.blatt_seite(v, WURZEL))
+    pruefe("die Loesungswoerter fuer die Gegenprobe", set(A.loesungen(BLATT)) >=
+           {"Interrupt Service Routine", "globale Freigabe", "volatile", "sei", "Flash"} and
+           "____" not in "".join(A.loesungen(A.ohne_loesung(BLATT))))
+    os.makedirs(os.path.join(os.path.dirname(v), "blatt"))
+    for d in ("index.html", "folien.js"):
+        shutil.copyfile(os.path.join(v, d), os.path.join(os.path.dirname(v), "blatt", d))
+    try:
+        A.veroeffentlicht_name(os.path.join(os.path.dirname(v), "blatt"))
+        pruefe("ein Vortrag namens blatt veroeffentlicht nie als blatt.html (N2)", False)
+    except A.AblageFehler:
+        pruefe("ein Vortrag namens blatt veroeffentlicht nie als blatt.html (N2)", True)
+    shutil.rmtree(os.path.join(os.path.dirname(v), "blatt"))
     return v
 
 
@@ -224,6 +256,10 @@ def teil_im_browser(tmp, v):
             ("Frage ohne Zeilen und ohne Luecke", "b.aufgaben[4].teile[1].text = 'Wo?'", "braucht der Text eine Lücke"),
             ("Luecke ohne Loesung", "b.aufgaben[2].text = 'x [[]] y'", "ohne Lösung"),
             ("minuten 0", "b.aufgaben[0].minuten = 0", "minuten 1 bis 45"),
+            ("__proto__ als Feld (M1)", "b = JSON.parse(JSON.stringify(b).replace('{', '{\"__proto__\": {\"wichtig\": \"B\"}, '))",
+             "unbekanntes Feld „__proto__“"),
+            ("constructor als Feld (M1)", "b.constructor = 'Loesung'", "unbekanntes Feld „constructor“"),
+            ("toString in einer Aufgabe (M1)", "b.aufgaben[0].toString = 'x'", "unbekanntes Feld „toString“"),
             ("Titel 61 Zeichen", "b.aufgaben[0].titel = new Array(62).join('x')", "höchstens 60"),
         ]
         for name, aenderung, erwartet in faelle:
@@ -354,8 +390,39 @@ def teil_werkstatt():
             antwort = json.loads(urllib.request.urlopen(anfrage, timeout=10).read().decode("utf-8"))
             pruefe("Code statt Daten wird nie geschrieben", antwort.get("ok") is False and
                    "alert" not in io.open(os.path.join(v, "blatt.js"), encoding="utf-8").read(), antwort)
+            # Ein zweiter Stand auf den richtigen Stand, dann zurueck ueber den Verlauf (N3)
+            stand = json.loads(urllib.request.urlopen(basis + "/api/blatt?vortrag=%s&t=%s" % (kennung, t), timeout=10)
+                               .read().decode("utf-8"))
+            anfrage = urllib.request.Request(basis + "/api/blatt?vortrag=%s&t=%s" % (kennung, t),
+                                             data=A.blatt_text(dict(BLATT, wichtig="Zweiter Stand")).encode("utf-8"),
+                                             headers={"X-Basis": stand["summe"], "Origin": basis}, method="POST")
+            pruefe("ein zweiter Stand auf den bekannten Stand: geschrieben",
+                   json.loads(urllib.request.urlopen(anfrage, timeout=10).read().decode("utf-8")).get("ok") is True)
+            verlauf = json.loads(urllib.request.urlopen(basis + "/api/verlauf?vortrag=%s&t=%s" % (kennung, t), timeout=10)
+                                 .read().decode("utf-8"))["verlauf"]
+            staende = [e for e in verlauf if e["art"] == "blatt"]
+            pruefe("der alte Stand steht im Verlauf als Arbeitsblatt", len(staende) == 1, verlauf[:3])
+            if staende:
+                unterschied = json.loads(urllib.request.urlopen(
+                    basis + "/api/verlauf?vortrag=%s&t=%s&marke=%s" % (kennung, t, staende[0]["marke"]), timeout=10)
+                    .read().decode("utf-8"))
+                pruefe("... mit Unterschied", any("Zweiter Stand" in z for z in unterschied["unterschied"]),
+                       unterschied)
+                anfrage = urllib.request.Request(basis + "/api/verlauf?vortrag=%s&t=%s" % (kennung, t),
+                                                 data=json.dumps({"marke": staende[0]["marke"]}).encode("utf-8"),
+                                                 headers={"Origin": basis, "Content-Type": "application/json"}, method="POST")
+                urllib.request.urlopen(anfrage, timeout=10).read()
+                pruefe("... und zurueckgenommen: blatt.js wie vorher, der zweite Stand jetzt im Verlauf",
+                       A.blatt_text_pruefen(io.open(os.path.join(v, "blatt.js"), encoding="utf-8").read()) == BLATT and
+                       len([f for f in os.listdir(os.path.join(v, ".slidewright", "verlauf")) if f.endswith("-blatt.txt")]) == 2)
+            # Eine blatt.html im Projekt, die blatt.js anders laedt, aendert die Schuelerfassung nicht (M2)
+            A.projekt_setzen(welt.vortrag)
+            with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
+                f.write(A.blatt_seite(v, WURZEL).replace("'blatt.js'", "'./blatt.js'"))
             b.js("document.getElementById('b-bl-veroeffentlichen').click()")
             b.warte("document.getElementById('b-meldeknopf')", 15)
+            pruefe("die Meldung sagt, dass Loesung und blatt.js nicht mit hochgeladen werden (M3)",
+                   "nicht mit hochladen" in b.js("document.getElementById('meldung').textContent"))
             pruefe("Veroeffentlichen: Blatt und Loesung neben der index.html",
                    os.path.isfile(os.path.join(v, "probe-arbeitsblatt.html")) and
                    os.path.isfile(os.path.join(v, "probe-loesung.html")), os.listdir(v))

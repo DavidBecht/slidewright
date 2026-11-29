@@ -1889,7 +1889,7 @@
         // Ein leerer Vortrag wird ganz gebaut - die Zeile nennt dann, was
         // die Gliederung schickt, nicht eine Aenderung der Titelfolie
         sendezeileAus(blattOffen() && kannBlatt() ? blattAnfrage(E('chateingabe').value.trim()) :
-          vortragIstLeer() && kannBauen()
+          vortragIstLeer() && kannBauen() && !praesentieren
           ? BAU.gliederungAnfrage({ wunsch: E('chateingabe').value.trim(), vortrag: projektName,
                                     projekt: projektName, dauer: 20, lesen: lesenAn(), quellen: quellen })
           : kiAnfrage(E('chateingabe').value.trim()), false);
@@ -2179,7 +2179,8 @@
     var text = feld.value.trim();
     if (!text || kiLaeuft) return;
     if (blattOffen() && kannBlatt()) return blattSenden(text);
-    if (vortragIstLeer() && kannBauen()) return bauStarten();
+    // Beim Praesentieren nie ein ganzer Bau - der liest im Projekt (sicherheits-pruefer 0.8.0, N4)
+    if (vortragIstLeer() && kannBauen() && !praesentieren) return bauStarten();
     var hindernis = kiHindernis();
     chatSagen('ich', (gewaehlt ? '@' + elementName(gewaehlt) + ' · ' : '') + text);
     feld.value = '';
@@ -2664,7 +2665,8 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : (e.grund || '—');
+      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : e.art === 'blatt' ? 'Arbeitsblatt'
+        : (e.grund || '—');
       li.appendChild(zeit);
       li.appendChild(grund);
       li.addEventListener('click', function () { verlaufWaehlen(e.marke); });
@@ -2713,13 +2715,14 @@
     if (!verlaufWahl) return;
     // Wie kern/ aktualisieren: nie unter einer laufenden Frage (sicherheits-pruefer, 0.7.0)
     if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
-    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl);
+    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl), blatt = /-blatt$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
       verlauffeld(false);
-      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : 'Stand wiederhergestellt.') +
-        ' Auch das lässt sich zurücknehmen.', 'gut');
+      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : blatt ? 'Arbeitsblatt wiederhergestellt.'
+        : 'Stand wiederhergestellt.') + ' Auch das lässt sich zurücknehmen.', 'gut');
+      if (blatt) return blattOffen() ? blattAuf() : null;
       if (css) return cssLaden().then(vorschauLaden);
       if (!kern) return neuLesen().then(vorschauLaden);
       // kern/ und index.html geaendert: Stand neu fragen, Vorschau neu laden
@@ -3586,7 +3589,8 @@
     knopf.disabled = true;
     HOST.veroeffentlichen(false, true).then(function (r) {
       if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
-      meldenMitKnopf((r.namen || [r.name]).join(' und ') + ' neben der index.html · drucken mit Strg+P', 'gut',
+      meldenMitKnopf((r.namen || [r.name]).join(' und ') + ' neben der index.html · drucken mit Strg+P' +
+                     (r.warnung ? ' · ⚠ ' + r.warnung : ''), 'warn',
                      'Im Explorer zeigen', function () {
                        HOST.veroeffentlichen(true, true).then(function (z) {
                          if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');

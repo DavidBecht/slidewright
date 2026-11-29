@@ -2,6 +2,27 @@
 
 ## 0.8.0 — 29. November 2026
 
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Ein Feld `__proto__` im Arbeitsblatt hätte im Browser Text gezeigt, den
+  keine Prüfung sah — und in der Schülerfassung behalten. Jetzt abgelehnt.
+- Die Schülerfassung wurde aus der `blatt.html` im Projekt gebaut; lud die
+  `blatt.js` anders, ging die Lösung mit. Jetzt immer aus der Vorlage der
+  Werkstatt, mit Gegenprobe.
+- Nach dem Veröffentlichen des Blatts sagt die Meldung, dass Lösung und
+  `blatt.js` im Vortragsordner liegen und nicht mit hochgeladen werden
+  dürfen.
+- Das Kürzen der Bauteilbibliothek konnte bei einem präparierten `kern/`
+  minutenlang rechnen; jetzt linear und begrenzt. Unklare Schreibweisen
+  (`BAUTEIL?.x`, Aliase) behalten alle Bauteile, CRLF geht.
+- *Im Explorer zeigen* startet den Explorer über seinen festen Pfad.
+- Ein Vortrag namens `blatt` veröffentlicht nicht als `blatt.html`.
+- Frühere Stände des Arbeitsblatts stehen im Verlauf und lassen sich
+  zurücknehmen.
+- Beim Präsentieren startet Senden in einem leeren Vortrag keinen ganzen
+  Bau mehr (der liest im Projekt).
+
 ### Neu: Arbeitsblätter zum Vortrag
 
 Knopf **Arbeitsblatt** (und *Datei → Arbeitsblatt …*): Über der Bühne

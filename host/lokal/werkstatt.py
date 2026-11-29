@@ -805,6 +805,15 @@ def css_stand(ordner, marke):
     return A.lesen(ordner, rel, CSS_GROESSE)
 
 
+def blatt_stand(ordner, marke):
+    """Der Text eines Stands von blatt.js - Marke wie selbst erzeugt."""
+    if not V.MARKE.match(marke or "") or not marke.endswith("-blatt"):
+        raise ValueError("Unzulaessige Marke.")
+    if not os.path.isfile(os.path.join(ordner, ".slidewright", "verlauf", marke + ".txt")):
+        raise ValueError("Diesen Stand gibt es nicht.")
+    return A.lesen(ordner, ".slidewright/verlauf/%s.txt" % marke, A.BLATT_GROESSE)
+
+
 def probe_css(nr):
     """Die eigen.css einer Probe - oder None, wenn sie keine mitbringt."""
     eintrag = PROBEN.get(nr)
@@ -1682,7 +1691,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if not os.path.isfile(ziel) or A.ist_verweis(ziel):
                 return self._json({"ok": False, "fehler": "Noch nicht veroeffentlicht."})
             if not PRUEFMODUS and os.name == "nt":
-                subprocess.Popen(["explorer", "/select,", ziel])   # noqa: S603 - fester Pfad
+                # Fester Pfad (kein explorer.exe aus dem Arbeitsordner) und der
+                # Pfad in Anfuehrungszeichen - Explorer trennt an Kommas
+                # (sicherheits-pruefer 0.8.0, N1)
+                explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
+                subprocess.Popen(explorer + ' /select,"' + ziel + '"')   # noqa: S603 - fester Pfad
             return self._json({"ok": True, "gezeigt": name})
         if blatt:
             return self._blatt_veroeffentlichen(ordner)
@@ -1768,6 +1781,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 raise A.AblageFehler("Es gibt noch kein Arbeitsblatt.")
             obj = A.blatt_text_pruefen(text)
             A.blatt_anlegen(ordner, WURZEL)
+            # Gebaut wird aus der Vorlage der Werkstatt, nicht aus der
+            # blatt.html im Projekt: Laedt die blatt.js anders, ginge die volle
+            # Loesung in die Schuelerfassung (sicherheits-pruefer 0.8.0, M2)
+            seite = A.blatt_seite(ordner, WURZEL)
             # Die Schuelerfassung aus dem geprueften Objekt neu geschrieben -
             # nicht der Text von der Platte mit etwas darueber
             schueler = A.blatt_text(A.ohne_loesung(obj))
@@ -1775,7 +1792,15 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             namen = []
             for zusatz, inhalt in (("-arbeitsblatt", schueler), ("-loesung", loesung)):
                 e = EZ.bauen(ordner, "blatt.html", {"blatt.js": inhalt},
-                             os.path.basename(ordner) + zusatz + ".html")
+                             os.path.basename(ordner) + zusatz + ".html", seite_text=seite)
+                if zusatz == "-arbeitsblatt":
+                    # Die Gegenprobe: kein Loesungstext in der Schuelerfassung -
+                    # ausser er steht ohnehin auf dem Blatt (Wortkasten, Frage)
+                    sichtbar = schueler
+                    daten = e["html"].split("/* blatt.js */", 1)[-1]
+                    for wort in A.loesungen(obj):
+                        if len(wort) >= 4 and wort not in sichtbar and wort in daten:
+                            raise A.AblageFehler("In der Schuelerfassung stuende eine Loesung - nichts veroeffentlicht.")
                 namen.append(A.veroeffentlichen(ordner, e["html"], zusatz))
         except (EZ.ExportFehler, A.AblageFehler) as f:
             return self._json({"ok": False, "fehler": str(f)})
@@ -1783,7 +1808,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             sys.stderr.write("blatt veroeffentlichen: %r\n" % (f,))
             return self._json({"ok": False, "fehler": "Nicht geschrieben (%s)." % type(f).__name__})
         PR.ereignis("schreiben", ziel="veroeffentlicht", grund="blatt")
-        return self._json({"ok": True, "namen": namen, "name": namen[0]})
+        return self._json({"ok": True, "namen": namen, "name": namen[0],
+                           "warnung": "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 
@@ -2033,6 +2059,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json({"marke": marke, "art": "kern", "unterschied": [
                     ("  " if z == "gleich" else "~ ") + rel + ": " + worte[z]
                     for rel, z in A.kern_vergleich(ordner, marke[:-5])]})
+            if marke.endswith("-blatt"):
+                alt = blatt_stand(ordner, marke).splitlines(keepends=True)
+                jetzt = (A.lesen(ordner, "blatt.js", A.BLATT_GROESSE) or "").splitlines(keepends=True)
+                return self._json({"marke": marke, "art": "blatt", "unterschied": [
+                    z.rstrip("\n") for z in difflib.unified_diff(alt, jetzt, fromfile=marke, tofile="jetzt", n=3)]})
             if marke.endswith("-css"):
                 alt = css_stand(ordner, marke).splitlines(keepends=True)
                 jetzt = (A.lesen(ordner, "eigen.css", CSS_GROESSE) or "").splitlines(keepends=True)
@@ -2059,6 +2090,18 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             marke = str((daten or {}).get("marke", ""))
             if marke.endswith("-kern"):
                 return self._kern_zurueck(ordner, marke[:-5])
+            if marke.endswith("-blatt"):
+                # Ein Stand von blatt.js (sicherheits-pruefer 0.8.0, N3): erst
+                # geprueft, der jetzige in den Verlauf, dann geschrieben
+                alt = blatt_stand(ordner, marke)
+                A.blatt_text_pruefen(alt)
+                jetzt = A.lesen(ordner, "blatt.js", A.BLATT_GROESSE)
+                if jetzt:
+                    neu = "%s-%03d-blatt" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
+                    A.schreiben(ordner, ".slidewright/verlauf/%s.txt" % neu, jetzt)
+                A.schreiben(ordner, "blatt.js", alt)
+                PR.ereignis("schreiben", ziel="blatt", grund="zurueck")
+                return self._json({"verlauf": V.liste(ordner)})
             if marke.endswith("-css"):
                 alt = css_stand(ordner, marke)
                 css_schnappschuss(ordner, A.lesen(ordner, "eigen.css", CSS_GROESSE) or "")

@@ -110,26 +110,59 @@ ATTR = re.compile(r"""([a-zA-Z-]+)\s*=\s*(["'])(.*?)\2""", re.S)
 
 # Die Bloecke der Bauteilbibliothek (kern/bauteile.js): /* bauteil:x */ bis
 # /* /bauteil:x */, wahlweise mit „/* braucht: y */“ direkt darunter
-BAUTEIL_BLOCK = re.compile(r"[ \t]*/\* bauteil:(\w+) \*/\n(?:[ \t]*/\* braucht: ([\w, ]+) \*/\n)?"
-                           r".*?/\* /bauteil:\1 \*/\n?", re.S)
 # Wer Bauteile so anspricht, dass der Name nicht dasteht, bekommt alle
 BAUTEIL_DYNAMISCH = re.compile(r"\bBAUTEIL\s*\[|\bBAUTEIL\s*\.\s*(beispiel|namen|beschreibungen|pruefen)\b|"
                                r"[\[.]\s*['\"]BAUTEIL['\"]|\bBAUTEIL\b\s*[,;)=]")
+
+
+BLOECKE_MAX = 64
+BIBLIOTHEK_MAX = 2_000_000
+_BLOCK_ANFANG = re.compile(r"^[ \t]*/\* bauteil:(\w{1,40}) \*/\r?$", re.M)
+_BRAUCHT = re.compile(r"[ \t]*/\* braucht: ([\w, ]{1,200}) \*/\r?\n")
+
+
+def _bloecke(code):
+    """{name: (anfang, ende, [braucht])} - linear: Anfangsmarken per
+    Zeilen-Regex ohne Rueckverweis, Endmarken per str.find (eine Regex mit
+    .*? und Rueckverweis brauchte quadratisch lange - sicherheits-pruefer
+    0.8.0, M4). None, wenn die Marken nicht sauber gepaart sind."""
+    aus = {}
+    pos = 0
+    for m in _BLOCK_ANFANG.finditer(code):
+        if len(aus) >= BLOECKE_MAX or m.start() < pos:
+            return None
+        name = m.group(1)
+        ende_marke = "/* /bauteil:" + name + " */"
+        e = code.find(ende_marke, m.end())
+        if e < 0 or name in aus:
+            return None
+        nl = code.find("\n", e)
+        ende = len(code) if nl < 0 else nl + 1
+        zeile = code.find("\n", m.end())
+        b = _BRAUCHT.match(code, zeile + 1) if zeile >= 0 else None
+        braucht = [x.strip() for x in b.group(1).split(",") if x.strip()] if b else []
+        aus[name] = (m.start(), ende, braucht)
+        pos = ende
+    return aus
 
 
 def bauteile_kuerzen(code, quellen):
     """Laesst aus der Bauteilbibliothek die Bloecke weg, die keine der
     Quellen (folien.js, bilder.js …) aufruft - samt dem, was sie brauchen,
     behalten. Liefert (code, weggelassen). Im Zweifel bleibt alles: wird
-    BAUTEIL anders als mit .name angesprochen, oder fehlen die Marken."""
+    BAUTEIL anders als mit .name angesprochen, ist die Datei zu gross, oder
+    passen die Marken nicht."""
     texte = "\n".join(quellen)
-    if BAUTEIL_DYNAMISCH.search(texte):
+    if BAUTEIL_DYNAMISCH.search(texte) or len(code) > BIBLIOTHEK_MAX:
         return code, []
-    bloecke = {}
-    for m in BAUTEIL_BLOCK.finditer(code):
-        bloecke[m.group(1)] = [x.strip() for x in (m.group(2) or "").split(",") if x.strip()]
-    if not bloecke:
+    # Jedes BAUTEIL muss ein BAUTEIL.name sein - sonst (BAUTEIL?.x, Aliase
+    # ohne Semikolon) lieber alles behalten (sicherheits-pruefer 0.8.0, N5)
+    if len(re.findall(r"\bBAUTEIL\b", texte)) != len(re.findall(r"\bBAUTEIL\s*\.\s*\w+", texte)):
         return code, []
+    gefunden = _bloecke(code)
+    if not gefunden:
+        return code, []
+    bloecke = {n: b[2] for n, b in gefunden.items()}
     behalten = set()
     stapel = [n for n in set(re.findall(r"\bBAUTEIL\s*\.\s*(\w+)", texte)) if n in bloecke]
     while stapel:
@@ -141,16 +174,25 @@ def bauteile_kuerzen(code, quellen):
     weg = sorted(set(bloecke) - behalten)
     if not weg:
         return code, []
-    return BAUTEIL_BLOCK.sub(lambda m: "" if m.group(1) in weg else m.group(0), code), weg
+    teile, pos = [], 0
+    for name, (a, e, _) in sorted(gefunden.items(), key=lambda x: x[1][0]):
+        if name in weg:
+            teile.append(code[pos:a])
+            pos = e
+    teile.append(code[pos:])
+    return "".join(teile), weg
 
 
-def bauen(ordner, seite_name="index.html", ersetzen=None, name=None):
+def bauen(ordner, seite_name="index.html", ersetzen=None, name=None, seite_text=None):
     """Baut die eine Datei. Liefert {html, name, eingebettet, entfernt,
     weggelassen}.
 
     seite_name: die Seite, deren Dateien eingebettet werden (blatt.html fuer
     das Arbeitsblatt); ersetzen: {Datei: Text} statt dem, was auf der Platte
-    steht (die Schuelerfassung ohne Loesung); name: der Dateiname.
+    steht (die Schuelerfassung ohne Loesung) - jeder Eintrag muss genau
+    einmal eingesetzt werden, sonst ExportFehler; name: der Dateiname;
+    seite_text: die Seite selbst statt der auf der Platte (das Blatt kommt
+    aus der Vorlage der Werkstatt, nie aus einer blatt.html im Projekt).
 
     eingebettet: die Dateien in der Reihenfolge, in der sie eingesetzt wurden
     entfernt: Verweise ins Netz, die herausgenommen wurden (Webschriften)
@@ -159,10 +201,14 @@ def bauen(ordner, seite_name="index.html", ersetzen=None, name=None):
     ordner = os.path.abspath(ordner)
     ersetzen = ersetzen or {}
     index = os.path.join(ordner, seite_name)
-    if not os.path.isfile(index):
+    if seite_text is not None:
+        seite = seite_text
+    elif not os.path.isfile(index):
         raise ExportFehler("Kein Vortrag (keine index.html)." if seite_name == "index.html"
                            else "Keine " + seite_name + ".")
-    seite = _text(index)
+    else:
+        seite = _text(index)
+    ersetzt = []
     eingebettet = []
     entfernt = []
 
@@ -200,6 +246,8 @@ def bauen(ordner, seite_name="index.html", ersetzen=None, name=None):
             text = ersetzen.get(rel.split("?")[0], None)
             if text is None:
                 text = _text(pfad)
+            else:
+                ersetzt.append(rel.split("?")[0])
             if os.path.basename(rel.split("?")[0]) == "bauteile.js" and not bibliothek:
                 marke = "\x00BAUTEILE\x00"
                 bibliothek[marke] = text
@@ -238,6 +286,9 @@ def bauen(ordner, seite_name="index.html", ersetzen=None, name=None):
         raise ExportFehler("Die index.html verweist noch auf eine Datei (src/href), die "
                            "der Export nicht einbettet.")
 
+    if sorted(ersetzt) != sorted(ersetzen):
+        raise ExportFehler("Die Seite laedt " + ", ".join(sorted(ersetzen)) + " nicht genau einmal - nichts "
+                           "veroeffentlicht.")
     weggelassen = []
     for marke, text in bibliothek.items():
         text, weggelassen = bauteile_kuerzen(text, quellen)

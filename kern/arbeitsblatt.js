@@ -87,7 +87,11 @@ window.BLATT = (function () {
     };
     if (!b || typeof b !== 'object' || Array.isArray(b)) return ['das Blatt ist kein Objekt'];
     var bekannt = { fassung: 1, kopf: 1, lernziele: 1, wichtig: 1, aufgaben: 1, mitnehmen: 1 };
-    Object.keys(b).forEach(function (k) { if (!bekannt[k]) f.push('unbekanntes Feld „' + k + '“'); });
+    // Nur eigene Eintraege: sonst galten __proto__, constructor, toString als
+    // bekannt - und __proto__ setzt beim Laden von blatt.js als Objektliteral
+    // den Prototyp, das Blatt saehe anders aus als geprueft (sicherheits-pruefer 0.8.0, M1)
+    var eigen = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    Object.keys(b).forEach(function (k) { if (!eigen(bekannt, k)) f.push('unbekanntes Feld „' + k + '“'); });
     if (b.fassung !== FASSUNG) f.push('fassung muss ' + FASSUNG + ' sein');
     var k = b.kopf;
     if (!k || typeof k !== 'object' || !istText(k.titel, 60) || !k.titel.trim()) f.push('kopf.titel fehlt (höchstens 60 Zeichen)');
@@ -118,7 +122,7 @@ window.BLATT = (function () {
       var felder = { typ: 1, titel: 1, sozialform: 1, minuten: 1, anleitung: 1, quellen: 1, neueSeite: 1 };
       ({ tabelle: ['kopf', 'zeilen'], reihenfolge: ['schritte', 'loesung'], luecken: ['als', 'text', 'woerter'],
          auswahl: ['mehrere', 'optionen'], frage: ['teile'] })[a.typ].forEach(function (x) { felder[x] = 1; });
-      Object.keys(a).forEach(function (x) { if (!felder[x]) f.push(wo + ': unbekanntes Feld „' + x + '“'); });
+      Object.keys(a).forEach(function (x) { if (!eigen(felder, x)) f.push(wo + ': unbekanntes Feld „' + x + '“'); });
       if (!istText(a.titel, 60) || !a.titel.trim()) f.push(wo + ': titel fehlt (höchstens 60 Zeichen)');
       ohneLuecke(a.titel, wo + '.titel');
       if (!SOZIAL[a.sozialform]) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');

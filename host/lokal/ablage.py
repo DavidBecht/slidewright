@@ -349,7 +349,7 @@ def veroeffentlicht_name(ablage, zusatz=""):
     if zusatz not in ("", "-arbeitsblatt", "-loesung"):
         raise AblageFehler("Diesen Namen vergibt die Werkstatt nicht.")
     name = os.path.basename(os.path.abspath(ablage)) + zusatz + ".html"
-    if name.lower() == "index.html" or not name_taugt(name):
+    if name.lower() in ("index.html", "blatt.html") or not name_taugt(name):
         raise AblageFehler("Der Ordnername taugt nicht als Dateiname zum Veroeffentlichen.")
     return name
 
@@ -395,8 +395,16 @@ def blatt_text_pruefen(text):
     m = BLATT_FORM.match(text)
     if not m:
         raise AblageFehler("blatt.js hat nicht die Form „/* slidewright:blatt 1 */ BLATT.setze({…});“.")
+    def ohne_proto(paare):
+        # JSON kennt __proto__ als Feld, ein Objektliteral setzt damit den
+        # Prototyp: Das Blatt saehe im Browser anders aus als geprueft, und
+        # ohne_loesung wuesste nichts davon (sicherheits-pruefer 0.8.0, M1)
+        for k, _ in paare:
+            if k == "__proto__":
+                raise AblageFehler("blatt.js enthaelt ein Feld __proto__.")
+        return dict(paare)
     try:
-        obj = json.loads(m.group("json"))
+        obj = json.loads(m.group("json"), object_pairs_hook=ohne_proto)
     except ValueError:
         raise AblageFehler("Zwischen BLATT.setze( und ); steht kein JSON.")
     if not isinstance(obj, dict):
@@ -425,6 +433,36 @@ def ohne_loesung(x):
     return x
 
 
+def blatt_seite(ablage, ressourcen):
+    """Die blatt.html, wie sie die Werkstatt anlegt: aus der Vorlage, kern/
+    so, wie die index.html des Vortrags es laedt."""
+    ablage = _ablage_pruefen(ablage)
+    with open(os.path.join(ressourcen, "werkstatt", "vorlagen", "blatt.html"), "rb") as f:
+        text = f.read().decode("utf-8")
+    index = _roh_lesen(ablage, "index.html", 1_000_000) or b""
+    if b"'kern/" in index or b'"kern/' in index:
+        text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    return text
+
+
+def loesungen(x):
+    """Alle Loesungstexte eines Blatts (Felder loesung, Inhalt von [[ ]]) -
+    fuer die Gegenprobe der Schuelerfassung."""
+    aus = []
+    if isinstance(x, list):
+        for e in x:
+            aus += loesungen(e)
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            if k == "loesung" and isinstance(v, str):
+                aus.append(v)
+            else:
+                aus += loesungen(v)
+    elif isinstance(x, str):
+        aus += [m.group(1) for m in _LUECKE.finditer(x) if m.group(1).strip("_")]
+    return aus
+
+
 def blatt_anlegen(ablage, ressourcen):
     """Legt die blatt.html neben die index.html - nur, wenn sie fehlt, und
     byte-genau aus werkstatt/vorlagen/blatt.html; kern/ so, wie die index.html es laedt.
@@ -432,11 +470,7 @@ def blatt_anlegen(ablage, ressourcen):
     ablage = _ablage_pruefen(ablage)
     if os.path.lexists(os.path.join(ablage, "blatt.html")):
         return False
-    with open(os.path.join(ressourcen, "werkstatt", "vorlagen", "blatt.html"), "rb") as f:
-        text = f.read().decode("utf-8")
-    index = _roh_lesen(ablage, "index.html", 1_000_000) or b""
-    if b"'kern/" in index or b'"kern/' in index:
-        text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    text = blatt_seite(ablage, ressourcen)
     ziel = os.path.join(ablage, "blatt.html")
     _kein_verweis_bis(ablage, ziel)
     _ersetzen(ziel, text.encode("utf-8"))

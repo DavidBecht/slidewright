@@ -73,6 +73,9 @@ def liste(vortragsordner):
         elif name.endswith("-css.css"):
             # Stand von eigen.css vor einem Anhang (28.11., sicherheits-pruefer M2)
             marke, art = name[:-4], "css"
+        elif name.endswith("-blatt.txt"):
+            # Stand von blatt.js vor einer Aenderung (sicherheits-pruefer 0.8.0, N3)
+            marke, art = name[:-4], "blatt"
         elif name.endswith(".js"):
             marke, art = name[:-3], "folien"
         else:

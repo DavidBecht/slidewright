@@ -589,7 +589,13 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `.slidewright/verlauf/<marke>.js`, `.slidewright/bau/<nr>.json` — und
   `neuer_vortrag()`, dazu (7c) `kern_aktualisieren()`/`kern_zurueck()`
   mit festen Zielen: die vier Dateien in `kern/` und die `index.html`,
-  vorher `.slidewright/verlauf/<marke>-kern.json`. Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  vorher `.slidewright/verlauf/<marke>-kern.json`. Seit 0.8.0 dazu:
+  `blatt.js` und `.slidewright/verlauf/<marke>-blatt.txt` (über
+  `ERLAUBT`, nur die geprüfte Form), und zwei feste Ziele außerhalb von
+  `ERLAUBT`: `ablage.veroeffentlichen` (`<Ordner>.html`,
+  `<Ordner>-arbeitsblatt.html`, `<Ordner>-loesung.html`, nur über eine
+  eigene Datei mit Marke) und `ablage.blatt_anlegen` (`blatt.html`, nur
+  wenn sie fehlt). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
   daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
@@ -1742,6 +1748,23 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 
 ## Was im Weg steht
 
+- **JSON ist nicht ganz ein Objektliteral** (sicherheits-pruefer, 0.8.0,
+  M1). `"__proto__": {…}` ist in JSON ein Feld, in `BLATT.setze({…})` setzt
+  es den Prototyp — das Blatt im Browser hätte Felder gezeigt, die keine
+  Prüfung sah, und die Schülerfassung hätte sie behalten. Jetzt lehnen
+  `blatt_text_pruefen` (`object_pairs_hook`) und `BLATT.pruefen`
+  (`hasOwnProperty`) es ab.
+- **Was veröffentlicht wird, baut die Werkstatt aus ihrer eigenen Vorlage**
+  (sicherheits-pruefer, 0.8.0, M2). Die Schülerfassung entstand aus der
+  `blatt.html` im Projekt; lud die `./blatt.js`, griff das Ersetzen nicht
+  und die volle Lösung ging mit. Jetzt `ablage.blatt_seite` aus
+  `werkstatt/vorlagen/`, `einzeldatei.bauen` lehnt ab, wenn ein Ersetzen
+  nicht genau einmal greift, und eine Gegenprobe sucht Lösungstexte in der
+  fertigen Datei.
+- **Eine Regex mit `.*?` und Rückverweis ist quadratisch** (sicherheits-
+  pruefer, 0.8.0, M4). Das Kürzen der Bibliothek brauchte für 128 KB
+  präparierte Marken 3 s, für 2 MB Minuten. Jetzt Anfangsmarken je Zeile,
+  Endmarken per `str.find`, höchstens 64 Blöcke und 2 MB.
 - **Eine Bibliothek, die auch die Werkstatt lädt, setzt sich nicht von
   selbst ein.** `kern/arbeitsblatt.js` setzte beim Laden ein Blatt in jede
   Seite, auch in die Werkstatt — unten stand „blatt.js fehlt“. Gesehen hat
