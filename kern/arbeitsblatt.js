@@ -127,7 +127,10 @@ window.BLATT = (function () {
       ohneLuecke(a.titel, wo + '.titel');
       if (!SOZIAL[a.sozialform]) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
       if (!zahl(a.minuten) || a.minuten < 1 || a.minuten > 45) f.push(wo + ': minuten 1 bis 45');
-      if (a.anleitung !== undefined && !istText(a.anleitung, 400)) f.push(wo + ': anleitung höchstens 400 Zeichen');
+      // Ohne eigene Grenze (Nutzer, 29. November 2026: eine Fallbeschreibung zum
+      // Klassenableiten passt nicht in 400 Zeichen) - es zaehlen das ganze Blatt
+      // (GRENZE_JSON) und ob die Aufgabe auf eine Seite passt (Befund)
+      if (a.anleitung !== undefined && typeof a.anleitung !== 'string') f.push(wo + ': anleitung ist Text');
       ohneLuecke(a.anleitung, wo + '.anleitung');
       if (!Array.isArray(a.quellen) || a.quellen.length < 1 || a.quellen.length > 4 ||
           !a.quellen.every(function (q) { return istText(q, 120) && q.trim(); })) {
@@ -191,7 +194,7 @@ window.BLATT = (function () {
         if (!Array.isArray(a.teile) || a.teile.length < 1 || a.teile.length > 4) { f.push(wo + ': teile - 1 bis 4'); return; }
         a.teile.forEach(function (t, j) {
           var w2 = wo + ', Teil ' + String.fromCharCode(97 + j);
-          if (!t || !istText(t.text, 400)) { f.push(w2 + ': text höchstens 400 Zeichen'); return; }
+          if (!t || typeof t.text !== 'string') { f.push(w2 + ': text fehlt'); return; }
           Object.keys(t).forEach(function (x) { if (['text', 'zeilen', 'loesung'].indexOf(x) < 0) f.push(w2 + ': unbekanntes Feld „' + x + '“'); });
           if (offen(t.text)) f.push(w2 + ': [[ ohne ]]');
           if (!zahl(t.zeilen) || t.zeilen < 0 || t.zeilen > 8) f.push(w2 + ': zeilen 0 bis 8');
@@ -420,7 +423,7 @@ window.BLATT = (function () {
       '  "lernziele": [1-3 Sätze, je ≤90, „Ich …“], "wichtig"?: Merksatz-Kasten (≤500),',
       '  "aufgaben": [1-8 Aufgaben], "mitnehmen"?: [≤4 Sätze] }',
       'Jede Aufgabe: { "typ", "titel" (≤60), "sozialform": "einzel"|"partner"|"gruppe", "minuten": 1-45,',
-      '  "anleitung"? (≤400), "quellen": [1-4 Herkunft der Lösung: "Folie 3" oder "skript/k3.md (Zeilen 10-40)"],',
+      '  "anleitung"? (auch eine längere Fallbeschreibung), "quellen": [1-4 Herkunft der Lösung: "Folie 3" oder "skript/k3.md (Zeilen 10-40)"],',
       '  "neueSeite"?: true } und je nach typ:',
       '- "tabelle": "kopf": [1-5 Spaltennamen], "zeilen": [1-12 Zeilen, je eine Zelle pro Spalte]; was',
       '  auszufüllen ist, steht als Lücke [[Lösung]] in der Zelle (mindestens eine).',
@@ -429,6 +432,9 @@ window.BLATT = (function () {
       '- "luecken": "als": "text"|"code", "text" mit 1-12 Lücken [[Lösung]] (\\n für Zeilen), "woerter"?: [Wortkasten].',
       '- "auswahl": "mehrere": true|false, "optionen": [2-6 { "text", "loesung": true|false }].',
       '- "frage": "teile": [1-4 { "text", "zeilen": 0-8 Schreiblinien, "loesung": Musterantwort, die in die Zeilen passt }].',
+      'Grenzen: Titel ≤60 Zeichen, Tabellenzelle ≤200, Schritt ≤160, Option ≤200, Musterlösung ≤600. Der Text',
+      'einer Frage und die Anleitung haben keine eigene Grenze (etwa eine Fallbeschreibung, aus der Klassen',
+      'abzuleiten sind) - aber eine Aufgabe muss auf eine Seite passen, das ganze Blatt höchstens ' + GRENZE_JSON + ' Zeichen.',
       'Die Lösung steht NUR in Feldern "loesung" und zwischen [[ ]] - die Schülerfassung entsteht, indem beides',
       'abgezogen wird; [[ ]] anderswo ist ein Fehler. Text ohne HTML; nur **fett** und `code`.',
       'Die Seiten (A4) setzt das Blatt selbst, nie mitten in einer Aufgabe; höchstens ' + SEITEN_MAX + ' Seiten.'
