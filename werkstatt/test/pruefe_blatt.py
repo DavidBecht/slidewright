@@ -266,6 +266,10 @@ def teil_im_browser(tmp, v):
             f = p(aenderung)
             pruefe("Befund: " + name, any(erwartet in x for x in f), f)
         pruefe("Titel genau 60 Zeichen geht", p("b.aufgaben[0].titel = new Array(61).join('x')") == [])
+        pruefe("ein langer Fragetext und eine lange Anleitung gehen (keine 400 mehr)",
+               p("b.aufgaben[4].teile[0].text = new Array(1500).join('x'); b.aufgaben[4].anleitung = new Array(1200).join('y')") == [])
+        pruefe("das Modell erfaehrt die Grenzen", "Musterlösung ≤600" in b.js("BLATT.beschreibung()") and
+               "keine eigene Grenze" in b.js("BLATT.beschreibung()"))
         pruefe("8 Aufgaben gehen", p("while (b.aufgaben.length < 8) b.aufgaben.push(b.aufgaben[0])") == [])
         frei = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(GUT));"
                     " b.kopf.titel='<script>BOESE=1<\\/script><img src=x onerror=\"BOESE=2\">';"
