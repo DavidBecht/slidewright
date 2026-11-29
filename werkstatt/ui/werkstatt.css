@@ -1882,3 +1882,43 @@ body.eingebettet #leiste { display: none; }
 .vb-stand { margin: 4px 0 8px 16px; color: var(--tinte-weich); }
 .vb-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 16px; }
 .vb-knoepfe:empty { display: none; }
+
+/* ------------------------------------------------------------ Praesentieren */
+
+/* Vortragen aus der Werkstatt (29. November 2026): die Buehne allein, ueber
+   allem, auf Schwarz wie am Beamer. Strg+K holt den Chat als schwebende
+   Karte herauf (.praeschat) - unten, ueber der Folie, schmal genug, dass sie
+   sichtbar bleibt. In der Huelle verschwindet dazu deren Oberleiste. */
+body.praesentieren #buehne {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  padding: 0;
+  background: #000;
+}
+body.praesentieren #rahmen { flex: 1; }
+body.praesentieren #vorschau { border: 0; border-radius: 0; box-shadow: none; }
+body.praesentieren #werkzeugkasten,
+body.praesentieren .aufklapper,
+body.praesentieren #wahlrahmen,
+body.praesentieren #wahlleiste,
+body.praesentieren #zettelfeld,
+body.praesentieren #untengriff,
+body.praesentieren #schrittleiste { display: none; }
+body.praesentieren.praeschat #unten {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(920px, calc(100vw - 32px));
+  height: min(46vh, 440px);
+  z-index: 70;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund-gross);
+  box-shadow: var(--schatten);
+}
+body.praesentieren.praeschat #untenraum { flex: 1 1 auto; height: auto; min-height: 0; }
+#b-praesentieren[aria-pressed="true"] { color: var(--primaer); border-color: var(--primaer); }
+
+/* Die Huelle: ohne Oberleiste, der Reiter fuellt das Fenster */
+body.praesentieren #oberleiste { display: none; }

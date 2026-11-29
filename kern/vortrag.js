@@ -309,6 +309,7 @@
 
      Herein:  {sw:'gehe', folie, schritt} · {sw:'weiter'} · {sw:'zurueck'}
               {sw:'nochmal'} · {sw:'wahlmodus', an} · {sw:'stand?'}
+              {sw:'tasten', an}  F5, Strg+K, Esc hinausmelden statt behandeln
      Hinaus:  {sw:'bereit', anzahl}
               {sw:'stand', folie, schritt, schritte, anzahl, titel,
                            notizen, notizenHtml, material}
@@ -316,6 +317,7 @@
               {sw:'wahl',  folie, schritt, element, beschreibung, schrittAb,
                            texte, stuecke, html, wahlRahmen, pfad}
               {sw:'wahllage', folie, wahlRahmen}
+              {sw:'taste', taste: 'F5'|'Escape'|'strg+k', offen}
               {sw:'namen', H, BILD}   Antwort auf {sw:'namen?'}
               {sw:'pruefbefund', befunde} · {sw:'prueffehler', text}
                            nur mit ?pruefen - dasselbe wie #pruefbefund und
@@ -357,6 +359,8 @@
       h: Math.round(r.height / s)
     };
   }
+
+  var tastenHinaus = false;    // {sw:'tasten'} - die Werkstatt praesentiert
 
   function hinaus(nachricht) {
     nachricht.sw = nachricht.sw || 'stand';
@@ -432,6 +436,7 @@
       case 'weiter':  weiter(); break;
       case 'zurueck': zurueck(); break;
       case 'nochmal': nochmal(); break;
+      case 'tasten': tastenHinaus = !!d.an; break;
       case 'wahlmodus':
         wahlmodus = !!d.an;
         document.body.classList.toggle('wahlmodus', wahlmodus);
@@ -797,6 +802,25 @@
   }, 1000);
 
   /* --------------------------------------------------------------- Eingaben */
+
+  // Die Werkstatt praesentiert (29. November 2026, {sw:'tasten', an}): F5,
+  // Strg+K und Esc gehoeren dann ihr, auch wenn der Fokus hier liegt. Nur
+  // eine Nachricht - was sie ausloest, entscheidet die Werkstatt, schreiben
+  // kann sie damit nichts. Ohne die Bitte bleibt alles wie im Browser (in
+  // einem fremden Rahmen, etwa Moodle, laedt F5 weiter neu). Vor der eigenen
+  // Behandlung (capture), damit „offen“ sagt, ob Esc hier noch etwas zu
+  // schliessen hatte.
+  if (window.parent && window.parent !== window) {
+    document.addEventListener('keydown', function (e) {
+      if (!tastenHinaus) return;
+      var t = e.key;
+      var strgK = (e.ctrlKey || e.metaKey) && !e.altKey && (t === 'k' || t === 'K');
+      if (t !== 'F5' && t !== 'Escape' && !strgK) return;
+      if (t !== 'Escape') e.preventDefault();
+      var offen = !!document.querySelector('#notizen.offen, #uebersicht.offen');
+      hinaus({ sw: 'taste', taste: strgK ? 'strg+k' : t, offen: offen });
+    }, true);
+  }
 
   document.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;

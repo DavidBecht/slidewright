@@ -206,6 +206,17 @@
       laden(d.kennung).then(allenSagen);
     } else if (d.art === 'neu laden') {
       location.reload();
+    } else if (d.art === 'praesentieren' && r.kennung === aktiv) {
+      // Der sichtbare Reiter traegt vor: Oberleiste weg, Vollbild
+      praesentierend = !!d.an;
+      document.body.classList.toggle('praesentieren', praesentierend);
+      try {
+        if (praesentierend && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(function () { /* dann im Fenster */ });
+        } else if (!praesentierend && document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(function () { /* schon draussen */ });
+        }
+      } catch (x) { /* ohne Vollbild */ }
     } else if (d.art === 'wechsel?') {
       var halt = reiter.filter(function (x) {
         return x !== r && x.zustand && (x.zustand.ungespeichert || x.zustand.arbeitet);
@@ -217,6 +228,18 @@
     } else if (d.art === 'weiter' && reiter.length > 1) {
       var i = reiter.findIndex(function (x) { return x.kennung === aktiv; });
       zeigen(reiter[(i + (d.um > 0 ? 1 : -1) + reiter.length) % reiter.length].kennung);
+    }
+  });
+
+  // Esc im Vollbild nimmt der Browser - dann endet auch das Vortragen im Reiter
+  var praesentierend = false;
+  document.addEventListener('fullscreenchange', function () {
+    if (document.fullscreenElement || !praesentierend) return;
+    praesentierend = false;
+    document.body.classList.remove('praesentieren');
+    var r = reiter.filter(function (x) { return x.kennung === aktiv; })[0];
+    if (r && r.rahmen && r.rahmen.contentWindow) {
+      r.rahmen.contentWindow.postMessage({ sw6d: true, art: 'befehl', was: 'praesentieren-aus' }, location.origin);
     }
   });
 

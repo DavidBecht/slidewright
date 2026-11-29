@@ -510,11 +510,17 @@
       var ruf = markdownWarte[d.id];
       if (ruf) { delete markdownWarte[d.id]; ruf(d.html); }
 
+    } else if (d.sw === 'taste') {
+      // Nur eine Bitte der Vorschau: Sie kann damit die Praesentation
+      // beenden oder das Chatfeld oeffnen, nie etwas senden oder schreiben
+      if (praesentieren) praesTaste(String(d.taste), !!d.offen);
+
     } else if (d.sw === 'bereit') {
       vorschauLaedt = false;
       clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
+      if (praesentieren) anVorschau({ sw: 'tasten', an: true });
       anVorschau({ sw: 'namen?' });
       // Die frische Seite kennt die Wahl nicht mehr - zurueckgeben, damit
       // Rahmen und Leiste nach dem Speichern stehen bleiben
@@ -1600,9 +1606,11 @@
       // und sagt dem Modell nichts
       vortrag: projektName || (kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '')),
       ablage: ablagePfad,
-      lesen: lesenAn(),
+      // Beim Praesentieren nur auf Grundlage der Praesentation selbst
+      // (Nutzer, 29. November 2026): kein Lesen im Projekt, keine Quellen
+      lesen: lesenAn() && !praesentieren,
       probieren: kannProbieren(),
-      quellen: quellen
+      quellen: praesentieren ? [] : quellen
     });
   }
 
@@ -3333,6 +3341,98 @@
     E('material').scrollIntoView({ block: 'nearest' });
   });
 
+  /* ------------------------------------------------------- Praesentieren */
+
+  /* Vortragen aus der Werkstatt (Nutzer, 29. November 2026): die Buehne
+     allein, Vollbild. Strg+K holt unten den Chat herauf - fuer eine
+     Kleinigkeit waehrend des Vortrags, gefragt wird nur auf Grundlage der
+     Praesentation (kein Lesen im Projekt, keine Quellen). Der Weg bleibt
+     derselbe wie sonst: Probelauf, Diff, Klick, Schnappschuss (Regel 7).
+     Esc schliesst erst den Chat, dann die Praesentation; F5 schaltet. */
+
+  var praesentieren = false;
+
+  function vollbild(an) {
+    try {
+      if (an && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(function () { /* dann eben im Fenster */ });
+      } else if (!an && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () { /* schon draussen */ });
+      }
+    } catch (e) { /* aeltere Huelle ohne Vollbild */ }
+  }
+
+  function praesChat(an) {
+    document.body.classList.toggle('praeschat', !!an);
+    if (an) {
+      untenAufklappen();
+      E('chateingabe').focus();
+    } else if (document.activeElement && E('unten').contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    sendezeileSetzen();
+  }
+
+  function praesentierenSetzen(an) {
+    an = !!an;
+    if (an === praesentieren) return;
+    if (an && document.body.classList.contains('ohneprojekt')) return;
+    praesentieren = an;
+    document.body.classList.toggle('praesentieren', an);
+    if (an) {
+      if (gewaehlt) auswahlLoesen();
+      if (wahlAn) E('b-wahl').click();
+      zettelfeldSetzen(false);
+      E('schaufenster').hidden = true;
+    }
+    praesChat(false);
+    anVorschau({ sw: 'tasten', an: an });
+    anHuelle({ art: 'praesentieren', an: an });
+    if (!EINGEBETTET) vollbild(an);
+    E('b-praesentieren').setAttribute('aria-pressed', String(an));
+    einpassen();
+    setTimeout(einpassen, 60);
+    if (!an) melden('Präsentation beendet', 'gut');
+  }
+
+  /** F5, Esc, Strg+K - aus der Werkstatt oder als Bitte aus der Vorschau. */
+  function praesTaste(taste, vorschauHatteOffen) {
+    if (taste === 'F5') praesentierenSetzen(!praesentieren);
+    else if (taste === 'strg+k' && praesentieren) praesChat(!document.body.classList.contains('praeschat'));
+    else if (taste === 'Escape' && praesentieren && !vorschauHatteOffen) {
+      if (document.body.classList.contains('praeschat')) praesChat(false);
+      else praesentierenSetzen(false);
+    }
+  }
+
+  // Esc im Vollbild nimmt der Browser selbst - dann endet auch die Praesentation
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && praesentieren && !EINGEBETTET) praesentierenSetzen(false);
+  });
+
+  E('b-praesentieren').addEventListener('click', function () { praesentierenSetzen(!praesentieren); });
+
+  document.addEventListener('keydown', function (e) {
+    var strgK = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k';
+    if (e.key === 'F5' && !e.ctrlKey && !e.shiftKey) {
+      // Sonst laedt F5 die Werkstatt neu
+      e.preventDefault();
+      praesTaste('F5');
+      return;
+    }
+    if (!praesentieren) return;
+    if (strgK || e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      praesTaste(strgK ? 'strg+k' : 'Escape');
+      return;
+    }
+    if (e.target.matches('input, textarea, select')) return;
+    // Wie im Vortrag: Leertaste und Bild ab/auf blaettern auch
+    if (e.key === ' ' || e.key === 'PageDown' || e.key === 'Enter') { e.preventDefault(); anVorschau({ sw: 'weiter' }); }
+    if (e.key === 'PageUp' || e.key === 'Backspace') { e.preventDefault(); anVorschau({ sw: 'zurueck' }); }
+  }, true);
+
   document.addEventListener('keydown', function (e) {
     // Wie in VS Code: Strg+B links, Strg+Alt+B rechts. Auch aus einem
     // Eingabefeld heraus - fett gibt es dort ohnehin nicht.
@@ -3342,6 +3442,7 @@
       return;
     }
     if (e.target.matches('input, textarea')) return;
+    if (praesentieren && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     if (e.key === 'Escape' && gewaehlt) { auswahlLoesen(); return; }
     if (e.key === 'ArrowRight') anVorschau({ sw: 'weiter' });
     if (e.key === 'ArrowLeft') anVorschau({ sw: 'zurueck' });
@@ -4677,7 +4778,7 @@
         // Ein Projekt ist offen - auch auf seiner Startseite ohne Vortrag
         projekt: kannProjekte(), vortrag: kannProjekte() && !!(projektStand && projektStand.offen),
         schliessen: kannProjekte() && !!(projektStand && projektStand.offen),
-        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'),
+        veroeffentlichen: da('b-export'), verlauf: da('b-verlauf'), praesentieren: da('b-praesentieren'),
         bauteile: da('b-bauteile'), einstellungen: da('b-einstellungen'),
         neuladen: !document.body.classList.contains('ohneprojekt')
       }
@@ -4693,6 +4794,8 @@
     else if (was === 'vortrag-neu') vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
     else if (was === 'ordner-neu') ordnerfeld(true);
     else if (was === 'veroeffentlichen') klick('b-export');
+    else if (was === 'praesentieren') praesentierenSetzen(true);
+    else if (was === 'praesentieren-aus') praesentierenSetzen(false);
     else if (was === 'verlauf') klick('b-verlauf');
     else if (was === 'neu-laden') klick('b-neu');
     else if (was === 'bauteile') klick('b-bauteile');

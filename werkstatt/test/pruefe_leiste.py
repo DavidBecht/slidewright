@@ -215,6 +215,63 @@ def main():
             b.ruhe(0.8)
             nahe("der Chat kommt mit seiner Hoehe", hoehe(b), chat, 1)
 
+            print("== Praesentieren (29. November 2026)")
+            def druecke(key, code, vk, mod=0, text=None):
+                b.ruf("Input.dispatchKeyEvent", type="keyDown", key=key, code=code, windowsVirtualKeyCode=vk,
+                      modifiers=mod, **({"text": text} if text else {}))
+                b.ruf("Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=mod)
+                b.ruhe(0.4)
+            b.js("document.getElementById('chateingabe').value = 'Titel kuerzer'; "
+                 "document.getElementById('chateingabe').dispatchEvent(new Event('input'))")
+            b.ruhe(0.5)
+            vorher_zeile = b.js("document.getElementById('sendezeile').textContent")
+            b.js("document.activeElement.blur(); document.body.focus()")
+            druecke("F5", "F5", 116)
+            lage = b.js("(function(){var r=document.getElementById('rahmen').getBoundingClientRect();"
+                        "return [document.body.classList.contains('praesentieren'), Math.round(r.width), Math.round(r.height),"
+                        " innerWidth, innerHeight, document.getElementById('werkzeugkasten').offsetHeight,"
+                        " document.getElementById('b-praesentieren').getAttribute('aria-pressed')];})()")
+            pruefe("F5: die Buehne fuellt das Fenster, ohne Werkzeugkasten",
+                   lage[0] and lage[1] == lage[3] and lage[2] == lage[4] and lage[5] == 0 and lage[6] == "true", lage)
+            pruefe("... der Chat ist zu (verdeckt)", b.js("(function(){var e=document.elementFromPoint(innerWidth/2, innerHeight-30);"
+                                                     "return !document.getElementById('unten').contains(e);})()"))
+            hash0 = b.js_rahmen("location.hash")
+            druecke(" ", "Space", 32, text=" ")
+            pruefe("Leertaste blaettert weiter", b.js_rahmen("location.hash") != hash0, (hash0, b.js_rahmen("location.hash")))
+            # Strg+K aus der Vorschau (der Fokus liegt dort, wenn man auf die Folie geklickt hat)
+            b.js_rahmen("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))")
+            b.ruhe(0.6)
+            karte = b.js("(function(){var u=document.getElementById('unten').getBoundingClientRect();"
+                         "return [document.body.classList.contains('praeschat'), u.height > 150, u.bottom <= innerHeight,"
+                         " u.width < innerWidth, document.activeElement === document.getElementById('chateingabe')];})()")
+            pruefe("Strg+K in der Vorschau: der Chat schwebt unten ueber der Folie, mit Fokus", karte == [True] * 5, karte)
+            b.ruhe(0.4)
+            zeile = b.js("document.getElementById('sendezeile').textContent")
+            pruefe("beim Praesentieren liest die Runde nichts aus dem Projekt",
+                   "darf lesen" in vorher_zeile and "darf lesen" not in zeile and "nicht mit" in zeile, (vorher_zeile, zeile))
+            druecke("Escape", "Escape", 27)
+            pruefe("Esc schliesst erst den Chat", b.js("document.body.classList.contains('praesentieren') && "
+                                                       "!document.body.classList.contains('praeschat')"))
+            druecke("k", "KeyK", 75, mod=2)
+            pruefe("Strg+K in der Werkstatt oeffnet ihn wieder", b.js("document.body.classList.contains('praeschat')"))
+            druecke("Escape", "Escape", 27)
+            druecke("Escape", "Escape", 27)
+            pruefe("... und das zweite Esc beendet die Praesentation",
+                   b.js("!document.body.classList.contains('praesentieren') && "
+                        "document.getElementById('werkzeugkasten').offsetHeight > 0"))
+            b.ruhe(0.5)
+            pruefe("die Sendezeile liest danach wieder", "darf lesen" in b.js("document.getElementById('sendezeile').textContent"))
+            b.js("document.getElementById('b-praesentieren').click()")
+            b.ruhe(0.4)
+            b.js_rahmen("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'F5', bubbles: true}))")
+            b.ruhe(0.6)
+            pruefe("Knopf an, F5 aus der Vorschau wieder aus", b.js("!document.body.classList.contains('praesentieren')"))
+            b.js_rahmen("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))")
+            b.ruhe(0.4)
+            pruefe("ausserhalb der Praesentation reicht die Vorschau keine Tasten weiter",
+                   b.js("!document.body.classList.contains('praeschat') && !document.body.classList.contains('praesentieren')"))
+            b.js("document.getElementById('chateingabe').value = ''")
+
             print("== Eingeklappt")
             b.js("document.getElementById('b-unten').click()")
             b.ruhe(0.3)
