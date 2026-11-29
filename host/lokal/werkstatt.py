@@ -1787,6 +1787,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             seite = A.blatt_seite(ordner, WURZEL)
             # Die Schuelerfassung aus dem geprueften Objekt neu geschrieben -
             # nicht der Text von der Platte mit etwas darueber
+            # Eine Luecke ueber 400 Zeichen oder ein offenes [[ zoege ohne_loesung
+            # nicht ab - dann nicht veroeffentlichen (sicherheits-pruefer 0.8.2, N1)
+            offen = A.offene_luecke(obj)
+            if offen:
+                raise A.AblageFehler("Im Blatt steht ein [[ oder ]] ohne Gegenstueck (oder eine Luecke "
+                                     "ueber 400 Zeichen): " + offen[:60])
             schueler = A.blatt_text(A.ohne_loesung(obj))
             loesung = A.blatt_text(obj) + "BLATT.loesungZeigen();\n"
             namen = []

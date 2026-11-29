@@ -2,6 +2,19 @@
 
 ## 0.8.2 — 29. November 2026
 
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Der Vergleich vorher/nachher eines großen Blatts brauchte Gigabytes und
+  konnte die Werkstatt abstürzen lassen. Jetzt bleiben gleiche Zeilen am
+  Anfang und Ende draußen, und was dann noch zu groß ist, steht als „alles
+  weg, alles neu“ da (gilt auch für Folien).
+- Eine Lücke über 400 Zeichen in einer von Hand geänderten `blatt.js` wäre
+  beim Veröffentlichen in der Schülerfassung geblieben — jetzt wird nicht
+  veröffentlicht.
+- Große abgelehnte Antworten werden bis 200 KB aufgehoben und ganz an das
+  Modell zurückgegeben (vorher still nicht bzw. abgeschnitten).
+
 ### Arbeitsblatt: keine Grenzen mehr
 
 Wieder scheiterte ein Blatt an einer Grenze, die das Modell nicht kannte:

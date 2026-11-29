@@ -52,7 +52,7 @@ LEER = {"version": 1, "unterlagen": [], "vorlagen": [], "chat": []}
 # mehr uebernommen werden koennen. Gekappt, damit die Datei lesbar bleibt.
 CHAT_MAX = 200
 CHAT_TEXT = 4000
-CHAT_ROH = 120000          # eine aufgehobene Antwort (werkstatt.js ROH_MAX)
+CHAT_ROH = 200000          # eine aufgehobene Antwort (werkstatt.js ROH_MAX)
 ROH_ANZAHL = 5             # so viele davon bleiben im Verlauf
 
 

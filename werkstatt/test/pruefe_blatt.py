@@ -167,6 +167,11 @@ def teil_ohne_browser(tmp):
             pruefe("ersetzen greift nicht (" + name + "): abgelehnt", False, "gebaut")
         except E.ExportFehler:
             pruefe("ersetzen greift nicht (" + name + "): abgelehnt", True)
+    lang = dict(BLATT, wichtig="x")
+    lang = json.loads(json.dumps(lang))
+    lang["aufgaben"][0]["zeilen"][0][1] = "[[" + "a" * 401 + "]]"
+    pruefe("eine Luecke ueber 400 Zeichen gilt als offen (sicherheits-pruefer 0.8.2, N1)",
+           A.offene_luecke(lang).startswith("[[aaa") and A.offene_luecke(BLATT) == "")
     pruefe("die Seite fuer das Blatt kommt aus der Vorlage, kern/ wie die index.html",
            "'kern/arbeitsblatt.js', 'blatt.js'" in A.blatt_seite(v, WURZEL))
     pruefe("die Loesungswoerter fuer die Gegenprobe", set(A.loesungen(BLATT)) >=
@@ -310,6 +315,21 @@ def teil_im_browser(tmp, v):
         pruefe("neueSeite bricht um", viele["seiten"] >= 5, viele)
         pruefe("mehr als 4 Seiten: kein Befund mehr", not viele["fehler"], viele)
         oh = b.js("JSON.stringify(BLATT.ohneLoesung(GUT))")
+        b.js("var s = document.createElement('script'); s.src = '" +
+             url(os.path.join(WURZEL, "werkstatt", "kern", "folien_quelle.js")) + "'; s.async = false; document.head.appendChild(s);"
+             "var s2 = document.createElement('script'); s2.src = '" +
+             url(os.path.join(WURZEL, "werkstatt", "ki", "ki.js")) + "'; s2.async = false; document.head.appendChild(s2);")
+        b.warte("window.KI && KI.zeilenDiff", 10)
+        import time as _t
+        t0 = _t.time()
+        gross = b.js("(function(){var a=[];for(var i=0;i<16000;i++)a.push('zeile '+i);var alt=a.join('\\n');"
+                     "a[8000]='geaendert';var d=KI.zeilenDiff(alt,a.join('\\n'));"
+                     "return [d.length, d.filter(function(z){return z.art!==' ';}).map(function(z){return z.art+z.text;})];})()")
+        pruefe("Zeilendiff: 16 000 Zeilen, eine geaendert - schnell und genau (sicherheits-pruefer 0.8.2, M1)",
+               _t.time() - t0 < 2 and gross[0] == 16001 and gross[1] == ["-zeile 8000", "+geaendert"], (_t.time() - t0, gross[1][:4]))
+        ganz = b.js("(function(){var a=[],b=[];for(var i=0;i<3000;i++){a.push('a'+i);b.push('b'+i);}"
+                    "var d=KI.zeilenDiff(a.join('\\n'),b.join('\\n'));return [d.length, d[0].art, d[d.length-1].art];})()")
+        pruefe("Zeilendiff: zu gross fuer die Tabelle - alles weg, alles neu", ganz == [6000, "-", "+"], ganz)
         pruefe("BLATT.ohneLoesung (JS) wie ohne_loesung (Python)",
                json.loads(oh) == A.ohne_loesung(BLATT), oh[:200])
         pruefe("die Schuelerfassung laesst sich setzen (fehlende Loesungen mit Absicht)",

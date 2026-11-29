@@ -463,6 +463,26 @@ def loesungen(x):
     return aus
 
 
+def offene_luecke(x):
+    """Der erste Text, in dem nach dem Abziehen aller Luecken noch [[ oder ]]
+    steht - oder "" (dieselbe Regel wie offen() in kern/arbeitsblatt.js)."""
+    if isinstance(x, list):
+        for e in x:
+            t = offene_luecke(e)
+            if t:
+                return t
+    elif isinstance(x, dict):
+        for v in x.values():
+            t = offene_luecke(v)
+            if t:
+                return t
+    elif isinstance(x, str):
+        rest = _LUECKE.sub("", x)
+        if "[[" in rest or "]]" in rest:
+            return x
+    return ""
+
+
 def blatt_anlegen(ablage, ressourcen):
     """Legt die blatt.html neben die index.html - nur, wenn sie fehlt, und
     byte-genau aus werkstatt/vorlagen/blatt.html; kern/ so, wie die index.html es laedt.

@@ -20,6 +20,7 @@
   var GRENZE_VORTRAG = 40000;
   var GRENZE_README = 8000;
   var RUNDEN = 3;
+  var GROESSE = 200000;          // wie ablage.BLATT_GROESSE
 
   var SCHEMA = {
     type: 'object',
@@ -121,7 +122,7 @@
         return 'Wunsch: ' + r.wunsch + '\nAntwort: ' + r.antwort + '\nErgebnis: ' + (r.ergebnis || 'offen') +
                // „Korrigieren lassen“: das abgelehnte Blatt, zum Ausbessern
                (typeof r.vorschlag === 'string' && r.vorschlag
-                 ? '\nAbgelehnter Vorschlag (blatt):\n' + r.vorschlag.slice(0, 40000) : '');
+                 ? '\nAbgelehnter Vorschlag (blatt):\n' + r.vorschlag.slice(0, GROESSE) : '');
       }).join('\n\n')));
     }
     var quellen = o.lesen ? (o.quellen || []).filter(function (q) { return typeof q === 'string'; }).slice(0, 30) : [];
@@ -168,6 +169,10 @@
     if (fehler.length) return { aendert: true, fehler: fehler.slice(0, 6).join('; '), antwort: satz };
     // Unsichtbare Steuerzeichen ordnen eine Zeile in der Anzeige um - wie bei Folien abgelehnt
     var neuText = text(obj);
+    // Was der Dienst ohnehin ablehnt (ablage.BLATT_GROESSE), wird gar nicht erst verglichen
+    if (typeof TextEncoder !== 'undefined' && new TextEncoder().encode(neuText).length > GROESSE) {
+      return { aendert: true, fehler: 'Das Blatt ist als Datei größer als 200 KB.', antwort: satz };
+    }
     if (/[​-‏‪-‮⁦-⁩﻿]/.test(neuText)) {
       return { aendert: true, fehler: 'Das Blatt enthält unsichtbare Steuerzeichen.', antwort: satz };
     }

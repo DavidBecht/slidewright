@@ -636,9 +636,28 @@
   }
 
   /** Zeilenunterschied, schlicht: laengste gemeinsame Teilfolge. */
+  var DIFF_ZELLEN_MAX = 4000000;
+
   function zeilenDiff(alt, neu) {
-    var a = alt.split('\n'), b = neu.split('\n');
+    var ga = alt.split('\n'), gb = neu.split('\n');
+    // Gleicher Anfang und Schluss bleiben aus der Tabelle - sonst braucht eine
+    // kleine Aenderung an einem grossen Arbeitsblatt Gigabytes
+    // (sicherheits-pruefer 0.8.2, M1). Ergebnis wie vorher.
+    var vorn = 0;
+    while (vorn < ga.length && vorn < gb.length && ga[vorn] === gb[vorn]) vorn++;
+    var hinten = 0;
+    while (hinten < ga.length - vorn && hinten < gb.length - vorn &&
+           ga[ga.length - 1 - hinten] === gb[gb.length - 1 - hinten]) hinten++;
+    var kopf = ga.slice(0, vorn).map(function (z) { return { art: ' ', text: z }; });
+    var fuss = ga.slice(ga.length - hinten).map(function (z) { return { art: ' ', text: z }; });
+    var a = ga.slice(vorn, ga.length - hinten), b = gb.slice(vorn, gb.length - hinten);
     var n = a.length, m = b.length;
+    if ((n + 1) * (m + 1) > DIFF_ZELLEN_MAX) {
+      // Zu gross fuer den Zeilenvergleich: alles weg, alles neu - die Karte
+      // nennt daneben, was sich je Aufgabe aendert
+      return kopf.concat(a.map(function (z) { return { art: '-', text: z }; }),
+                         b.map(function (z) { return { art: '+', text: z }; }), fuss);
+    }
     var t = [];
     for (var i = 0; i <= n; i++) t.push(new Array(m + 1).fill(0));
     for (i = n - 1; i >= 0; i--) {
@@ -655,7 +674,7 @@
     }
     while (i < n) aus.push({ art: '-', text: a[i++] });
     while (j < m) aus.push({ art: '+', text: b[j++] });
-    return aus;
+    return kopf.concat(aus, fuss);
   }
 
   /**
