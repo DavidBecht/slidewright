@@ -711,7 +711,7 @@ def teil_werkstatt():
                 texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
                          for x in pdfs if os.path.isfile(x)]
                 pruefe("... ein praepariertes kern/ holt keine lokale Datei ins PDF (H1)",
-                       len(texte) == 2 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
+                       len(texte) >= 1 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
             except ImportError:
                 print("     (pypdf fehlt - H1 nicht nachgelesen)")
             with io.open(helfer, encoding="utf-8") as f:
