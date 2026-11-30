@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ansicht</title>
+<!-- Zeigt eine HTML-Datei von Slidewright (ein veroeffentlichter Vortrag,
+     Arbeitsblatt, Loesung) im Reiter der Werkstatt (Nutzer, 30. November
+     2026). Gerahmt mit sandbox="allow-scripts" ohne allow-same-origin;
+     die CSP vom Dienst verbietet jedes Nachladen und jede Verbindung. Der
+     Text kommt per postMessage von der Werkstatt und ersetzt diese Seite -
+     Rahmen und CSP bleiben. Eine fremde Webseite kommt nie hierher, die
+     oeffnet nur „Extern oeffnen“. -->
+</head>
+<body>
+<script>
+  window.addEventListener('message', function (e) {
+    if (e.source !== parent) return;
+    var d = e.data;
+    if (!d || d.sw !== 'html-daten' || typeof d.text !== 'string') return;
+    document.open();
+    document.write(d.text);
+    document.close();
+  });
+  parent.postMessage({ sw: 'html', art: 'bereit' }, '*');
+</script>
+</body>
+</html>

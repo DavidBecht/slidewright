@@ -594,7 +594,9 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `ERLAUBT`, nur die geprüfte Form), und zwei feste Ziele außerhalb von
   `ERLAUBT`: `ablage.veroeffentlichen` (`<Ordner>.html`,
   `<Ordner>-arbeitsblatt.html`, `<Ordner>-loesung.html`, nur über eine
-  eigene Datei mit Marke) und `ablage.blatt_anlegen` (`blatt.html`, nur
+  eigene Datei mit Marke; seit 0.10.0 dazu `ablage.veroeffentlichen_pdf`
+  für `<Ordner>-arbeitsblatt.pdf` und `-loesung.pdf`, Marke als
+  PDF-Kommentar hinter `%%EOF`) und `ablage.blatt_anlegen` (`blatt.html`, nur
   wenn sie fehlt oder byte-genau eine frühere Vorlage ist). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
@@ -840,8 +842,11 @@ werkstatt/         der Editor
                    pruefe_projekte_oberflaeche.py (Projekte, Startseite, Wechsel),
                    pruefe_reiter.py (mehrere Vorträge als Reiter, 6d),
                    pruefe_bauteile.py (die Bauteilbibliothek, Fahrplan 7),
-                   pruefe_blatt.py (Arbeitsblätter: Form, Satz, Schülerfassung)
-                   — ui/schaufenster.html ist die Spielfläche der Bibliothek
+                   pruefe_blatt.py (Arbeitsblätter: Form, Satz, Schülerfassung),
+                   pruefe_dateiansicht.py (Reiter über der Bühne, Dateien ansehen)
+                   — ui/schaufenster.html ist die Spielfläche der Bibliothek,
+                   ui/pdfansicht.html und ui/htmlansicht.html die Betrachter
+  fremd/           pdf.js (Apache-2.0) — die einzige fremde Bibliothek im Browser
 host/
   lokal/           Python-Dienst — das Gehäuse, das zählt
   vscode/          eingefroren
@@ -1726,9 +1731,91 @@ Vortrag, aus dem Vortrag erzeugt.
   offen:** `zeigen` blendet nur aus — die Schülerdatei enthält Bauteil und
   Optionen, wer sie in der Konsole bedient, sieht den Endstand. Messlauf
   gegen Claude Code: `werkstatt/test/messlauf_blatt.py`.
+- **Seit 0.10.0** (Nutzer, 30. November 2026): **Neue Fälle statt der
+  Beispiele des Vortrags** („er macht genau dieselben Beispiele wie im
+  Vortrag, das macht keinen Sinn“) — Regel 3a in `werkstatt/ki/blatt.js`;
+  die Regel aus 0.9.0 („Bauteile mit denselben Optionen“) war die Ursache.
+  Ein neues Beispiel ist erlaubt, wenn seine Lösung aus der genannten
+  Quelle folgt (Regel 5); was ein Bauteil rechnet, ist geprüft.
+  `ausprobieren` meldet „wie im Vortrag“ (`werkstatt.blatt_wiederholungen`:
+  dieselben Klassen in einer Abbildung, dieselben Codezeilen — grob, ein
+  Befund, keine Sperre). **Schneller:** Gemessen schrieb das Modell das
+  ganze Blatt dreimal; jetzt schickt ein zweites Ausprobieren nur
+  `aenderung` (`blatt_zusammenfuegen`: Aufgabe n ersetzen, anhängen,
+  `null` nimmt heraus, Felder oben ersetzen), und die Antwort darf
+  `"blatt": "=ausprobiert"` sein — das Gehäuse setzt die zuletzt
+  ausprobierte Fassung ein (`blatt_verweis_einsetzen`), die danach durch
+  dieselbe Prüfung geht. **PDF:** *Veröffentlichen* druckt beide Fassungen
+  zusätzlich als PDF (`probelauf.pdf_drucken`, derselbe abgeschottete
+  Chrome, aus genau der geprüften HTML-Datei); keine eigene Gegenprobe im
+  PDF, weil es das Druckbild dieser HTML-Datei ist — `pruefe_blatt.py`
+  liest den Text trotzdem mit pypdf nach (nur zum Prüfen).
 - **Noch nicht:** ein Blatt allein aus
   Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
-  Vortrag, PDF über `pdf_erzeugen.py` (bis dahin Strg+P).
+  Vortrag.
+
+**8a · Reiter über der Bühne, Dateien ansehen** (Nutzer, 30. November
+2026: „man kommt aus dem Arbeitsblatt-Viewer nicht wieder zurück zum
+Vortrag“, „es nervt, dass man die nicht anklicken und öffnen kann“;
+entschieden: PDF mit pdf.js, „Extern öffnen“ nur als Knopf und nie bei
+PDF, fremde HTML nur extern) — **gebaut** (0.10.0).
+- **Reiter** `#ansichten` über der Bühne: *Folien* (immer, ohne ✕),
+  *Arbeitsblatt*, je geöffnete Datei (höchstens 12). Ein Klick auf eine
+  Folie links führt zu *Folien* zurück. Der Chat richtet sich weiter nach
+  der offenen Ansicht (Blatt oder Folie).
+- **Ansehen ist kein Lesen des Modells** — es zählt nicht, steht in keiner
+  Leseliste, geht nirgends hin. Aber dieselbe Pfadprüfung
+  (`lesen.ansehen`, `ansehen_roh`): Gesperrtes, nur online Liegendes,
+  Hardlinks und alles außerhalb des Projekts bleiben zu. `GET /api/datei`
+  (mit Token, wie jeder `/api/`-Aufruf); Bild und PDF mit `roh=1` und
+  `Content-Security-Policy: sandbox`.
+- **Wie dargestellt wird:** Markdown mit eigenem Satz
+  (`werkstatt/ui/markdown.js` — alles maskiert, nicht `H.markdown`, das HTML
+  durchlässt), Text mit Zeilennummern, beides per `srcdoc` in einem Rahmen
+  ohne Skripte mit CSP; Links auf Dateien im Projekt öffnen sie, Links ins
+  Netz sind nur Text. Bilder als `<img>` aus einer Blob-Adresse (ein SVG
+  führt so keine Skripte aus). **PDF** mit pdf.js in
+  `werkstatt/ui/pdfansicht.html`, gerahmt `sandbox="allow-scripts"` ohne
+  Herkunft; die Bytes kommen per `postMessage`, pdf.js vom Hauptport (die
+  zwei `.mjs` mit `Access-Control-Allow-Origin: *`, öffentlicher Code). Ein
+  eigener Worker geht dort nicht (gemessen: weder vom Hauptport noch als
+  Blob) — pdf.js nimmt den Worker im Hauptfaden. **HTML von Slidewright**
+  (Marke `einzeldatei.MARKE` in den ersten 600 Bytes) läuft in
+  `htmlansicht.html`, ebenso abgeschottet, CSP ohne Netz; die Marke wählt
+  nur die Darstellung, sie ist keine Sicherheitsgrenze. Fremde Webseiten
+  nur extern.
+- **Extern öffnen** (`POST /api/extern`, `os.startfile`): nur Dateien mit
+  einer Endung aus `lesen.EXTERN_ENDUNGEN` (Office, Text, Bilder,
+  Webseiten, Medien, Zip) — `.js`, `.bat`, `.py`, `.lnk`, `.url` … liefen
+  sonst als Programm. Nie für PDF.
+- **Quellen auf dem Lösungsblatt** sind Links: „Pfad (Zeilen a-b)“ öffnet
+  die Datei und markiert die Zeilen (`blattQuellenVerlinken`).
+- Geprüft in `pruefe_dateiansicht.py` (durch die echte Oberfläche),
+  `pruefe_lesen.py` (Grenzen, Endungen), `pruefe_dienst.py` (Kopfzeilen).
+- **Vom `sicherheits-pruefer` geprüft** (0.10.0): ein hoher, drei mittlere,
+  sechs niedrige Befunde, alle bis auf zwei bewusst offene nachgebessert.
+  **H1:** Das PDF wurde von `file://` gedruckt — Code aus dem `kern/` eines
+  Projekts (wird in die Datei eingebettet) holte per Rahmen oder Navigation
+  eine Datei relativ zu `%TEMP%`, etwa den Schlüssel, ins veröffentlichte
+  PDF. Jetzt wird über den Hauptport gedruckt (`/werkstatt/druck.html?probe=`,
+  `PROBE_CSP`); von http lädt Chrome kein `file:`. `pruefe_blatt.py` legt
+  dafür ein präpariertes `kern/helfer.js` und einen erfundenen Schlüssel an
+  — mit dem alten Weg stand er in beiden PDF. **M1:** „Extern öffnen“
+  prüfte die Endung des genannten Namens, startete aber den aufgelösten
+  Pfad (8.3: `MAKRO~1.DOC` → `makro.docm`; Datei-Symlink `notizen.txt` →
+  `start.js`); jetzt muss der aufgelöste Pfad genau der genannte sein.
+  **M2:** Eine HTML-Datei mit gefälschter Marke konnte sich im Reiter
+  wegleiten (eine fremde Seite im Fenster der Werkstatt); jedes `load` nach
+  dem Einsetzen nimmt den Rahmen weg (gemessen: zwei sind normal). Den
+  ersten Aufruf hält ein Rahmen nicht auf — wie bei der Vorschau. **M3:**
+  Das Verlinken der Quellen war quadratisch; Textknoten über 2 000 Zeichen
+  bleiben unverlinkt. Dazu: Blob-Adressen freigegeben, `postMessage` nur an
+  den Betrachter ohne Herkunft und einmal, `sandbox allow-scripts` auch im
+  CSP-Kopf der Betrachter, Zitate höchstens 20 tief. **Bewusst offen:**
+  „Extern öffnen“ startet `.doc`/`.xls`/`.ppt` (Makros möglich, Office
+  hält sie zurück) und fremde `.html` im Standardbrowser — wie ein
+  Doppelklick im Explorer; und `Access-Control-Allow-Origin: *` auf den
+  zwei Dateien von pdf.js verrät einer Webseite, dass Slidewright läuft.
 
 **9 · Präsentieren aus der Werkstatt** (Nutzer, 29. November 2026: „kleinigkeiten
 während der präsentation nachträglich noch ändern“) — **gebaut**. KI im
@@ -1788,6 +1875,10 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 
 ## Was im Weg steht
 
+- **Gedruckt wird über http, nie von `file://`** (sicherheits-pruefer,
+  0.10.0, H1). Eine Seite unter `file://` darf andere lokale Dateien als
+  Rahmen laden und dorthin navigieren — der tote Proxy sperrt nur das Netz.
+  Was eingebettet wird (`kern/` eines Projekts), ist fremder Code.
 - **JSON ist nicht ganz ein Objektliteral** (sicherheits-pruefer, 0.8.0,
   M1). `"__proto__": {…}` ist in JSON ein Feld, in `BLATT.setze({…})` setzt
   es den Prototyp — das Blatt im Browser hätte Felder gezeigt, die keine
@@ -2050,7 +2141,8 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   ein regulärer Ausdruck. Jetzt: Schablonen und Ketten hinter `/` sind nie
   greifbar, und `elementPruefen` verlangt, dass das **Gerüst** der Folie
   (alles außer dem Inhalt der Zeichenketten) gleich bleibt, und parst das
-  Ergebnis (`new Function`, ohne Ausführung). `` und die
+  Ergebnis (`new Function`, ohne Ausführung). `
+` und die
   Unicode-Zeilentrenner werden beim Einsetzen Escapes. Grenzen je Kette
   (100 000 Zeichen, 3 000 Elemente, Tiefe 100) gegen quadratische
   Laufzeit.

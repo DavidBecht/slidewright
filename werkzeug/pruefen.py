@@ -43,6 +43,7 @@ PRUEFUNGEN = [
     ("export", "werkstatt/test/pruefe_export.py"),
     ("blatt", "werkstatt/test/pruefe_blatt.py"),
     ("auswahl", "werkstatt/test/pruefe_auswahl.py"),
+    ("dateiansicht", "werkstatt/test/pruefe_dateiansicht.py"),
     ("leiste", "werkstatt/test/pruefe_leiste.py"),
     ("projekte_oberflaeche", "werkstatt/test/pruefe_projekte_oberflaeche.py"),
     ("reiter", "werkstatt/test/pruefe_reiter.py"),

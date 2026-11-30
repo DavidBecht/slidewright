@@ -1,5 +1,67 @@
 # Änderungen
 
+## 0.10.0 — 30. November 2026
+
+### Reiter über der Bühne, Dateien ansehen
+
+Anlass: „Man kommt aus dem Arbeitsblatt-Viewer nicht wieder zurück zum
+Vortrag“ und „es nervt, dass man die [Dateien] nicht anklicken und öffnen
+kann“.
+
+- **Folien | Arbeitsblatt | Dateien** als Reiter über der Bühne. *Folien*
+  ist immer da; ein Klick auf eine Folie links führt ebenfalls zurück.
+- **Eine Datei im Projektbaum anklicken öffnet sie als Reiter:** Markdown
+  gesetzt (Überschriften, Tabellen, Codeblöcke; umschaltbar auf Quelltext
+  mit Zeilennummern), Text und Code mit Zeilennummern, Bilder, **PDF mit
+  pdf.js** (6.5.438, Apache-2.0, im Zip unter `werkstatt/fremd/`) und
+  veröffentlichte Dateien von Slidewright. Ansehen ist kein Lesen des
+  Modells — es zählt nicht und steht in keiner Leseliste; gesperrte Dateien
+  bleiben zu.
+- **Extern öffnen** als Knopf (nie bei PDF): Word, PowerPoint, Excel,
+  Bilder, Webseiten. **Fremde Webseiten** zeigt Slidewright nicht an, sie
+  gehen nur extern auf. Nur Dokument- und Medienarten — nichts, was als
+  Programm liefe.
+- **Quellen auf dem Lösungsblatt sind Links:** „skript/k3.md (Zeilen
+  45-77)“ öffnet das Skript und markiert genau diese Zeilen.
+- Lädt ein Vortrag nicht `kern/vortrag.js` (eigene, ältere
+  Ablaufsteuerung), sagt die Werkstatt, dass Auswahl und Ziehen dort nicht
+  gehen, statt ins Leere zu klicken.
+
+### Arbeitsblätter
+
+- **Neue Fälle statt der Beispiele aus dem Vortrag** („er macht genau
+  dieselben Beispiele wie im Vortrag, das macht keinen Sinn“). Ursache war
+  eine Regel aus 0.9.0, die verlangte, Bauteile der Folien *mit denselben
+  Optionen* aufs Blatt zu nehmen. Jetzt: dasselbe Konzept, aber andere
+  Klassen, Wörter, Zahlen, anderer Code. Beim Ausprobieren meldet der
+  Befund „wie im Vortrag (Aufgabe n, Folie m)“.
+- **Schneller, ohne an Qualität zu verlieren.** Das Modell schrieb das
+  ganze Blatt dreimal (zweimal zum Ausprobieren, einmal als Antwort) —
+  Ausgabe ist das Langsame. Jetzt schickt ein zweites Ausprobieren nur die
+  geänderten Aufgaben (`aenderung`), und die Antwort darf
+  `"=ausprobiert"` sein: Übernommen wird dann genau die Fassung, deren
+  Bild das Modell gesehen hat.
+- **Auch als PDF veröffentlichen:** `<Ordner>-arbeitsblatt.pdf` und
+  `-loesung.pdf` neben den HTML-Dateien, gedruckt im abgeschotteten
+  Probelauf aus genau der geprüften HTML-Datei. Eine eigene PDF gleichen
+  Namens bleibt. „PDF ansehen“ öffnet es gleich im Reiter.
+
+### Sicherheit
+
+Vom `sicherheits-pruefer` vor dem Release geprüft, nachgebessert:
+
+- **Das PDF wird über den eigenen Dienst gedruckt, nicht von `file://`.**
+  Sonst hätte präparierter Code im `kern/` eines weitergegebenen Projekts
+  eine lokale Datei — bis zum Schlüssel — ins veröffentlichte PDF holen
+  können. Ein Test legt genau das an.
+- „Extern öffnen“ startet nur, was geprüft wurde (kein 8.3-Kurzname, kein
+  Verweis auf eine andere Endung).
+- Eine HTML-Datei, die sich im Reiter wegleiten will, wird angehalten.
+- Kleinere Grenzen: Quellen verlinken ohne Hänger, Zitate in Zitaten,
+  Blob-Adressen freigegeben.
+- **Prüfung:** `pruefe_ki_oberflaeche.py` wartete höchstens 15 s auf einen
+  Probelauf, der bis 25 s brauchen darf — unter Last rot; jetzt 45 s.
+
 ## 0.9.0 — 30. November 2026
 
 ### Arbeitsblätter: Fassung 2

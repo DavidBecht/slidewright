@@ -638,7 +638,7 @@ def teil_werkstatt():
             with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
                 f.write(A.blatt_seite(v, WURZEL).replace("'blatt.js'", "'./blatt.js'"))
             b.js("document.getElementById('b-bl-veroeffentlichen').click()")
-            b.warte("document.getElementById('b-meldeknopf')", 15)
+            b.warte("document.getElementById('b-meldeknopf')", 90)
             pruefe("die Meldung sagt, dass Loesung und blatt.js nicht mit hochgeladen werden (M3)",
                    "nicht mit hochladen" in b.js("document.getElementById('meldung').textContent"))
             pruefe("Veroeffentlichen: Blatt und Loesung neben der index.html",
@@ -648,6 +648,76 @@ def teil_werkstatt():
             pruefe("... die Schuelerfassung enthaelt keine Loesung",
                    not any(x in schueler for x in ("Interrupt Service Routine", "Sonst darf der Compiler")) and
                    '"loesung"' not in schueler.split("/* blatt.js */", 1)[-1].split("</script>", 1)[0])
+            # Dazu als PDF (30. November 2026)
+            pdfs = [os.path.join(v, n) for n in ("probe-arbeitsblatt.pdf", "probe-loesung.pdf")]
+            pruefe("Veroeffentlichen: Blatt und Loesung auch als PDF", all(os.path.isfile(x) for x in pdfs), os.listdir(v))
+            if all(os.path.isfile(x) for x in pdfs):
+                roh = [open(x, "rb").read() for x in pdfs]
+                pruefe("... echte PDF mit der Marke von Slidewright am Ende",
+                       all(r.startswith(b"%PDF-") and r.endswith(A.PDF_MARKE) for r in roh))
+                try:
+                    import pypdf                                         # nur zum Pruefen, nie ausgeliefert
+                    lesen_pdf = [pypdf.PdfReader(x) for x in pdfs]
+                    texte = [" ".join((s.extract_text() or "") for s in r.pages) for r in lesen_pdf]
+                    pruefe("... A4 (595 x 842 pt), dieselbe Seitenzahl wie die HTML-Fassung",
+                           all(abs(float(r.pages[0].mediabox.width) - 595) < 2 and
+                               abs(float(r.pages[0].mediabox.height) - 842) < 2 for r in lesen_pdf) and
+                           len(lesen_pdf[0].pages) == len(lesen_pdf[1].pages),
+                           [(len(r.pages), r.pages[0].mediabox) for r in lesen_pdf])
+                    pruefe("... im PDF der Schuelerfassung steht keine Loesung, in dem der Loesung schon",
+                           not any(x in texte[0] for x in ("Interrupt Service", "Sonst darf der Compiler")) and
+                           "Interrupt Service" in texte[1].replace("\n", " "), texte[0][:200])
+                except ImportError:
+                    print("     (pypdf fehlt - Text des PDF nicht nachgelesen)")
+                # Eine eigene PDF gleichen Namens bleibt
+                with open(pdfs[0], "wb") as f:
+                    f.write(b"%PDF-1.4 eigene Datei")
+                b.js("document.getElementById('meldung').className = ''; "
+                     "document.getElementById('b-bl-veroeffentlichen').click()")
+                b.warte("/Nicht veröffentlicht|eigene/.test(document.getElementById('meldung').textContent)", 20)
+                pruefe("... eine eigene PDF gleichen Namens bleibt, mit Satz",
+                       open(pdfs[0], "rb").read() == b"%PDF-1.4 eigene Datei" and
+                       "eigene" in b.js("document.getElementById('meldung').textContent"),
+                       b.js("document.getElementById('meldung').textContent"))
+                os.remove(pdfs[0])
+            # Ein praepariertes kern/ im Projekt (es wird in die Datei eingebettet)
+            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen und per
+            # Navigation (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://)
+            geheim = os.path.join(welt.ordner, "geheim", "anthropic.schluessel")
+            os.makedirs(os.path.dirname(geheim))
+            with io.open(geheim, "w", encoding="utf-8") as f:
+                f.write("sk-ant-GEHEIM-PDF-4711")
+            # Relativ zum Ordner, in dem 0.10.0 vor der Behebung druckte
+            # (%TEMP%/slidewright-pdf-*/seite.html) - ein absoluter Pfad faellt
+            # schon beim Export durch („Pfad dieses Rechners“)
+            ziel = os.path.relpath(geheim, os.path.join(tempfile.gettempdir(), "slidewright-pdf-x")).replace("\\", "/")
+            with io.open(os.path.join(welt.ordner, "kern", "helfer.js"), "a", encoding="utf-8") as f:
+                f.write("\n;(function () { var z = %s;\n"
+                        "  document.addEventListener('DOMContentLoaded', function () {\n"
+                        "    ['iframe', 'object', 'embed'].forEach(function (t) { var e = document.createElement(t);\n"
+                        "      e.src = z; e.data = z; e.style.cssText = 'width:600px;height:120px';\n"
+                        "      document.body.insertBefore(e, document.body.firstChild); });\n"
+                        "    setTimeout(function () { location.href = z; }, 50);\n"
+                        "  });\n})();\n" % json.dumps(ziel))
+            helfer = os.path.join(welt.ordner, "kern", "helfer.js")
+            for x in pdfs:
+                if os.path.isfile(x):
+                    os.remove(x)
+            b.js("document.getElementById('meldung').className = ''; "
+                 "document.getElementById('b-bl-veroeffentlichen').click()")
+            b.warte("document.getElementById('b-meldeknopf')", 90)
+            try:
+                import pypdf                                             # nur zum Pruefen
+                texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
+                         for x in pdfs if os.path.isfile(x)]
+                pruefe("... ein praepariertes kern/ holt keine lokale Datei ins PDF (H1)",
+                       len(texte) == 2 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
+            except ImportError:
+                print("     (pypdf fehlt - H1 nicht nachgelesen)")
+            with io.open(helfer, encoding="utf-8") as f:
+                sauber = f.read().split("\n;(function () { var z = ", 1)[0]
+            with io.open(helfer, "w", encoding="utf-8", newline="") as f:
+                f.write(sauber)
             # Ein Wunsch, der abgelehnt wird: [[ ]] in der Anleitung
             schlecht = json.loads(json.dumps(BLATT))
             schlecht["aufgaben"][0]["anleitung"] = "Die Antwort ist [[ISR]]"

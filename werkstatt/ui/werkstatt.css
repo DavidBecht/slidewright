@@ -1637,6 +1637,8 @@ body.eigenesfenster { border: 1px solid var(--linie); }
   cursor: pointer;
 }
 .bzeile .bname.datei { cursor: default; }
+.bzeile .bname.datei.ansehbar { cursor: pointer; }
+.bzeile .bname.datei.ansehbar:hover .btext { text-decoration: underline; text-underline-offset: 2px; }
 .bzeile .bname:hover { background: none; border-color: transparent; }
 .bzeile .bname:focus-visible { outline: 2px solid var(--primaer-kraeftig); outline-offset: -2px; }
 .bzeile .btext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1959,3 +1961,93 @@ body.praesentieren #oberleiste { display: none; }
 .bl-vorschlagzeile { flex: none; padding: 6px 14px; background: var(--hebung);
                      color: var(--tinte); border-bottom: 1px solid var(--warn); font-size: 12px; }
 .bl-vorschlagzeile[hidden] { display: none; }
+
+/* ------------------------------------------------- Reiter ueber der Buehne */
+
+/* Folien | Arbeitsblatt | geoeffnete Dateien (30. November 2026). Die
+   Leiste sitzt in derselben Zelle wie Buehne und Ansichten, oben; was
+   darunter liegt, rueckt um ihre Hoehe nach unten. Folien ist immer da -
+   zurueck zum Vortrag ist ein Klick. */
+#ansichten {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  z-index: 8;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  height: var(--ansichten-hoehe);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  background: var(--karte);
+  border-bottom: 1px solid var(--linie);
+}
+#ansichten[hidden] { display: none; }
+#raum { --ansichten-hoehe: 34px; }
+body.mitansichten #buehne,
+body.mitansichten #blattansicht,
+body.mitansichten #dateiansicht,
+body.mitansichten #schaufenster { margin-top: var(--ansichten-hoehe); }
+body.praesentieren #ansichten { display: none; }
+body.praesentieren #buehne { margin-top: 0; }
+.ansicht {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 240px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-right: 1px solid var(--linie);
+  border-radius: 0;
+  background: transparent;
+  color: var(--leise);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  position: relative;
+}
+.ansicht .an-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ansicht:hover { color: var(--tinte); background: var(--feld); }
+.ansicht[aria-selected="true"] { color: var(--tinte); background: var(--grund); }
+.ansicht[aria-selected="true"]::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--primaer);
+}
+.ansicht:focus-visible { outline: 2px solid var(--primaer-kraeftig); outline-offset: -2px; }
+.ansicht.fest { padding-right: 12px; }
+.ansicht .an-zu {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--rund);
+  color: var(--leise); font-size: 13px; line-height: 1;
+}
+.ansicht .an-zu:hover { background: var(--hebung); color: var(--tinte); }
+
+/* ------------------------------------------------------- Dateibetrachter */
+
+#dateiansicht {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--grund);
+  border-left: 1px solid var(--linie);
+  border-right: 1px solid var(--linie);
+}
+#dateiansicht[hidden] { display: none; }
+#dateiansicht .sf-kopf { display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+                         border-bottom: 1px solid var(--linie); flex: none; min-width: 0; }
+#da-titel { margin: 0; font-family: var(--fest); font-size: 12px; font-weight: 500; color: var(--tinte-weich);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#dateiansicht .sf-zahl { font-family: var(--fest); font-size: 12px; color: var(--messwert); flex: none; }
+#dateiansicht .luecke { flex: 1; }
+#da-umschalter[hidden], #b-da-extern[hidden] { display: none; }
+.da-rumpf { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.da-rumpf iframe { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: var(--grund); }
+.da-rumpf .da-bild { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 16px; }
+.da-rumpf .da-bild img { max-width: 100%; height: auto; background: #fff; }
+.da-meldung { margin: auto; max-width: 520px; text-align: center; color: var(--tinte-weich); padding: 24px; }
+.da-meldung .hinweis { color: var(--leise); margin-top: 10px; font-size: 12px; }

@@ -202,10 +202,12 @@ def fragen(b, wunsch, karten_vorher):
          "document.getElementById('b-chat').click()" % json.dumps(wunsch))
     b.warte("document.querySelectorAll('.karte-ki').length > %d" % karten_vorher, 15)
     karte = "document.querySelectorAll('.karte-ki')[%d]" % karten_vorher
-    # Der Befund kommt aus dem abgeschotteten Rahmen - abwarten, falls es einen gibt
+    # Der Befund kommt aus dem abgeschotteten Rahmen - abwarten, falls es einen gibt.
+    # Bis 45 s: Der Probelauf darf 25 s brauchen (probelauf._chrome), und unter
+    # der Last von pruefen.py -j 6 reichten 15 s nicht (30. November 2026)
     try:
         b.warte("!%s.querySelector('.befund') || /befund (gut|warn|schlecht)/.test("
-                "%s.querySelector('.befund').className)" % (karte, karte), 15)
+                "%s.querySelector('.befund').className)" % (karte, karte), 45)
     except TimeoutError:
         pass
     return karte

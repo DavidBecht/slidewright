@@ -25,6 +25,7 @@ import codecs
 import hashlib
 import http.server
 import difflib
+import html
 import json
 import os
 import re
@@ -37,7 +38,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -240,6 +241,26 @@ PROBE_CSP = ("default-src 'none'; "
              "img-src 'self' data: blob:; media-src 'self' data: blob:; "
              "connect-src 'none'; frame-src 'none'; worker-src 'none'; "
              "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+
+
+# Die zwei Betrachter der Werkstatt (Nutzer, 30. November 2026). Beide
+# laufen gerahmt mit sandbox="allow-scripts" ohne allow-same-origin.
+ANSICHT_CSP = {
+    # pdf.js vom Hauptport, sein Worker als Blob dieser Seite, die Bytes per
+    # postMessage - keine Verbindung, kein Bild von draussen
+    "/werkstatt/ui/pdfansicht.html": (
+        "sandbox allow-scripts; "
+        "default-src 'none'; script-src http://127.0.0.1:%(port)d 'unsafe-inline' blob:; "
+        "worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:; "
+        "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
+    # Eine veroeffentlichte Datei von Slidewright: alles steht darin (Regel
+    # 2), also darf sie nichts nachladen
+    "/werkstatt/ui/htmlansicht.html": (
+        "sandbox allow-scripts; "
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; "
+        "form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
+}
 
 
 def unterhalb(pfad, basis):
@@ -552,6 +573,7 @@ def runde_starten(daten, kennung):
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
+            blatt_verweis_einsetzen(ergebnis, mehr.get("probieren"))
             if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
                 ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
                             % EREIGNISSE_MAX}
@@ -772,6 +794,32 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
     return probieren
 
 
+# Seiten zum Drucken als PDF (Veroeffentlichen, 0.10.0): Nummer -> (Kennung,
+# HTML). Ausgeliefert auf dem Hauptport mit PROBE_CSP, gedruckt ueber http -
+# nie von file:// (sicherheits-pruefer 0.10.0, H1)
+DRUCKE = {}
+
+
+def druck_text(nr):
+    eintrag = DRUCKE.get(nr)
+    if not eintrag or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    return eintrag[1]
+
+
+def pdf_aus_html(kennung, html_text):
+    """Das PDF einer veroeffentlichten Seite: kurz als Druckseite abgelegt,
+    gedruckt, wieder weg."""
+    nr = secrets.token_urlsafe(12)
+    DRUCKE[nr] = (kennung, html_text)
+    while len(DRUCKE) > PROBEN_MAX:
+        DRUCKE.pop(next(iter(DRUCKE)))
+    try:
+        return P.pdf_drucken(PORT, "/werkstatt/druck.html?probe=" + nr)
+    finally:
+        DRUCKE.pop(nr, None)
+
+
 # Proben von Arbeitsblaettern: Nummer -> (Kennung, blatt.js) - immer die
 # kanonische Form aus dem geprueften Objekt (Daten, kein Code)
 BLATT_PROBEN = {}
@@ -812,12 +860,153 @@ def blatt_befund(b):
     return "Probelauf (Loesungsfassung): " + " · ".join(teile) + "."
 
 
+# Schneller ohne Qualitaetsverlust (Nutzer, 30. November 2026: „warum dauert
+# das so lange“). Gemessen schrieb das Modell das ganze Blatt dreimal - zwei
+# Mal zum Ausprobieren, einmal als Antwort -, und Ausgabe ist das Langsame.
+# Jetzt: Ein zweites Ausprobieren schickt nur, was sich aendert, und die
+# Antwort darf auf die zuletzt ausprobierte Fassung verweisen. Dann wird
+# auch genau das uebernommen, was geprueft wurde.
+BLATT_AUSPROBIERT = "=ausprobiert"
+
+
+def blatt_zusammenfuegen(alt, aenderung):
+    """Das zuletzt ausprobierte Blatt (JSON-Text) mit einer Aenderung:
+    {"aufgaben": {"2": {...}, "5": null}, "<Feld oben>": Wert}. Eine Nummer
+    ersetzt Aufgabe n (ab 1), eine Nummer dahinter haengt an, null nimmt sie
+    heraus; jedes andere Feld ersetzt das Feld oben. Liefert den JSON-Text
+    oder ValueError mit Satz."""
+    try:
+        blatt = json.loads(alt)
+        neu = json.loads(aenderung)
+    except (TypeError, ValueError):
+        raise ValueError("aenderung ist kein JSON-Objekt")
+    if not isinstance(blatt, dict) or not isinstance(neu, dict) or not neu:
+        raise ValueError("aenderung ist kein JSON-Objekt mit Feldern")
+    for feld, wert in neu.items():
+        if feld != "aufgaben":
+            blatt[feld] = wert
+            continue
+        if not isinstance(wert, dict):
+            raise ValueError('"aufgaben" in aenderung ist ein Objekt {"Nummer": Aufgabe oder null}')
+        liste = list(blatt.get("aufgaben") or [])
+        weg = set()
+        for nr, aufgabe in sorted(wert.items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 0):
+            if not str(nr).isdigit() or not 1 <= int(nr) <= len(liste) + 1:
+                raise ValueError("Aufgabe %s gibt es nicht (1 bis %d, %d haengt an)" % (nr, len(liste), len(liste) + 1))
+            i = int(nr) - 1
+            if aufgabe is None:
+                if i < len(liste):
+                    weg.add(i)
+            elif not isinstance(aufgabe, dict):
+                raise ValueError("Aufgabe %s ist kein Objekt" % nr)
+            elif i == len(liste):
+                liste.append(aufgabe)
+            else:
+                liste[i] = aufgabe
+        blatt["aufgaben"] = [a for i, a in enumerate(liste) if i not in weg]
+    return json.dumps(blatt, ensure_ascii=False)
+
+
+# Dieselben Beispiele wie im Vortrag (Nutzer, 30. November 2026: „er macht
+# genau dieselben Beispiele wie im Vortrag, das macht keinen Sinn“). Ein
+# Arbeitsblatt prueft, ob jemand das Konzept auf einen neuen Fall
+# uebertraegt. Erkannt wird grob, aber am Quelltext: dieselben Klassen in
+# einer Abbildung, dieselben Codezeilen. Ein Befund, keine Sperre.
+_KLASSE = re.compile(r"\b(?:abstract\s+class|class|interface|enum)\s+([A-Za-z_]\w{1,60})")
+_WORT = re.compile(r"[A-Za-z_\u00c0-\u024f][\w\u00c0-\u024f]{2,60}")
+
+
+def _folien_bloecke(folien):
+    """Der Text je Folie (grob: ab jedem folien.push( bzw. jedem Objekt mit
+    titel:) - entschaerft, damit Code in Zeichenketten vergleichbar wird."""
+    text = html.unescape(folien.replace("\\n", "\n").replace("\\'", "'").replace('\\"', '"'))
+    teile = re.split(r"folien\.push\(\s*\{", text)
+    return [t for t in teile[1:]] if len(teile) > 1 else [text]
+
+
+def _zeile_norm(z):
+    return re.sub(r"\s+", " ", z.replace("[[", "").replace("]]", "")).strip()
+
+
+def blatt_wiederholungen(blatt, folien):
+    """[(Aufgabe, was, Folie)] - Teile, die eine Folie wiederholen."""
+    if not isinstance(blatt, dict) or not isinstance(folien, str) or not folien:
+        return []
+    bloecke = _folien_bloecke(folien[:3_000_000])
+    worte = [set(_WORT.findall(b)) for b in bloecke]
+    zeilen = [set(_zeile_norm(z) for z in b.splitlines()) for b in bloecke]
+    aus = []
+    for na, aufgabe in enumerate(blatt.get("aufgaben") or [], 1):
+        if not isinstance(aufgabe, dict):
+            continue
+        teile = aufgabe.get("teile") if isinstance(aufgabe.get("teile"), list) else [aufgabe]
+        for teil in teile:
+            if not isinstance(teil, dict):
+                continue
+            if teil.get("typ") == "abbildung" and isinstance(teil.get("optionen"), dict):
+                o = teil["optionen"]
+                namen = set(_KLASSE.findall(str(o.get("plantuml") or "")))
+                if not namen:
+                    namen = {w for w in _WORT.findall(json.dumps(o, ensure_ascii=False))
+                             if len(w) >= 4 and w not in ("true", "false", "null")}
+                    namen -= set(o.keys())
+                if len(namen) >= 2:
+                    for nf, w in enumerate(worte, 1):
+                        if len(namen & w) >= max(2, 0.75 * len(namen)):
+                            aus.append((na, "Abbildung", nf if len(bloecke) > 1 else None))
+                            break
+            elif teil.get("typ") in ("code", "luecken") and isinstance(teil.get("text"), str):
+                eigene = [_zeile_norm(z) for z in teil["text"].splitlines()]
+                eigene = [z for z in eigene if len(z) >= 20]
+                if len(eigene) < 2:
+                    continue
+                for nf, zs in enumerate(zeilen, 1):
+                    gleich = sum(1 for z in eigene if z in zs)
+                    if gleich >= 3 or gleich >= 0.5 * len(eigene):
+                        aus.append((na, "Code" if teil.get("typ") == "code" else "Text", nf if len(bloecke) > 1 else None))
+                        break
+    return aus
+
+
+def wiederholungen_satz(liste):
+    if not liste:
+        return ""
+    return ("wie im Vortrag (die Schueler kennen es schon): " +
+            ", ".join("Aufgabe %d (%s%s)" % (a, was, ", Folie %d" % f if f else "") for a, was, f in liste[:8]) +
+            " - nimm einen neuen Fall fuer dasselbe Konzept")
+
+
+def blatt_verweis_einsetzen(ergebnis, probieren):
+    """Antwortet das Modell mit blatt = "=ausprobiert", steht dort danach
+    die zuletzt ausprobierte Fassung - genau die, deren Bild es sah. Ohne
+    eine: bleibt der Verweis stehen, und die Pruefung der Oberflaeche lehnt
+    ihn ab (kein JSON)."""
+    antwort = ergebnis.get("antwort") if isinstance(ergebnis, dict) else None
+    if not isinstance(antwort, dict) or not isinstance(antwort.get("blatt"), str):
+        return
+    if antwort["blatt"].strip() != BLATT_AUSPROBIERT:
+        return
+    zuletzt = getattr(probieren, "zuletzt", None)
+    if zuletzt:
+        antwort["blatt"] = zuletzt
+        ergebnis["ausprobiert_uebernommen"] = True
+
+
 def blattprobierer(kennung, ereignis, halt):
     """Das Werkzeug ausprobieren fuer eine Runde zum Arbeitsblatt: setzt
     den Entwurf mit kern/ der Werkstatt im Probelauf, gibt Seitenbild und
-    Befund zurueck. Geschrieben wird nichts."""
+    Befund zurueck. Geschrieben wird nichts. Merkt sich die zuletzt
+    ausprobierte Fassung (probieren.zuletzt) - fuer aenderung und fuer
+    die Antwort „=ausprobiert“."""
     zaehler = [0]
     grenze = ausprobieren_grenze()
+    folien = ""
+    v = OFFEN.get(kennung)
+    if v:
+        try:
+            folien = A.lesen(v["ablage"], "folien.js", 3_000_000) or ""
+        except Exception:                        # noqa: BLE001 - dann ohne diesen Befund
+            folien = ""
 
     def probieren(eingabe):
         if halt.is_set():
@@ -829,12 +1018,24 @@ def blattprobierer(kennung, ereignis, halt):
             return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
                     % grenze), None
         roh = eingabe.get("blatt")
+        aenderung = eingabe.get("aenderung")
+        if isinstance(aenderung, str) and aenderung.strip() and not (isinstance(roh, str) and roh.strip()):
+            if not probieren.zuletzt:
+                return ("Nicht ausprobiert: aenderung geht erst, wenn ein ganzes Blatt ausprobiert ist "
+                        "(einmal mit blatt)."), None
+            try:
+                roh = blatt_zusammenfuegen(probieren.zuletzt, aenderung)
+            except ValueError as e:
+                return "Nicht ausprobiert: %s." % e, None
         if not isinstance(roh, str) or not roh.strip():
-            return "Nicht ausprobiert: blatt fehlt (das ganze Arbeitsblatt als JSON-Text).", None
+            return ("Nicht ausprobiert: blatt fehlt (das ganze Arbeitsblatt als JSON-Text) - oder, nach dem "
+                    "ersten Mal, aenderung."), None
         try:
-            text = A.blatt_text(A.blatt_text_pruefen(A.BLATT_KOPF + "\nBLATT.setze(" + roh + ");\n"))
+            obj = A.blatt_text_pruefen(A.BLATT_KOPF + "\nBLATT.setze(" + roh + ");\n")
+            text = A.blatt_text(obj)
         except A.AblageFehler as e:
             return "Nicht ausprobiert: %s" % e, None
+        probieren.zuletzt = json.dumps(obj, ensure_ascii=False)
         nr = secrets.token_urlsafe(9)
         BLATT_PROBEN[nr] = (kennung, text)
         while len(BLATT_PROBEN) > PROBEN_MAX:
@@ -846,11 +1047,17 @@ def blattprobierer(kennung, ereignis, halt):
         finally:
             BLATT_PROBEN.pop(nr, None)
         satz = blatt_befund(erg.get("befund"))
+        wie = wiederholungen_satz(blatt_wiederholungen(obj, folien))
+        if wie:
+            satz = satz[:-1] + " · " + wie + "."
         ereignis({"art": "ausprobiert", "pfad": "Arbeitsblatt", "zeichen": 0, "grund": satz[:200]})
         bild = erg.get("bild") or ""
         bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
+        satz += (" Diese Fassung ist gemerkt: Weiter ausprobieren mit aenderung (nur, was sich aendert); "
+                 "passt sie, antworte mit blatt = \"%s\" statt sie noch einmal zu schreiben." % BLATT_AUSPROBIERT)
         return satz + ("" if bild else " (Kein Bild.)"), bild
 
+    probieren.zuletzt = None
     return probieren
 
 
@@ -1409,8 +1616,17 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Dazu die Spielflaeche der Bauteilbibliothek: nur Code der
             # Werkstatt, gerahmt mit sandbox ohne allow-same-origin
             eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html") and not probe
-            self.send_header("Content-Security-Policy",
-                             "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
+            if pfad in ANSICHT_CSP and not probe:
+                # Die Betrachter fuer PDF und HTML von Slidewright (30.11.):
+                # gerahmt ohne Herkunft, nichts aus dem Netz, keine Verbindung
+                self.send_header("Content-Security-Policy", ANSICHT_CSP[pfad] % {"port": PORT})
+            else:
+                self.send_header("Content-Security-Policy",
+                                 "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
+            if pfad.startswith("/werkstatt/fremd/pdfjs/") and pfad.endswith(".mjs"):
+                # pdf.js ist oeffentlicher Code; die abgeschottete PDF-Seite
+                # (Herkunft "null") darf ihn nur mit diesem Kopf als Modul laden
+                self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         super().end_headers()
 
@@ -1443,6 +1659,22 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
+        if pfad == "/werkstatt/druck.html":
+            # Eine Seite zum Drucken als PDF - die Nummer ist der Zugang; die
+            # Antwort traegt PROBE_CSP (wegen ?probe=): nichts nachladen,
+            # keine Verbindung, kein Rahmen
+            text = druck_text((frage.get("probe") or [""])[0])
+            if text is None:
+                self.send_error(404, "Diese Seite gibt es nicht (mehr).")
+                return
+            daten = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(daten)
+            return
         if pfad == "/werkstatt/blattprobe.js":
             # Die Daten einer Blatt-Probe - die Nummer ist der Zugang, wie bei Folien
             text = blatt_probe_text((frage.get("probe") or [""])[0])
@@ -1511,6 +1743,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._verlauf_lesen()
             if pfad == "/api/baum":
                 return self._baum()
+            if pfad == "/api/datei":
+                return self._datei()
             if pfad == "/api/quellen":
                 return self._quellen_lesen()
             if pfad == "/api/schluessel":
@@ -1895,6 +2129,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             schueler = A.blatt_text(A.ohne_loesung(obj))
             loesung = A.blatt_text(obj) + "BLATT.loesungZeigen();\n"
             namen = []
+            pdf_fehler = []
             for zusatz, inhalt in (("-arbeitsblatt", schueler), ("-loesung", loesung)):
                 e = EZ.bauen(ordner, "blatt.html", {"blatt.js": inhalt},
                              os.path.basename(ordner) + zusatz + ".html", seite_text=seite)
@@ -1907,14 +2142,28 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                         if len(wort) >= 4 and wort not in sichtbar and wort in daten:
                             raise A.AblageFehler("In der Schuelerfassung stuende eine Loesung - nichts veroeffentlicht.")
                 namen.append(A.veroeffentlichen(ordner, e["html"], zusatz))
+                # Dazu als PDF (Nutzer, 30. November 2026) - aus genau dieser
+                # Datei, im abgeschotteten Chrome. Scheitert das (kein Browser),
+                # bleibt die HTML-Datei, und die Meldung sagt es
+                try:
+                    pdf = pdf_aus_html(self._vortrag(), e["html"])
+                except Exception as f:          # noqa: BLE001
+                    pdf_fehler.append(type(f).__name__)
+                    continue
+                # Keine eigene Gegenprobe im PDF: Es ist das Druckbild genau der
+                # HTML-Datei, die oben schon geprueft ist (pruefe_blatt.py liest
+                # zur Sicherheit den Text des PDF mit pypdf nach)
+                namen.append(A.veroeffentlichen_pdf(ordner, pdf + A.PDF_MARKE, zusatz))
         except (EZ.ExportFehler, A.AblageFehler) as f:
-            return self._json({"ok": False, "fehler": str(f)})
+            return self._json({"ok": False, "fehler": str(f), "namen": namen})
         except Exception as f:
             sys.stderr.write("blatt veroeffentlichen: %r\n" % (f,))
             return self._json({"ok": False, "fehler": "Nicht geschrieben (%s)." % type(f).__name__})
         PR.ereignis("schreiben", ziel="veroeffentlicht", grund="blatt")
-        return self._json({"ok": True, "namen": namen, "name": namen[0],
-                           "warnung": "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."})
+        warnung = "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."
+        if pdf_fehler:
+            warnung = "Kein PDF (%s) - die HTML-Dateien lassen sich mit Strg+P drucken. " % pdf_fehler[0] + warnung
+        return self._json({"ok": True, "namen": namen, "name": namen[0], "warnung": warnung})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 
@@ -2031,6 +2280,66 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self._json({"fehler": "Dieser Ordner wird nicht gezeigt (%s)." % e})
         except (OSError, ValueError):
             self._json({"fehler": "Dieser Ordner ist nicht lesbar."})
+
+    def _projekt_fuer_ansicht(self):
+        """Der Projektordner, wenn dieser Reiter offen ist (409 sonst)."""
+        if self._vortrag() or OFFEN:
+            offener(self._vortrag())
+        if not PROJEKT:
+            raise Gewechselt("Kein Projekt offen.")
+        return PROJEKT["ordner"]
+
+    def _datei(self):
+        """Eine Datei des Projekts fuer den Betrachter (lesen.ansehen):
+        Text, Markdown, eine HTML-Datei von Slidewright als JSON; mit roh=1
+        Bild oder PDF als Bytes. Kein Lesen des Modells - es zaehlt nicht
+        und steht in keiner Leseliste; dieselbe Pfadpruefung."""
+        try:
+            projekt = self._projekt_fuer_ansicht()
+            frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            rel = (frage.get("rel") or [""])[0]
+            if (frage.get("roh") or [""])[0] != "1":
+                return self._json(LS.ansehen(projekt, rel))
+            roh, art = LS.ansehen_roh(projekt, rel)
+            self.send_response(200)
+            self.send_header("Content-Type", art)
+            self.send_header("Content-Length", str(len(roh)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            # Wird die Adresse je selbst geoeffnet: kein Skript (ein SVG kann
+            # welche enthalten), keine Herkunft, nichts nachladen
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+            self.end_headers()
+            self.wfile.write(roh)
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+        except LS.Abgelehnt as e:
+            self._json({"fehler": "Diese Datei wird nicht angezeigt (%s)." % e})
+        except (OSError, ValueError):
+            self._json({"fehler": "Diese Datei ist nicht lesbar."})
+
+    def _extern(self):
+        """{rel} - die Datei mit dem Programm oeffnen, das Windows ihr
+        zuordnet. Nur Dokument- und Medienarten (lesen.EXTERN_ENDUNGEN):
+        Eine .js oder .bat liefe sonst als Programm."""
+        try:
+            projekt = self._projekt_fuer_ansicht()
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 4000)).decode("utf-8") or "{}")
+            echt = LS.extern_pruefen(projekt, str((daten or {}).get("rel") or ""))
+            if not PRUEFMODUS:
+                if os.name == "nt":
+                    os.startfile(echt)                          # noqa: S606 - nur erlaubte Endungen im Projekt
+                else:
+                    subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", echt],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return self._json({"ok": True})
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+        except LS.Abgelehnt as e:
+            self._json({"ok": False, "fehler": "Nicht geöffnet (%s)." % e})
+        except (OSError, ValueError, AttributeError):
+            self._json({"ok": False, "fehler": "Nicht geöffnet."})
 
     QUELLEN_MAX = 30
 
@@ -2720,6 +3029,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._kern_aktualisieren()
         if pfad == "/api/quellen":
             return self._quellen_schreiben()
+        if pfad == "/api/extern":
+            return self._extern()
         if pfad == "/api/css":
             return self._css_anhaengen()
         if pfad == "/api/fenster":

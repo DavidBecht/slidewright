@@ -104,7 +104,8 @@ AUSPROBIEREN = {
                     "ragt Inhalt in Titel oder Fusszeile, wirft sie einen Fehler; mit weitere auch andere "
                     "Folien, die du aenderst (je ein Bild). Mit blatt (bei einem Arbeitsblatt): alle "
                     "A4-Seiten der Loesungsfassung als ein Bild, dazu Seitenzahl, leere Flaeche je Seite, "
-                    "Ueberlauf und was nicht passt. Geschrieben wird nichts. Wie oft, begrenzt die "
+                    "Ueberlauf und was nicht passt; danach mit aenderung nur, was sich aendert (spart "
+                    "Zeit). Geschrieben wird nichts. Wie oft, begrenzt die "
                     "Werkstatt - sie sagt es, wenn es reicht. Nutze es, bevor du antwortest, und bessere "
                     "nach, was Bild und Befund zeigen.",
     "parameter": {"type": "object",
@@ -115,6 +116,15 @@ AUSPROBIEREN = {
                                  "blatt": {"type": "string",
                                            "description": "Das ganze Arbeitsblatt als JSON-Text, genau so, "
                                                           "wie es im Feld blatt der Antwort stuende"},
+                                 "aenderung": {"type": "string",
+                                               "description": "Nur beim Arbeitsblatt, ab dem zweiten Mal statt "
+                                                              "blatt: JSON-Text mit dem, was sich gegenueber dem "
+                                                              "zuletzt ausprobierten Blatt aendert - "
+                                                              "{\"aufgaben\": {\"2\": {ganze Aufgabe 2}, "
+                                                              "\"5\": null}, \"mitnehmen\": [...]}. Eine Nummer "
+                                                              "ersetzt die Aufgabe, eine mehr haengt an, null "
+                                                              "nimmt sie heraus; jedes andere Feld ersetzt das "
+                                                              "Feld oben."},
                                  "css": {"type": "string",
                                          "description": "Neue Klassen fuer eigen.css, wie im Feld css der "
                                                         "Antwort - leer, wenn keine"},
@@ -519,3 +529,138 @@ def quelle_pruefen(projekt, rel):
     if not rel or not os.path.isfile(echt):
         raise Abgelehnt("keine Datei")
     return rel
+
+
+# ------------------------------------------------------------ Ansehen
+
+# Eine Datei im Projekt ansehen (Nutzer, 30. November 2026: „es nervt, dass
+# man die nicht anklicken und oeffnen kann“). Ansehen ist kein Lesen des
+# Modells: Es zaehlt nicht, steht in keiner Leseliste und geht nirgends hin.
+# Aber dieselbe Pfadpruefung - was das Modell nie liest (.env, *.pem, nur in
+# OneDrive, Hardlinks), oeffnet auch der Betrachter nicht.
+
+ANSICHT_MARKDOWN = {".md", ".markdown"}
+ANSICHT_TEXT = {
+    ".txt", ".csv", ".tsv", ".log", ".json", ".js", ".mjs", ".ts", ".css", ".cs", ".py", ".java",
+    ".c", ".h", ".cpp", ".hpp", ".rs", ".go", ".rb", ".php", ".sql", ".xml", ".yml", ".yaml",
+    ".toml", ".ini", ".sh", ".ps1", ".bat", ".cmd", ".puml", ".plantuml", ".tex", ".asm", ".s",
+    ".inc", ".kt", ".swift", ".vb", ".lua", ".r", ".ipynb", ".gitignore", ".cfg", ".conf",
+}
+ANSICHT_BILD = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+                ".webp": "image/webp", ".svg": "image/svg+xml"}
+ANSICHT_HTML = {".html", ".htm"}
+# Woran eine Datei von Slidewright erkennbar ist (einzeldatei.MARKE, auch
+# Arbeitsblatt und Loesung). Nur sie laufen im Reiter - abgeschottet; eine
+# fremde Webseite oeffnet nur „Extern oeffnen“ (Nutzer, 30. November 2026).
+# Die Marke ist keine Sicherheitsgrenze, sie waehlt nur die Darstellung:
+# Auch eine Datei, die sie faelscht, laeuft ohne Herkunft und ohne Netz.
+HTML_MARKE = b"<!-- Slidewright: ein Vortrag als eine Datei."
+
+# „Extern oeffnen“ startet das Programm, das Windows der Endung zuordnet.
+# Darum nur eine feste Liste von Dokument- und Medienarten: .js, .py, .bat,
+# .ps1, .lnk, .exe, .hta, .vbs … liefen sonst als Programm (WSH, Python).
+# PDF nicht (Nutzer: PDF wird in Slidewright angezeigt).
+EXTERN_ENDUNGEN = {
+    ".docx", ".doc", ".dotx", ".pptx", ".ppt", ".potx", ".xlsx", ".xls", ".odt", ".odp", ".ods",
+    ".rtf", ".html", ".htm", ".txt", ".md", ".markdown", ".csv", ".png", ".jpg", ".jpeg", ".gif",
+    ".webp", ".svg", ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".zip",
+}
+
+TEXT_ANSICHT_MAX = 2 * 1024 * 1024
+ROH_ANSICHT_MAX = 50 * 1024 * 1024
+
+
+def _ansehen_pfad(projekt, rel, grenze):
+    """(echt, rel, endung) einer Datei, die angesehen werden darf - oder Abgelehnt."""
+    leser = Leser(projekt)
+    echt, rel = leser._pfad(rel)
+    if not rel or not os.path.isfile(echt):
+        raise Abgelehnt("keine Datei")
+    if _nur_online(echt):
+        raise Abgelehnt("liegt nur online (OneDrive) - zuerst herunterladen")
+    if Leser._hartverknuepft(echt):
+        raise Abgelehnt("hat mehrere Namen (Hardlink)")
+    try:
+        if os.path.getsize(echt) > grenze:
+            raise Abgelehnt("zu gross zum Ansehen")
+    except OSError:
+        raise Abgelehnt("nicht lesbar")
+    return echt, rel, os.path.splitext(rel)[1].lower()
+
+
+def _roh(echt, grenze):
+    try:
+        with open(echt, "rb") as f:
+            roh = f.read(grenze + 1)
+    except OSError:
+        raise Abgelehnt("nicht lesbar")
+    if len(roh) > grenze:
+        raise Abgelehnt("zu gross zum Ansehen")
+    return roh
+
+
+def ansehen(projekt, rel):
+    """Was der Betrachter zu einer Datei zeigt: {art, rel, name, bytes,
+    extern, text?, hinweis?}. art: markdown, text, bild, pdf, html (von
+    Slidewright, laeuft abgeschottet), fremd (nur extern oeffnen).
+    Bild und PDF kommen ueber ansehen_roh."""
+    echt, rel, endung = _ansehen_pfad(projekt, rel, ROH_ANSICHT_MAX)
+    aus = {"rel": rel, "name": os.path.basename(rel), "bytes": os.path.getsize(echt),
+           "extern": endung in EXTERN_ENDUNGEN}
+    if endung in ANSICHT_BILD:
+        aus["art"] = "bild"
+    elif endung == ".pdf":
+        aus["art"] = "pdf"
+    elif endung in ANSICHT_HTML:
+        roh = _roh(echt, ROH_ANSICHT_MAX)
+        if HTML_MARKE in roh[:600]:
+            aus["art"] = "html"
+            aus["text"] = roh.decode("utf-8", "replace")
+        else:
+            aus["art"] = "fremd"
+    elif endung in ANSICHT_MARKDOWN or endung in ANSICHT_TEXT:
+        if aus["bytes"] > TEXT_ANSICHT_MAX:
+            raise Abgelehnt("zu gross zum Ansehen")
+        text, hinweis = _dekodieren(_roh(echt, TEXT_ANSICHT_MAX))
+        if text is None:
+            aus["art"] = "fremd"
+        else:
+            aus["art"] = "markdown" if endung in ANSICHT_MARKDOWN else "text"
+            aus["text"] = text
+            if hinweis:
+                aus["hinweis"] = hinweis
+    else:
+        aus["art"] = "fremd"
+    return aus
+
+
+def ansehen_roh(projekt, rel):
+    """(bytes, Inhaltsart) fuer ein Bild oder PDF - sonst Abgelehnt."""
+    echt, rel, endung = _ansehen_pfad(projekt, rel, ROH_ANSICHT_MAX)
+    if endung == ".pdf":
+        art = "application/pdf"
+    elif endung in ANSICHT_BILD:
+        art = ANSICHT_BILD[endung]
+    else:
+        raise Abgelehnt("weder Bild noch PDF")
+    roh = _roh(echt, ROH_ANSICHT_MAX)
+    if art == "application/pdf" and not roh.startswith(b"%PDF-"):
+        raise Abgelehnt("kein PDF")
+    return roh, art
+
+
+def extern_pruefen(projekt, rel):
+    """Der Pfad, den „Extern oeffnen“ dem Betriebssystem gibt - nur eine
+    Datei mit erlaubter Endung, dieselbe Pruefung wie beim Ansehen."""
+    echt, rel, endung = _ansehen_pfad(projekt, rel, 1 << 40)
+    # Gestartet wird der aufgeloeste Pfad - also muss er genau der genannte
+    # sein: Ein 8.3-Kurzname (MAKRO~1.DOC -> makro.docm) oder ein Verweis
+    # (notizen.txt -> start.js) haetten sonst eine andere Endung gestartet,
+    # als geprueft wurde (sicherheits-pruefer 0.10.0, M1)
+    erwartet = os.path.join(os.path.realpath(projekt), *rel.split("/"))
+    if os.path.normcase(echt) != os.path.normcase(erwartet):
+        raise Abgelehnt("Kurzname oder Verweis - nicht extern geoeffnet")
+    endung = os.path.splitext(echt)[1].lower()
+    if endung not in EXTERN_ENDUNGEN:
+        raise Abgelehnt("diese Art wird nicht extern geoeffnet")
+    return echt

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>PDF</title>
+<!-- Der PDF-Betrachter der Werkstatt (Nutzer, 30. November 2026: PDF in
+     Slidewright, mit pdf.js). Gerahmt mit sandbox="allow-scripts" ohne
+     allow-same-origin: Diese Seite hat keine Herkunft, sieht weder Token
+     noch Werkstatt und darf ins Netz nichts (CSP vom Dienst). Die Bytes
+     des PDF kommen per postMessage von der Werkstatt; pdf.js selbst wird
+     vom Hauptport geladen (dafuer liefert der Dienst die zwei .mjs mit
+     Access-Control-Allow-Origin aus - oeffentlicher Code, kein Inhalt). -->
+<style>
+  html, body { margin: 0; background: #272c3d; color: #cbd5e1; font: 12px system-ui, "Segoe UI", sans-serif; }
+  #leiste { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; align-items: center;
+            padding: 6px 10px; background: #1f2330; border-bottom: 1px solid #2d3345; }
+  #leiste button { font: inherit; color: #f1f5f9; background: #272c3d; border: 1px solid #3e475e;
+                   border-radius: 4px; padding: 2px 9px; cursor: pointer; }
+  #leiste button:hover { border-color: #ea7a49; }
+  #stand { margin-left: auto; font-family: "Cascadia Mono", ui-monospace, monospace; color: #38bdf8; }
+  #seiten { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 10px 30px; }
+  .seite { background: #fff; box-shadow: 0 0 0 1px #3e475e; }
+  .seite canvas { display: block; }
+  #meldung { padding: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="leiste">
+  <button id="kleiner" title="Kleiner">−</button>
+  <button id="groesser" title="Größer">+</button>
+  <button id="breite" title="Auf die Breite einpassen">Breite</button>
+  <span id="stand"></span>
+</div>
+<div id="seiten"><p id="meldung">PDF wird geladen …</p></div>
+<script>
+  // Scheitert pdf.js schon beim Laden, sagt das sonst niemand
+  function pdfFehler(text) {
+    var m = document.getElementById('meldung');
+    if (m) m.textContent = 'PDF-Betrachter: ' + text;
+    parent.postMessage({ sw: 'pdf', art: 'fehler', text: String(text) }, '*');
+  }
+  window.addEventListener('error', function (e) {
+    pdfFehler(e.message || ('nicht geladen: ' + ((e.target && e.target.src) || '?')));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    pdfFehler(e.reason && e.reason.message || e.reason);
+  });
+</script>
+<script type="module">
+  import * as pdfjs from '../fremd/pdfjs/pdf.min.mjs';
+
+  var dok = null;
+  var zoom = 0;                 // 0 = auf die Breite
+  var zeichnen = 0;             // Zaehler gegen ueberholte Laeufe
+  var seiten = document.getElementById('seiten');
+
+  // Der Worker: Diese Seite hat keine Herkunft, ein Worker vom Hauptport
+  // waere fuer sie fremd, und einer aus einem Blob laedt das Modul nicht
+  // (gemessen). pdf.js weicht dann selbst auf den Worker im Hauptfaden aus
+  // (import() des Moduls) - fuer Arbeitsblaetter und Skripten schnell genug.
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../fremd/pdfjs/pdf.worker.min.mjs', location.href).href;
+
+  function melden(text) {
+    seiten.innerHTML = '';
+    var p = document.createElement('p');
+    p.id = 'meldung';
+    p.textContent = text;
+    seiten.appendChild(p);
+  }
+
+  function hinaus(d) { parent.postMessage(Object.assign({ sw: 'pdf' }, d), '*'); }
+
+  async function alleZeichnen() {
+    if (!dok) return;
+    var lauf = ++zeichnen;
+    var breite = Math.max(200, document.documentElement.clientWidth - 40);
+    seiten.innerHTML = '';
+    for (var n = 1; n <= dok.numPages; n++) {
+      var seite = await dok.getPage(n);
+      if (lauf !== zeichnen) return;
+      var grund = seite.getViewport({ scale: 1 });
+      var massstab = zoom || (breite / grund.width);
+      var dpr = window.devicePixelRatio || 1;
+      var vp = seite.getViewport({ scale: massstab * dpr });
+      var huelle = document.createElement('div');
+      huelle.className = 'seite';
+      huelle.dataset.seite = n;
+      var c = document.createElement('canvas');
+      c.width = Math.floor(vp.width);
+      c.height = Math.floor(vp.height);
+      c.style.width = Math.floor(vp.width / dpr) + 'px';
+      c.style.height = Math.floor(vp.height / dpr) + 'px';
+      huelle.appendChild(c);
+      seiten.appendChild(huelle);
+      await seite.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (lauf !== zeichnen) return;
+    }
+    document.getElementById('stand').textContent = dok.numPages + (dok.numPages === 1 ? ' Seite' : ' Seiten') +
+      ' · ' + (zoom ? Math.round(zoom * 100) + ' %' : 'Breite');
+    hinaus({ art: 'gezeichnet', seiten: dok.numPages });
+  }
+
+  document.getElementById('kleiner').onclick = function () {
+    zoom = Math.max(0.25, (zoom || aktuellerMassstab()) / 1.25); alleZeichnen();
+  };
+  document.getElementById('groesser').onclick = function () {
+    zoom = Math.min(5, (zoom || aktuellerMassstab()) * 1.25); alleZeichnen();
+  };
+  document.getElementById('breite').onclick = function () { zoom = 0; alleZeichnen(); };
+  function aktuellerMassstab() {
+    var c = seiten.querySelector('canvas');
+    return c ? parseFloat(c.style.width) / 595 : 1;
+  }
+  var uhr = null;
+  window.addEventListener('resize', function () {
+    if (zoom) return;
+    clearTimeout(uhr);
+    uhr = setTimeout(alleZeichnen, 150);
+  });
+
+  window.addEventListener('message', async function (e) {
+    // Nur vom Rahmen darueber - der ist die Werkstatt
+    if (e.source !== parent) return;
+    var d = e.data;
+    if (!d || d.sw !== 'pdf-daten' || !(d.daten instanceof ArrayBuffer)) return;
+    try {
+      dok = await pdfjs.getDocument({ data: new Uint8Array(d.daten), isEvalSupported: false,
+                                      enableScripting: false }).promise;
+      zoom = 0;
+      await alleZeichnen();
+    } catch (f) {
+      melden('Dieses PDF lässt sich nicht anzeigen: ' + (f && f.message || f));
+      hinaus({ art: 'fehler', text: String(f && f.message || f) });
+    }
+  });
+  hinaus({ art: 'bereit' });
+</script>
+</body>
+</html>

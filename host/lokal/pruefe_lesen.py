@@ -435,6 +435,64 @@ def main():
         pruefe("ausfuehren: Unsinn als Eingabe", le.ausfuehren("liste", "x").startswith("skript/") or
                "folien.js" in le.ausfuehren("liste", "x"))
         pruefe("die Werkzeugbeschreibung nennt genau drei", [w["name"] for w in L.WERKZEUGE] == ["liste", "lesen", "suchen"])
+        print("== Ansehen (Dateibetrachter) und Extern oeffnen")
+
+        def abgelehnt(fn, *a):
+            try:
+                fn(*a)
+                return False
+            except L.Abgelehnt:
+                return True
+        schreiben(os.path.join(projekt, "doku", "seite.md"), "# Titel\n<script>x</script>\n")
+        schreiben(os.path.join(projekt, "doku", "export.html"), "<!doctype html>\n" + L.HTML_MARKE.decode() + " -->\n<p>x</p>")
+        schreiben(os.path.join(projekt, "doku", "fremd.html"), "<h1>fremd</h1>")
+        schreiben(os.path.join(projekt, "doku", "spaet.html"), " " * 700 + L.HTML_MARKE.decode())
+        schreiben(os.path.join(projekt, "doku", "a.pdf"), b"%PDF-1.4\n%%EOF", "wb")
+        schreiben(os.path.join(projekt, "doku", "falsch.pdf"), b"<html>", "wb")
+        schreiben(os.path.join(projekt, "doku", "bild.png"), b"\x89PNG\r\n", "wb")
+        schreiben(os.path.join(projekt, "doku", "binaer.txt"), b"\x00\x01\x02", "wb")
+        schreiben(os.path.join(projekt, "doku", "start.bat"), "calc\n")
+        schreiben(os.path.join(projekt, "doku", "werk.js"), "WScript.Echo(1)\n")
+        schreiben(os.path.join(projekt, "doku", "brief.docx"), b"PK", "wb")
+        d = L.ansehen(projekt, "doku/seite.md")
+        pruefe("ansehen: Markdown mit Text, extern erlaubt", d["art"] == "markdown" and "<script>" in d["text"] and d["extern"], d)
+        pruefe("ansehen: HTML mit Marke von Slidewright", L.ansehen(projekt, "doku/export.html")["art"] == "html")
+        pruefe("ansehen: fremde Webseite ist fremd, ohne Text",
+               L.ansehen(projekt, "doku/fremd.html")["art"] == "fremd" and "text" not in L.ansehen(projekt, "doku/fremd.html"))
+        pruefe("ansehen: Marke erst nach 600 Bytes zaehlt nicht", L.ansehen(projekt, "doku/spaet.html")["art"] == "fremd")
+        pruefe("ansehen: Binaeres mit .txt ist fremd", L.ansehen(projekt, "doku/binaer.txt")["art"] == "fremd")
+        pruefe("ansehen: .bat ist Text (ansehen ja), extern nein",
+               L.ansehen(projekt, "doku/start.bat")["art"] == "text" and not L.ansehen(projekt, "doku/start.bat")["extern"])
+        pruefe("ansehen: PDF nicht extern", L.ansehen(projekt, "doku/a.pdf")["extern"] is False)
+        roh, art = L.ansehen_roh(projekt, "doku/a.pdf")
+        pruefe("ansehen_roh: PDF", art == "application/pdf" and roh.startswith(b"%PDF-"))
+        pruefe("ansehen_roh: ein PDF ohne %PDF- wird abgelehnt", abgelehnt(L.ansehen_roh, projekt, "doku/falsch.pdf"))
+        pruefe("ansehen_roh: Bild", L.ansehen_roh(projekt, "doku/bild.png")[1] == "image/png")
+        pruefe("ansehen_roh: Markdown nicht roh", abgelehnt(L.ansehen_roh, projekt, "doku/seite.md"))
+        for rel in ("tief/a/b/.env", "geheim.schluessel", "id_rsa", "../draussen/x.txt", "doku", "gibtsnicht.md",
+                    "C:/Windows/win.ini", "doku/seite.md:strom", "NUL"):
+            pruefe("ansehen abgelehnt: " + rel, abgelehnt(L.ansehen, projekt, rel))
+        pruefe("extern: .docx erlaubt", L.extern_pruefen(projekt, "doku/brief.docx").endswith("brief.docx"))
+        pruefe("extern: fremde Webseite erlaubt (Browser)", L.extern_pruefen(projekt, "doku/fremd.html").endswith("fremd.html"))
+        for rel in ("doku/start.bat", "doku/werk.js", "doku/a.pdf", "id_rsa", "../draussen/x.txt"):
+            pruefe("extern abgelehnt: " + rel, abgelehnt(L.extern_pruefen, projekt, rel))
+        # Kurzname: MAKRO~1.DOC zeigt auf makro.docm (sicherheits-pruefer 0.10.0, M1)
+        schreiben(os.path.join(projekt, "doku", "makrodatei.docm"), b"PK", "wb")
+        kurz = kurzname(os.path.join(projekt, "doku", "makrodatei.docm"))
+        if kurz:
+            k = os.path.basename(kurz)
+            pruefe("extern: ein 8.3-Kurzname wird abgelehnt (%s)" % k,
+                   abgelehnt(L.extern_pruefen, projekt, "doku/" + k))
+        else:
+            print("     (keine 8.3-Namen auf diesem Laufwerk - Kurzname nicht geprueft)")
+        if junction(os.path.join(projekt, "verweis"), os.path.join(projekt, "doku")):
+            pruefe("extern: ueber eine Junction im Projekt abgelehnt",
+                   abgelehnt(L.extern_pruefen, projekt, "verweis/brief.docx"))
+            os.rmdir(os.path.join(projekt, "verweis")) if os.name == "nt" else os.unlink(os.path.join(projekt, "verweis"))
+        pruefe("extern: keine Endung, die ein Programm startet",
+               not (L.EXTERN_ENDUNGEN & {".exe", ".bat", ".cmd", ".js", ".vbs", ".ps1", ".py", ".lnk", ".hta", ".msi",
+                                          ".scr", ".jar", ".wsf", ".com", ".pif", ".reg", ".url", ".pdf"}))
+
         alle = "\n".join(str(e) for e in ereignisse)
         pruefe("im Protokoll steht nie ein Geheimnis",
                all(g not in alle for g in ("GEHEIM-ENV", "GEHEIM-SCHLUESSEL", "GEHEIM-DRAUSSEN", "GEHEIM-PROFIL")))

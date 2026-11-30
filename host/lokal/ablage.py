@@ -355,6 +355,35 @@ def veroeffentlicht_name(ablage, zusatz=""):
     return name
 
 
+# Das Arbeitsblatt auch als PDF (Nutzer, 30. November 2026). Ein PDF hat
+# keinen Kommentar im Kopf, der sich ohne Umbau einfuegen liesse; die Marke
+# steht deshalb als PDF-Kommentar hinter %%EOF - Leser suchen das Ende in
+# den letzten 1024 Bytes und ueberlesen eine Kommentarzeile. Ueberschrieben
+# wird nur ein PDF, das so endet.
+PDF_MARKE = b"\n% Slidewright: veroeffentlichtes Arbeitsblatt\n"
+PDF_MAX = 60_000_000
+
+
+def veroeffentlichen_pdf(ablage, roh, zusatz):
+    """Schreibt <Ordner><zusatz>.pdf neben die index.html (zusatz
+    "-arbeitsblatt" oder "-loesung"). roh: das PDF aus dem Probelauf, mit
+    PDF_MARKE am Ende. Eine fremde Datei gleichen Namens bleibt."""
+    ablage = _ablage_pruefen(ablage)
+    if zusatz not in ("-arbeitsblatt", "-loesung"):
+        raise AblageFehler("Diesen Namen vergibt die Werkstatt nicht.")
+    if not isinstance(roh, bytes) or not roh.startswith(b"%PDF-") or not roh.endswith(PDF_MARKE):
+        raise AblageFehler("Das ist kein PDF von Slidewright.")
+    if len(roh) > PDF_MAX:
+        raise AblageFehler("Das PDF ist zu gross.")
+    name = veroeffentlicht_name(ablage, zusatz)[:-len(".html")] + ".pdf"
+    alt = _roh_lesen(ablage, name, PDF_MAX)
+    if alt is not None and not alt.endswith(PDF_MARKE):
+        raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt. "
+                           "Umbenennen, dann noch einmal veroeffentlichen." % name)
+    _ersetzen(os.path.join(ablage, name), roh)
+    return name
+
+
 def veroeffentlichen(ablage, text, zusatz=""):
     """Schreibt die eine Datei (einzeldatei.bauen) neben die index.html des
     Vortrags (Nutzer, 29. November 2026). Kein Schnappschuss: Sie ist

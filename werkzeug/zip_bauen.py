@@ -50,7 +50,8 @@ PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 sa
 DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
 
 # Was aus dem Repository mitgeht - und was nie
-MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "kern/", "vorlage/",
+MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "werkstatt/fremd/",
+       "kern/", "vorlage/",
        "galerie/", "docs/vortrag-bauen.md", "LICENSE", "README.md")
 NIE = re.compile(r"(^|/)(pruefe_[^/]*|\.[^/]*|werkstatt\.json|__pycache__)(/|$)")
 
@@ -128,9 +129,15 @@ def eingecheckt():
     return aus
 
 
-def lizenzen(python_zip, raeder):
-    """DRITTE-LIZENZEN.txt: Python (PSF) und jedes Paket mit seinem Lizenztext."""
+def lizenzen(python_zip, raeder, programm=None):
+    """DRITTE-LIZENZEN.txt: Python (PSF), jedes Paket und jede fremde
+    Bibliothek unter werkstatt/fremd/ (pdf.js, Apache-2.0) mit Lizenztext."""
     teile = ["Slidewright steht unter MIT (siehe LICENSE). Mitgeliefert werden:\n"]
+    for pfad in sorted(programm or {}):
+        m = re.match(r"^werkstatt/fremd/([^/]+)/LICENSE$", pfad)
+        if m:
+            teile.append("=" * 72 + "\n" + m.group(1) + " (werkstatt/fremd/" + m.group(1) + "/)\n" + "=" * 72 + "\n"
+                         + programm[pfad].decode("utf-8", "replace"))
     with zipfile.ZipFile(python_zip) as z:
         name = next((n for n in z.namelist() if n.upper() == "LICENSE.TXT"), None)
         if name:
@@ -169,7 +176,8 @@ def bauen():
     import werkstatt as W                                      # nur fuer VERSION
     version = W.VERSION
     dateien = {}                                               # pfad im Zip -> bytes
-    for pfad, inhalt in eingecheckt().items():
+    programm = eingecheckt()
+    for pfad, inhalt in programm.items():
         dateien["Slidewright/" + pfad] = inhalt
 
     # Python embeddable, plus site-packages
@@ -211,7 +219,7 @@ def bauen():
         "@echo off\r\n"
         "rem Slidewright starten - ohne installiertes Python, aus diesem Ordner.\r\n"
         "start \"\" \"%~dp0python\\pythonw.exe\" -B \"%~dp0host\\lokal\\werkstatt.py\" %*\r\n").encode("ascii")
-    dateien["Slidewright/DRITTE-LIZENZEN.txt"] = lizenzen(python_zip, raeder).encode("utf-8")
+    dateien["Slidewright/DRITTE-LIZENZEN.txt"] = lizenzen(python_zip, raeder, programm).encode("utf-8")
     dateien["Slidewright/gebuendelt.json"] = json.dumps(
         {"slidewright": version, "python": py["version"],
          "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=WURZEL,
