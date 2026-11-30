@@ -2,7 +2,7 @@
 
     python werkstatt/test/messlauf_blatt.py --wirklich
         --vortrag <Vortragsordner> --material <Datei> [--material-ziel skriptum/k.md]
-        [--wunsch "..."] [--ziel <Ordner fuer Bilder und PDF>]
+        [--wunsch "..."] [--ziel <Ordner fuer Bilder und PDF>] [--nur-slidewright]
 
 Anlass (Nutzer, 29. November 2026): „die Arbeitsblaetter von Slidewright
 sind um einiges schlechter als die von Claude Code“. Das hier misst es:
@@ -188,8 +188,11 @@ def main():
     print("[blatt] A: Slidewright …")
     a = lauf_slidewright(a_proj, wunsch, os.path.join(tmp, "profil"))
     print(json.dumps(a, ensure_ascii=False, indent=1)[:5000])
-    print("[blatt] B: Claude Code …")
-    b = lauf_claude(b_proj, os.path.relpath(b_vortrag, b_proj).replace("\\", "/"), wunsch)
+    if "--nur-slidewright" in sys.argv:
+        b = {"uebersprungen": True}
+    else:
+        print("[blatt] B: Claude Code …")
+        b = lauf_claude(b_proj, os.path.relpath(b_vortrag, b_proj).replace("\\", "/"), wunsch)
     print(json.dumps(b, ensure_ascii=False, indent=1)[:4000])
 
     messung = {}

@@ -595,7 +595,7 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `ERLAUBT`: `ablage.veroeffentlichen` (`<Ordner>.html`,
   `<Ordner>-arbeitsblatt.html`, `<Ordner>-loesung.html`, nur über eine
   eigene Datei mit Marke) und `ablage.blatt_anlegen` (`blatt.html`, nur
-  wenn sie fehlt). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  wenn sie fehlt oder byte-genau eine frühere Vorlage ist). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
   daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
@@ -1721,8 +1721,11 @@ Vortrag, aus dem Vortrag erzeugt.
   `blatt.html` lädt `helfer.js` und `bauteile.js`; eine unveränderte alte
   (sha256 in `ablage.BLATT_SEITE_ALT`) wird ersetzt, eine eigene bleibt.
   Ist `kern/` veraltet, wird ein Blatt nicht übernommen. Der Export behält
-  die Bauteile, die `blatt.js` nennt. Messlauf gegen Claude Code:
-  `werkstatt/test/messlauf_blatt.py`.
+  die Bauteile, die `blatt.js` nennt; die Schülerfassung lässt die
+  `belege` einer Abbildung weg (sicherheits-pruefer 0.9.0, M1). **Bewusst
+  offen:** `zeigen` blendet nur aus — die Schülerdatei enthält Bauteil und
+  Optionen, wer sie in der Konsole bedient, sieht den Endstand. Messlauf
+  gegen Claude Code: `werkstatt/test/messlauf_blatt.py`.
 - **Noch nicht:** ein Blatt allein aus
   Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
   Vortrag, PDF über `pdf_erzeugen.py` (bis dahin Strg+P).
