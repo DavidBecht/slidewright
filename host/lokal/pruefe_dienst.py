@@ -211,7 +211,8 @@ def main():
                 csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
             pruefe("%s: eingebettet nur von der Werkstatt, keine Verbindung, nichts aus dem Netz" % seite,
                    ("frame-ancestors 'self'" in csp, "connect-src 'none'" in csp, "default-src 'none'" in csp,
-                    "https:" in csp, "frame-ancestors 'none'" in csp), (True, True, True, False, False))
+                    "https:" in csp, "frame-ancestors 'none'" in csp, "sandbox allow-scripts" in csp),
+                   (True, True, True, False, False, True))
         with urllib.request.urlopen(d.basis + "/werkstatt/fremd/pdfjs/pdf.min.mjs", timeout=10) as a:
             pruefe("pdf.js: als Modul fuer die Seite ohne Herkunft (CORS *, JavaScript)",
                    (a.headers.get("Access-Control-Allow-Origin"), "javascript" in (a.headers.get("Content-Type") or "")),

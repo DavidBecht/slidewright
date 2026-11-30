@@ -3935,12 +3935,32 @@
         img.alt = d.name;
         img.onload = function () {
           E('da-stand').textContent = groesse(d.bytes) + ' · ' + img.naturalWidth + ' × ' + img.naturalHeight;
+          // Freigeben: sonst bleibt die Adresse in der Herkunft der Werkstatt
+          // offen („Bild in neuem Tab“ liefe dort als Dokument) und haelt den
+          // Speicher (sicherheits-pruefer 0.10.0, N1)
+          URL.revokeObjectURL(url);
         };
+        img.onerror = function () { URL.revokeObjectURL(url); };
         img.src = url;          // ein SVG als <img> fuehrt keine Skripte aus
       }).catch(function (e) { dateiMeldung('Das Bild lässt sich nicht laden: ' + e.message); });
     } else if (d.art === 'pdf' || d.art === 'html') {
       var rahmen = dateiRahmen('allow-scripts');
       rahmen.dataset.art = d.art;
+      if (d.art === 'html') {
+        // Gemessen: ein load fuer htmlansicht.html, einer fuer document.close
+        // nach dem Einsetzen. Jeder weitere heisst, die Seite hat sich
+        // weggeleitet (location, meta refresh) - der Rahmen geht weg, damit
+        // keine fremde Seite im Fenster der Werkstatt steht (sicherheits-
+        // pruefer 0.10.0, M2). Den ersten Aufruf haelt ein Rahmen nicht auf.
+        var nachher = 0;
+        rahmen.addEventListener('load', function () {
+          if (rahmen.dataset.gesendet !== '1') return;
+          if (++nachher > 1) {
+            dateiMeldung('Diese Datei wollte eine andere Seite öffnen — die Anzeige ist angehalten.',
+                         'Eine veröffentlichte Datei von Slidewright tut das nicht. Mit „Extern öffnen“ geht sie im Browser auf.');
+          }
+        });
+      }
       rahmen.src = d.art === 'pdf' ? 'pdfansicht.html' : 'htmlansicht.html';
     } else if (/\.html?$/i.test(d.rel)) {
       dateiMeldung('Diese Webseite stammt nicht von Slidewright und wird hier nicht angezeigt.',
@@ -3989,6 +4009,11 @@
       return;
     }
     if (d.art !== 'bereit') return;
+    // Nur der Betrachter selbst (ohne Herkunft), und nur einmal je Rahmen -
+    // eine weggeleitete Seite bekommt nichts, eine Schleife aus „bereit“
+    // klont nicht immer wieder 50 MB (sicherheits-pruefer 0.10.0, N2)
+    if (e.origin !== 'null' || f.dataset.gesendet === '1') return;
+    f.dataset.gesendet = '1';
     if (f.dataset.art === 'html' && d.sw === 'html' && s.d.art === 'html') {
       f.contentWindow.postMessage({ sw: 'html-daten', text: s.d.text }, '*');
     } else if (f.dataset.art === 'pdf' && d.sw === 'pdf' && s.d.art === 'pdf') {
@@ -4033,6 +4058,10 @@
           if (k.nodeType === 1) { gehen(k); return; }
           if (k.nodeType !== 3) return;
           var t = k.nodeValue;
+          // Der Ausdruck ist bei langen Ketten aus a/ quadratisch und laeuft im
+          // Hauptfaden aller Reiter - eine Quelle ist kurz (sicherheits-pruefer
+          // 0.10.0, M3)
+          if (t.length > 2000) return;
           var m, letzt = 0, frag = doc.createDocumentFragment(), treffer = false;
           QUELLE_PFAD.lastIndex = 0;
           while ((m = QUELLE_PFAD.exec(t))) {

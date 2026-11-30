@@ -38,7 +38,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -249,12 +249,14 @@ ANSICHT_CSP = {
     # pdf.js vom Hauptport, sein Worker als Blob dieser Seite, die Bytes per
     # postMessage - keine Verbindung, kein Bild von draussen
     "/werkstatt/ui/pdfansicht.html": (
+        "sandbox allow-scripts; "
         "default-src 'none'; script-src http://127.0.0.1:%(port)d 'unsafe-inline' blob:; "
         "worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:; "
         "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
     # Eine veroeffentlichte Datei von Slidewright: alles steht darin (Regel
     # 2), also darf sie nichts nachladen
     "/werkstatt/ui/htmlansicht.html": (
+        "sandbox allow-scripts; "
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
         "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; "
         "form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
@@ -790,6 +792,32 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
         return "\n".join(saetze), (bilder[0] if len(bilder) == 1 and not nrs else bilder or None)
 
     return probieren
+
+
+# Seiten zum Drucken als PDF (Veroeffentlichen, 0.10.0): Nummer -> (Kennung,
+# HTML). Ausgeliefert auf dem Hauptport mit PROBE_CSP, gedruckt ueber http -
+# nie von file:// (sicherheits-pruefer 0.10.0, H1)
+DRUCKE = {}
+
+
+def druck_text(nr):
+    eintrag = DRUCKE.get(nr)
+    if not eintrag or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    return eintrag[1]
+
+
+def pdf_aus_html(kennung, html_text):
+    """Das PDF einer veroeffentlichten Seite: kurz als Druckseite abgelegt,
+    gedruckt, wieder weg."""
+    nr = secrets.token_urlsafe(12)
+    DRUCKE[nr] = (kennung, html_text)
+    while len(DRUCKE) > PROBEN_MAX:
+        DRUCKE.pop(next(iter(DRUCKE)))
+    try:
+        return P.pdf_drucken(PORT, "/werkstatt/druck.html?probe=" + nr)
+    finally:
+        DRUCKE.pop(nr, None)
 
 
 # Proben von Arbeitsblaettern: Nummer -> (Kennung, blatt.js) - immer die
@@ -1631,6 +1659,22 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
+        if pfad == "/werkstatt/druck.html":
+            # Eine Seite zum Drucken als PDF - die Nummer ist der Zugang; die
+            # Antwort traegt PROBE_CSP (wegen ?probe=): nichts nachladen,
+            # keine Verbindung, kein Rahmen
+            text = druck_text((frage.get("probe") or [""])[0])
+            if text is None:
+                self.send_error(404, "Diese Seite gibt es nicht (mehr).")
+                return
+            daten = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(daten)
+            return
         if pfad == "/werkstatt/blattprobe.js":
             # Die Daten einer Blatt-Probe - die Nummer ist der Zugang, wie bei Folien
             text = blatt_probe_text((frage.get("probe") or [""])[0])
@@ -2102,7 +2146,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 # Datei, im abgeschotteten Chrome. Scheitert das (kein Browser),
                 # bleibt die HTML-Datei, und die Meldung sagt es
                 try:
-                    pdf = P.pdf_drucken(e["html"])
+                    pdf = pdf_aus_html(self._vortrag(), e["html"])
                 except Exception as f:          # noqa: BLE001
                     pdf_fehler.append(type(f).__name__)
                     continue

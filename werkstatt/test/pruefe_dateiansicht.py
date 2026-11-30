@@ -61,6 +61,12 @@ def welt_anlegen():
                           '<rect width="200" height="100" fill="#4b3fd4"/><script>top.boese = 2</script></svg>')
     schreiben("fremd.html", "<h1>fremd</h1><script>top.boese = 3</script>")
     schreiben("brief.docx", b"PK\x03\x04", "wb")
+    # Eine Datei mit gefaelschter Marke, die sich wegleitet (sicherheits-pruefer 0.10.0, M2)
+    schreiben("weg.html", "<!doctype html><!-- Slidewright: ein Vortrag als eine Datei. -->"
+                          "<p>weg</p><script>setTimeout(function () { location.href = "
+                          "'data:text/html,<p>draussen</p>'; }, 300)</script>")
+    # Zitat in Zitat ohne Ende (N4)
+    schreiben("tief.md", ">" * 3000 + " ganz unten\n")
     schreiben("geheim.pem", "-----BEGIN PRIVATE KEY-----\n")
     blatt = json.loads(json.dumps(PB.BLATT2))
     blatt["aufgaben"][0]["quellen"] = ["Folie 4", "skript/k3.md (Zeilen 30-34)"]
@@ -179,6 +185,14 @@ def main():
             pruefe("HTML von Slidewright: laeuft im Reiter (abgeschottet)",
                    b.js("document.querySelector('#da-rumpf iframe').getAttribute('sandbox')") == "allow-scripts")
 
+            baum_klick(b, "weg.html")
+            b.warte("/andere Seite/.test((document.querySelector('#da-rumpf .da-meldung') || {}).textContent || '')", 15)
+            pruefe("eine Datei, die sich wegleitet: die Anzeige haelt an, der Rahmen ist weg",
+                   not b.js("!!document.querySelector('#da-rumpf iframe')"))
+            baum_klick(b, "tief.md")
+            b.warte(rahmen_doc("!!doc.querySelector('main.md blockquote')"), 15)
+            pruefe("3000 Zitate ineinander: gesetzt, ohne Absturz",
+                   "ganz unten" in b.js(rahmen_doc("doc.body.textContent")))
             baum_klick(b, "fremd.html")
             b.warte("/Slidewright/.test((document.querySelector('#da-rumpf .da-meldung') || {}).textContent || '')", 10)
             pruefe("fremde Webseite: nicht angezeigt, nur extern",

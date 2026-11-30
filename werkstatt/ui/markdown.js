@@ -84,7 +84,10 @@
     return z.split(/(?<!\\)\|/).map(function (c) { return c.trim().replace(/\\\|/g, '|'); });
   }
 
-  function setzen(text, basis) {
+  var TIEFE_MAX = 20;          // Zitat in Zitat … - sonst Rekursion ohne Grenze
+
+  function setzen(text, basis, tiefe) {
+    tiefe = tiefe || 0;
     var zeilen = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     var aus = [];
     var i = 0;
@@ -121,7 +124,8 @@
       if (/^\s{0,3}>/.test(z)) {
         var zit = [];
         while (i < zeilen.length && /^\s{0,3}>/.test(zeilen[i])) { zit.push(zeilen[i].replace(/^\s{0,3}>\s?/, '')); i++; }
-        block('blockquote', von, i, setzenInnen(zit.join('\n'), basis));
+        block('blockquote', von, i, tiefe < TIEFE_MAX ? setzenInnen(zit.join('\n'), basis, tiefe + 1)
+                                                      : '<p>' + maske(zit.join(' ')) + '</p>');
         continue;
       }
       if (/\|/.test(z) && i + 1 < zeilen.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(zeilen[i + 1])) {
@@ -170,8 +174,8 @@
   }
 
   // In einem Zitat: dieselben Regeln, ohne Zeilennummern der Datei
-  function setzenInnen(text, basis) {
-    return setzen(text, basis).replace(/ data-(von|bis)="\d+"/g, '');
+  function setzenInnen(text, basis, tiefe) {
+    return setzen(text, basis, tiefe).replace(/ data-(von|bis)="\d+"/g, '');
   }
 
   window.MD = { setzen: setzen, maske: maske, aufloesen: aufloesen };

@@ -77,20 +77,22 @@ def _chrome(port, args):
         shutil.rmtree(profil, ignore_errors=True)
 
 
-def pdf_drucken(html_text):
-    """Eine fertige HTML-Datei (Export von Slidewright, alles darin) als
-    PDF - mit demselben abgeschotteten Chrome wie jeder Probelauf: eigenes
-    Profil, Proxy ins Leere. Liefert die Bytes oder wirft."""
+def pdf_drucken(port, seite):
+    """Eine fertige HTML-Datei (Export von Slidewright) als PDF - mit
+    demselben abgeschotteten Chrome wie jeder Probelauf: eigenes Profil,
+    Proxy ins Leere. seite: Adresse auf dem eigenen Dienst ohne Host, mit
+    ?probe= (dann gilt PROBE_CSP). Nie von file:// - dort haette Code aus
+    dem kern/ eines Projekts lokale Dateien einbetten oder dorthin
+    navigieren koennen, bis zum Schluessel im veroeffentlichten PDF
+    (sicherheits-pruefer 0.10.0, H1). Von http aus laedt Chrome kein file:.
+    Liefert die Bytes oder wirft."""
     if not browser():
         raise RuntimeError("Weder Chrome noch Edge gefunden.")
     ordner = tempfile.mkdtemp(prefix="slidewright-pdf-")
     try:
-        seite = os.path.join(ordner, "seite.html")
         ziel = os.path.join(ordner, "seite.pdf")
-        with open(seite, "w", encoding="utf-8", newline="") as f:
-            f.write(html_text)
-        url = "file:///" + seite.replace("\\", "/").lstrip("/")
-        _chrome(0, ["--no-pdf-header-footer", "--print-to-pdf=" + ziel, url])
+        url = "http://127.0.0.1:%d%s" % (port, seite)
+        _chrome(port, ["--no-pdf-header-footer", "--print-to-pdf=" + ziel, url])
         with open(ziel, "rb") as f:
             roh = f.read()
         if not roh.startswith(b"%PDF-"):

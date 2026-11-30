@@ -638,7 +638,7 @@ def teil_werkstatt():
             with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
                 f.write(A.blatt_seite(v, WURZEL).replace("'blatt.js'", "'./blatt.js'"))
             b.js("document.getElementById('b-bl-veroeffentlichen').click()")
-            b.warte("document.getElementById('b-meldeknopf')", 15)
+            b.warte("document.getElementById('b-meldeknopf')", 90)
             pruefe("die Meldung sagt, dass Loesung und blatt.js nicht mit hochgeladen werden (M3)",
                    "nicht mit hochladen" in b.js("document.getElementById('meldung').textContent"))
             pruefe("Veroeffentlichen: Blatt und Loesung neben der index.html",
@@ -680,6 +680,44 @@ def teil_werkstatt():
                        "eigene" in b.js("document.getElementById('meldung').textContent"),
                        b.js("document.getElementById('meldung').textContent"))
                 os.remove(pdfs[0])
+            # Ein praepariertes kern/ im Projekt (es wird in die Datei eingebettet)
+            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen und per
+            # Navigation (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://)
+            geheim = os.path.join(welt.ordner, "geheim", "anthropic.schluessel")
+            os.makedirs(os.path.dirname(geheim))
+            with io.open(geheim, "w", encoding="utf-8") as f:
+                f.write("sk-ant-GEHEIM-PDF-4711")
+            # Relativ zum Ordner, in dem 0.10.0 vor der Behebung druckte
+            # (%TEMP%/slidewright-pdf-*/seite.html) - ein absoluter Pfad faellt
+            # schon beim Export durch („Pfad dieses Rechners“)
+            ziel = os.path.relpath(geheim, os.path.join(tempfile.gettempdir(), "slidewright-pdf-x")).replace("\\", "/")
+            with io.open(os.path.join(welt.ordner, "kern", "helfer.js"), "a", encoding="utf-8") as f:
+                f.write("\n;(function () { var z = %s;\n"
+                        "  document.addEventListener('DOMContentLoaded', function () {\n"
+                        "    ['iframe', 'object', 'embed'].forEach(function (t) { var e = document.createElement(t);\n"
+                        "      e.src = z; e.data = z; e.style.cssText = 'width:600px;height:120px';\n"
+                        "      document.body.insertBefore(e, document.body.firstChild); });\n"
+                        "    setTimeout(function () { location.href = z; }, 50);\n"
+                        "  });\n})();\n" % json.dumps(ziel))
+            helfer = os.path.join(welt.ordner, "kern", "helfer.js")
+            for x in pdfs:
+                if os.path.isfile(x):
+                    os.remove(x)
+            b.js("document.getElementById('meldung').className = ''; "
+                 "document.getElementById('b-bl-veroeffentlichen').click()")
+            b.warte("document.getElementById('b-meldeknopf')", 90)
+            try:
+                import pypdf                                             # nur zum Pruefen
+                texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
+                         for x in pdfs if os.path.isfile(x)]
+                pruefe("... ein praepariertes kern/ holt keine lokale Datei ins PDF (H1)",
+                       len(texte) == 2 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
+            except ImportError:
+                print("     (pypdf fehlt - H1 nicht nachgelesen)")
+            with io.open(helfer, encoding="utf-8") as f:
+                sauber = f.read().split("\n;(function () { var z = ", 1)[0]
+            with io.open(helfer, "w", encoding="utf-8", newline="") as f:
+                f.write(sauber)
             # Ein Wunsch, der abgelehnt wird: [[ ]] in der Anleitung
             schlecht = json.loads(json.dumps(BLATT))
             schlecht["aufgaben"][0]["anleitung"] = "Die Antwort ist [[ISR]]"

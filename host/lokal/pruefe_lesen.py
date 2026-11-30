@@ -476,6 +476,19 @@ def main():
         pruefe("extern: fremde Webseite erlaubt (Browser)", L.extern_pruefen(projekt, "doku/fremd.html").endswith("fremd.html"))
         for rel in ("doku/start.bat", "doku/werk.js", "doku/a.pdf", "id_rsa", "../draussen/x.txt"):
             pruefe("extern abgelehnt: " + rel, abgelehnt(L.extern_pruefen, projekt, rel))
+        # Kurzname: MAKRO~1.DOC zeigt auf makro.docm (sicherheits-pruefer 0.10.0, M1)
+        schreiben(os.path.join(projekt, "doku", "makrodatei.docm"), b"PK", "wb")
+        kurz = kurzname(os.path.join(projekt, "doku", "makrodatei.docm"))
+        if kurz:
+            k = os.path.basename(kurz)
+            pruefe("extern: ein 8.3-Kurzname wird abgelehnt (%s)" % k,
+                   abgelehnt(L.extern_pruefen, projekt, "doku/" + k))
+        else:
+            print("     (keine 8.3-Namen auf diesem Laufwerk - Kurzname nicht geprueft)")
+        if junction(os.path.join(projekt, "verweis"), os.path.join(projekt, "doku")):
+            pruefe("extern: ueber eine Junction im Projekt abgelehnt",
+                   abgelehnt(L.extern_pruefen, projekt, "verweis/brief.docx"))
+            os.rmdir(os.path.join(projekt, "verweis")) if os.name == "nt" else os.unlink(os.path.join(projekt, "verweis"))
         pruefe("extern: keine Endung, die ein Programm startet",
                not (L.EXTERN_ENDUNGEN & {".exe", ".bat", ".cmd", ".js", ".vbs", ".ps1", ".py", ".lnk", ".hta", ".msi",
                                           ".scr", ".jar", ".wsf", ".com", ".pif", ".reg", ".url", ".pdf"}))

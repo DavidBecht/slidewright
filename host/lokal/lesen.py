@@ -653,6 +653,14 @@ def extern_pruefen(projekt, rel):
     """Der Pfad, den „Extern oeffnen“ dem Betriebssystem gibt - nur eine
     Datei mit erlaubter Endung, dieselbe Pruefung wie beim Ansehen."""
     echt, rel, endung = _ansehen_pfad(projekt, rel, 1 << 40)
+    # Gestartet wird der aufgeloeste Pfad - also muss er genau der genannte
+    # sein: Ein 8.3-Kurzname (MAKRO~1.DOC -> makro.docm) oder ein Verweis
+    # (notizen.txt -> start.js) haetten sonst eine andere Endung gestartet,
+    # als geprueft wurde (sicherheits-pruefer 0.10.0, M1)
+    erwartet = os.path.join(os.path.realpath(projekt), *rel.split("/"))
+    if os.path.normcase(echt) != os.path.normcase(erwartet):
+        raise Abgelehnt("Kurzname oder Verweis - nicht extern geoeffnet")
+    endung = os.path.splitext(echt)[1].lower()
     if endung not in EXTERN_ENDUNGEN:
         raise Abgelehnt("diese Art wird nicht extern geoeffnet")
     return echt
