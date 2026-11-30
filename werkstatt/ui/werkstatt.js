@@ -505,6 +505,7 @@
     // nicht in einem Rahmen hier - aber was immer sonst eine Nachricht
     // schickt, darf weder Folie noch Auswahl verstellen.
     if (e.source !== vorschau.contentWindow) return;
+    if (d.sw === 'bereit' || d.sw === 'stand') fernsteuerungDa();
 
     if (d.sw === 'markdown') {
       var ruf = markdownWarte[d.id];
@@ -595,10 +596,37 @@
     vorschauLaedt = true;
     clearTimeout(ladeUhr);
     ladeUhr = setTimeout(function () { vorschauLaedt = false; }, 4000);
+    // Spricht die Seite nach 8 s noch kein Wort, laedt sie keine
+    // kern/vortrag.js (eigene, aeltere Ablaufsteuerung) - dann gehen
+    // Auswahl und Ziehen nicht, und das soll man erfahren,
+    // statt ins Leere zu klicken
+    clearTimeout(fernUhr);
+    fernUhr = setTimeout(function () {
+      if (fernsteuerung !== 'offen') return;
+      fernsteuerung = 'fehlt';
+      E('schrittanzeige').textContent = 'Vortrag ohne Fernsteuerung';
+      E('b-wahl').title = OHNE_FERN;
+      if (wahlAn) { wahlAn = false; E('b-wahl').classList.remove('an'); }
+      melden(OHNE_FERN, 'warn');
+    }, 8000);
+    if (fernsteuerung !== 'fehlt') fernsteuerung = 'offen';
   }
 
   var vorschauLaedt = false;
   var ladeUhr = null;
+
+  /* Antwortet die Vorschau? 'offen' (wird geladen), 'da', 'fehlt'.
+     Bleibt 'fehlt' auch beim Neuladen stehen, bis die Seite doch spricht. */
+  var fernsteuerung = 'offen';
+  var fernUhr = null;
+  var WAHL_TITEL = 'Element wählen: auf der Folie zeigen und anklicken (Esc löst)';
+  var OHNE_FERN = 'Dieser Vortrag lädt nicht kern/vortrag.js, sondern eine eigene Ablaufsteuerung. ' +
+    'Element wählen und Ziehen gehen hier nicht — Ändern geht über den Chat.';
+  function fernsteuerungDa() {
+    clearTimeout(fernUhr);
+    if (fernsteuerung === 'fehlt') E('b-wahl').title = WAHL_TITEL;
+    fernsteuerung = 'da';
+  }
 
   /* --------------------------------------------------------------- Auswahl */
 
@@ -3192,6 +3220,7 @@
   /* ------------------------------------------------------------- Bedienung */
 
   E('b-wahl').addEventListener('click', function () {
+    if (fernsteuerung === 'fehlt') { melden(OHNE_FERN, 'warn'); return; }
     wahlAn = !wahlAn;
     E('b-wahl').classList.toggle('an', wahlAn);
     gewaehlt = null;
