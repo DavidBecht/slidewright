@@ -195,6 +195,29 @@
     </div>
   </main>
 
+  <!-- Reiter ueber der Buehne (Nutzer, 30. November 2026: „man kommt aus
+       dem Arbeitsblatt nicht wieder zurueck zum Vortrag“, „es nervt, dass
+       man Dateien nicht anklicken und oeffnen kann“): Folien ist immer da,
+       Arbeitsblatt, wo das Gehaeuse es kann, dazu jede geoeffnete Datei. -->
+  <div id="ansichten" role="tablist" aria-label="Ansicht" hidden></div>
+  <!-- Eine Datei des Projekts ansehen: Markdown gesetzt, Text mit
+       Zeilennummern, Bild, PDF (pdf.js), eine HTML-Datei von Slidewright.
+       Ansehen ist kein Lesen des Modells. -->
+  <section id="dateiansicht" hidden aria-labelledby="da-titel" role="tabpanel">
+    <div class="sf-kopf">
+      <h2 id="da-titel"></h2>
+      <span id="da-stand" class="sf-zahl"></span>
+      <span class="luecke"></span>
+      <div id="da-umschalter" class="bl-umschalter" role="group" aria-label="Darstellung" hidden>
+        <button id="b-da-gesetzt" class="klein" aria-pressed="true">Gesetzt</button>
+        <button id="b-da-quelltext" class="klein" aria-pressed="false">Quelltext</button>
+      </div>
+      <button id="b-da-extern" class="klein" hidden
+              title="Mit dem Programm öffnen, das Windows für diese Art von Datei eingestellt hat">Extern öffnen</button>
+    </div>
+    <div id="da-rumpf" class="da-rumpf"></div>
+  </section>
+
   <!-- Die Bauteilbibliothek (27. November 2026): eingeblendet ueber der
        Buehne. Links jedes Bauteil, rechts sein Beispiel zum Ausprobieren -
        genau die Folie, die „Als neue Folie einfuegen“ schreibt. -->
@@ -540,6 +563,7 @@
 <script src="../../kern/helfer.js"></script>
 <script src="../../kern/bauteile.js"></script>
 <script src="../../kern/arbeitsblatt.js"></script>
+<script src="markdown.js"></script>
 <script src="host.js"></script>
 <script src="protokoll.js"></script>
 <script src="werkstatt.js"></script>

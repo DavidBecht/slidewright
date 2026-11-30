@@ -204,6 +204,21 @@ def main():
         with urllib.request.urlopen(d.basis + "/werkstatt/ui/schaufenster.html?bauteil=automat", timeout=10) as a:
             csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
         pruefe("die Spielflaeche laesst sich nur von der Werkstatt einbetten", "frame-ancestors 'self'" in csp, True)
+        # Die Betrachter (30. November 2026): gerahmt ohne Herkunft, nichts
+        # aus dem Netz, keine Verbindung; pdf.js mit CORS, sonst nichts
+        for seite in ("/werkstatt/ui/pdfansicht.html", "/werkstatt/ui/htmlansicht.html"):
+            with urllib.request.urlopen(d.basis + seite, timeout=10) as a:
+                csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
+            pruefe("%s: eingebettet nur von der Werkstatt, keine Verbindung, nichts aus dem Netz" % seite,
+                   ("frame-ancestors 'self'" in csp, "connect-src 'none'" in csp, "default-src 'none'" in csp,
+                    "https:" in csp, "frame-ancestors 'none'" in csp), (True, True, True, False, False))
+        with urllib.request.urlopen(d.basis + "/werkstatt/fremd/pdfjs/pdf.min.mjs", timeout=10) as a:
+            pruefe("pdf.js: als Modul fuer die Seite ohne Herkunft (CORS *, JavaScript)",
+                   (a.headers.get("Access-Control-Allow-Origin"), "javascript" in (a.headers.get("Content-Type") or "")),
+                   ("*", True))
+        with urllib.request.urlopen(d.basis + "/werkstatt/ui/werkstatt.js", timeout=10) as a:
+            pruefe("... aber kein anderes Skript der Werkstatt mit CORS",
+                   a.headers.get("Access-Control-Allow-Origin"), None)
         pruefe("Hauptport: auch nicht mit erfundener Probe",
                d.roh("/projekt/index.html?probe=geraten")[0], 404)
         try:

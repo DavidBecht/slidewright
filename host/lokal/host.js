@@ -220,6 +220,31 @@
       }).then(alsJson);
     },
 
+    /** Eine Datei des Projekts fuer den Betrachter: {art, rel, name, bytes,
+        extern, text?, hinweis?} | {fehler}. Kein Lesen des Modells. */
+    datei: function (rel) {
+      return api('datei', '&rel=' + encodeURIComponent(rel || '')).then(alsJson);
+    },
+
+    /** Bild oder PDF als ArrayBuffer (wirft mit Satz, wenn nicht). */
+    dateiRoh: function (rel) {
+      return api('datei', '&roh=1&rel=' + encodeURIComponent(rel || '')).then(function (r) {
+        if (/json/.test(r.headers.get('Content-Type') || '')) {
+          return r.json().then(function (d) { throw new Error(d.fehler || 'nicht lesbar'); });
+        }
+        return r.arrayBuffer();
+      });
+    },
+
+    /** Mit dem Programm von Windows oeffnen: {ok} | {ok: false, fehler} */
+    extern: function (rel) {
+      return api('extern', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ rel: rel })
+      }).then(alsJson);
+    },
+
     /** kern/ des Vortrags auf den Stand der Werkstatt (7c):
         {geschrieben, kern, bauteile} | {fehler} */
     kernAktualisieren: function () {

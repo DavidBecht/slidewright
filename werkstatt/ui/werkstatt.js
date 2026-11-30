@@ -838,6 +838,8 @@
         if (ev.target.dataset.hoch !== undefined) { verschieben(i, i - 1); return; }
         if (ev.target.dataset.runter !== undefined) { verschieben(i, i + 1); return; }
         if (ev.target.dataset.weg !== undefined) { folieLoeschenFragen(ev.target, i); return; }
+        // Eine Folie anklicken heisst: zurueck zu den Folien
+        if (ansichtAktiv !== 'folien') ansichtZeigen('folien');
         gehe(i, 0);
       });
       ol.appendChild(li);
@@ -3453,6 +3455,7 @@
         }
         var breite = f.clientWidth || 800;
         doc.body.style.zoom = String(Math.min(1, Math.max(0.4, (breite - 24) / 820)));
+        blattQuellenVerlinken(doc);
         fertig(befund);
       };
       f.srcdoc = BLATT_SEITE;
@@ -3487,8 +3490,10 @@
   function blattAuf() {
     if (!kannBlatt()) return;
     E('schaufenster').hidden = true;
+    E('dateiansicht').hidden = true;
     E('blattansicht').hidden = false;
     E('b-blatt').setAttribute('aria-expanded', 'true');
+    ansichtGesetzt('blatt');
     sendezeileSetzen();
     return blattLaden().then(function () {
       return blattZeigen(BLATTKI.lesen(blattStand.text), false);
@@ -3498,6 +3503,7 @@
   function blattZu() {
     E('blattansicht').hidden = true;
     E('b-blatt').setAttribute('aria-expanded', 'false');
+    if (ansichtAktiv === 'blatt') ansichtGesetzt('folien');
     sendezeileSetzen();
   }
 
@@ -3648,8 +3654,10 @@
     var zeigen = function () {
       if (!blattOffen()) {
         E('schaufenster').hidden = true;
+        E('dateiansicht').hidden = true;
         E('blattansicht').hidden = false;
         E('b-blatt').setAttribute('aria-expanded', 'true');
+        ansichtGesetzt('blatt');
       }
       return blattZeigen(g.obj, true);
     };
@@ -3724,6 +3732,334 @@
   E('blattansicht').addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { e.stopPropagation(); blattZu(); }
   });
+
+  /* ------------------------------------------- Reiter ueber der Buehne */
+
+  /* Folien | Arbeitsblatt | geoeffnete Dateien (Nutzer, 30. November 2026:
+     „man kommt aus dem Arbeitsblatt-Viewer nicht wieder zurueck zum
+     Vortrag“, „es nervt, dass man die nicht anklicken und oeffnen kann“).
+     Folien ist immer da und hat kein ✕. Eine Datei ansehen ist kein Lesen
+     des Modells: Es zaehlt nicht und steht in keiner Leseliste. */
+
+  var ansichtAktiv = 'folien';          // 'folien' | 'blatt' | 'datei:<rel>'
+  var dateiReiter = [];                 // [{rel, name}]
+  var DATEI_REITER_MAX = 12;
+  var dateiStand = null;                // was gerade im Betrachter steht: {rel, d, stelle, quelltext}
+
+  function kannDateien() { return !!(HOST.datei && HOST.dateiRoh && window.MD); }
+
+  function ansichtenZeichnen() {
+    var leiste = E('ansichten');
+    if (!leiste) return;
+    var zeigen = mitVortrag() && (kannDateien() || kannBlatt());
+    leiste.hidden = !zeigen;
+    document.body.classList.toggle('mitansichten', zeigen);
+    leiste.innerHTML = '';
+    if (!zeigen) return;
+    var eintraege = [{ id: 'folien', name: 'Folien', fest: true }];
+    if (kannBlatt()) eintraege.push({ id: 'blatt', name: 'Arbeitsblatt', fest: true });
+    dateiReiter.forEach(function (r) { eintraege.push({ id: 'datei:' + r.rel, name: r.name, rel: r.rel }); });
+    eintraege.forEach(function (a) {
+      var k = leiste.appendChild(el('button', 'ansicht' + (a.fest ? ' fest' : '')));
+      k.type = 'button';
+      k.setAttribute('role', 'tab');
+      k.setAttribute('aria-selected', String(a.id === ansichtAktiv));
+      k.dataset.ansicht = a.id;
+      k.title = a.rel || (a.id === 'folien' ? 'Zurück zu den Folien' : 'Das Arbeitsblatt zu diesem Vortrag');
+      k.appendChild(el('span', 'an-name', a.name));
+      if (!a.fest) {
+        var zu = k.appendChild(el('span', 'an-zu', '×'));
+        zu.title = 'Schließen';
+        zu.setAttribute('aria-label', a.name + ' schließen');
+        zu.addEventListener('click', function (ev) { ev.stopPropagation(); dateiSchliessen(a.rel); });
+      }
+      k.addEventListener('click', function () { ansichtZeigen(a.id); });
+      k.addEventListener('auxclick', function (ev) { if (ev.button === 1 && a.rel) dateiSchliessen(a.rel); });
+    });
+  }
+
+  /** Nur den Zustand setzen - wer die Ebene oeffnet oder schliesst, ruft das. */
+  function ansichtGesetzt(id) {
+    ansichtAktiv = id;
+    if (id !== 'datei:' + (dateiStand && dateiStand.rel)) E('dateiansicht').hidden = true;
+    ansichtenZeichnen();
+  }
+
+  function ansichtZeigen(id) {
+    if (id === 'folien') {
+      schaufensterZu();
+      E('dateiansicht').hidden = true;
+      if (blattOffen()) blattZu();
+      ansichtGesetzt('folien');
+      einpassen();
+    } else if (id === 'blatt') {
+      E('dateiansicht').hidden = true;
+      blattAuf();
+    } else if (id.indexOf('datei:') === 0) {
+      dateiOeffnen(id.slice(6));
+    }
+  }
+
+  function dateiSchliessen(rel) {
+    dateiReiter = dateiReiter.filter(function (r) { return r.rel !== rel; });
+    if (ansichtAktiv === 'datei:' + rel) {
+      dateiStand = null;
+      E('da-rumpf').innerHTML = '';
+      ansichtZeigen('folien');
+    } else {
+      ansichtenZeichnen();
+    }
+  }
+
+  /** Eine Datei als Reiter oeffnen. stelle: {ab, bis} - Zeilen, die
+      markiert und angesprungen werden (aus einer Quelle des Arbeitsblatts). */
+  function dateiOeffnen(rel, stelle) {
+    if (!kannDateien() || !rel) return Promise.resolve();
+    var name = rel.split('/').pop();
+    if (!dateiReiter.some(function (r) { return r.rel === rel; })) {
+      dateiReiter.push({ rel: rel, name: name });
+      if (dateiReiter.length > DATEI_REITER_MAX) dateiReiter.shift();
+    }
+    schaufensterZu();
+    if (blattOffen()) blattZu();
+    dateiStand = null;
+    E('dateiansicht').hidden = false;
+    ansichtGesetzt('datei:' + rel);
+    E('dateiansicht').hidden = false;
+    E('da-titel').textContent = rel;
+    E('da-titel').title = rel;
+    E('da-stand').textContent = '';
+    E('da-umschalter').hidden = true;
+    E('b-da-extern').hidden = true;
+    var rumpf = E('da-rumpf');
+    rumpf.innerHTML = '';
+    rumpf.appendChild(el('p', 'da-meldung', 'Wird geladen …'));
+    return HOST.datei(rel).then(function (d) {
+      if (ansichtAktiv !== 'datei:' + rel) return;
+      if (d.fehler) { dateiMeldung(d.fehler); return; }
+      dateiStand = { rel: rel, d: d, stelle: stelle || null, quelltext: false };
+      E('da-stand').textContent = groesse(d.bytes || 0) + (d.hinweis ? ' · ' + d.hinweis : '');
+      E('b-da-extern').hidden = !(d.extern && d.art !== 'pdf' && HOST.extern);
+      dateiDarstellen();
+      protokoll('ansicht', { was: 'datei_' + d.art });
+    }).catch(function (e) {
+      if (ansichtAktiv === 'datei:' + rel) dateiMeldung('Die Datei lässt sich nicht öffnen: ' + e.message);
+    });
+  }
+
+  function dateiMeldung(text, hinweis) {
+    var rumpf = E('da-rumpf');
+    rumpf.innerHTML = '';
+    var m = rumpf.appendChild(el('div', 'da-meldung'));
+    m.appendChild(el('p', '', text));
+    if (hinweis) m.appendChild(el('p', 'hinweis', hinweis));
+    return m;
+  }
+
+  // Gesetzt wird in einem Rahmen ohne Skripte, mit CSP: Markdown und Text
+  // sind maskiert, das ist das zweite Netz
+  var DA_STIL =
+    'html,body{margin:0;background:#0f1117;color:#cbd5e1;font:14px/1.6 system-ui,"Segoe UI",sans-serif}' +
+    '.md{max-width:860px;margin:0 auto;padding:22px 28px 60px}' +
+    '.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:#f1f5f9;line-height:1.3;margin:1.4em 0 .5em}' +
+    '.md h1{font-size:24px}.md h2{font-size:20px;border-bottom:1px solid #2d3345;padding-bottom:4px}' +
+    '.md h3{font-size:17px}.md h4,.md h5,.md h6{font-size:15px}' +
+    '.md code{font-family:"Cascadia Mono",ui-monospace,monospace;font-size:12.5px;background:#1f2330;' +
+    'border:1px solid #2d3345;border-radius:4px;padding:0 4px}' +
+    '.md pre{background:#181b24;border:1px solid #2d3345;border-radius:8px;padding:12px 14px;overflow:auto}' +
+    '.md pre code{background:none;border:0;padding:0;font-size:12.5px;line-height:1.5}' +
+    '.md blockquote{margin:0;padding:2px 14px;border-left:3px solid #3e475e;color:#94a3b8}' +
+    '.md table{border-collapse:collapse;margin:10px 0;font-size:13px}' +
+    '.md th,.md td{border:1px solid #2d3345;padding:4px 9px;text-align:left;vertical-align:top}' +
+    '.md th{background:#1f2330;color:#f1f5f9}.md hr{border:0;border-top:1px solid #2d3345;margin:20px 0}' +
+    '.md a{color:#ea7a49}.md .md-link{text-decoration:underline dotted;color:#f1f5f9}' +
+    '.md .md-bild{color:#94a3b8;font-style:italic}' +
+    '.md .markiert{background:rgba(245,158,11,.13);box-shadow:-10px 0 0 rgba(245,158,11,.13),-13px 0 0 #f59e0b}' +
+    '.zl{font:12.5px/1.55 "Cascadia Mono",ui-monospace,monospace;padding:10px 0 60px;white-space:pre;tab-size:4}' +
+    '.zl div{padding-right:16px}.zl .n{display:inline-block;width:5ch;padding-right:14px;text-align:right;' +
+    'color:#64748b;user-select:none}.zl .markiert{background:rgba(245,158,11,.13)}' +
+    '.zl .markiert .n{color:#f59e0b}';
+  var DA_CSP = "default-src 'none'; style-src 'unsafe-inline'";
+
+  function dateiRahmen(sandbox) {
+    var f = document.createElement('iframe');
+    f.setAttribute('sandbox', sandbox);
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    f.title = 'Datei';
+    var rumpf = E('da-rumpf');
+    rumpf.innerHTML = '';
+    rumpf.appendChild(f);
+    return f;
+  }
+
+  function dateiDarstellen() {
+    var s = dateiStand;
+    if (!s) return;
+    var d = s.d;
+    var rumpf = E('da-rumpf');
+    if (d.art === 'markdown' || d.art === 'text') {
+      E('da-umschalter').hidden = d.art !== 'markdown';
+      E('b-da-gesetzt').setAttribute('aria-pressed', String(!s.quelltext));
+      E('b-da-quelltext').setAttribute('aria-pressed', String(s.quelltext));
+      var innen;
+      if (d.art === 'markdown' && !s.quelltext) {
+        var basis = s.rel.indexOf('/') >= 0 ? s.rel.slice(0, s.rel.lastIndexOf('/')) : '';
+        innen = '<main class="md">' + MD.setzen(d.text, basis) + '</main>';
+      } else {
+        var zeilen = String(d.text).replace(/\r\n?/g, '\n').split('\n');
+        if (zeilen.length > 1 && zeilen[zeilen.length - 1] === '') zeilen.pop();
+        innen = '<main class="zl">' + zeilen.map(function (z, i) {
+          return '<div data-von="' + (i + 1) + '" data-bis="' + (i + 1) + '"><span class="n">' + (i + 1) +
+                 '</span>' + MD.maske(z) + '</div>';
+        }).join('') + '</main>';
+      }
+      var f = dateiRahmen('allow-same-origin');
+      f.addEventListener('load', function () { dateiGesetzt(f); }, { once: true });
+      f.srcdoc = '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
+        '<meta http-equiv="Content-Security-Policy" content="' + DA_CSP + '">' +
+        '<style>' + DA_STIL + '</style></head><body>' + innen + '</body></html>';
+    } else if (d.art === 'bild') {
+      HOST.dateiRoh(s.rel).then(function (buf) {
+        if (dateiStand !== s) return;
+        var typ = /\.svg$/i.test(s.rel) ? 'image/svg+xml' : '';
+        var url = URL.createObjectURL(new Blob([buf], typ ? { type: typ } : {}));
+        rumpf.innerHTML = '';
+        var huelle = rumpf.appendChild(el('div', 'da-bild'));
+        var img = huelle.appendChild(document.createElement('img'));
+        img.alt = d.name;
+        img.onload = function () {
+          E('da-stand').textContent = groesse(d.bytes) + ' · ' + img.naturalWidth + ' × ' + img.naturalHeight;
+        };
+        img.src = url;          // ein SVG als <img> fuehrt keine Skripte aus
+      }).catch(function (e) { dateiMeldung('Das Bild lässt sich nicht laden: ' + e.message); });
+    } else if (d.art === 'pdf' || d.art === 'html') {
+      var rahmen = dateiRahmen('allow-scripts');
+      rahmen.dataset.art = d.art;
+      rahmen.src = d.art === 'pdf' ? 'pdfansicht.html' : 'htmlansicht.html';
+    } else if (/\.html?$/i.test(d.rel)) {
+      dateiMeldung('Diese Webseite stammt nicht von Slidewright und wird hier nicht angezeigt.',
+                   d.extern ? 'Mit „Extern öffnen“ geht sie im Browser auf.' : '');
+    } else {
+      dateiMeldung('Diese Art von Datei zeigt Slidewright nicht an.',
+                   d.extern ? 'Mit „Extern öffnen“ geht sie im Programm auf, das Windows dafür eingestellt hat.' : '');
+    }
+  }
+
+  /** Nach dem Setzen: Links auf Dateien im Projekt, Sprung an die Stelle. */
+  function dateiGesetzt(f) {
+    var doc;
+    try { doc = f.contentDocument; } catch (e) { return; }
+    if (!doc) return;
+    doc.addEventListener('click', function (ev) {
+      var a = ev.target.closest && ev.target.closest('a[data-rel]');
+      if (!a) return;
+      ev.preventDefault();
+      dateiOeffnen(a.getAttribute('data-rel'));
+    });
+    var st = dateiStand && dateiStand.stelle;
+    if (!st || !st.ab) return;
+    var bis = st.bis || st.ab;
+    var erster = null;
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-von]'), function (b) {
+      var von = +b.getAttribute('data-von'), ende = +(b.getAttribute('data-bis') || von);
+      if (ende >= st.ab && von <= bis) {
+        b.classList.add('markiert');
+        if (!erster) erster = b;
+      }
+    });
+    if (erster) erster.scrollIntoView({ block: 'start' });
+  }
+
+  // Die zwei abgeschotteten Betrachter melden sich, wenn sie bereit sind
+  window.addEventListener('message', function (e) {
+    var f = E('da-rumpf') && E('da-rumpf').querySelector('iframe[data-art]');
+    if (!f || e.source !== f.contentWindow) return;
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !dateiStand) return;
+    var s = dateiStand;
+    if (d.art === 'fehler' && d.sw === 'pdf') { E('da-stand').textContent = 'PDF: ' + String(d.text).slice(0, 120); return; }
+    if (d.art === 'gezeichnet' && d.sw === 'pdf') {
+      E('da-stand').textContent = groesse(s.d.bytes) + ' · ' + (+d.seiten) + (+d.seiten === 1 ? ' Seite' : ' Seiten');
+      return;
+    }
+    if (d.art !== 'bereit') return;
+    if (f.dataset.art === 'html' && d.sw === 'html' && s.d.art === 'html') {
+      f.contentWindow.postMessage({ sw: 'html-daten', text: s.d.text }, '*');
+    } else if (f.dataset.art === 'pdf' && d.sw === 'pdf' && s.d.art === 'pdf') {
+      HOST.dateiRoh(s.rel).then(function (buf) {
+        if (dateiStand === s && f.contentWindow) f.contentWindow.postMessage({ sw: 'pdf-daten', daten: buf }, '*', [buf]);
+      }).catch(function (x) { dateiMeldung('Das PDF lässt sich nicht laden: ' + x.message); });
+    }
+  });
+
+  if (E('b-da-gesetzt')) {
+    E('b-da-gesetzt').addEventListener('click', function () {
+      if (dateiStand && dateiStand.quelltext) { dateiStand.quelltext = false; dateiDarstellen(); }
+    });
+    E('b-da-quelltext').addEventListener('click', function () {
+      if (dateiStand && !dateiStand.quelltext) { dateiStand.quelltext = true; dateiDarstellen(); }
+    });
+    E('b-da-extern').addEventListener('click', function () {
+      if (!dateiStand || !HOST.extern) return;
+      var name = dateiStand.d.name;
+      HOST.extern(dateiStand.rel).then(function (r) {
+        if (r.ok) melden('Geöffnet: ' + name, 'gut');
+        else melden(r.fehler || 'Nicht geöffnet.', 'schlecht');
+      }).catch(function (e) { melden('Nicht geöffnet: ' + e.message, 'schlecht'); });
+    });
+    E('dateiansicht').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); ansichtZeigen('folien'); }
+    });
+  }
+
+  /** Eine Quelle des Arbeitsblatts („skript/k3.md (Zeilen 45-77)“) ist ein
+      Pfad im Projekt - im Loesungsblatt anklickbar (Regel 5 mit einem Klick
+      nachpruefen). Der Rahmen hat keine Skripte; die Werkstatt haengt die
+      Klicks von aussen an. */
+  var QUELLE_PFAD = /([\w.\-À-ɏ]+(?:\/[\w.\-À-ɏ]+)*\.[A-Za-z0-9]{1,8})(?:\s*\((?:Zeilen?|Z\.)\s*(\d+)(?:\s*[-–]\s*(\d+))?\))?/g;
+  function blattQuellenVerlinken(doc) {
+    if (!doc || !kannDateien()) return;
+    Array.prototype.forEach.call(doc.querySelectorAll('.bl-quelle'), function (q) {
+      if (q.dataset.verlinkt) return;
+      q.dataset.verlinkt = '1';
+      var gehen = function (knoten) {
+        Array.prototype.slice.call(knoten.childNodes).forEach(function (k) {
+          if (k.nodeType === 1) { gehen(k); return; }
+          if (k.nodeType !== 3) return;
+          var t = k.nodeValue;
+          var m, letzt = 0, frag = doc.createDocumentFragment(), treffer = false;
+          QUELLE_PFAD.lastIndex = 0;
+          while ((m = QUELLE_PFAD.exec(t))) {
+            if (!/\//.test(m[1]) && !/\.(md|markdown|txt|pdf|cs|py|java|js|html?)$/i.test(m[1])) continue;
+            treffer = true;
+            frag.appendChild(doc.createTextNode(t.slice(letzt, m.index)));
+            var a = doc.createElement('a');
+            a.href = '#';
+            a.textContent = m[0];
+            a.style.color = 'inherit';
+            a.dataset.rel = m[1];
+            if (m[2]) a.dataset.ab = m[2];
+            if (m[3]) a.dataset.bis = m[3];
+            frag.appendChild(a);
+            letzt = m.index + m[0].length;
+          }
+          if (!treffer) return;
+          frag.appendChild(doc.createTextNode(t.slice(letzt)));
+          k.parentNode.replaceChild(frag, k);
+        });
+      };
+      gehen(q);
+    });
+    if (!doc.documentElement.dataset.quellenKlick) {
+      doc.documentElement.dataset.quellenKlick = '1';
+      doc.addEventListener('click', function (ev) {
+        var a = ev.target.closest && ev.target.closest('.bl-quelle a[data-rel]');
+        if (!a) return;
+        ev.preventDefault();
+        dateiOeffnen(a.dataset.rel, a.dataset.ab ? { ab: +a.dataset.ab, bis: +(a.dataset.bis || a.dataset.ab) } : null);
+      });
+    }
+  }
 
   /* ------------------------------------------------------- Praesentieren */
 
@@ -4136,6 +4472,11 @@
       n.insertAdjacentHTML('beforeend', symbol(e.gesperrt ? 'schloss' : 'datei'));
       n.appendChild(el('span', 'btext', e.name));
       zeile.appendChild(el('span', 'bgroesse', groesse(e.bytes || 0)));
+      if (!e.gesperrt && !e.online && kannDateien() && mitVortrag()) {
+        n.classList.add('ansehbar');
+        n.title = 'Ansehen: ' + r;
+        n.addEventListener('click', function () { dateiOeffnen(r); });
+      }
       if (e.gesperrt) {
         zeile.classList.add('gesperrt');
         n.title = 'Gesperrt — das Modell liest diese Datei nie';
@@ -5246,6 +5587,7 @@
   // Veroeffentlichen nur, wenn das Gehaeuse es kann (eingefrorene nicht)
   E('b-export').hidden = !HOST.exportieren;
   E('b-blatt').hidden = !kannBlatt();
+  ansichtenZeichnen();
   chatLeer();
   chatLaden();
   bauFortsetzenAnbieten();

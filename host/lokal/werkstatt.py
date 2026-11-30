@@ -242,6 +242,24 @@ PROBE_CSP = ("default-src 'none'; "
              "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
+# Die zwei Betrachter der Werkstatt (Nutzer, 30. November 2026). Beide
+# laufen gerahmt mit sandbox="allow-scripts" ohne allow-same-origin.
+ANSICHT_CSP = {
+    # pdf.js vom Hauptport, sein Worker als Blob dieser Seite, die Bytes per
+    # postMessage - keine Verbindung, kein Bild von draussen
+    "/werkstatt/ui/pdfansicht.html": (
+        "default-src 'none'; script-src http://127.0.0.1:%(port)d 'unsafe-inline' blob:; "
+        "worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:; "
+        "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
+    # Eine veroeffentlichte Datei von Slidewright: alles steht darin (Regel
+    # 2), also darf sie nichts nachladen
+    "/werkstatt/ui/htmlansicht.html": (
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; "
+        "form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
+}
+
+
 def unterhalb(pfad, basis):
     """Liegt pfad wirklich unter basis? Symlinks mitgedacht."""
     pfad = os.path.realpath(pfad)
@@ -1409,8 +1427,17 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Dazu die Spielflaeche der Bauteilbibliothek: nur Code der
             # Werkstatt, gerahmt mit sandbox ohne allow-same-origin
             eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html") and not probe
-            self.send_header("Content-Security-Policy",
-                             "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
+            if pfad in ANSICHT_CSP and not probe:
+                # Die Betrachter fuer PDF und HTML von Slidewright (30.11.):
+                # gerahmt ohne Herkunft, nichts aus dem Netz, keine Verbindung
+                self.send_header("Content-Security-Policy", ANSICHT_CSP[pfad] % {"port": PORT})
+            else:
+                self.send_header("Content-Security-Policy",
+                                 "frame-ancestors 'self'" if eigen else "frame-ancestors 'none'")
+            if pfad.startswith("/werkstatt/fremd/pdfjs/") and pfad.endswith(".mjs"):
+                # pdf.js ist oeffentlicher Code; die abgeschottete PDF-Seite
+                # (Herkunft "null") darf ihn nur mit diesem Kopf als Modul laden
+                self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         super().end_headers()
 
@@ -1511,6 +1538,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._verlauf_lesen()
             if pfad == "/api/baum":
                 return self._baum()
+            if pfad == "/api/datei":
+                return self._datei()
             if pfad == "/api/quellen":
                 return self._quellen_lesen()
             if pfad == "/api/schluessel":
@@ -2031,6 +2060,66 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self._json({"fehler": "Dieser Ordner wird nicht gezeigt (%s)." % e})
         except (OSError, ValueError):
             self._json({"fehler": "Dieser Ordner ist nicht lesbar."})
+
+    def _projekt_fuer_ansicht(self):
+        """Der Projektordner, wenn dieser Reiter offen ist (409 sonst)."""
+        if self._vortrag() or OFFEN:
+            offener(self._vortrag())
+        if not PROJEKT:
+            raise Gewechselt("Kein Projekt offen.")
+        return PROJEKT["ordner"]
+
+    def _datei(self):
+        """Eine Datei des Projekts fuer den Betrachter (lesen.ansehen):
+        Text, Markdown, eine HTML-Datei von Slidewright als JSON; mit roh=1
+        Bild oder PDF als Bytes. Kein Lesen des Modells - es zaehlt nicht
+        und steht in keiner Leseliste; dieselbe Pfadpruefung."""
+        try:
+            projekt = self._projekt_fuer_ansicht()
+            frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            rel = (frage.get("rel") or [""])[0]
+            if (frage.get("roh") or [""])[0] != "1":
+                return self._json(LS.ansehen(projekt, rel))
+            roh, art = LS.ansehen_roh(projekt, rel)
+            self.send_response(200)
+            self.send_header("Content-Type", art)
+            self.send_header("Content-Length", str(len(roh)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            # Wird die Adresse je selbst geoeffnet: kein Skript (ein SVG kann
+            # welche enthalten), keine Herkunft, nichts nachladen
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+            self.end_headers()
+            self.wfile.write(roh)
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+        except LS.Abgelehnt as e:
+            self._json({"fehler": "Diese Datei wird nicht angezeigt (%s)." % e})
+        except (OSError, ValueError):
+            self._json({"fehler": "Diese Datei ist nicht lesbar."})
+
+    def _extern(self):
+        """{rel} - die Datei mit dem Programm oeffnen, das Windows ihr
+        zuordnet. Nur Dokument- und Medienarten (lesen.EXTERN_ENDUNGEN):
+        Eine .js oder .bat liefe sonst als Programm."""
+        try:
+            projekt = self._projekt_fuer_ansicht()
+            laenge = int(self.headers.get("Content-Length") or 0)
+            daten = json.loads(self.rfile.read(min(laenge, 4000)).decode("utf-8") or "{}")
+            echt = LS.extern_pruefen(projekt, str((daten or {}).get("rel") or ""))
+            if not PRUEFMODUS:
+                if os.name == "nt":
+                    os.startfile(echt)                          # noqa: S606 - nur erlaubte Endungen im Projekt
+                else:
+                    subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", echt],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return self._json({"ok": True})
+        except Gewechselt as e:
+            self.send_error(409, str(e))
+        except LS.Abgelehnt as e:
+            self._json({"ok": False, "fehler": "Nicht geöffnet (%s)." % e})
+        except (OSError, ValueError, AttributeError):
+            self._json({"ok": False, "fehler": "Nicht geöffnet."})
 
     QUELLEN_MAX = 30
 
@@ -2720,6 +2809,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._kern_aktualisieren()
         if pfad == "/api/quellen":
             return self._quellen_schreiben()
+        if pfad == "/api/extern":
+            return self._extern()
         if pfad == "/api/css":
             return self._css_anhaengen()
         if pfad == "/api/fenster":
