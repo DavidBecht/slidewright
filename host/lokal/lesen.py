@@ -104,7 +104,8 @@ AUSPROBIEREN = {
                     "ragt Inhalt in Titel oder Fusszeile, wirft sie einen Fehler; mit weitere auch andere "
                     "Folien, die du aenderst (je ein Bild). Mit blatt (bei einem Arbeitsblatt): alle "
                     "A4-Seiten der Loesungsfassung als ein Bild, dazu Seitenzahl, leere Flaeche je Seite, "
-                    "Ueberlauf und was nicht passt. Geschrieben wird nichts. Wie oft, begrenzt die "
+                    "Ueberlauf und was nicht passt; danach mit aenderung nur, was sich aendert (spart "
+                    "Zeit). Geschrieben wird nichts. Wie oft, begrenzt die "
                     "Werkstatt - sie sagt es, wenn es reicht. Nutze es, bevor du antwortest, und bessere "
                     "nach, was Bild und Befund zeigen.",
     "parameter": {"type": "object",
@@ -115,6 +116,15 @@ AUSPROBIEREN = {
                                  "blatt": {"type": "string",
                                            "description": "Das ganze Arbeitsblatt als JSON-Text, genau so, "
                                                           "wie es im Feld blatt der Antwort stuende"},
+                                 "aenderung": {"type": "string",
+                                               "description": "Nur beim Arbeitsblatt, ab dem zweiten Mal statt "
+                                                              "blatt: JSON-Text mit dem, was sich gegenueber dem "
+                                                              "zuletzt ausprobierten Blatt aendert - "
+                                                              "{\"aufgaben\": {\"2\": {ganze Aufgabe 2}, "
+                                                              "\"5\": null}, \"mitnehmen\": [...]}. Eine Nummer "
+                                                              "ersetzt die Aufgabe, eine mehr haengt an, null "
+                                                              "nimmt sie heraus; jedes andere Feld ersetzt das "
+                                                              "Feld oben."},
                                  "css": {"type": "string",
                                          "description": "Neue Klassen fuer eigen.css, wie im Feld css der "
                                                         "Antwort - leer, wenn keine"},

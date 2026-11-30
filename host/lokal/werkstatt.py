@@ -25,6 +25,7 @@ import codecs
 import hashlib
 import http.server
 import difflib
+import html
 import json
 import os
 import re
@@ -570,6 +571,7 @@ def runde_starten(daten, kennung):
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
+            blatt_verweis_einsetzen(ergebnis, mehr.get("probieren"))
             if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
                 ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
                             % EREIGNISSE_MAX}
@@ -830,12 +832,153 @@ def blatt_befund(b):
     return "Probelauf (Loesungsfassung): " + " · ".join(teile) + "."
 
 
+# Schneller ohne Qualitaetsverlust (Nutzer, 30. November 2026: „warum dauert
+# das so lange“). Gemessen schrieb das Modell das ganze Blatt dreimal - zwei
+# Mal zum Ausprobieren, einmal als Antwort -, und Ausgabe ist das Langsame.
+# Jetzt: Ein zweites Ausprobieren schickt nur, was sich aendert, und die
+# Antwort darf auf die zuletzt ausprobierte Fassung verweisen. Dann wird
+# auch genau das uebernommen, was geprueft wurde.
+BLATT_AUSPROBIERT = "=ausprobiert"
+
+
+def blatt_zusammenfuegen(alt, aenderung):
+    """Das zuletzt ausprobierte Blatt (JSON-Text) mit einer Aenderung:
+    {"aufgaben": {"2": {...}, "5": null}, "<Feld oben>": Wert}. Eine Nummer
+    ersetzt Aufgabe n (ab 1), eine Nummer dahinter haengt an, null nimmt sie
+    heraus; jedes andere Feld ersetzt das Feld oben. Liefert den JSON-Text
+    oder ValueError mit Satz."""
+    try:
+        blatt = json.loads(alt)
+        neu = json.loads(aenderung)
+    except (TypeError, ValueError):
+        raise ValueError("aenderung ist kein JSON-Objekt")
+    if not isinstance(blatt, dict) or not isinstance(neu, dict) or not neu:
+        raise ValueError("aenderung ist kein JSON-Objekt mit Feldern")
+    for feld, wert in neu.items():
+        if feld != "aufgaben":
+            blatt[feld] = wert
+            continue
+        if not isinstance(wert, dict):
+            raise ValueError('"aufgaben" in aenderung ist ein Objekt {"Nummer": Aufgabe oder null}')
+        liste = list(blatt.get("aufgaben") or [])
+        weg = set()
+        for nr, aufgabe in sorted(wert.items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 0):
+            if not str(nr).isdigit() or not 1 <= int(nr) <= len(liste) + 1:
+                raise ValueError("Aufgabe %s gibt es nicht (1 bis %d, %d haengt an)" % (nr, len(liste), len(liste) + 1))
+            i = int(nr) - 1
+            if aufgabe is None:
+                if i < len(liste):
+                    weg.add(i)
+            elif not isinstance(aufgabe, dict):
+                raise ValueError("Aufgabe %s ist kein Objekt" % nr)
+            elif i == len(liste):
+                liste.append(aufgabe)
+            else:
+                liste[i] = aufgabe
+        blatt["aufgaben"] = [a for i, a in enumerate(liste) if i not in weg]
+    return json.dumps(blatt, ensure_ascii=False)
+
+
+# Dieselben Beispiele wie im Vortrag (Nutzer, 30. November 2026: „er macht
+# genau dieselben Beispiele wie im Vortrag, das macht keinen Sinn“). Ein
+# Arbeitsblatt prueft, ob jemand das Konzept auf einen neuen Fall
+# uebertraegt. Erkannt wird grob, aber am Quelltext: dieselben Klassen in
+# einer Abbildung, dieselben Codezeilen. Ein Befund, keine Sperre.
+_KLASSE = re.compile(r"\b(?:abstract\s+class|class|interface|enum)\s+([A-Za-z_]\w{1,60})")
+_WORT = re.compile(r"[A-Za-z_\u00c0-\u024f][\w\u00c0-\u024f]{2,60}")
+
+
+def _folien_bloecke(folien):
+    """Der Text je Folie (grob: ab jedem folien.push( bzw. jedem Objekt mit
+    titel:) - entschaerft, damit Code in Zeichenketten vergleichbar wird."""
+    text = html.unescape(folien.replace("\\n", "\n").replace("\\'", "'").replace('\\"', '"'))
+    teile = re.split(r"folien\.push\(\s*\{", text)
+    return [t for t in teile[1:]] if len(teile) > 1 else [text]
+
+
+def _zeile_norm(z):
+    return re.sub(r"\s+", " ", z.replace("[[", "").replace("]]", "")).strip()
+
+
+def blatt_wiederholungen(blatt, folien):
+    """[(Aufgabe, was, Folie)] - Teile, die eine Folie wiederholen."""
+    if not isinstance(blatt, dict) or not isinstance(folien, str) or not folien:
+        return []
+    bloecke = _folien_bloecke(folien[:3_000_000])
+    worte = [set(_WORT.findall(b)) for b in bloecke]
+    zeilen = [set(_zeile_norm(z) for z in b.splitlines()) for b in bloecke]
+    aus = []
+    for na, aufgabe in enumerate(blatt.get("aufgaben") or [], 1):
+        if not isinstance(aufgabe, dict):
+            continue
+        teile = aufgabe.get("teile") if isinstance(aufgabe.get("teile"), list) else [aufgabe]
+        for teil in teile:
+            if not isinstance(teil, dict):
+                continue
+            if teil.get("typ") == "abbildung" and isinstance(teil.get("optionen"), dict):
+                o = teil["optionen"]
+                namen = set(_KLASSE.findall(str(o.get("plantuml") or "")))
+                if not namen:
+                    namen = {w for w in _WORT.findall(json.dumps(o, ensure_ascii=False))
+                             if len(w) >= 4 and w not in ("true", "false", "null")}
+                    namen -= set(o.keys())
+                if len(namen) >= 2:
+                    for nf, w in enumerate(worte, 1):
+                        if len(namen & w) >= max(2, 0.75 * len(namen)):
+                            aus.append((na, "Abbildung", nf if len(bloecke) > 1 else None))
+                            break
+            elif teil.get("typ") in ("code", "luecken") and isinstance(teil.get("text"), str):
+                eigene = [_zeile_norm(z) for z in teil["text"].splitlines()]
+                eigene = [z for z in eigene if len(z) >= 20]
+                if len(eigene) < 2:
+                    continue
+                for nf, zs in enumerate(zeilen, 1):
+                    gleich = sum(1 for z in eigene if z in zs)
+                    if gleich >= 3 or gleich >= 0.5 * len(eigene):
+                        aus.append((na, "Code" if teil.get("typ") == "code" else "Text", nf if len(bloecke) > 1 else None))
+                        break
+    return aus
+
+
+def wiederholungen_satz(liste):
+    if not liste:
+        return ""
+    return ("wie im Vortrag (die Schueler kennen es schon): " +
+            ", ".join("Aufgabe %d (%s%s)" % (a, was, ", Folie %d" % f if f else "") for a, was, f in liste[:8]) +
+            " - nimm einen neuen Fall fuer dasselbe Konzept")
+
+
+def blatt_verweis_einsetzen(ergebnis, probieren):
+    """Antwortet das Modell mit blatt = "=ausprobiert", steht dort danach
+    die zuletzt ausprobierte Fassung - genau die, deren Bild es sah. Ohne
+    eine: bleibt der Verweis stehen, und die Pruefung der Oberflaeche lehnt
+    ihn ab (kein JSON)."""
+    antwort = ergebnis.get("antwort") if isinstance(ergebnis, dict) else None
+    if not isinstance(antwort, dict) or not isinstance(antwort.get("blatt"), str):
+        return
+    if antwort["blatt"].strip() != BLATT_AUSPROBIERT:
+        return
+    zuletzt = getattr(probieren, "zuletzt", None)
+    if zuletzt:
+        antwort["blatt"] = zuletzt
+        ergebnis["ausprobiert_uebernommen"] = True
+
+
 def blattprobierer(kennung, ereignis, halt):
     """Das Werkzeug ausprobieren fuer eine Runde zum Arbeitsblatt: setzt
     den Entwurf mit kern/ der Werkstatt im Probelauf, gibt Seitenbild und
-    Befund zurueck. Geschrieben wird nichts."""
+    Befund zurueck. Geschrieben wird nichts. Merkt sich die zuletzt
+    ausprobierte Fassung (probieren.zuletzt) - fuer aenderung und fuer
+    die Antwort „=ausprobiert“."""
     zaehler = [0]
     grenze = ausprobieren_grenze()
+    folien = ""
+    v = OFFEN.get(kennung)
+    if v:
+        try:
+            folien = A.lesen(v["ablage"], "folien.js", 3_000_000) or ""
+        except Exception:                        # noqa: BLE001 - dann ohne diesen Befund
+            folien = ""
 
     def probieren(eingabe):
         if halt.is_set():
@@ -847,12 +990,24 @@ def blattprobierer(kennung, ereignis, halt):
             return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
                     % grenze), None
         roh = eingabe.get("blatt")
+        aenderung = eingabe.get("aenderung")
+        if isinstance(aenderung, str) and aenderung.strip() and not (isinstance(roh, str) and roh.strip()):
+            if not probieren.zuletzt:
+                return ("Nicht ausprobiert: aenderung geht erst, wenn ein ganzes Blatt ausprobiert ist "
+                        "(einmal mit blatt)."), None
+            try:
+                roh = blatt_zusammenfuegen(probieren.zuletzt, aenderung)
+            except ValueError as e:
+                return "Nicht ausprobiert: %s." % e, None
         if not isinstance(roh, str) or not roh.strip():
-            return "Nicht ausprobiert: blatt fehlt (das ganze Arbeitsblatt als JSON-Text).", None
+            return ("Nicht ausprobiert: blatt fehlt (das ganze Arbeitsblatt als JSON-Text) - oder, nach dem "
+                    "ersten Mal, aenderung."), None
         try:
-            text = A.blatt_text(A.blatt_text_pruefen(A.BLATT_KOPF + "\nBLATT.setze(" + roh + ");\n"))
+            obj = A.blatt_text_pruefen(A.BLATT_KOPF + "\nBLATT.setze(" + roh + ");\n")
+            text = A.blatt_text(obj)
         except A.AblageFehler as e:
             return "Nicht ausprobiert: %s" % e, None
+        probieren.zuletzt = json.dumps(obj, ensure_ascii=False)
         nr = secrets.token_urlsafe(9)
         BLATT_PROBEN[nr] = (kennung, text)
         while len(BLATT_PROBEN) > PROBEN_MAX:
@@ -864,11 +1019,17 @@ def blattprobierer(kennung, ereignis, halt):
         finally:
             BLATT_PROBEN.pop(nr, None)
         satz = blatt_befund(erg.get("befund"))
+        wie = wiederholungen_satz(blatt_wiederholungen(obj, folien))
+        if wie:
+            satz = satz[:-1] + " · " + wie + "."
         ereignis({"art": "ausprobiert", "pfad": "Arbeitsblatt", "zeichen": 0, "grund": satz[:200]})
         bild = erg.get("bild") or ""
         bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
+        satz += (" Diese Fassung ist gemerkt: Weiter ausprobieren mit aenderung (nur, was sich aendert); "
+                 "passt sie, antworte mit blatt = \"%s\" statt sie noch einmal zu schreiben." % BLATT_AUSPROBIERT)
         return satz + ("" if bild else " (Kein Bild.)"), bild
 
+    probieren.zuletzt = None
     return probieren
 
 

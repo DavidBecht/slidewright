@@ -664,6 +664,67 @@ def main():
     W.ende_protokollieren("Probe 2")
     pruefe("... und bleibt klein", os.path.getsize(logdatei) < 40_000, True)
 
+    print("== Arbeitsblatt: aenderung, =ausprobiert, wie im Vortrag (30. November 2026)")
+    alt = json.dumps({"kopf": {"titel": "t"}, "aufgaben": [{"titel": "a"}, {"titel": "b"}, {"titel": "c"}]})
+    zus = json.loads(W.blatt_zusammenfuegen(alt, json.dumps(
+        {"aufgaben": {"2": {"titel": "B"}, "4": {"titel": "d"}, "1": None}, "mitnehmen": ["x"]})))
+    pruefe("aenderung: ersetzen, anhaengen, herausnehmen, Feld oben",
+           ([x["titel"] for x in zus["aufgaben"]], zus["mitnehmen"], zus["kopf"]), (["B", "c", "d"], ["x"], {"titel": "t"}))
+    pruefe("aenderung: Aufgabe 1 ersetzen (Rand)",
+           json.loads(W.blatt_zusammenfuegen(alt, '{"aufgaben": {"1": {"titel": "A"}}}'))["aufgaben"][0]["titel"], "A")
+    pruefe("aenderung: genau eine hinter der letzten haengt an",
+           len(json.loads(W.blatt_zusammenfuegen(alt, '{"aufgaben": {"4": {"titel": "d"}}}'))["aufgaben"]), 4)
+    for name, roh in (("zwei dahinter", '{"aufgaben": {"5": {}}}'), ("null", '{"aufgaben": {"0": {}}}'),
+                      ("keine Zahl", '{"aufgaben": {"x": {}}}'), ("Liste statt Objekt", '{"aufgaben": [{}]}'),
+                      ("Aufgabe kein Objekt", '{"aufgaben": {"1": 3}}'), ("leer", "{}"), ("kein JSON", "{"),
+                      ("Liste", "[]")):
+        wirft("aenderung abgelehnt: " + name, ValueError, lambda roh=roh: W.blatt_zusammenfuegen(alt, roh))
+
+    def probe(zuletzt):
+        f = lambda e: None                                          # noqa: E731
+        f.zuletzt = zuletzt
+        return f
+    e = {"antwort": {"art": "blatt", "blatt": " =ausprobiert ", "antwort": "x"}}
+    W.blatt_verweis_einsetzen(e, probe('{"aufgaben": []}'))
+    pruefe("=ausprobiert wird die zuletzt ausprobierte Fassung", (e["antwort"]["blatt"], e.get("ausprobiert_uebernommen")),
+           ('{"aufgaben": []}', True))
+    e = {"antwort": {"art": "blatt", "blatt": "=ausprobiert"}}
+    W.blatt_verweis_einsetzen(e, probe(None))
+    pruefe("... ohne Ausprobieren bleibt der Verweis (die Oberflaeche lehnt ab)", e["antwort"]["blatt"], "=ausprobiert")
+    e = {"antwort": {"art": "blatt", "blatt": '{"x": "=ausprobiert"}'}}
+    W.blatt_verweis_einsetzen(e, probe('{"y": 1}'))
+    pruefe("... ein ganzes Blatt bleibt, wie es ist", e["antwort"]["blatt"], '{"x": "=ausprobiert"}')
+    W.blatt_verweis_einsetzen({"antwort": "kein Objekt"}, probe("{}"))
+    W.blatt_verweis_einsetzen({}, None)
+    pruefe("... und wirft nie", True, True)
+
+    folien = ("folien.push({ titel: 'Start' });\n"
+              "folien.push({ titel: 'UML', inhalt: BAUTEIL.klassen({ plantuml: '@startuml\\nabstract class Charakter\\n"
+              "class Krieger extends Charakter\\nclass Magier extends Charakter\\n@enduml' }) });\n"
+              "folien.push({ titel: 'Code', inhalt: '<pre>public abstract class Charakter\\n{\\n"
+              "    public abstract void Angreifen(Charakter ziel);\\n    public string Name { get; set; }\\n}</pre>' });\n")
+
+    def blatt(*teile):
+        return {"aufgaben": [{"titel": "x", "teile": list(teile)}]}
+    uml_gleich = {"typ": "abbildung", "bauteil": "klassen",
+                  "optionen": {"plantuml": "abstract class Charakter\nclass Krieger extends Charakter\nclass Magier"}}
+    uml_neu = {"typ": "abbildung", "bauteil": "klassen",
+               "optionen": {"plantuml": "class Konto\nclass Sparkonto extends Konto\nclass Girokonto extends Konto"}}
+    code_gleich = {"typ": "code", "text": "public [[abstract]] class Charakter\n{\n    public abstract void Angreifen(Charakter ziel);\n"
+                                          "    public string Name { get; set; }\n}"}
+    code_neu = {"typ": "code", "text": "public abstract class Konto\n{\n    public abstract decimal Zinsen(int jahre);\n}"}
+    pruefe("wie im Vortrag: dieselben Klassen", W.blatt_wiederholungen(blatt(uml_gleich), folien), [(1, "Abbildung", 2)])
+    pruefe("wie im Vortrag: neue Klassen nicht", W.blatt_wiederholungen(blatt(uml_neu), folien), [])
+    pruefe("wie im Vortrag: derselbe Code, auch mit Luecke", W.blatt_wiederholungen(blatt(code_gleich), folien), [(1, "Code", 3)])
+    pruefe("wie im Vortrag: neuer Code nicht", W.blatt_wiederholungen(blatt(code_neu), folien), [])
+    pruefe("wie im Vortrag: Fassung 1 (Aufgabe ohne Teile)",
+           W.blatt_wiederholungen({"aufgaben": [dict(code_gleich, typ="luecken")]}, folien), [(1, "Text", 3)])
+    pruefe("wie im Vortrag: ohne folien.js nichts", W.blatt_wiederholungen(blatt(uml_gleich), ""), [])
+    pruefe("wie im Vortrag: Unsinn wirft nicht",
+           W.blatt_wiederholungen({"aufgaben": [None, 3, {"teile": [None, {"typ": "abbildung", "optionen": []}]}]}, folien), [])
+    pruefe("wie im Vortrag: der Satz nennt Aufgabe und Folie",
+           W.wiederholungen_satz([(2, "Abbildung", 4)]).count("Aufgabe 2 (Abbildung, Folie 4)"), 1)
+
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0
