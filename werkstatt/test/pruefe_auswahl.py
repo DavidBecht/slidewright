@@ -369,15 +369,68 @@ def main():
             b.ruhe(2)
             pruefe("... und der Lead ist leer", "lead: ''" in welt.text(), zeilen())
 
+            b.ruhe(8.5)
+            pruefe("ein Vortrag mit kern/ meldet nie 'ohne Fernsteuerung'",
+                   "Fernsteuerung" not in b.js("document.getElementById('schrittanzeige').textContent") and
+                   "kern/vortrag.js" not in b.js("document.getElementById('b-wahl').title"))
             gleich("keine Ausnahme in der Werkstatt", b.ausnahmen, [])
     finally:
         dienst.kill()
         welt.weg()
 
+    ohne_fernsteuerung()
+
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler
                           else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0
+
+
+
+# Ein Vortrag mit eigener, aelterer Ablaufsteuerung (wie der RL-Vortrag der
+# 4HIF, 30. November 2026): Er spricht kein postMessage. Vorher passierte
+# beim Klicken auf "Element waehlen" einfach nichts.
+EIGENE_SEITE = """<!doctype html><html lang="de"><head><meta charset="utf-8"></head>
+<body><div id="buehne"></div>
+<script src="folien.js"></script><script src="bilder.js"></script></body></html>
+"""
+EIGENE_ABLAUF = """(function () {
+  var b = document.getElementById('buehne');
+  window.FOLIEN.forEach(function (f) {
+    var s = document.createElement('section');
+    s.innerHTML = '<h1 id="eigentitel">' + f.titel + '</h1>';
+    b.appendChild(s);
+  });
+})();
+"""
+
+
+def ohne_fernsteuerung():
+    print("== Vortrag ohne kern/vortrag.js")
+    welt = P.Welt()
+    for name, text in (("index.html", EIGENE_SEITE), ("bilder.js", EIGENE_ABLAUF), ("folien.js", FOLIEN)):
+        with io.open(os.path.join(welt.vortrag, name), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    dienst, adresse = P.dienst_starten(welt)
+    try:
+        with Browser() as b:
+            b.oeffnen(adresse)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte_rahmen("document.getElementById('eigentitel')", 20)
+            b.warte("/ohne Fernsteuerung/.test(document.getElementById('schrittanzeige').textContent)", 15)
+            pruefe("die Meldung sagt, warum", "kern/vortrag.js" in b.js("document.getElementById('meldung').textContent"))
+            pruefe("der Knopf sagt es im Tooltip", "kern/vortrag.js" in b.js("document.getElementById('b-wahl').title"))
+            b.js("document.getElementById('meldung').className = ''; document.getElementById('b-wahl').click()")
+            pruefe("Element waehlen schaltet nicht ins Leere",
+                   not b.js("document.getElementById('b-wahl').classList.contains('an')"))
+            pruefe("... und sagt es noch einmal",
+                   "kern/vortrag.js" in b.js("document.getElementById('meldung').textContent"))
+            gleich("keine Ausnahme in der Werkstatt", b.ausnahmen, [])
+    finally:
+        dienst.kill()
+        welt.weg()
+    # Gegenprobe: ein Vortrag mit kern/vortrag.js meldet es nie (der Lauf
+    # oben in main() hat 'Element waehlen' benutzt; hier nur die Anzeige)
 
 
 if __name__ == "__main__":
