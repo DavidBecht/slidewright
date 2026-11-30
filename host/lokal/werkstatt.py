@@ -2085,6 +2085,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             schueler = A.blatt_text(A.ohne_loesung(obj))
             loesung = A.blatt_text(obj) + "BLATT.loesungZeigen();\n"
             namen = []
+            pdf_fehler = []
             for zusatz, inhalt in (("-arbeitsblatt", schueler), ("-loesung", loesung)):
                 e = EZ.bauen(ordner, "blatt.html", {"blatt.js": inhalt},
                              os.path.basename(ordner) + zusatz + ".html", seite_text=seite)
@@ -2097,14 +2098,28 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                         if len(wort) >= 4 and wort not in sichtbar and wort in daten:
                             raise A.AblageFehler("In der Schuelerfassung stuende eine Loesung - nichts veroeffentlicht.")
                 namen.append(A.veroeffentlichen(ordner, e["html"], zusatz))
+                # Dazu als PDF (Nutzer, 30. November 2026) - aus genau dieser
+                # Datei, im abgeschotteten Chrome. Scheitert das (kein Browser),
+                # bleibt die HTML-Datei, und die Meldung sagt es
+                try:
+                    pdf = P.pdf_drucken(e["html"])
+                except Exception as f:          # noqa: BLE001
+                    pdf_fehler.append(type(f).__name__)
+                    continue
+                # Keine eigene Gegenprobe im PDF: Es ist das Druckbild genau der
+                # HTML-Datei, die oben schon geprueft ist (pruefe_blatt.py liest
+                # zur Sicherheit den Text des PDF mit pypdf nach)
+                namen.append(A.veroeffentlichen_pdf(ordner, pdf + A.PDF_MARKE, zusatz))
         except (EZ.ExportFehler, A.AblageFehler) as f:
-            return self._json({"ok": False, "fehler": str(f)})
+            return self._json({"ok": False, "fehler": str(f), "namen": namen})
         except Exception as f:
             sys.stderr.write("blatt veroeffentlichen: %r\n" % (f,))
             return self._json({"ok": False, "fehler": "Nicht geschrieben (%s)." % type(f).__name__})
         PR.ereignis("schreiben", ziel="veroeffentlicht", grund="blatt")
-        return self._json({"ok": True, "namen": namen, "name": namen[0],
-                           "warnung": "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."})
+        warnung = "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."
+        if pdf_fehler:
+            warnung = "Kein PDF (%s) - die HTML-Dateien lassen sich mit Strg+P drucken. " % pdf_fehler[0] + warnung
+        return self._json({"ok": True, "namen": namen, "name": namen[0], "warnung": warnung})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 

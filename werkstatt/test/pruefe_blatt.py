@@ -648,6 +648,38 @@ def teil_werkstatt():
             pruefe("... die Schuelerfassung enthaelt keine Loesung",
                    not any(x in schueler for x in ("Interrupt Service Routine", "Sonst darf der Compiler")) and
                    '"loesung"' not in schueler.split("/* blatt.js */", 1)[-1].split("</script>", 1)[0])
+            # Dazu als PDF (30. November 2026)
+            pdfs = [os.path.join(v, n) for n in ("probe-arbeitsblatt.pdf", "probe-loesung.pdf")]
+            pruefe("Veroeffentlichen: Blatt und Loesung auch als PDF", all(os.path.isfile(x) for x in pdfs), os.listdir(v))
+            if all(os.path.isfile(x) for x in pdfs):
+                roh = [open(x, "rb").read() for x in pdfs]
+                pruefe("... echte PDF mit der Marke von Slidewright am Ende",
+                       all(r.startswith(b"%PDF-") and r.endswith(A.PDF_MARKE) for r in roh))
+                try:
+                    import pypdf                                         # nur zum Pruefen, nie ausgeliefert
+                    lesen_pdf = [pypdf.PdfReader(x) for x in pdfs]
+                    texte = [" ".join((s.extract_text() or "") for s in r.pages) for r in lesen_pdf]
+                    pruefe("... A4 (595 x 842 pt), dieselbe Seitenzahl wie die HTML-Fassung",
+                           all(abs(float(r.pages[0].mediabox.width) - 595) < 2 and
+                               abs(float(r.pages[0].mediabox.height) - 842) < 2 for r in lesen_pdf) and
+                           len(lesen_pdf[0].pages) == len(lesen_pdf[1].pages),
+                           [(len(r.pages), r.pages[0].mediabox) for r in lesen_pdf])
+                    pruefe("... im PDF der Schuelerfassung steht keine Loesung, in dem der Loesung schon",
+                           not any(x in texte[0] for x in ("Interrupt Service", "Sonst darf der Compiler")) and
+                           "Interrupt Service" in texte[1].replace("\n", " "), texte[0][:200])
+                except ImportError:
+                    print("     (pypdf fehlt - Text des PDF nicht nachgelesen)")
+                # Eine eigene PDF gleichen Namens bleibt
+                with open(pdfs[0], "wb") as f:
+                    f.write(b"%PDF-1.4 eigene Datei")
+                b.js("document.getElementById('meldung').className = ''; "
+                     "document.getElementById('b-bl-veroeffentlichen').click()")
+                b.warte("/Nicht veröffentlicht|eigene/.test(document.getElementById('meldung').textContent)", 20)
+                pruefe("... eine eigene PDF gleichen Namens bleibt, mit Satz",
+                       open(pdfs[0], "rb").read() == b"%PDF-1.4 eigene Datei" and
+                       "eigene" in b.js("document.getElementById('meldung').textContent"),
+                       b.js("document.getElementById('meldung').textContent"))
+                os.remove(pdfs[0])
             # Ein Wunsch, der abgelehnt wird: [[ ]] in der Anleitung
             schlecht = json.loads(json.dumps(BLATT))
             schlecht["aufgaben"][0]["anleitung"] = "Die Antwort ist [[ISR]]"

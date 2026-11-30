@@ -107,6 +107,19 @@ def main():
                io.open(os.path.join(pip, "pipelining.html"), encoding="utf-8").read() == "<p>meine eigene Seite</p>")
         os.remove(os.path.join(pip, "pipelining.html"))
         abgelehnt("zu gross", lambda: A.veroeffentlichen(pip, seite + "x" * A.VEROEFFENTLICHT_MAX), "gross")
+        # Das Arbeitsblatt als PDF (30. November 2026)
+        pdf = b"%PDF-1.7\n1 0 obj\n%%EOF" + A.PDF_MARKE
+        pruefe("PDF: <Ordner>-arbeitsblatt.pdf", A.veroeffentlichen_pdf(pip, pdf, "-arbeitsblatt") == "pipelining-arbeitsblatt.pdf")
+        pruefe("PDF: die eigene wird ersetzt", A.veroeffentlichen_pdf(pip, pdf + b"", "-arbeitsblatt") == "pipelining-arbeitsblatt.pdf")
+        abgelehnt("PDF: ohne Marke nichts", lambda: A.veroeffentlichen_pdf(pip, b"%PDF-1.7\n%%EOF", "-loesung"), "kein PDF")
+        abgelehnt("PDF: kein PDF", lambda: A.veroeffentlichen_pdf(pip, b"<html>" + A.PDF_MARKE, "-loesung"), "kein PDF")
+        abgelehnt("PDF: nur die zwei Namen", lambda: A.veroeffentlichen_pdf(pip, pdf, ""), "Namen")
+        abgelehnt("PDF: kein Text", lambda: A.veroeffentlichen_pdf(pip, pdf.decode("latin-1"), "-loesung"), "kein PDF")
+        schreiben(os.path.join(pip, "pipelining-loesung.pdf"), "%PDF-1.4 eigene")
+        abgelehnt("PDF: eine fremde Datei mit diesem Namen bleibt",
+                  lambda: A.veroeffentlichen_pdf(pip, pdf, "-loesung"), "eigene")
+        os.remove(os.path.join(pip, "pipelining-loesung.pdf"))
+        os.remove(os.path.join(pip, "pipelining-arbeitsblatt.pdf"))
         abgelehnt("nicht ausserhalb eines Vortrags",
                   lambda: A.veroeffentlichen(os.path.join(projekt, "skript"), seite), "kein Vortrag")
         idx = os.path.join(projekt, "alt", "index")

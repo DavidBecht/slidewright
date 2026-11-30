@@ -3702,9 +3702,15 @@
     knopf.disabled = true;
     HOST.veroeffentlichen(false, true).then(function (r) {
       if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
-      meldenMitKnopf((r.namen || [r.name]).join(' und ') + ' neben der index.html · drucken mit Strg+P' +
+      var namen = r.namen || [r.name];
+      // Die neuen Dateien stehen gleich im Baum
+      if (typeof baumNeu === 'function' && E('baum')) baumNeu();
+      var pdf = namen.filter(function (n) { return /-arbeitsblatt\.pdf$/.test(n); })[0];
+      var ordner = typeof baumVortrag === 'string' && baumVortrag ? baumVortrag + '/' : '';
+      meldenMitKnopf(namen.join(', ') + ' neben der index.html' +
                      (r.warnung ? ' · ⚠ ' + r.warnung : ''), 'warn',
-                     'Im Explorer zeigen', function () {
+                     pdf && kannDateien() ? 'PDF ansehen' : 'Im Explorer zeigen', function () {
+                       if (pdf && kannDateien()) { dateiOeffnen(ordner + pdf); return; }
                        HOST.veroeffentlichen(true, true).then(function (z) {
                          if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
                        });
