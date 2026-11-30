@@ -595,7 +595,7 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   `ERLAUBT`: `ablage.veroeffentlichen` (`<Ordner>.html`,
   `<Ordner>-arbeitsblatt.html`, `<Ordner>-loesung.html`, nur über eine
   eigene Datei mit Marke) und `ablage.blatt_anlegen` (`blatt.html`, nur
-  wenn sie fehlt). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
+  wenn sie fehlt oder byte-genau eine frühere Vorlage ist). Kein Teil des Pfads vom Projekt bis zum Ziel darf ein
   Verweis sein (Junction, Symlink; OneDrive-Platzhalter sind keine — das
   Merkmal „Name-Surrogat“ im Reparse-Tag unterscheidet). Geschrieben wird
   daneben und umbenannt. `pruefe_ablage.py` sucht statisch, dass kein
@@ -1699,8 +1699,34 @@ Vortrag, aus dem Vortrag erzeugt.
   abgelehnte mit `roh`; *Neu prüfen* und *Korrigieren lassen* wie bei
   Folien (der Vorschlag geht einmal als „Abgelehnter Vorschlag (blatt)“ in
   `<bisher-K>`).
-- **Noch nicht:** Bauteile als
-  Abbildung auf dem Blatt (erst Lesbarkeit messen), ein Blatt allein aus
+- **Fassung 2** (Nutzer, 29. November 2026: „die Arbeitsblätter von
+  Slidewright sind um einiges schlechter als die von Claude Code … es
+  werden auch nicht die Dinge aus der Bauteilbibliothek weiterverwendet“;
+  entworfen vom `architekt`). Nachgesehen, warum: kein Weg, ein Bauteil aufs
+  Blatt zu bringen (das Modell zeichnete UML aus `+---+`), Umbruch nur
+  zwischen ganzen Aufgaben (halb leere Seiten), starre Ein-Typ-Aufgaben, das
+  Modell sah sein Blatt nie, eine Rückfrage kannte den angezeigten Vorschlag
+  nicht, `folien.js` ging nur bis 40 000 Zeichen mit. Jetzt: Eine Aufgabe
+  hat `teile` (a, b, c, je mit eigenem Typ), dazu `code` (Syntaxfarben,
+  **hell** — in eine schwarze Lücke schreibt kein Stift), `zuordnen`,
+  `kasten` (merke, tipp, wichtig), `selbst` (Selbsteinschätzung aus den
+  Lernzielen) und `abbildung`: ein Bauteil aus `PAPIER` (klassen, automat,
+  bitfeld, speicherkarte, pipeline, zeitstrahl, gitterwelt, netz, latenz)
+  als Standbild, ohne `start()`, mit `zeigen` und `loesung: {zeigen}`.
+  Umgebrochen wird zwischen Teilen, mit Fortsetzungszeile. Strich-Diagramme
+  im Code sind ein Befund. Fassung 1 wird beim Setzen umgewandelt
+  (`aufV2`); gespeichert wird, was das Modell liefert, ab jetzt Fassung 2.
+  `ausprobieren` kennt `blatt` (alle Seiten als Bild, Befund mit Füllung je
+  Seite, „halb leer“, Lösung länger als Lücke, Schrift unter 7 pt). Die
+  `blatt.html` lädt `helfer.js` und `bauteile.js`; eine unveränderte alte
+  (sha256 in `ablage.BLATT_SEITE_ALT`) wird ersetzt, eine eigene bleibt.
+  Ist `kern/` veraltet, wird ein Blatt nicht übernommen. Der Export behält
+  die Bauteile, die `blatt.js` nennt; die Schülerfassung lässt die
+  `belege` einer Abbildung weg (sicherheits-pruefer 0.9.0, M1). **Bewusst
+  offen:** `zeigen` blendet nur aus — die Schülerdatei enthält Bauteil und
+  Optionen, wer sie in der Konsole bedient, sieht den Endstand. Messlauf
+  gegen Claude Code: `werkstatt/test/messlauf_blatt.py`.
+- **Noch nicht:** ein Blatt allein aus
   Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
   Vortrag, PDF über `pdf_erzeugen.py` (bis dahin Strg+P).
 

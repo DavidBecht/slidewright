@@ -1765,6 +1765,8 @@
     var daten = { system: anfrage.system, nachricht: anfrage.nachricht, schema: anfrage.schema };
     if (!HOST.kiRunde || !HOST.kiRundeStand) return HOST.ki(daten);
     daten.lesen = anfrage.lesen;
+    // Ein Arbeitsblatt probiert das Modell als ganzes Blatt aus (werkstatt.blattprobierer)
+    if (anfrage.probeBlatt) daten.probe_blatt = true;
     // Ausprobieren: der Rahmen geht an den Dienst, der damit zeichnet
     if (anfrage.probeRahmen) {
       daten.probe_rahmen = anfrage.probeRahmen;
@@ -1877,6 +1879,10 @@
         ((kiStand.wege || []).length > 1 ? ' oder oben auf Claude Code umstellen.' : '.');
     }
     if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
+    // Bevor lage() da ist, kennt die Werkstatt weder Projekt noch Ablage -
+    // eine Runde ginge still ohne Lesen und ohne ausprobieren hinaus
+    // (Messlauf Arbeitsblatt, 29. November 2026)
+    if (lageErwartet && !lageGeladen) return 'Der Vortrag wird noch geladen …';
     return null;
   }
 
@@ -3481,9 +3487,10 @@
     return BLATTKI.anfrageBauen({
       quelltext: quelltext, readme: readmeText, wunsch: text,
       blatt: blattStand ? blattStand.text : '',
+      vorschlag: blattVorschlag && blattGezeigt ? blattGezeigt : null,
       lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
       quellen: praesentieren ? [] : quellen,
-      vortrag: projektName || '', bisher: blattRunden()
+      vortrag: projektName || '', bisher: blattRunden(), probieren: kannProbieren()
     });
   }
 
@@ -3635,6 +3642,11 @@
     });
     ja.addEventListener('click', function () {
       if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
+      // Ein Blatt der Fassung 2 braucht das neue kern/ - sonst bliebe blatt.html weiss
+      if (kernStand === 'veraltet') {
+        melden('Erst links „kern/ aktualisieren“ - das Blatt braucht den neuen Renderer und die Bauteile.', 'warn');
+        return;
+      }
       ja.disabled = true;
       HOST.blattSchreiben(g.neuText, stand.summe).then(function (d) {
         if (runde) { runde.ergebnis = 'übernommen'; chatSpeichern(); }
@@ -3811,6 +3823,7 @@
 
   var projektStand = null;
   var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
+  var lageErwartet = false, lageGeladen = false;
   var ablagePfad = null;         // aus HOST.lage(): wo der Vortrag im Projekt liegt
 
   function projekteLaden() {
@@ -5057,7 +5070,9 @@
   // Mit Projekten ist vortragName() die Kennung - der Name kommt aus lage()
   E('vortragname').textContent = kannProjekte() ? '' : (HOST.vortragName ? HOST.vortragName() : '');
   if (HOST.lage && HOST.vortragName && HOST.vortragName()) {
+    lageErwartet = true;
     HOST.lage().then(function (l) {
+      lageGeladen = true;
       projektName = l.projekt || l.name || '';
       ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
       cssLaden();
@@ -5068,7 +5083,11 @@
       E('vortragname').textContent = l.name || l.vortrag;
       E('vortragname').title = l.ordner;
       document.title = (l.name || l.vortrag) + ' · Slidewright';
-    }).catch(function () { /* dann eben nur der Name */ });
+    }).catch(function () {
+      // Dann eben nur der Name - und ohne Lesen, das sagt die Sendezeile
+      lageGeladen = true;
+      sendezeileSetzen();
+    });
   }
   E('projektkopf').hidden = !kannProjekte();
   projekteLaden().then(baumStart);

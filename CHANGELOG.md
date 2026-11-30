@@ -1,5 +1,78 @@
 # Änderungen
 
+## 0.9.0 — 30. November 2026
+
+### Arbeitsblätter: Fassung 2
+
+Anlass: „Die Arbeitsblätter von Slidewright sind um einiges schlechter als
+die von Claude Code — es werden auch nicht die Dinge aus der
+Bauteilbibliothek weiterverwendet.“ Nachgesehen, warum, und behoben:
+
+- **Bauteile auf dem Blatt.** Ein Teil `abbildung` setzt ein Bauteil als
+  Standbild — UML (`klassen`), Automat, Bitfeld, Speicherkarte, Pipeline,
+  Zeitstrahl, Gitterwelt, Netz, Latenz —, auch halb aufgedeckt
+  (`zeigen`), in der Lösung ganz. Das Modell nimmt die Bauteile der Folien
+  mit denselben Optionen mit. Diagramme aus Strichen (`+---+`) werden
+  abgelehnt.
+- **Aufgaben mit Teilen a), b), c)**, jeder mit eigener Art. Neu: Code mit
+  Syntaxfarben (hell, zum Hineinschreiben), Zuordnen, Kästen (Merke, Tipp,
+  Wichtig), Selbsteinschätzung zu den Lernzielen.
+- **Weniger halb leere Seiten.** Umgebrochen wird zwischen Teilen, mit
+  „Fortsetzung“; das Modell sieht beim Ausprobieren jede Seite und bekommt
+  „halb leer“, „Lösung länger als die Lücke“ und „Schrift unter 7 pt“
+  gemeldet.
+- **Das Modell sieht sein Blatt** (`ausprobieren` mit dem ganzen Blatt) —
+  über das Abo kam das Blatt dabei zuerst nie an (derselbe Fehler wie
+  früher bei `css`); jetzt reicht der MCP-Server jedes Feld der
+  Werkzeugdefinition weiter.
+- **Rückfragen meinen den angezeigten Vorschlag**, nicht das gespeicherte
+  Blatt; der Vortrag geht bis 150 000 Zeichen ganz mit, darüber seine
+  Texte; die Quellen aus dem README werden gelesen.
+- Alte Blätter (Fassung 1) werden beim Setzen umgewandelt. Eine
+  unveränderte alte `blatt.html` wird durch die neue ersetzt, eine eigene
+  bleibt. Mit veraltetem `kern/` sagt die Werkstatt „erst kern/
+  aktualisieren“.
+
+### Für alle Runden
+
+- **Gesendet wird erst, wenn der Vortrag geladen ist.** Vorher ging eine
+  Runde, die zu früh abgeschickt wurde, still ohne Lesen und ohne
+  Ausprobieren hinaus — gefunden im Messlauf.
+
+### Messlauf gegen Claude Code
+
+`werkstatt/test/messlauf_blatt.py`, OOP-Vortrag mit Skriptum, Wunsch
+„Arbeitsblatt für eine Unterrichtsstunde (45 Minuten)“, beide über das
+claude.ai-Abo, `claude-opus-5-5`, ein Lauf je Seite:
+
+| | Slidewright 0.9.0 | Claude Code im Projektordner |
+| --- | --- | --- |
+| Dauer | 186 s | 305 s |
+| Token hin (davon Cache) | 416 000 (354 000) | 3,28 Mio. (3,16 Mio.) |
+| Seiten | 5 (nach 2× Ausprobieren, vorher 7) | 5 |
+| UML als Bild | 3 | 2 |
+| Quellen | Folie und Skriptum mit Zeilen | Folie und Skriptum-Abschnitt |
+
+Ergebnis: gleichauf im Blatt, schneller und mit einem Achtel der Token.
+Der Lauf vor den Korrekturen (ohne Lesen, ohne Ausprobieren) brauchte 6
+Seiten mit einer halb leeren. Gleiche Schwäche auf beiden Seiten: ein
+UML-Diagramm mit vier Klassen nebeneinander wird auf A4 unter 7 pt klein
+— Slidewright meldet es, gelöst ist es nicht. Ein Lauf ist kein Beweis.
+
+### Sicherheit (geprüft vom sicherheits-pruefer)
+
+Kein hoher Befund. Behoben vor dem Release:
+- Die Belege eines Bauteils (etwa ein Maschinenwort) standen im Quelltext
+  der Schülerfassung — sie fallen dort jetzt weg.
+- Eine eigene `blatt.html`, die sich nicht lesen lässt, blockierte das
+  Übernehmen; ein veraltetes `kern/` gab beim Veröffentlichen eine weiße
+  Seite statt eines Satzes.
+- Präparierte Texte konnten den Satz des Codes und das Senden einer Frage
+  zum Blatt um Sekunden aufhalten (begrenzte Ausdrücke).
+- Bleibt, bewusst: `zeigen` blendet auf dem Schülerblatt aus — wer die
+  Datei in der Konsole bedient, kann das Bauteil weiterschalten. Für ein
+  Ergebnis, das geheim bleiben muss, eine Frage statt eines halben Bilds.
+
 ## 0.8.2 — 29. November 2026
 
 ### Sicherheit (geprüft vom sicherheits-pruefer)

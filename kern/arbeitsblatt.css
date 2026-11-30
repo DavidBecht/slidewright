@@ -21,6 +21,20 @@
   --serifenlos: "Segoe UI", system-ui, -apple-system, sans-serif;
   --fest: "Cascadia Mono", ui-monospace, Consolas, monospace;
   --hand: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  /* Fuer Bauteile auf dem Blatt: dieselben Namen wie in stil.css */
+  --karte: #ffffff;
+  --gut-weich: #e2f4ee;
+  --schlecht: #d33b57;
+  --schlecht-weich: #fce9ec;
+  --tipp: #5b4bc4;
+  --tipp-weich: #ecebfb;
+  /* Code: hell - in eine schwarze Luecke schreibt kein Stift */
+  --code-grund: #f6f5fb;
+  --code-text: #1d1a2b;
+  --code-wort: #4b3fd4;
+  --code-kommentar: #6f7a68;
+  --code-kette: #b4541a;
+  --code-zahl: #0f7c74;
 }
 
 * { box-sizing: border-box; }
@@ -103,7 +117,15 @@ p { margin: 0.3em 0; }
 .bl-etikett { display: block; font-weight: 700; font-size: 9pt; margin-bottom: 1mm; }
 
 /* Aufgaben */
-.bl-aufgabe { border: 1.2px solid var(--linie); border-radius: 4mm; padding: 3.5mm 4.5mm 2.5mm; }
+/* Fassung 2: kein Rahmen um die Aufgabe (wie im Vorbild) - eine Aufgabe
+   darf zwischen ihren Teilen auf die naechste Seite gehen */
+.bl-aufgabe { padding: 0 0 0.5mm; }
+.bl-teil { display: flex; gap: 2.5mm; margin: 1.5mm 0 0 11mm; }
+.bl-teilkopf { flex: none; width: 5mm; font-weight: 700; color: var(--primaer); padding-top: 0.4mm; }
+.bl-teilrumpf { flex: 1; min-width: 0; }
+.bl-aufgabe .bl-anleitung, .bl-aufgabe .bl-quelle, .bl-aufgabe > .bl-abbildung, .bl-aufgabe > .bl-bildunter,
+.bl-aufgabe > .bl-kasten { margin-left: 11mm; }
+.bl-fortsetzung { font-size: 8.5pt; color: var(--leise); border-bottom: 1px dashed var(--linie); margin-bottom: 2mm; padding-bottom: 1mm; }
 .bl-aufgabe-kopf { display: flex; align-items: center; gap: 3mm; margin-bottom: 2mm; }
 .bl-nr {
   flex: none; width: 8mm; height: 8mm; border-radius: 2.5mm;
@@ -123,13 +145,49 @@ p { margin: 0.3em 0; }
 
 .bl-luecke {
   display: inline-block;
-  min-width: calc(var(--l, 6) * 0.62em + 1.2em);
+  width: calc(var(--l, 6) * 0.62em + 1.2em);
+  overflow: hidden;
+  white-space: nowrap;
   border-bottom: 1.2px solid var(--tinte);
   height: 1.35em;
   vertical-align: bottom;
   text-align: center;
 }
-.bl-code { background: #f5f4fa; border-radius: 2mm; padding: 3mm; white-space: pre-wrap; line-height: 1.8; margin: 1.5mm 0; }
+.bl-code { background: var(--code-grund); color: var(--code-text); border: 1px solid var(--linie); border-left: 3px solid var(--code-wort);
+            border-radius: 2mm; padding: 2.5mm 3mm; white-space: pre-wrap; line-height: 1.75; margin: 1.5mm 0; tab-size: 4; }
+.bl-k-wort { color: var(--code-wort); font-weight: 600; }
+.bl-k-kommentar { color: var(--code-kommentar); font-style: italic; }
+.bl-k-kette { color: var(--code-kette); }
+.bl-k-zahl { color: var(--code-zahl); }
+.bl-code .bl-luecke { border-bottom-color: var(--code-text); }
+
+/* Zuordnen: links ein Feld fuer den Buchstaben, rechts A, B, C */
+.bl-zuordnen { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+.bl-zuordnen ol, .bl-zuordnen ul { margin: 0; padding: 0; list-style: none; }
+.bl-zuordnen li { display: flex; gap: 2.5mm; align-items: flex-start; padding: 1.2mm 0; }
+.bl-box.bl-feld { width: 6.5mm; height: 6.5mm; }
+
+/* Kaesten */
+.bl-kasten { border-left: 4px solid var(--gut); background: var(--gut-weich); border-radius: 0 3mm 3mm 0; padding: 2.5mm 4mm; margin: 1.5mm 0; }
+.bl-kasten.bl-tipp { border-left-color: var(--tipp); background: var(--tipp-weich); }
+.bl-kasten.bl-wichtig { border-left-color: var(--warn); background: var(--warn-weich); }
+
+/* Selbsteinschaetzung aus den Lernzielen */
+.bl-selbst { border: 1.2px solid var(--linie); border-radius: 3mm; padding: 2.5mm 4mm; }
+.bl-selbst table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.bl-selbst th { font-size: 8pt; color: var(--leise); font-weight: 600; width: 16mm; }
+.bl-selbst th:first-child { width: auto; }
+.bl-selbst td { padding: 1.2mm 0; border-top: 1px solid var(--linie); }
+.bl-selbst td:not(:first-child) { text-align: center; }
+.bl-kreis { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1.3px solid var(--tinte); border-radius: 50%; }
+
+/* Bauteile auf Papier: ohne Bedienung und ohne den Text darunter */
+.bl-abbildung { margin: 1.5mm 0; }
+.bl-abbildung .bauteil { border-color: var(--linie); border-radius: 3mm; padding: 2mm; }
+/* Ein Bild auf Papier ist ein Teil, nicht die Seite: hoechstens 80 mm hoch */
+.bl-abbildung svg { max-height: 80mm; width: auto; max-width: 100%; display: block; margin: 0 auto; }
+.bl-abbildung .bt-bedienung, .bl-abbildung .bt-unten, .bl-abbildung .bt-kl-text { display: none; }
+.bl-bildunter { font-size: 8.5pt; color: var(--leise); margin: 0.5mm 0 1mm; }
 .bl-lueckentext { line-height: 2; }
 .bl-woerter { display: flex; flex-wrap: wrap; gap: 2mm; margin: 1mm 0 2mm; }
 .bl-woerter span { border: 1px dashed var(--leise); border-radius: 2mm; padding: 0.5mm 2.5mm; font-size: 9.5pt; }
@@ -151,7 +209,7 @@ p { margin: 0.3em 0; }
 }
 .bl-schrift { font-family: var(--hand); line-height: 8mm; font-size: 10.5pt; padding: 0 1mm; }
 
-.bl-quelle { margin-top: 1.5mm; font-size: 7.5pt; color: var(--leise); visibility: hidden; }
+.bl-quelle { margin-top: 1.5mm; margin-bottom: 3mm; font-size: 7.5pt; color: var(--leise); visibility: hidden; }
 
 /* Die Loesung: in roter Handschrift, und die Quelle je Aufgabe (Regel 5) */
 .bl-sol { color: var(--loesung); font-family: var(--hand); font-weight: 600; }

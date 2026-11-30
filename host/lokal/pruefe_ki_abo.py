@@ -259,7 +259,7 @@ def main():
            a[a.index("--allowedTools") + 1] == "mcp__slidewright__ausprobieren", a)
     pruefe("die Antwort kommt an", r and r["antwort"]["antwort"] == "Gekuerzt.", r)
     pruefe("der Dienst hat den Entwurf bekommen, samt CSS",
-           probiert, [{"folie": "{ titel: 'x' }", "css": ".x-raster { gap: 1px }"}])
+           probiert == [{"folie": "{ titel: 'x' }", "css": ".x-raster { gap: 1px }"}], probiert)
     # Mehrere Bilder (weitere Folien) kommen als mehrere Bildbloecke an
     import lesen_mcp as LM
     stamm = os.path.join(tempfile.mkdtemp(prefix="sw-mcp-"), "")
@@ -269,9 +269,20 @@ def main():
         json.dump({"text": "Folie 2: passt", "bild": ["QUJD", "REVG"]}, f)
     inhalt = srv.ausprobieren({"folie": "{}", "weitere": [{"nr": 3, "folie": "{}"}]})["content"]
     weiter = json.load(open(os.path.join(stamm, "probe-1.anfrage.json"), encoding="utf-8"))
+    ist = (weiter.get("weitere"), [(c["type"], c.get("data")) for c in inhalt])
     pruefe("MCP: weitere geht an die Werkstatt, je Bild ein Block",
-           (weiter.get("weitere"), [(c["type"], c.get("data")) for c in inhalt]),
-           ([{"nr": 3, "folie": "{}"}], [("text", None), ("image", "QUJD"), ("image", "REVG")]))
+           ist == ([{"nr": 3, "folie": "{}"}], [("text", None), ("image", "QUJD"), ("image", "REVG")]), ist)
+    # Jedes Feld der Werkzeugdefinition kommt an - blatt fehlte auf dem
+    # Abo-Weg (Messlauf Arbeitsblatt, 29.11.: „blatt fehlt“ bei jedem Versuch)
+    with open(os.path.join(stamm, "probe-2.ergebnis.json"), "w", encoding="utf-8") as f:
+        json.dump({"text": "Probelauf: 2 Seiten", "bild": "QUJD"}, f)
+    import lesen as L2
+    alle = {k: "x-" + k for k in L2.AUSPROBIEREN["parameter"]["properties"]}
+    alle["weitere"] = []
+    srv.ausprobieren(dict(alle, unbekannt="weg"))
+    an = json.load(open(os.path.join(stamm, "probe-2.anfrage.json"), encoding="utf-8"))
+    pruefe("MCP: jedes Feld von ausprobieren (auch blatt) geht an die Werkstatt, sonst nichts",
+           sorted(an) == sorted(alle) and an.get("blatt") == "x-blatt", sorted(an))
     zeilen = [json.loads(z) for z in open(werkzeugdatei, encoding="utf-8")] if os.path.exists(werkzeugdatei) else []
     inhalt = zeilen[0]["antwort"]["result"]["content"] if zeilen else []
     pruefe("Claude Code bekommt Befund und Bild ueber MCP",

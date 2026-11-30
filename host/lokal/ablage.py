@@ -36,6 +36,7 @@ Reines Python.
 """
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -426,7 +427,11 @@ def ohne_loesung(x):
     if isinstance(x, list):
         return [ohne_loesung(e) for e in x]
     if isinstance(x, dict):
-        return {k: ohne_loesung(v) for k, v in x.items() if k != "loesung"}
+        o = {k: ohne_loesung(v) for k, v in x.items() if k != "loesung"}
+        # Belege eines Bauteils nennen das Ergebnis - wie in kern/arbeitsblatt.js
+        if x.get("typ") == "abbildung" and isinstance(o.get("optionen"), dict):
+            o["optionen"] = {k: v for k, v in o["optionen"].items() if k != "belege"}
+        return o
     if isinstance(x, str):
         # Laenge in Codepunkten wie Array.from in JavaScript
         return _LUECKE.sub(lambda m: "[[" + "_" * max(4, len(m.group(1))) + "]]", x)
@@ -440,8 +445,13 @@ def blatt_seite(ablage, ressourcen):
     with open(os.path.join(ressourcen, "werkstatt", "vorlagen", "blatt.html"), "rb") as f:
         text = f.read().decode("utf-8")
     index = _roh_lesen(ablage, "index.html", 1_000_000) or b""
-    if b"'kern/" in index or b'"kern/' in index:
+    eigen = b"'kern/" in index or b'"kern/' in index
+    if eigen:
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+    kern = os.path.join(ablage, "kern") if eigen else os.path.join(os.path.dirname(ablage), "kern")
+    if not all(os.path.isfile(os.path.join(kern, n)) for n in ("helfer.js", "bauteile.js", "arbeitsblatt.js")):
+        raise AblageFehler("Das kern/ dieses Vortrags ist älter als die Werkstatt - erst links "
+                           "„kern/ aktualisieren“, dann gibt es Arbeitsblätter.")
     return text
 
 
@@ -483,13 +493,24 @@ def offene_luecke(x):
     return ""
 
 
+# Die blatt.html der ersten Vorlage (0.8.0-0.8.2, ohne Bauteile): genau diese
+# darf durch die neue ersetzt werden - eine eigene bleibt
+BLATT_SEITE_ALT = ('346e9b29b55418dff2c4803fd709c45c6ec394e0e4a5880022218095247849a6', '6c16930b2eab85e298e87aa49eab39b7cc10eb2661ef0e5cf096de1350eae0e5', 'b6a032f91f7d32790200ff47f3f8e47fa3f6b620dc3913ace06c36a9939f4fda', 'd4d753d7ff5444718100fe34e98590e99acd8d6da2218d4cecc058c9568c85b3')
+
+
 def blatt_anlegen(ablage, ressourcen):
-    """Legt die blatt.html neben die index.html - nur, wenn sie fehlt, und
+    """Legt die blatt.html neben die index.html - nur, wenn sie fehlt (oder
+    byte-genau die erste Vorlage ist, die noch keine Bauteile laedt), und
     byte-genau aus werkstatt/vorlagen/blatt.html; kern/ so, wie die index.html es laedt.
     Liefert True, wenn angelegt wurde."""
     ablage = _ablage_pruefen(ablage)
     if os.path.lexists(os.path.join(ablage, "blatt.html")):
-        return False
+        try:
+            alt = _roh_lesen(ablage, "blatt.html", 100_000)
+        except AblageFehler:
+            return False
+        if alt is None or hashlib.sha256(alt).hexdigest() not in BLATT_SEITE_ALT:
+            return False
     text = blatt_seite(ablage, ressourcen)
     ziel = os.path.join(ablage, "blatt.html")
     _kein_verweis_bis(ablage, ziel)

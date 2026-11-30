@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Arbeitsblatt – Probe</title>
+<!-- Slidewright: ein Arbeitsblatt, das das Modell ausprobiert, bevor es
+     antwortet (Werkzeug ausprobieren mit blatt). Gesetzt mit kern/ der
+     Werkstatt; die Daten kommen als /werkstatt/blattprobe.js?probe=…,
+     vom Dienst aus dem geprueften Objekt neu geschrieben - nie Code. -->
+<link rel="stylesheet" href="/kern/arbeitsblatt.css">
+</head>
+<body>
+<main id="blatt"></main>
+<script>
+(function () {
+  var q = location.search;
+  ['/kern/helfer.js', '/kern/bauteile.js', '/kern/arbeitsblatt.js', '/werkstatt/blattprobe.js']
+    .forEach(function (d) { document.write('<script src="' + d + q + '"><\/script>'); });
+})();
+</script>
+</body>
+</html>

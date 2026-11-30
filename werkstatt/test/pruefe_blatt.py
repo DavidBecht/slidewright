@@ -18,6 +18,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -72,6 +73,40 @@ BLATT = {
                    {"text": "Die Vektor-Tabelle liegt im [[Flash]].", "zeilen": 0, "loesung": ""}]}
     ],
     "mitnehmen": ["Interrupt statt Polling: die CPU fragt nicht dauernd."]
+}
+# Fassung 2 (29. November 2026): Teile, Bauteile, Code, Zuordnen, Kaesten - das OOP-Blatt, wie es sein soll
+UML = "abstract class Charakter {\n  + Name : string\n  + Gesundheit : int\n  + {abstract} Angreifen(ziel : Charakter)\n}\nclass Krieger {\n  - ruestung : int\n  + Angreifen(ziel : Charakter)\n}\nCharakter <|-- Krieger"
+BLATT2 = {
+    "fassung": 2,
+    "kopf": {"kicker": "POS · OOP", "titel": "Vererbung in C#", "untertitel": "Vom UML zum Code"},
+    "lernziele": ["Ich lese ein Klassendiagramm.", "Ich übersetze UML in C#.", "Ich unterscheide geerbt und eigen."],
+    "kaesten": [{"art": "wichtig", "text": "**Dreieck** = ist ein. Die Unterklasse erbt alles Öffentliche."}],
+    "aufgaben": [
+        {"titel": "Vom Diagramm zum Code", "sozialform": "einzel", "minuten": 12, "quellen": ["Folie 4"],
+         "anleitung": "Sieh dir das Diagramm an und ergänze den Code.",
+         "teile": [
+             {"typ": "abbildung", "bauteil": "klassen", "optionen": {"plantuml": UML}, "unter": "Charakter und Krieger"},
+             {"typ": "code", "sprache": "cs", "woerter": ["abstract", "override", ":"],
+              "text": "public [[abstract]] class Charakter\n{\n    public string Name { get; set; }  // Name\n    public abstract void Angreifen(Charakter ziel);\n}\n\npublic class Krieger [[:]] Charakter\n{\n    private int ruestung = 10;\n    public [[override]] void Angreifen(Charakter ziel) { }\n}"},
+             {"typ": "frage", "text": "Warum ist Charakter abstrakt?", "zeilen": 2,
+              "loesung": "Weil es keinen Charakter an sich gibt - nur Krieger, Heiler …"}]},
+        {"titel": "Begriffe zuordnen", "sozialform": "partner", "minuten": 6, "quellen": ["Folie 2"],
+         "teile": [
+             {"typ": "zuordnen", "links": ["abstract", "override", "private"],
+              "rechts": ["nur in der eigenen Klasse sichtbar", "ersetzt eine geerbte Methode", "kann nicht instanziert werden",
+                         "statisch"], "loesung": [2, 1, 0]},
+             {"typ": "kasten", "art": "tipp", "text": "Ein Ablenker rechts bleibt übrig."}]},
+        {"titel": "Der Automat entscheidet", "sozialform": "einzel", "minuten": 5, "quellen": ["Folie 6"],
+         "teile": [
+             {"typ": "abbildung", "bauteil": "automat", "zeigen": 0, "loesung": {"zeigen": "ende"},
+              "optionen": {"zustaende": [{"id": "A", "start": True, "ende": True}, {"id": "B"}],
+                           "uebergaenge": [{"von": "A", "zeichen": "1", "nach": "B"}, {"von": "B", "zeichen": "1", "nach": "A"}],
+                           "eingabe": "11"}},
+             {"typ": "auswahl", "mehrere": False, "optionen": [{"text": "angenommen", "loesung": True},
+                                                               {"text": "abgelehnt", "loesung": False}]}]}
+    ],
+    "mitnehmen": ["Erst das Diagramm lesen, dann coden."],
+    "selbst": True
 }
 LOESUNGEN = ["Interrupt Service Routine", "globale Freigabe", "volatile]]", "Sonst darf der Compiler", "Flash"]
 
@@ -133,6 +168,24 @@ def teil_ohne_browser(tmp):
         f.write(html + "<!-- eigene Aenderung -->")
     pruefe("eine vorhandene blatt.html bleibt", A.blatt_anlegen(v, WURZEL) is False and
            "eigene Aenderung" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
+    # Die erste Vorlage (0.8.x, ohne Bauteile) wird ersetzt - byte-genau, auch mit CRLF
+    alt = subprocess.run(["git", "show", "4250aac:werkstatt/vorlagen/blatt.html"], cwd=WURZEL,
+                         capture_output=True).stdout.replace(b"'../kern/", b"'kern/")
+    for name, inhalt in (("LF", alt), ("CRLF", alt.replace(b"\n", b"\r\n"))):
+        with open(os.path.join(v, "blatt.html"), "wb") as f:
+            f.write(inhalt)
+        pruefe("die alte Vorlage (" + name + ") wird durch die neue ersetzt", A.blatt_anlegen(v, WURZEL) is True and
+               "kern/bauteile.js" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
+    with io.open(os.path.join(v, "blatt.html"), "w", encoding="utf-8") as f:
+        f.write(html + "<!-- eigene Aenderung -->")
+    # sicherheits-pruefer 0.9.0, N2: ohne bauteile.js im kern/ ein Satz statt einer weissen Seite
+    os.rename(os.path.join(v, "kern", "bauteile.js"), os.path.join(v, "kern", "bauteile.weg"))
+    try:
+        A.blatt_seite(v, WURZEL)
+        pruefe("veraltetes kern/: blatt_seite sagt es", False)
+    except A.AblageFehler as e:
+        pruefe("veraltetes kern/: blatt_seite sagt es", "kern/ aktualisieren" in str(e), str(e))
+    os.rename(os.path.join(v, "kern", "bauteile.weg"), os.path.join(v, "kern", "bauteile.js"))
     A.schreiben(v, "blatt.js", t)
     pruefe("blatt.js darf geschrieben werden", os.path.isfile(os.path.join(v, "blatt.js")))
     A.schreiben(v, ".slidewright/verlauf/20261129-120000-000-blatt.txt", t)
@@ -282,8 +335,8 @@ def teil_im_browser(tmp, v):
         pruefe("lange Titel, viele Spalten, Zeilen, Lernziele, Aufgaben: keine Grenze", frei == [], frei)
         pruefe("ein langer Fragetext und eine lange Anleitung gehen (keine 400 mehr)",
                p("b.aufgaben[4].teile[0].text = new Array(1500).join('x'); b.aufgaben[4].anleitung = new Array(1200).join('y')") == [])
-        pruefe("die Beschreibung fuers Modell nennt keine Grenzen mehr",
-               "≤" not in b.js("BLATT.beschreibung()") and "Längen und Mengen sind frei" in b.js("BLATT.beschreibung()"))
+        pruefe("die Beschreibung fuers Modell nennt keine Grenzen und verbietet Strich-Diagramme",
+               "≤" not in b.js("BLATT.beschreibung()") and "NIE ein Diagramm aus Strichen" in b.js("BLATT.beschreibung()"))
         import time as _t
         t0 = _t.time()
         lang = p("b.aufgaben[4].teile[0].text = new Array(29000).join('[')")
@@ -337,6 +390,8 @@ def teil_im_browser(tmp, v):
                b.js("BLATT.pruefen(BLATT.ohneLoesung(GUT)).length") > 0)
         pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
 
+        teil_v2(b, tmp, v)
+
         # Die veroeffentlichten Dateien, allein in einem leeren Ordner
         allein = os.path.join(tmp, "allein")
         os.makedirs(allein)
@@ -357,6 +412,118 @@ def teil_im_browser(tmp, v):
                b.js("document.querySelectorAll('.bl-sol').length") >= 6 and b.js("!!document.querySelector('.bl-stempel')"))
         fremd = [u for u in b.anfragen if not u.startswith(("file:", "data:"))]
         pruefe("... und fragt niemanden im Netz", not fremd, fremd)
+
+
+SEITE_V2 = """<!doctype html><html lang="de"><head><meta charset="utf-8">
+<link rel="stylesheet" href="kern/arbeitsblatt.css"></head><body><main id="blatt"></main>
+<script src="kern/helfer.js"></script><script src="kern/bauteile.js"></script>
+<script src="kern/arbeitsblatt.js"></script></body></html>"""
+
+
+def teil_v2(b, tmp, v):
+    print("")
+    print("== Fassung 2: Teile, Bauteile, Code, Zuordnen, Kaesten")
+    test = os.path.join(tmp, "test2.html")
+    with io.open(test, "w", encoding="utf-8") as f:
+        f.write(SEITE_V2)
+    b.oeffnen(url(test))
+    b.warte("window.BLATT && window.BAUTEIL", 10)
+    b.js("window.V2 = " + json.dumps(BLATT2))
+    pruefe("das Beispiel der Fassung 2 ist fehlerfrei", b.js("BLATT.pruefen(V2)") == [], b.js("BLATT.pruefen(V2)"))
+
+    def p(aenderung):
+        return b.js("(function(){var b = JSON.parse(JSON.stringify(V2)); %s; return BLATT.pruefen(b);})()" % aenderung)
+    faelle = [
+        ("ASCII-UML im Code", "b.aufgaben[0].teile[1].text = '+-----+\\n| A   |\\n+-----+\\n  /_\\\\\\n'", "Zeichnung aus Strichen"),
+        ("Bauteil, das nicht auf Papier taugt", "b.aufgaben[0].teile[0].bauteil = 'qlernen'", "bauteil ist eines von"),
+        ("Bauteil mit falschen Optionen", "b.aufgaben[0].teile[0].optionen = {plantuml: 'class A {'}", "klassen:"),
+        ("Loesung einer Abbildung mit anderen Optionen", "b.aufgaben[2].teile[0].loesung = {optionen: {}}", "nur { \"zeigen\""),
+        ("[[ ]] in den Optionen einer Abbildung", "b.aufgaben[0].teile[0].optionen.plantuml = 'class [[A]]'", "[[ ]] gibt es nur"),
+        ("zuordnen: Stelle ausserhalb", "b.aufgaben[1].teile[0].loesung = [0, 1, 7]", "die Stelle (ab 0)"),
+        ("zuordnen: zu wenige links", "b.aufgaben[1].teile[0].links = ['a']", "mindestens zwei"),
+        ("Kasten mit Loesung", "b.aufgaben[1].teile[1].text = 'die Antwort ist [[B]]'", "[[ ]] gibt es nur"),
+        ("unbekannte Sprache", "b.aufgaben[0].teile[1].sprache = 'cobol'", "sprache ist eine von"),
+        ("Aufgabe ohne Teile", "b.aufgaben[1].teile = []", "mindestens einer"),
+        ("unbekannter Teil", "b.aufgaben[1].teile[0].typ = 'malen'", "typ muss"),
+    ]
+    for name, aenderung, erwartet in faelle:
+        f = p(aenderung)
+        pruefe("Befund v2: " + name, any(erwartet in x for x in f), f)
+    pruefe("v1 wird zu v2: dieselben Aufgaben, frage-Teile einzeln, wichtig als Kasten",
+           b.js("(function(){var v=BLATT.aufV2(%s); return [v.fassung, v.aufgaben.length, v.aufgaben[4].teile.length, "
+                "v.kaesten[0].art, v.aufgaben[2].teile[0].typ];})()" % json.dumps(BLATT)) == [2, 5, 2, "wichtig", "code"])
+    oh = b.js("JSON.stringify(BLATT.ohneLoesung(V2))")
+    pruefe("Schuelerfassung v2: kein loesung, Abbildung ohne Loesungsstand, keine Luecke gefuellt",
+           '"loesung"' not in oh and "[[abstract]]" not in oh and json.loads(oh) == A.ohne_loesung(BLATT2))
+    # sicherheits-pruefer 0.9.0, M1: Belege nennen das Ergebnis - nicht in den Quelltext der Schuelerfassung
+    mit_belegen = json.loads(json.dumps(BLATT2))
+    mit_belegen["aufgaben"][2]["teile"][0]["optionen"]["belege"] = [{"eingabe": "11", "erwartet": True}]
+    js_oh = b.js("JSON.stringify(BLATT.ohneLoesung(%s))" % json.dumps(mit_belegen))
+    pruefe("Schuelerfassung v2: die Belege einer Abbildung fallen weg (JS und Python gleich)",
+           "belege" not in js_oh and json.loads(js_oh) == A.ohne_loesung(mit_belegen)
+           and "belege" not in A.blatt_text(A.ohne_loesung(mit_belegen)), js_oh[:300])
+    pruefe("... die Loesungsfassung behaelt sie und ist fehlerfrei",
+           b.js("BLATT.pruefen(%s).length" % json.dumps(mit_belegen)) == 0, b.js("BLATT.pruefen(%s)" % json.dumps(mit_belegen)))
+    # N6: eine Luecke in einem Kommentar oder einer Zeichenkette bleibt eine Luecke
+    k = b.js("(function(){var w=document.createElement('div'); document.body.appendChild(w);"
+             " var b=JSON.parse(JSON.stringify(V2)); b.aufgaben[0].teile[1].text = 'var s = \"[[Hallo]]\"; // [[Kommentar]]';"
+             " BLATT.rendern(w, b, {loesung: true}); var r=[w.querySelectorAll('.bl-code .bl-luecke').length, w.textContent.indexOf('[[')];"
+             " w.remove(); return r;})()")
+    pruefe("Code: eine Luecke in Zeichenkette und Kommentar wird gesetzt, nicht als [[…]] gezeigt", k[0] == 2 and k[1] < 0, k)
+    pruefe("... und laesst sich setzen", b.js("BLATT.pruefen(BLATT.ohneLoesung(V2), true).length") == 0,
+           b.js("BLATT.pruefen(BLATT.ohneLoesung(V2), true)"))
+
+    def setzen(loesung):
+        return b.js("(function(){var w=document.getElementById('blatt'); var r=BLATT.rendern(w, %s, {loesung: %s});"
+                    "r.bloecke = Array.prototype.map.call(w.querySelectorAll('.bl-seite'), function (s) {"
+                    " return Array.prototype.map.call(s.querySelectorAll('.bl-block'), function (x) {"
+                    " return (x.getAttribute('data-nr') || '-') + '.' + (x.getAttribute('data-teil') || '') + ':' + x.offsetHeight; }).join(' '); });"
+                    "r.svg = w.querySelectorAll('.bl-abbildung svg').length; r.bedienung = w.querySelectorAll('.bl-abbildung .bt-bedienung button').length;"
+                    "r.code = w.querySelectorAll('.bl-code .bl-k-wort').length; r.zuord = w.querySelectorAll('.bl-zuordnen .bl-sol').length;"
+                    "r.teilnr = Array.prototype.map.call(w.querySelectorAll('.bl-teilnr'), function (x) { return x.textContent; }).join('');"
+                    "r.kasten = w.querySelectorAll('.bl-kasten').length; r.selbst = w.querySelectorAll('.bl-selbst .bl-kreis').length;"
+                    "r.urteil = (w.querySelectorAll('.bl-abbildung')[1] || {}).innerHTML || '';"
+                    "return r;})()" % ("BLATT.ohneLoesung(V2)" if not loesung else "V2", "true" if loesung else "false"))
+    s = setzen(False)
+    l = setzen(True)
+    pruefe("v2 gesetzt ohne Befund", not s["fehler"] and not l["fehler"] and not s["ueberlauf"], (s["fehler"], l["fehler"], s["ueberlauf"]))
+    pruefe("UML und Automat als Bild (SVG), ohne Bedienung", s["svg"] == 2 and s["bedienung"] == 0, (s["svg"], s["bedienung"]))
+    pruefe("Code mit Syntaxfarben", s["code"] >= 6, s["code"])
+    pruefe("Teile a), b) nur, wo mehr als ein nummerierter Teil ist", s["teilnr"] == "a)b)", s["teilnr"])
+    pruefe("Kaesten oben und im Teil, Selbsteinschaetzung aus den Lernzielen", s["kasten"] == 2 and s["selbst"] == 9,
+           (s["kasten"], s["selbst"]))
+    pruefe("Zuordnen: in der Loesung die Buchstaben", l["zuord"] == 3 and s["zuord"] == 0, (l["zuord"], s["zuord"]))
+    pruefe("Blatt und Loesung: dieselben Bloecke, dieselben Hoehen, dieselben Umbrueche", s["bloecke"] == l["bloecke"],
+           (s["bloecke"], l["bloecke"]))
+    pruefe("Abbildung mit zeigen 0: auf dem Blatt anders als in der Loesung (zeigen ende)", s["urteil"] != l["urteil"])
+    pruefe("Fuellung je Seite gemessen", len(s["fuellung"]) == s["seiten"] and all(0 <= x <= 100 for x in s["fuellung"]),
+           s["fuellung"])
+    pruefe("keine Schrift unter 7 pt in UML und Automat", not s["schriftKlein"], s["schriftKlein"])
+    # Ein Teil auf der naechsten Seite: Fortsetzungszeile
+    lang = b.js("(function(){var w=document.getElementById('blatt'); var b=JSON.parse(JSON.stringify(V2));"
+                " b.aufgaben[0].teile.push({typ:'frage', text:'Noch eine', zeilen: 18, loesung: 'x'});"
+                " b.aufgaben[0].teile.push({typ:'frage', text:'Und noch eine', zeilen: 18, loesung: 'y'});"
+                " var r=BLATT.rendern(w,b,{loesung:false}); return [r.seiten, w.querySelectorAll('.bl-fortsetzung').length, r.ueberlauf];})()")
+    pruefe("zwischen Teilen umgebrochen, mit Fortsetzungszeile", lang[0] >= 2 and lang[1] >= 1 and not lang[2], lang)
+    pruefe("keine Ausnahme (v2)", not b.ausnahmen, b.ausnahmen)
+
+    # Veroeffentlicht mit Bauteil: laeuft allein, die Bauteile sind dabei
+    for zusatz, inhalt in (("-arbeitsblatt", A.blatt_text(A.ohne_loesung(BLATT2))),
+                           ("-loesung", A.blatt_text(BLATT2) + "BLATT.loesungZeigen();\n")):
+        e = E.bauen(v, "blatt.html", {"blatt.js": inhalt}, seite_text=A.blatt_seite(v, WURZEL))
+        pruefe("Export v2" + zusatz + ": klassen und automat bleiben drin, der Rest faellt weg",
+               "klassen" not in e["weggelassen"] and "automat" not in e["weggelassen"] and "backprop" in e["weggelassen"],
+               e["weggelassen"])
+        ziel = os.path.join(tmp, "v2" + zusatz + ".html")
+        with io.open(ziel, "w", encoding="utf-8") as f:
+            f.write(e["html"])
+        b.ausnahmen[:] = []
+        b.oeffnen(url(ziel, "?pruefen"))
+        b.warte("document.getElementById('pruefbefund')", 15)
+        bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
+        pruefe("... allein geoeffnet: gesetzt, zwei Bilder, kein Fehler, keine Ausnahme",
+               not bf["fehler"] and b.js("document.querySelectorAll('.bl-abbildung svg').length") == 2 and not b.ausnahmen,
+               (bf["fehler"], b.ausnahmen))
 
 
 def teil_werkstatt():
@@ -386,8 +553,21 @@ def teil_werkstatt():
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
                            "blatt": json.dumps(BLATT, ensure_ascii=False)}, f, ensure_ascii=False)
+            # Vorher probiert das Modell das Blatt aus (Werkzeug ausprobieren mit blatt)
+            welt.nachschlagen([{"name": "ausprobieren", "eingabe": {"blatt": json.dumps(BLATT, ensure_ascii=False)}}])
             b.js("document.getElementById('b-chat').click()")
-            b.warte("document.querySelector('.karte-blatt .befund.gut, .karte-blatt .befund.warn, .karte-blatt .befund.schlecht')", 40)
+            b.warte("document.querySelector('.karte-blatt .befund.gut, .karte-blatt .befund.warn, .karte-blatt .befund.schlecht')", 90)
+            os.remove(welt.lesen)
+            bildinfo = json.loads(io.open(welt.mitschrift + ".bild", encoding="utf-8").read()) \
+                if os.path.isfile(welt.mitschrift + ".bild") else {}
+            pruefe("ausprobieren mit blatt: Seitenbild und Befund gehen zum Modell",
+                   bildinfo.get("media_type") == "image/png" and bildinfo.get("laenge", 0) > 10000 and
+                   "Probelauf (Loesungsfassung): 2 Seiten A4" in (bildinfo.get("text") or "") and
+                   "leer je Seite" in (bildinfo.get("text") or ""), {k: v for k, v in bildinfo.items() if k != "laenge"})
+            pruefe("... und steht in der Leseliste der Runde",
+                   "ausprobiert" in b.js("document.querySelector('.karte-blatt').textContent") or
+                   "auf der Bühne angesehen" in b.js("document.querySelector('.karte-blatt').textContent"),
+                   b.js("document.querySelector('.karte-blatt').textContent")[:200])
             karte = b.js("document.querySelector('.karte-blatt').textContent")
             pruefe("die Karte: neues Blatt, Aufgaben, Befund mit Seiten", "Neues Arbeitsblatt" in karte and
                    "Begriffe (tabelle)" in karte and "Seite" in karte, karte[:300])
@@ -515,6 +695,8 @@ def teil_werkstatt():
             b.js("document.getElementById('chateingabe').value = 'Noch eine Aufgabe dazu'")
             b.js("document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.karte-blatt').length === 4", 40)
+            pruefe("eine Rueckfrage traegt den angezeigten Vorschlag (<vorschlag-K>)",
+                   "<vorschlag-" in io.open(welt.mitschrift, encoding="utf-8").read())
             pruefe("... und geht genau einmal mit",
                    "Abgelehnter Vorschlag (blatt)" not in io.open(welt.mitschrift, encoding="utf-8").read())
             # Nach einem Neuladen: die abgelehnte Antwort laesst sich neu pruefen

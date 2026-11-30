@@ -37,7 +37,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.8.2"
+VERSION = "0.9.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -542,8 +542,11 @@ def runde_starten(daten, kennung):
                         all(isinstance(k, str) and isinstance(v, str) for k, v in originale.items()) and
                         sum(len(v) for v in originale.values()) <= 6_000_000):
                     originale = None
-                pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
-                               ereignis, r["halt"], eigen, originale)
+                if daten.get("probe_blatt") is True:
+                    pr = blattprobierer(r["kennung"], ereignis, r["halt"])
+                else:
+                    pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
+                                   ereignis, r["halt"], eigen, originale)
                 if pr:
                     mehr["probieren"] = pr
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -765,6 +768,88 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
             return "Nicht ausprobiert: angehalten.", None
         # Ein Bild wie bisher; mehrere als Liste (je Folie, in derselben Reihenfolge)
         return "\n".join(saetze), (bilder[0] if len(bilder) == 1 and not nrs else bilder or None)
+
+    return probieren
+
+
+# Proben von Arbeitsblaettern: Nummer -> (Kennung, blatt.js) - immer die
+# kanonische Form aus dem geprueften Objekt (Daten, kein Code)
+BLATT_PROBEN = {}
+
+
+def blatt_probe_text(nr):
+    eintrag = BLATT_PROBEN.get(nr)
+    if not eintrag or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    return eintrag[1]
+
+
+def blatt_befund(b):
+    """Der Befund eines Blatts als Satz fuer das Modell."""
+    if not isinstance(b, dict):
+        return "Probelauf: kein Befund (die Seite hat nichts gemeldet)."
+    teile = ["%s Seite%s A4" % (b.get("seiten"), "" if b.get("seiten") == 1 else "n")]
+    frei = b.get("frei") or []
+    if frei:
+        teile.append("leer je Seite: " + ", ".join("S.%d %d %%" % (i + 1, p) for i, p in enumerate(frei)
+                                                   if isinstance(p, (int, float))))
+    if b.get("fehler"):
+        teile.append("FEHLER: " + "; ".join(str(x) for x in b["fehler"][:6]))
+    if b.get("ueberlauf"):
+        teile.append("groesser als eine Seite (abgeschnitten): Aufgabe " + ", ".join(map(str, b["ueberlauf"])))
+    if b.get("zuViel"):
+        teile.append("Loesung passt nicht in die Zeilen: Aufgabe " + ", ".join(map(str, b["zuViel"])))
+    if b.get("lueckeZuKurz"):
+        teile.append("Loesung laenger als ihre Luecke: Aufgabe " + ", ".join(map(str, b["lueckeZuKurz"])))
+    if b.get("schriftKlein"):
+        teile.append("Schrift im Bild unter 7 pt: Aufgabe " + ", ".join(map(str, b["schriftKlein"])))
+    fuellung = b.get("fuellung") or []
+    halb = [i + 1 for i, p in enumerate(fuellung[:-1]) if isinstance(p, (int, float)) and p < 55]
+    if halb:
+        teile.append("halb leer (unter 55 %%): Seite %s - Teile umstellen oder zusammenfassen" % ", ".join(map(str, halb)))
+    if b.get("bauteile"):
+        teile.append("Bauteil-Befund: " + "; ".join(str(x) for x in b["bauteile"][:6]))
+    return "Probelauf (Loesungsfassung): " + " · ".join(teile) + "."
+
+
+def blattprobierer(kennung, ereignis, halt):
+    """Das Werkzeug ausprobieren fuer eine Runde zum Arbeitsblatt: setzt
+    den Entwurf mit kern/ der Werkstatt im Probelauf, gibt Seitenbild und
+    Befund zurueck. Geschrieben wird nichts."""
+    zaehler = [0]
+    grenze = ausprobieren_grenze()
+
+    def probieren(eingabe):
+        if halt.is_set():
+            return "Nicht ausprobiert: angehalten.", None
+        zaehler[0] += 1
+        if zaehler[0] > grenze:
+            ereignis({"art": "abgelehnt", "wollte": "ausprobieren", "pfad": "Arbeitsblatt", "zeichen": 0,
+                      "grund": "hoechstens %d Mal je Anfrage" % grenze})
+            return ("Nicht ausprobiert: hoechstens %d Mal je Anfrage. Antworte jetzt mit deiner besten Fassung."
+                    % grenze), None
+        roh = eingabe.get("blatt")
+        if not isinstance(roh, str) or not roh.strip():
+            return "Nicht ausprobiert: blatt fehlt (das ganze Arbeitsblatt als JSON-Text).", None
+        try:
+            text = A.blatt_text(A.blatt_text_pruefen(A.BLATT_KOPF + "\nBLATT.setze(" + roh + ");\n"))
+        except A.AblageFehler as e:
+            return "Nicht ausprobiert: %s" % e, None
+        nr = secrets.token_urlsafe(9)
+        BLATT_PROBEN[nr] = (kennung, text)
+        while len(BLATT_PROBEN) > PROBEN_MAX:
+            BLATT_PROBEN.pop(next(iter(BLATT_PROBEN)))
+        try:
+            erg = P.blatt_laufen(PORT, "/werkstatt/ui/blattprobe.html?probe=" + nr)
+        except Exception as e:                  # noqa: BLE001
+            return "Nicht ausprobiert: Probelauf nicht moeglich (%s)." % type(e).__name__, None
+        finally:
+            BLATT_PROBEN.pop(nr, None)
+        satz = blatt_befund(erg.get("befund"))
+        ereignis({"art": "ausprobiert", "pfad": "Arbeitsblatt", "zeichen": 0, "grund": satz[:200]})
+        bild = erg.get("bild") or ""
+        bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
+        return satz + ("" if bild else " (Kein Bild.)"), bild
 
     return probieren
 
@@ -1358,6 +1443,20 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         if pfad.endswith("/folien.js") and frage.get("probe"):
             return self._probe_liefern(frage)
+        if pfad == "/werkstatt/blattprobe.js":
+            # Die Daten einer Blatt-Probe - die Nummer ist der Zugang, wie bei Folien
+            text = blatt_probe_text((frage.get("probe") or [""])[0])
+            if text is None:
+                self.send_error(404, "Diese Probe gibt es nicht (mehr).")
+                return
+            daten = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(daten)
+            return
         if pfad.endswith("/eigen.css") and probe_css((frage.get("probe") or [""])[0]) is not None:
             return self._probe_css_liefern(frage)
         if pfad.endswith("/index.html") and frage.get("probe"):

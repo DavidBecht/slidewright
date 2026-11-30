@@ -223,7 +223,8 @@ def main():
                 b.ruhe(0.4)
             b.js("document.getElementById('chateingabe').value = 'Titel kuerzer'; "
                  "document.getElementById('chateingabe').dispatchEvent(new Event('input'))")
-            b.ruhe(0.5)
+            # Auf den Zustand warten, nicht auf die Uhr: unter Last fragt die Sendezeile noch den Weg ab
+            b.warte("document.getElementById('sendezeile').textContent.indexOf('darf lesen') >= 0", 20)
             vorher_zeile = b.js("document.getElementById('sendezeile').textContent")
             b.js("document.activeElement.blur(); document.body.focus()")
             druecke("F5", "F5", 116)
@@ -245,7 +246,7 @@ def main():
                          "return [document.body.classList.contains('praeschat'), u.height > 150, u.bottom <= innerHeight,"
                          " u.width < innerWidth, document.activeElement === document.getElementById('chateingabe')];})()")
             pruefe("Strg+K in der Vorschau: der Chat schwebt unten ueber der Folie, mit Fokus", karte == [True] * 5, karte)
-            b.ruhe(0.4)
+            b.warte("document.getElementById('sendezeile').textContent.indexOf('nicht mit') >= 0", 20)
             zeile = b.js("document.getElementById('sendezeile').textContent")
             pruefe("beim Praesentieren liest die Runde nichts aus dem Projekt",
                    "darf lesen" in vorher_zeile and "darf lesen" not in zeile and "nicht mit" in zeile, (vorher_zeile, zeile))
