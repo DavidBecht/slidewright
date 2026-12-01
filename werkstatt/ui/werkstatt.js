@@ -1526,7 +1526,11 @@
       HOST.chatSchreiben(kiBisher.slice(-CHAT_MAX).map(function (r) {
         var aus = { folie: r.folieNr + 1, wunsch: r.wunsch, antwort: r.antwort,
                     ergebnis: r.ergebnis, zeit: r.zeit, gelesen: r.gelesen || [] };
-        if (r.art === 'blatt') { aus.art = 'blatt'; aus.folie = 0; }
+        if (r.art === 'blatt') {
+          aus.art = 'blatt'; aus.folie = 0;
+          if (r.pruefung) aus.pruefung = r.pruefung;
+          if (r.pruefGelesen && r.pruefGelesen.length) aus.pruefGelesen = r.pruefGelesen;
+        }
         // Aufgehoben wird nur, was sich noch neu pruefen laesst: abgelehnt
         // oder offen - ein uebernommener Vorschlag steht in folien.js
         if (r.roh && !/^(übernommen|verworfen)/.test(r.ergebnis || '')) aus.roh = r.roh;
@@ -1550,7 +1554,8 @@
         return { folieNr: Number.isInteger(r.folie) && r.folie >= 1 ? r.folie - 1 : -1,
                  wunsch: text(r.wunsch), antwort: text(r.antwort), ergebnis: text(r.ergebnis),
                  zeit: text(r.zeit), gelesen: Array.isArray(r.gelesen) ? r.gelesen : [],
-                 roh: rohLesen(r.roh) ? r.roh : null, art: r.art === 'blatt' ? 'blatt' : undefined };
+                 roh: rohLesen(r.roh) ? r.roh : null, art: r.art === 'blatt' ? 'blatt' : undefined,
+                 pruefung: text(r.pruefung), pruefGelesen: Array.isArray(r.pruefGelesen) ? r.pruefGelesen : [] };
       });
       kiBisher = geladen.concat(kiBisher);
       // Fruehere Eingaben fuer ↑ - die eigenen, aelteste zuerst
@@ -1575,6 +1580,11 @@
                             (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
         if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
+        if (r.pruefung || (r.pruefGelesen && r.pruefGelesen.length)) {
+          var pr = es.appendChild(el('div', 'pruefung'));
+          pr.appendChild(el('div', 'befund', r.pruefung || 'Gegen die Quellen geprüft'));
+          if (r.pruefGelesen && r.pruefGelesen.length) pr.appendChild(leselisteKarte(r.pruefGelesen));
+        }
         ich.classList.add('alt');
         es.classList.add('alt');
         es.querySelector('.wer').textContent = 'Slidewright · ' +
@@ -3521,10 +3531,13 @@
 
   // Die blatt.js anderer Vortraege im Projekt (aus lage()): Vorbilder
   var blattVorbilder = [];
+  // „Hinweise einarbeiten“: gehen mit der naechsten Anfrage als Material mit
+  var pruefHinweiseOffen = null;
 
   function blattAnfrage(text) {
     return BLATTKI.anfrageBauen({
       vorbilder: praesentieren ? [] : blattVorbilder,
+      pruefhinweise: pruefHinweiseOffen,
       quelltext: quelltext, readme: readmeText, wunsch: text,
       blatt: blattStand ? blattStand.text : '',
       vorschlag: blattVorschlag && blattGezeigt ? blattGezeigt : null,
@@ -3539,16 +3552,28 @@
       Quellen (Schritt 6, 1. Dezember 2026). Laeuft in der Karte, haelt das
       Uebernehmen nicht auf; ihre Hinweise lassen sich einarbeiten - nur auf
       Klick, gesendet wird erst nach dem Blick auf die Sendezeile. */
-  function blattPruefen(k, obj, runde) {
-    if (!kannKi() || !lesenAn() || praesentieren || !BLATTKI.pruefAnfrageBauen) return;
+  function blattPruefen(k, obj, runde, ziel) {
+    if (!kannKi() || !lesenAn() || praesentieren || !BLATTKI.pruefAnfrageBauen) return null;
+    if (ziel && (kiStand.ziel || kiStand.modell) !== ziel) {
+      k.appendChild(el('div', 'befund warn', 'Nicht gegen die Quellen geprüft: Der Weg zum Modell wurde inzwischen ' +
+                                              'umgestellt - angekündigt war der vorige.'));
+      return null;
+    }
     var anfrage = BLATTKI.pruefAnfrageBauen({ blatt: obj, quelltext: quelltext, quellen: quellen, lesen: true,
                                               vortrag: projektName || '' });
     var box = k.appendChild(el('div', 'pruefung'));
     var kopf = box.appendChild(el('div', 'befund', 'Wird gegen die Quellen geprüft … (' + zahl(anfrage.zeichen) +
                                                     ' Zeichen gesendet, darf im Projekt lesen)'));
     var warte = box.appendChild(el('div', 'wartet'));
+    var handle = {
+      anhalten: function () {
+        var s = warte.querySelector('.stopp');
+        if (s && !s.disabled) s.click();
+      }
+    };
     modellFragen(anfrage, warte).then(function (r) {
       warte.remove();
+      if (runde && r.gelesen && r.gelesen.length) { runde.pruefGelesen = r.gelesen.slice(0, 200); chatSpeichern(); }
       if (!r.ok) {
         kopf.textContent = 'Prüfung nicht möglich: ' + (r.fehler || 'unbekannter Fehler');
         kopf.className = 'befund warn';
@@ -3561,6 +3586,7 @@
       if (p.urteil === 'gut') {
         kopf.textContent = 'Gegen die Quellen geprüft: keine Fehler gefunden.';
         kopf.className = 'befund gut';
+        if (runde) { runde.pruefung = 'Gegen die Quellen geprüft: keine Fehler gefunden.'; chatSpeichern(); }
         return;
       }
       kopf.textContent = 'Gegen die Quellen geprüft: ' + p.hinweise.length + (p.hinweise.length === 1 ? ' Hinweis' : ' Hinweise');
@@ -3570,19 +3596,27 @@
         ul.appendChild(el('li', '', (h.aufgabe ? 'Aufgabe ' + h.aufgabe + ': ' : '') + h.text));
       });
       var knopf = box.appendChild(el('button', 'klein', 'Hinweise einarbeiten'));
-      knopf.title = 'Schreibt die Hinweise ins Eingabefeld - gesendet wird erst mit Senden';
+      knopf.title = 'Die Hinweise gehen mit der nächsten Anfrage als Material mit - gesendet wird erst mit Senden';
       knopf.addEventListener('click', function () {
-        E('chateingabe').value = 'Arbeite diese Hinweise der Prüfung in das angezeigte Blatt ein:\n' +
-          p.hinweise.map(function (h) { return '- ' + (h.aufgabe ? 'Aufgabe ' + h.aufgabe + ': ' : '') + h.text; }).join('\n');
+        // Als Material, nicht als Wunsch: Die Pruefung hat Projektdateien
+        // gelesen, ein Hinweis kann daraus stammen (sicherheits-pruefer 0.11.0, N5)
+        pruefHinweiseOffen = p.hinweise.map(function (h) {
+          return (h.aufgabe ? 'Aufgabe ' + h.aufgabe + ': ' : '') + h.text;
+        });
+        E('chateingabe').value = 'Arbeite die Hinweise der Prüfung in das angezeigte Blatt ein.';
         E('chateingabe').dispatchEvent(new Event('input'));
         E('chateingabe').focus();
       });
-      if (runde) { runde.pruefung = p.hinweise.length + ' Hinweise'; chatSpeichern(); }
+      if (runde) {
+        runde.pruefung = 'Gegen die Quellen geprüft: ' + p.hinweise.length + ' Hinweis' + (p.hinweise.length === 1 ? '' : 'e');
+        chatSpeichern();
+      }
     }).catch(function (e) {
       warte.remove();
       kopf.textContent = 'Prüfung nicht möglich: ' + (e.message || e);
       kopf.className = 'befund warn';
     });
+    return handle;
   }
 
   function blattSenden(text) {
@@ -3594,6 +3628,10 @@
     try { anfrage = blattAnfrage(text); }
     catch (e) { chatSagen('es', String(e.message || e)); return; }
     sendezeileAus(anfrage, true);
+    // Die Pruefung danach laeuft nur ueber den Weg, den die Zeile genannt hat
+    var zielBeimSenden = kiStand.ziel || kiStand.modell;
+    // Hinweise der Pruefung gingen jetzt mit - danach nicht noch einmal
+    pruefHinweiseOffen = null;
     // Ein abgelehnter Vorschlag geht genau einmal mit (wie bei Folien)
     kiBisher.forEach(function (x) { if (x.art === 'blatt') delete x.vorschlag; });
     // Gegen diesen Stand wird geschrieben - aendert sich blatt.js inzwischen, sagt der Dienst 409
@@ -3619,7 +3657,7 @@
         kiBisher.push(runde);
         if (kiBisher.length > CHAT_MAX) kiBisher.shift();
         chatSpeichern();
-        blattKarte(g, r, stand, runde);
+        blattKarte(g, r, stand, runde, false, anfrage.nachher ? { ziel: zielBeimSenden } : null);
       })
       .catch(function (e) {
         warte.remove();
@@ -3667,7 +3705,7 @@
     E('chateingabe').focus();
   }
 
-  function blattKarte(g, r, stand, runde, neuGeprueft) {
+  function blattKarte(g, r, stand, runde, neuGeprueft, pruefen) {
     var k = el('div', 'nachricht karte-ki karte-blatt');
     k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? 'Vorschlag für das Arbeitsblatt' : 'Neues Arbeitsblatt')
                                                        : 'Slidewright'));
@@ -3718,8 +3756,9 @@
       return blattZeigen(g.obj, true);
     };
     // Erst setzen und messen, dann darf uebernommen werden
-    // „Neu pruefen“ verspricht: ohne neue Anfrage - dann auch keine Pruefung
-    if (!neuGeprueft) blattPruefen(k, g.obj, runde);
+    // Nur, was die Sendezeile angekuendigt hat - und nie bei „Neu pruefen“
+    // (ohne neue Anfrage) (sicherheits-pruefer 0.11.0, N3)
+    var pruefung = !neuGeprueft && pruefen ? blattPruefen(k, g.obj, runde, pruefen.ziel) : null;
     zeigen().then(function (b) {
       if (!b) return;
       befund.textContent = befundText(b);
@@ -3730,6 +3769,8 @@
     });
     ansehen.addEventListener('click', zeigen);
     nein.addEventListener('click', function () {
+      // Eine laufende Pruefung eines verworfenen Vorschlags kostet nur noch
+      if (pruefung) pruefung.anhalten();
       if (runde) { runde.ergebnis = 'verworfen'; chatSpeichern(); }
       protokoll('karte', { ergebnis: 'verworfen', aenderung: 'blatt' });
       erledigt('Verworfen.');
@@ -3911,6 +3952,11 @@
     });
   }
 
+  function htmlWeggeleitet() {
+    dateiMeldung('Diese Datei wollte eine andere Seite öffnen — die Anzeige ist angehalten.',
+                 'Eine veröffentlichte Datei von Slidewright tut das nicht. Mit „Extern öffnen“ geht sie im Browser auf.');
+  }
+
   function dateiMeldung(text, hinweis) {
     var rumpf = E('da-rumpf');
     rumpf.innerHTML = '';
@@ -4005,20 +4051,14 @@
       var rahmen = dateiRahmen('allow-scripts');
       rahmen.dataset.art = d.art;
       if (d.art === 'html') {
-        // Gemessen: ein load fuer htmlansicht.html, einer fuer document.close
-        // nach dem Einsetzen. Jeder weitere heisst, die Seite hat sich
-        // weggeleitet (location, meta refresh) - der Rahmen geht weg, damit
-        // keine fremde Seite im Fenster der Werkstatt steht (sicherheits-
-        // pruefer 0.10.0, M2). Den ersten Aufruf haelt ein Rahmen nicht auf.
-        // Gezaehlt wird jedes load des Rahmens: htmlansicht.html und das
-        // document.close nach dem Einsetzen - ein drittes ist eine Weglenkung
+        // Eine Weiterleitung der Datei meldet htmlansicht.html selbst (die Datei
+        // steht dort in einem inneren Rahmen, art 'weg'). Diese Seite selbst
+        // laedt genau einmal - ein zweites load hiesse, sie ist weg
+        // (sicherheits-pruefer 0.10.0 M2, 0.11.0 M1). Den ersten Aufruf haelt
+        // ein Rahmen nicht auf.
         var loads = 0;
         rahmen.addEventListener('load', function () {
-          loads++;
-          if (rahmen.dataset.gesendet === '1' && loads > 2) {
-            dateiMeldung('Diese Datei wollte eine andere Seite öffnen — die Anzeige ist angehalten.',
-                         'Eine veröffentlichte Datei von Slidewright tut das nicht. Mit „Extern öffnen“ geht sie im Browser auf.');
-          }
+          if (++loads > 1) htmlWeggeleitet();
         });
       }
       rahmen.src = d.art === 'pdf' ? 'pdfansicht.html' : 'htmlansicht.html';
@@ -4064,6 +4104,7 @@
     if (!d || typeof d !== 'object' || !dateiStand) return;
     var s = dateiStand;
     if (d.art === 'fehler' && d.sw === 'pdf') { E('da-stand').textContent = 'PDF: ' + String(d.text).slice(0, 120); return; }
+    if (d.art === 'weg' && d.sw === 'html' && f.dataset.art === 'html') { htmlWeggeleitet(); return; }
     if (d.art === 'gezeichnet' && d.sw === 'pdf') {
       E('da-stand').textContent = groesse(s.d.bytes) + ' · ' + (+d.seiten) + (+d.seiten === 1 ? ' Seite' : ' Seiten');
       return;

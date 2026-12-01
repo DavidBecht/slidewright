@@ -179,6 +179,13 @@ def chat_saeubern(liste):
         if r.get("art") == "blatt":
             runde["art"] = "blatt"
             runde["folie"] = 0
+            # Die Pruefung gegen die Quellen (0.11.0): Ergebnis als kurzer Satz
+            # und was sie gelesen hat - Regel 6: die Liste bleibt bei der Runde
+            if isinstance(r.get("pruefung"), str) and r["pruefung"]:
+                runde["pruefung"] = r["pruefung"][:200]
+            pg = gelesen_saeubern(r.get("pruefGelesen"))
+            if pg:
+                runde["pruefGelesen"] = pg
         aus.append(runde)
     # Nur die juengsten Rohfassungen behalten - sonst waechst chat.json mit
     # jeder Ablehnung um bis zu 120 000 Zeichen

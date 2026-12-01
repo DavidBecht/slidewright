@@ -109,7 +109,7 @@ def _pre(dom, kennung):
     return html.unescape(dom.split(marke, 1)[1].split(">", 1)[1].split("</pre>", 1)[0])
 
 
-def blatt_laufen(port, seite):
+def blatt_laufen(port, seite, halt=None):
     """Ein Arbeitsblatt (werkstatt/ui/blattprobe.html?probe=ID): erst der
     Befund des Renderers (Loesungsfassung), dann ein Bild aller Seiten
     untereinander. Liefert {befund, bild} oder wirft."""
@@ -128,6 +128,10 @@ def blatt_laufen(port, seite):
             befund = json.loads(roh)
         except ValueError:
             befund = None
+    # Angehalten zwischen den zwei Laeufen: nicht noch einmal bis zu 60 s
+    # warten (sicherheits-pruefer 0.11.0, N6)
+    if halt is not None and halt.is_set():
+        return {"befund": befund, "bild": None}
     seiten = (befund or {}).get("seiten") or 1
     seiten = max(1, min(int(seiten) if isinstance(seiten, int) else 1, 12))
     bild = None

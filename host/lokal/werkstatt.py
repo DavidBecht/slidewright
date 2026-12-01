@@ -38,7 +38,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -693,7 +693,8 @@ def runde_erlaubt(daten, kennung):
     laufen hoechstens RUNDEN_ZUGLEICH Runden - jede haelt eine Verbindung."""
     laufend = [r for r in list(RUNDEN.values()) if not r["fertig"]]
     if len(laufend) >= RUNDEN_ZUGLEICH:
-        return ("Es laufen schon %d Fragen in anderen Reitern - erst eine abwarten oder anhalten."
+        return ("Es laufen schon %d Fragen (auch Pruefungen eines Arbeitsblatts oder in anderen Reitern) - "
+                "erst eine abwarten oder anhalten."
                 % len(laufend))
     if isinstance(daten.get("bau"), str):
         for r in laufend:
@@ -1131,7 +1132,7 @@ def blattprobierer(kennung, ereignis, halt):
         while len(BLATT_PROBEN) > PROBEN_MAX:
             BLATT_PROBEN.pop(next(iter(BLATT_PROBEN)))
         try:
-            erg = P.blatt_laufen(PORT, "/werkstatt/ui/blattprobe.html?probe=" + nr)
+            erg = P.blatt_laufen(PORT, "/werkstatt/ui/blattprobe.html?probe=" + nr, halt)
         except Exception as e:                  # noqa: BLE001
             return "Nicht ausprobiert: Probelauf nicht moeglich (%s)." % type(e).__name__, None
         finally:

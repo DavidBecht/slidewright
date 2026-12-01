@@ -557,7 +557,7 @@ def teil_werkstatt():
                    "Arbeitsblatt" in b.js("document.getElementById('chateingabe').value") and
                    "Anleitung Arbeitsblatt" in zeile and "Vortrag (folien.js)" in zeile, zeile)
             pruefe("... und sagt vorher, dass danach gegen die Quellen geprueft wird (Regel 6)",
-                   "danach: Prüfung gegen die Quellen" in zeile, zeile)
+                   "danach: eine zweite Anfrage prüft den Entwurf gegen die Quellen" in zeile, zeile)
             # Das nachgebaute Modell antwortet mit einem Blatt
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
@@ -795,9 +795,19 @@ def teil_werkstatt():
                    not b.js("!!%s.querySelector('.pruefhinweise b')" % k3))
             b.js("Array.prototype.filter.call(%s.querySelectorAll('.pruefung button'), function (x) "
                  "{ return /einarbeiten/.test(x.textContent); })[0].click()" % k3)
-            pruefe("... 'Hinweise einarbeiten' fuellt nur das Feld",
-                   "Aufgabe 1: Die Lösung" in b.js("document.getElementById('chateingabe').value") and
+            pruefe("... 'Hinweise einarbeiten' fuellt nur das Feld, der Hinweis selbst ist kein Wunsch",
+                   b.js("document.getElementById('chateingabe').value") ==
+                   "Arbeite die Hinweise der Prüfung in das angezeigte Blatt ein." and
                    b.js("document.querySelectorAll('.karte-blatt').length") == 3)
+            b.ruhe(0.4)
+            pruefe("... die Sendezeile nennt die Hinweise als eigenen Teil (Material)",
+                   "Prüfhinweise (1)" in b.js("document.getElementById('sendezeile').textContent"),
+                   b.js("document.getElementById('sendezeile').textContent"))
+            b.ruhe(0.8)
+            gespeichert = json.loads(io.open(os.path.join(v, ".slidewright", "chat.json"), encoding="utf-8").read())["chat"]
+            pruefe("... das Ergebnis der Pruefung bleibt bei der Runde (chat.json)",
+                   any("1 Hinweis" in (x.get("pruefung") or "") for x in gespeichert),
+                   [x.get("pruefung") for x in gespeichert])
             b.js("document.getElementById('chateingabe').value = ''")
             os.remove(welt.antwort + ".pruefung")
             mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
