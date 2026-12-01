@@ -696,6 +696,28 @@ def main():
     pruefe("... ein ganzes Blatt bleibt, wie es ist", e["antwort"]["blatt"], '{"x": "=ausprobiert"}')
     W.blatt_verweis_einsetzen({"antwort": "kein Objekt"}, probe("{}"))
     W.blatt_verweis_einsetzen({}, None)
+    pruefe("blatt_verweis_einsetzen meldet, ob eingesetzt wurde",
+           (W.blatt_verweis_einsetzen({"antwort": {"blatt": "=ausprobiert"}}, probe("{}")),
+            W.blatt_verweis_einsetzen({"antwort": {"blatt": "{}"}}, probe("{}"))), (True, False))
+
+    print("== Stoppuhr fuer ausprobieren (1. Dezember 2026)")
+    import time as _t
+    m = {"probier_s": 0.0, "probier_n": 0, "aenderung": 0, "ganz": 0, "verweis": False}
+
+    def langsam(e):
+        _t.sleep(0.05)
+        if e.get("boom"):
+            raise RuntimeError("x")
+        return "ok", None
+    g = W.probieren_gemessen(langsam, m)
+    g({"blatt": "{}"})
+    g({"aenderung": "{}"})
+    g({"folie": "{}"})
+    g("kein dict" and {"blatt": "  "})
+    wirft("... eine Ausnahme geht weiter", RuntimeError, lambda: g({"boom": True}))
+    pruefe("zaehlt jeden Aufruf, auch den gescheiterten", m["probier_n"], 5)
+    pruefe("ganz / aenderung getrennt (leeres blatt zaehlt nicht)", (m["ganz"], m["aenderung"]), (1, 1))
+    pruefe("die Zeit summiert sich", m["probier_s"] >= 0.24, True)
     pruefe("... und wirft nie", True, True)
 
     folien = ("folien.push({ titel: 'Start' });\n"

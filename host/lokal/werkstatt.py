@@ -461,6 +461,26 @@ class RundeAbgelehnt(Exception):
     """Diese Runde darf jetzt nicht starten - mit Satz (runde_erlaubt)."""
 
 
+def probieren_gemessen(pr, messung):
+    """ausprobieren mit Stoppuhr (Nutzer, 1. Dezember 2026: erst messen, wo
+    die Zeit hingeht): Wie lange die Probelaeufe zusammen dauerten, wie oft
+    ein ganzes Blatt und wie oft nur eine aenderung kam. Was bleibt, ist die
+    Zeit des Modells (Denken, Schreiben) samt Lesen."""
+    def gemessen(eingabe):
+        t = time.monotonic()
+        if isinstance(eingabe, dict):
+            if isinstance(eingabe.get("blatt"), str) and eingabe["blatt"].strip():
+                messung["ganz"] += 1
+            elif isinstance(eingabe.get("aenderung"), str) and eingabe["aenderung"].strip():
+                messung["aenderung"] += 1
+        try:
+            return pr(eingabe)
+        finally:
+            messung["probier_s"] += time.monotonic() - t
+            messung["probier_n"] += 1
+    return gemessen
+
+
 def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
     """Eine Runde im Protokoll: Weg, Dauer, Token, wie viel gelesen und
     ausprobiert wurde, ob und woran sie scheiterte - nie, was gefragt,
@@ -471,7 +491,12 @@ def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
         antwort = (ergebnis or {}).get("antwort")
         PR.ereignis(
             "runde", weg="abo" if weg is KA else "api", bau=bool(bau), lesen=bool(daten.get("lesen")),
-            probieren=isinstance(daten.get("probe_rahmen"), str),
+            probieren=isinstance(daten.get("probe_rahmen"), str) or daten.get("probe_blatt") is True,
+            blatt=daten.get("probe_blatt") is True,
+            probier_s=round(r["messung"]["probier_s"], 1),
+            modell_s=round(max(0.0, dauer - r["messung"]["probier_s"]), 1),
+            blatt_ganz=r["messung"]["ganz"], blatt_aenderung=r["messung"]["aenderung"],
+            blatt_verweis=bool(r["messung"]["verweis"]),
             ok=bool((ergebnis or {}).get("ok")), fehlerart=(ergebnis or {}).get("art"),
             fehler=None if (ergebnis or {}).get("ok") else (ergebnis or {}).get("fehler"),
             dauer=round(dauer, 1), token_ein=nutzung.get("ein"), token_aus=nutzung.get("aus"),
@@ -496,7 +521,8 @@ def runde_starten(daten, kennung):
     nr = secrets.token_urlsafe(9)
     bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
     r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None, "bau": bau,
-         "halt": threading.Event(), "bescheid": threading.Condition()}
+         "halt": threading.Event(), "bescheid": threading.Condition(),
+         "messung": {"probier_s": 0.0, "probier_n": 0, "aenderung": 0, "ganz": 0, "verweis": False}}
     with RUNDEN_SPERRE:
         nein = runde_erlaubt(daten, kennung)
         if nein:
@@ -533,6 +559,7 @@ def runde_starten(daten, kennung):
         try:
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
+            pr = None
             grenze, rest = bau_grenze(ort, bau)
             if daten.get("lesen") and eintrag and eintrag["kennung"] in OFFEN and rest != 0:
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
@@ -569,11 +596,11 @@ def runde_starten(daten, kennung):
                     pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
                                    ereignis, r["halt"], eigen, originale)
                 if pr:
-                    mehr["probieren"] = pr
+                    mehr["probieren"] = probieren_gemessen(pr, r["messung"])
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
-            blatt_verweis_einsetzen(ergebnis, mehr.get("probieren"))
+            r["messung"]["verweis"] = blatt_verweis_einsetzen(ergebnis, pr)
             if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
                 ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
                             % EREIGNISSE_MAX}
@@ -983,13 +1010,15 @@ def blatt_verweis_einsetzen(ergebnis, probieren):
     ihn ab (kein JSON)."""
     antwort = ergebnis.get("antwort") if isinstance(ergebnis, dict) else None
     if not isinstance(antwort, dict) or not isinstance(antwort.get("blatt"), str):
-        return
+        return False
     if antwort["blatt"].strip() != BLATT_AUSPROBIERT:
-        return
+        return False
     zuletzt = getattr(probieren, "zuletzt", None)
     if zuletzt:
         antwort["blatt"] = zuletzt
         ergebnis["ausprobiert_uebernommen"] = True
+        return True
+    return False
 
 
 def blattprobierer(kennung, ereignis, halt):

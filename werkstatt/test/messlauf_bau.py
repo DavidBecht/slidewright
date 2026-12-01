@@ -203,6 +203,9 @@ def main():
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 30)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
             b.warte("/claude-opus/.test(document.getElementById('sendezeile').textContent)", 60)
+            # Erst, wenn die Zeile das Lesen nennt - sonst geht die Runde ohne
+            # Lesen hinaus (gefunden im Messlauf zu 0.9.0)
+            b.warte("/darf lesen/.test(document.getElementById('sendezeile').textContent)", 120)
             b.js("var e=document.getElementById('chateingabe'); e.value=%s;"
                  "document.getElementById('b-chat').click()" % json.dumps(wunsch))
             print("[mess] Gliederung …")
@@ -278,6 +281,9 @@ def main():
     print("[mess] Bauteile: %s; BAUTEIL im Vortrag %d-mal" % (
         "ausgeblendet (--ohne-bauteile)" if ohne_bauteile else "angeboten",
         len(re.findall(r"BAUTEIL\.\w+\(", geschrieben))))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import messen as MS
+    MS.zeigen(MS.runden(profil))
     print("[mess] Projekt zum Ansehen: " + projekt)
     print("[mess] Bild der Karte: " + bild)
     return 0

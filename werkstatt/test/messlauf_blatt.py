@@ -37,6 +37,9 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
 from cdp import Browser                                      # noqa: E402
+sys.path.insert(0, HIER)
+import messen as MS                                          # noqa: E402
+sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
 
 WUNSCH = "Erstelle ein Arbeitsblatt für eine Unterrichtsstunde (45 Minuten) zu diesem Vortrag."
 
@@ -208,7 +211,20 @@ def main():
         for n in neu:
             messung["B-" + n] = seite_messen(br, os.path.join(b_vortrag, n), "", ziel, "B-" + n[:-5])
     print(json.dumps(messung, ensure_ascii=False, indent=1))
-    json.dump({"A": a, "B": b, "messung": messung},
+    runden = MS.runden(os.path.join(tmp, "profil"))
+    MS.zeigen(runden)
+    wie = None
+    if os.path.isfile(os.path.join(a_vortrag, "blatt.js")):
+        import ablage as AB
+        import werkstatt as WS
+        try:
+            obj = AB.blatt_text_pruefen(io.open(os.path.join(a_vortrag, "blatt.js"), encoding="utf-8").read())
+            wie = WS.blatt_wiederholungen(obj, io.open(os.path.join(a_vortrag, "folien.js"), encoding="utf-8").read())
+            print("[blatt] wie im Vortrag: %s" % (wie or "nichts"))
+            print("[blatt] Aufgaben: " + " | ".join(x.get("titel", "") for x in obj.get("aufgaben") or []))
+        except Exception as f:                                   # noqa: BLE001
+            print("[blatt] blatt.js nicht auswertbar: %r" % (f,))
+    json.dump({"A": a, "B": b, "messung": messung, "runden": [MS.kurz(e) for e in runden], "wie": wie},
               io.open(os.path.join(tmp, "ergebnis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("[blatt] Bilder und PDF: " + ziel)
     print("[blatt] Projekte: " + tmp)

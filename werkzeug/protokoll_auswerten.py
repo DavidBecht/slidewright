@@ -113,6 +113,12 @@ def auswerten(ereignisse):
             "gelesen_median": median([e.get("gelesen") for e in liste]),
             "mit_ausprobieren": sum(1 for e in liste if (e.get("ausprobiert") or 0) > 0),
             "mit_css": sum(1 for e in liste if e.get("mit_css")),
+            # Seit 0.10.x: wohin die Zeit geht (Modell samt Lesen gegen Probelaeufe)
+            "modell_median_s": median([e.get("modell_s") for e in liste if e.get("modell_s") is not None]),
+            "probier_median_s": median([e.get("probier_s") for e in liste if e.get("probier_s") is not None]),
+            "blatt_aenderung": sum(e.get("blatt_aenderung") or 0 for e in liste),
+            "blatt_ganz": sum(e.get("blatt_ganz") or 0 for e in liste),
+            "blatt_verweis": sum(1 for e in liste if e.get("blatt_verweis")),
             "fehlerarten": dict(collections.Counter(e.get("fehlerart") or "ohne" for e in liste if not e.get("ok"))),
         }
 
@@ -141,6 +147,7 @@ def auswerten(ereignisse):
             "abo": rundenblock([e for e in runden if e.get("weg") == "abo"]),
             "bau": rundenblock([e for e in runden if e.get("bau")]),
             "einzeln": rundenblock([e for e in runden if not e.get("bau")]),
+            "blatt": rundenblock([e for e in runden if e.get("blatt")]),
         },
         "probelaeufe": {"anzahl": len(nach_art["probelauf"]),
                         "dauer_median_s": median([e.get("dauer") for e in nach_art["probelauf"]]),
@@ -179,6 +186,10 @@ def ausgeben(a, kaputt):
                       name, r["anzahl"], r["ok"], r["dauer_median_s"], r["token_ein_median"],
                       r["token_aus_median"], r["gelesen_median"], r["mit_ausprobieren"], r["mit_css"],
                       r["fehlerarten"] or "-"))
+            if r["modell_median_s"] is not None:
+                print("           davon Modell %s s, Probeläufe %s s · Blatt ganz %d, nur Änderung %d, "
+                      "Antwort =ausprobiert %d" % (r["modell_median_s"], r["probier_median_s"], r["blatt_ganz"],
+                                                   r["blatt_aenderung"], r["blatt_verweis"]))
     print("  Probeläufe %(anzahl)d, Dauer %(dauer_median_s)s s, mit Fehler %(mit_fehler)d" % a["probelaeufe"])
     print()
     print("== Vorschläge")
