@@ -502,7 +502,9 @@ def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
             dauer=round(dauer, 1), token_ein=nutzung.get("ein"), token_aus=nutzung.get("aus"),
             token_cache=nutzung.get("cache_gelesen"),
             gelesen=sum(e.get("zeichen") or 0 for e in ev if e.get("art") != "abgelehnt"),
-            lesevorgaenge=sum(1 for e in ev if e.get("art") in ("gelesen", "gesucht", "liste", "ordner")),
+            # Die Arten heissen in lesen.py lesen, suchen, liste - gezaehlt wurde
+            # bis 1. Dezember 2026 nach anderen Namen, also fast nie
+            lesevorgaenge=sum(1 for e in ev if e.get("art") in ("lesen", "suchen", "liste")),
             abgelehnt=sum(1 for e in ev if e.get("art") == "abgelehnt"),
             ausprobiert=sum(1 for e in ev if e.get("art") == "ausprobiert"),
             antwortart=antwort.get("art") if isinstance(antwort, dict) and isinstance(antwort.get("art"), str) else None,
