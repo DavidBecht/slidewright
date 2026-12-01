@@ -169,7 +169,11 @@ def main():
                   "mit einer Folie zur Übung aus uebungen/.")
         n_dateien, n_zeichen = 2, len(SKRIPT) + len(UEBUNG)
     A.projekt_setzen(projekt)
-    vortrag = A.neuer_vortrag("vortraege/" + (wert("--vortrag") or ("Vortrag" if material else "Pipelining")), WURZEL)
+    # Leer, mit Titelfolie: Nur dann baut „Senden“ den ganzen Vortrag (seit
+    # 0.6.x gibt es keinen eigenen Knopf mehr). Mit den Beispielfolien der
+    # Vorlage aenderte der Messlauf vom 1. Dezember 2026 nur Folie 1.
+    name = wert("--vortrag") or ("Vortrag" if material else "Pipelining")
+    vortrag = A.neuer_vortrag("vortraege/" + name, WURZEL, titel=name)
     profil = os.path.join(tmp, "profil")
     os.makedirs(profil)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", APPDATA=profil)
