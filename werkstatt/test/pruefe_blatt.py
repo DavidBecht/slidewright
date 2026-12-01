@@ -531,6 +531,13 @@ def teil_werkstatt():
     print("== In der Werkstatt: bestellen, ansehen, uebernehmen, veroeffentlichen")
     import pruefe_ki_oberflaeche as P
     welt = P.Welt()
+    # Ein zweiter Vortrag im Projekt mit eigenem Blatt: ein Vorbild (1. Dezember 2026)
+    anderer = os.path.join(welt.vortrag, "anderer")
+    os.makedirs(anderer)
+    for n in ("index.html", "folien.js"):
+        shutil.copy2(os.path.join(welt.vortrag, n), os.path.join(anderer, n))
+    with io.open(os.path.join(anderer, "blatt.js"), "w", encoding="utf-8") as f:
+        f.write(A.blatt_text(BLATT2))
     dienst, adresse = P.dienst_starten(welt)
     try:
         with Browser(breite=1500, hoehe=950) as b:
@@ -549,6 +556,8 @@ def teil_werkstatt():
             pruefe("Erzeugen fuellt nur das Feld, die Sendezeile nennt das Blatt",
                    "Arbeitsblatt" in b.js("document.getElementById('chateingabe').value") and
                    "Anleitung Arbeitsblatt" in zeile and "Vortrag (folien.js)" in zeile, zeile)
+            pruefe("... und sagt vorher, dass danach gegen die Quellen geprueft wird (Regel 6)",
+                   "danach: Prüfung gegen die Quellen" in zeile, zeile)
             # Das nachgebaute Modell antwortet mit einem Blatt
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
@@ -576,6 +585,22 @@ def teil_werkstatt():
             pruefe("vor dem Klick steht nichts auf der Platte", not os.path.exists(os.path.join(welt.vortrag, "blatt.js")))
             mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
             pruefe("die Anfrage trug den Vortrag und das Format", "<vortrag-" in mitschrift and "Arbeitsblatt ist ein JSON-Objekt" in mitschrift)
+            pruefe("... und das Blatt des anderen Vortrags als Vorbild (nur der Pfad), mit Regel 7a und 3c",
+                   "<vorbilder-" in mitschrift and "anderer/blatt.js" in mitschrift and "7a. Vorbilder" in mitschrift
+                   and "3c. So sieht ein gutes Blatt aus" in mitschrift and "Vom Diagramm zum Code" not in mitschrift,
+                   mitschrift[-600:])
+            # Die Pruefung gegen die Quellen (Schritt 6, 1. Dezember 2026)
+            b.warte("/gegen die Quellen geprüft|Prüfung nicht/i.test("
+                    "(document.querySelector('.karte-blatt .pruefung') || {}).textContent || '')", 30)
+            pruefe("Pruefung: laeuft nach dem Entwurf, ohne Hinweis 'keine Fehler gefunden'",
+                   "keine Fehler gefunden" in b.js("document.querySelector('.karte-blatt .pruefung').textContent"),
+                   b.js("document.querySelector('.karte-blatt .pruefung').textContent"))
+            pm = io.open(welt.mitschrift + ".pruefung", encoding="utf-8").read()
+            pruefe("... die Pruefung traegt das Blatt mit Loesungen und ihre eigene Anleitung",
+                   "<blatt-" in pm and "Interrupt Service Routine" in pm and "Du prüfst in Slidewright" in pm, pm[:300])
+            pruefe("... und hat das Uebernehmen nicht aufgehalten",
+                   not b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-blatt button'), "
+                            "function (x) { return /^Übernehmen/.test(x.textContent); })[0].disabled"))
             b.js("document.getElementById('b-bl-loesung').click()")
             b.ruhe(0.3)
             pruefe("Umschalter Loesung: die Loesung steht im Rahmen",
@@ -705,7 +730,7 @@ def teil_werkstatt():
                     os.remove(x)
             b.js("document.getElementById('meldung').className = ''; "
                  "document.getElementById('b-bl-veroeffentlichen').click()")
-            b.warte("document.getElementById('b-meldeknopf')", 90)
+            b.warte("document.getElementById('b-meldeknopf')", 200)   # zwei Drucke bis zur Frist (60 s) - die Navigation des Angriffs
             try:
                 import pypdf                                             # nur zum Pruefen
                 texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
@@ -753,8 +778,26 @@ def teil_werkstatt():
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Ausgebessert.", "art": "blatt",
                            "blatt": json.dumps(dict(BLATT, wichtig="Ausgebessert"), ensure_ascii=False)}, f, ensure_ascii=False)
+            # Diesmal findet die Pruefung etwas
+            with io.open(welt.antwort + ".pruefung", "w", encoding="utf-8") as f:
+                json.dump({"urteil": "nachbessern", "hinweise": [
+                    {"aufgabe": 1, "art": "falsch", "text": "Die Lösung <b>ISR</b> ist richtig, aber zu kurz."},
+                    {"aufgabe": 99, "art": "falsch", "text": "Gibt es nicht."}]}, f, ensure_ascii=False)
             b.js("document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.karte-blatt').length === 3", 40)
+            k3 = "document.querySelectorAll('.karte-blatt')[2]"
+            b.warte("!!%s.querySelector('.pruefhinweise')" % k3, 30)
+            pruefe("Pruefung mit Hinweisen: als Text, Aufgaben ausserhalb des Blatts fallen weg",
+                   b.js("%s.querySelectorAll('.pruefhinweise li').length" % k3) == 1 and
+                   "<b>ISR</b>" in b.js("%s.querySelector('.pruefhinweise').textContent" % k3) and
+                   not b.js("!!%s.querySelector('.pruefhinweise b')" % k3))
+            b.js("Array.prototype.filter.call(%s.querySelectorAll('.pruefung button'), function (x) "
+                 "{ return /einarbeiten/.test(x.textContent); })[0].click()" % k3)
+            pruefe("... 'Hinweise einarbeiten' fuellt nur das Feld",
+                   "Aufgabe 1: Die Lösung" in b.js("document.getElementById('chateingabe').value") and
+                   b.js("document.querySelectorAll('.karte-blatt').length") == 3)
+            b.js("document.getElementById('chateingabe').value = ''")
+            os.remove(welt.antwort + ".pruefung")
             mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
             pruefe("die Anfrage trug den abgelehnten Vorschlag", "Abgelehnter Vorschlag (blatt)" in mitschrift and
                    "Die Antwort ist [[ISR]]" in mitschrift)

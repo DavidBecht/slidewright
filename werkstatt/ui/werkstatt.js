@@ -1953,7 +1953,8 @@
                : ' · Unterlagen gehen in diesem Schritt nicht mit') +
       // Vorher sagen, was fehlt - nicht erst, wenn die Antwort scheitert
       (kernStand === 'veraltet' && bauteileStand !== 'aktuell' && !gesendet
-        ? ' · ⚠ ohne Bauteile: kern/ ist veraltet — erst links „kern/ aktualisieren“?' : '');
+        ? ' · ⚠ ohne Bauteile: kern/ ist veraltet — erst links „kern/ aktualisieren“?' : '') +
+      (a.nachher ? ' · danach: ' + a.nachher : '');
     var mitQuellen = a.teile.some(function (t) { return /^Quellen /.test(t.was); });
     z.title = (gesendet ? 'Das ist hinausgegangen' : 'Genau das ginge beim Senden hinaus') +
       ', zusammen ' + zahl(a.zeichen) + ' Zeichen.' +
@@ -3518,14 +3519,69 @@
     }
   }
 
+  // Die blatt.js anderer Vortraege im Projekt (aus lage()): Vorbilder
+  var blattVorbilder = [];
+
   function blattAnfrage(text) {
     return BLATTKI.anfrageBauen({
+      vorbilder: praesentieren ? [] : blattVorbilder,
       quelltext: quelltext, readme: readmeText, wunsch: text,
       blatt: blattStand ? blattStand.text : '',
       vorschlag: blattVorschlag && blattGezeigt ? blattGezeigt : null,
       lesen: lesenAn() && !praesentieren, ablage: ablagePfad,
       quellen: praesentieren ? [] : quellen,
-      vortrag: projektName || '', bisher: blattRunden(), probieren: kannProbieren()
+      vortrag: projektName || '', bisher: blattRunden(), probieren: kannProbieren(),
+      pruefen: !praesentieren
+    });
+  }
+
+  /** Nach dem Entwurf: eine zweite, kurze Anfrage prueft ihn gegen die
+      Quellen (Schritt 6, 1. Dezember 2026). Laeuft in der Karte, haelt das
+      Uebernehmen nicht auf; ihre Hinweise lassen sich einarbeiten - nur auf
+      Klick, gesendet wird erst nach dem Blick auf die Sendezeile. */
+  function blattPruefen(k, obj, runde) {
+    if (!kannKi() || !lesenAn() || praesentieren || !BLATTKI.pruefAnfrageBauen) return;
+    var anfrage = BLATTKI.pruefAnfrageBauen({ blatt: obj, quelltext: quelltext, quellen: quellen, lesen: true,
+                                              vortrag: projektName || '' });
+    var box = k.appendChild(el('div', 'pruefung'));
+    var kopf = box.appendChild(el('div', 'befund', 'Wird gegen die Quellen geprüft … (' + zahl(anfrage.zeichen) +
+                                                    ' Zeichen gesendet, darf im Projekt lesen)'));
+    var warte = box.appendChild(el('div', 'wartet'));
+    modellFragen(anfrage, warte).then(function (r) {
+      warte.remove();
+      if (!r.ok) {
+        kopf.textContent = 'Prüfung nicht möglich: ' + (r.fehler || 'unbekannter Fehler');
+        kopf.className = 'befund warn';
+        return;
+      }
+      if (r.gelesen && r.gelesen.length) box.insertBefore(leselisteKarte(r.gelesen), kopf.nextSibling);
+      var p = BLATTKI.pruefAntwortPruefen(r.antwort, obj);
+      if (p.fehler) { kopf.textContent = p.fehler; kopf.className = 'befund warn'; return; }
+      protokoll('ansicht', { was: 'blatt_pruefung_' + p.urteil });
+      if (p.urteil === 'gut') {
+        kopf.textContent = 'Gegen die Quellen geprüft: keine Fehler gefunden.';
+        kopf.className = 'befund gut';
+        return;
+      }
+      kopf.textContent = 'Gegen die Quellen geprüft: ' + p.hinweise.length + (p.hinweise.length === 1 ? ' Hinweis' : ' Hinweise');
+      kopf.className = 'befund warn';
+      var ul = box.appendChild(el('ul', 'pruefhinweise'));
+      p.hinweise.forEach(function (h) {
+        ul.appendChild(el('li', '', (h.aufgabe ? 'Aufgabe ' + h.aufgabe + ': ' : '') + h.text));
+      });
+      var knopf = box.appendChild(el('button', 'klein', 'Hinweise einarbeiten'));
+      knopf.title = 'Schreibt die Hinweise ins Eingabefeld - gesendet wird erst mit Senden';
+      knopf.addEventListener('click', function () {
+        E('chateingabe').value = 'Arbeite diese Hinweise der Prüfung in das angezeigte Blatt ein:\n' +
+          p.hinweise.map(function (h) { return '- ' + (h.aufgabe ? 'Aufgabe ' + h.aufgabe + ': ' : '') + h.text; }).join('\n');
+        E('chateingabe').dispatchEvent(new Event('input'));
+        E('chateingabe').focus();
+      });
+      if (runde) { runde.pruefung = p.hinweise.length + ' Hinweise'; chatSpeichern(); }
+    }).catch(function (e) {
+      warte.remove();
+      kopf.textContent = 'Prüfung nicht möglich: ' + (e.message || e);
+      kopf.className = 'befund warn';
     });
   }
 
@@ -3662,6 +3718,8 @@
       return blattZeigen(g.obj, true);
     };
     // Erst setzen und messen, dann darf uebernommen werden
+    // „Neu pruefen“ verspricht: ohne neue Anfrage - dann auch keine Pruefung
+    if (!neuGeprueft) blattPruefen(k, g.obj, runde);
     zeigen().then(function (b) {
       if (!b) return;
       befund.textContent = befundText(b);
@@ -3952,10 +4010,12 @@
         // weggeleitet (location, meta refresh) - der Rahmen geht weg, damit
         // keine fremde Seite im Fenster der Werkstatt steht (sicherheits-
         // pruefer 0.10.0, M2). Den ersten Aufruf haelt ein Rahmen nicht auf.
-        var nachher = 0;
+        // Gezaehlt wird jedes load des Rahmens: htmlansicht.html und das
+        // document.close nach dem Einsetzen - ein drittes ist eine Weglenkung
+        var loads = 0;
         rahmen.addEventListener('load', function () {
-          if (rahmen.dataset.gesendet !== '1') return;
-          if (++nachher > 1) {
+          loads++;
+          if (rahmen.dataset.gesendet === '1' && loads > 2) {
             dateiMeldung('Diese Datei wollte eine andere Seite öffnen — die Anzeige ist angehalten.',
                          'Eine veröffentlichte Datei von Slidewright tut das nicht. Mit „Extern öffnen“ geht sie im Browser auf.');
           }
@@ -5480,6 +5540,7 @@
       lageGeladen = true;
       projektName = l.projekt || l.name || '';
       ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
+      blattVorbilder = Array.isArray(l.blaetter) ? l.blaetter.filter(function (x) { return typeof x === 'string'; }) : [];
       cssLaden();
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);

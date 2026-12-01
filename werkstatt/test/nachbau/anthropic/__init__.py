@@ -83,6 +83,21 @@ class _Strom:
         return False
 
     def get_final_message(self):
+        schema_roh = json.dumps((self.k.get("output_config") or {}).get("format") or {})
+        if '"urteil"' in schema_roh:
+            # Die Pruefung eines Arbeitsblatts (1. Dezember 2026): eigene
+            # Mitschrift, eigene Antwort - sonst ueberschriebe sie die Anfrage,
+            # die eine Pruefung gerade nachsehen will
+            with open(os.environ["SW_NACHBAU_MITSCHRIFT"] + ".pruefung", "w", encoding="utf-8") as f:
+                json.dump({"system": self.k.get("system"), "messages": [m for m in self.k["messages"] if isinstance(m.get("content"), str)]}, f, ensure_ascii=False, default=str)
+            antwort = os.environ["SW_NACHBAU_ANTWORT"] + ".pruefung"
+            text = open(antwort, encoding="utf-8").read() if os.path.isfile(antwort) else \
+                json.dumps({"urteil": "gut", "hinweise": []})
+            return types.SimpleNamespace(
+                content=[types.SimpleNamespace(type="text", text=text)],
+                stop_reason="end_turn", stop_details=None, model="nachbau", _request_id="req_p",
+                usage=types.SimpleNamespace(input_tokens=300, output_tokens=40,
+                                            cache_read_input_tokens=0, cache_creation_input_tokens=0))
         # Kam ein Bild zurueck (Werkzeug ausprobieren)? Fuer die Pruefung mitschreiben
         for m in self.k["messages"]:
             if isinstance(m.get("content"), list):

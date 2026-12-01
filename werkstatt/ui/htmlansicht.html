@@ -21,7 +21,10 @@
     document.write(d.text);
     document.close();
   });
-  parent.postMessage({ sw: 'html', art: 'bereit' }, '*');
+  // Erst nach dem eigenen load: Die Werkstatt zaehlt die loads des Rahmens,
+  // um eine Weglenkung zu erkennen - kam „bereit“ vor dem ersten load, sah ein
+  // gewoehnlicher Ablauf unter Last wie eine Weglenkung aus (1. Dezember 2026)
+  window.addEventListener('load', function () { parent.postMessage({ sw: 'html', art: 'bereit' }, '*'); });
 </script>
 </body>
 </html>

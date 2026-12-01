@@ -45,7 +45,7 @@ def browser():
     return None
 
 
-def _chrome(port, args):
+def _chrome(port, args, frist=25):
     profil = tempfile.mkdtemp(prefix="slidewright-probelauf-")
     # Ein Vorschlag kann einen Download ausloesen (a.download + Blob) - der
     # landete sonst in ~/Downloads, mit freiem Namen und Inhalt. Hier geht
@@ -72,7 +72,7 @@ def _chrome(port, args):
              "--run-all-compositor-stages-before-draw",
              "--virtual-time-budget=8000"] + args,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=25)   # normal sind es wenige Sekunden; haengt er, ist etwas faul
+            timeout=frist)   # normal sind es wenige Sekunden; haengt er, ist etwas faul
     finally:
         shutil.rmtree(profil, ignore_errors=True)
 
@@ -92,7 +92,7 @@ def pdf_drucken(port, seite):
     try:
         ziel = os.path.join(ordner, "seite.pdf")
         url = "http://127.0.0.1:%d%s" % (port, seite)
-        _chrome(port, ["--no-pdf-header-footer", "--print-to-pdf=" + ziel, url])
+        _chrome(port, ["--no-pdf-header-footer", "--print-to-pdf=" + ziel, url], frist=60)
         with open(ziel, "rb") as f:
             roh = f.read()
         if not roh.startswith(b"%PDF-"):
@@ -116,7 +116,9 @@ def blatt_laufen(port, seite):
     if not browser():
         raise RuntimeError("Weder Chrome noch Edge gefunden.")
     basis = "http://127.0.0.1:%d" % port
-    pruef = _chrome(port, ["--window-size=900,1200", "--dump-dom", basis + seite + "&pruefen#loesung"])
+    # Mehr Zeit als eine Folie: ein Blatt hat mehrere Seiten, und auf einem
+    # langsamen Rechner (gemessen unter Last, 1. Dezember 2026) reichten 25 s nicht
+    pruef = _chrome(port, ["--window-size=900,1200", "--dump-dom", basis + seite + "&pruefen#loesung"], frist=60)
     dom = (pruef.stdout or "")[:4_000_000]
     befund = None
     marke = 'id="pruefbefund"'
@@ -134,7 +136,7 @@ def blatt_laufen(port, seite):
         datei = os.path.join(ziel, "blatt.png")
         # A4 bei 96 dpi: 794 x 1123, dazu der Rand zwischen den Seiten
         _chrome(port, ["--window-size=860,%d" % (seiten * 1161 + 40), "--force-device-scale-factor=0.75",
-                       "--screenshot=" + datei, basis + seite + "#loesung"])
+                       "--screenshot=" + datei, basis + seite + "#loesung"], frist=60)
         if os.path.isfile(datei):
             with open(datei, "rb") as f:
                 bild = "data:image/png;base64," + base64.b64encode(f.read()).decode()
