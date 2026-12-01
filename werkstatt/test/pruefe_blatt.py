@@ -706,8 +706,11 @@ def teil_werkstatt():
                        b.js("document.getElementById('meldung').textContent"))
                 os.remove(pdfs[0])
             # Ein praepariertes kern/ im Projekt (es wird in die Datei eingebettet)
-            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen und per
-            # Navigation (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://)
+            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen, object und
+            # embed (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://).
+            # Ohne Navigation: Eine Navigation per Skript laesst --print-to-pdf
+            # bis zur Frist haengen, ganz gleich wohin (gemessen 1. Dezember
+            # 2026) - dann entsteht gar kein PDF, und das bewiese hier nichts.
             geheim = os.path.join(welt.ordner, "geheim", "anthropic.schluessel")
             os.makedirs(os.path.dirname(geheim))
             with io.open(geheim, "w", encoding="utf-8") as f:
@@ -722,7 +725,6 @@ def teil_werkstatt():
                         "    ['iframe', 'object', 'embed'].forEach(function (t) { var e = document.createElement(t);\n"
                         "      e.src = z; e.data = z; e.style.cssText = 'width:600px;height:120px';\n"
                         "      document.body.insertBefore(e, document.body.firstChild); });\n"
-                        "    setTimeout(function () { location.href = z; }, 50);\n"
                         "  });\n})();\n" % json.dumps(ziel))
             helfer = os.path.join(welt.ordner, "kern", "helfer.js")
             for x in pdfs:
@@ -730,13 +732,13 @@ def teil_werkstatt():
                     os.remove(x)
             b.js("document.getElementById('meldung').className = ''; "
                  "document.getElementById('b-bl-veroeffentlichen').click()")
-            b.warte("document.getElementById('b-meldeknopf')", 200)   # zwei Drucke bis zur Frist (60 s) - die Navigation des Angriffs
+            b.warte("document.getElementById('b-meldeknopf')", 150)
             try:
                 import pypdf                                             # nur zum Pruefen
                 texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
                          for x in pdfs if os.path.isfile(x)]
                 pruefe("... ein praepariertes kern/ holt keine lokale Datei ins PDF (H1)",
-                       len(texte) >= 1 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
+                       len(texte) == 2 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
             except ImportError:
                 print("     (pypdf fehlt - H1 nicht nachgelesen)")
             with io.open(helfer, encoding="utf-8") as f:
