@@ -100,9 +100,9 @@
           'JSON-Text): Du bekommst alle Seiten als Bild und den Befund. Bessere nach, bis es gut aussieht - keine ' +
           'halb leeren Seiten (leer je Seite), nichts abgeschnitten, Lösungen passen in ihre Zeilen, Abbildungen ' +
           'lesbar, nichts „wie im Vortrag“. Ein Blatt, das du nie gesehen hast, ist nicht fertig. Ab dem zweiten ' +
-          'Mal schickst du statt blatt nur `aenderung` (die geänderten Aufgaben) - das spart Zeit. Passt die ' +
-          'zuletzt ausprobierte Fassung, antworte mit `"blatt": "=ausprobiert"`, statt sie noch einmal zu ' +
-          'schreiben.'
+          'Mal schickst du statt blatt nur `aenderung` (die geänderten Aufgaben) - das spart Zeit. Sagt der ' +
+          'Befund PASST, bist du fertig: antworte mit `"blatt": "=ausprobiert"`, statt sie noch einmal zu ' +
+          'schreiben. Was der Befund „hinnehmen“ nennt, lässt du so.'
         : '',
       '',
       'Ändert der Wunsch ein bestehendes Blatt, liefere es ganz zurück und ändere nur, was verlangt ist - immer ' +

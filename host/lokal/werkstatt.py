@@ -1021,6 +1021,41 @@ def blatt_verweis_einsetzen(ergebnis, probieren):
     return False
 
 
+LETZTE_SEITE_MIN = 25          # Prozent: darunter lohnt Zusammenfassen
+
+
+def blatt_offen(b, vorher=None):
+    """Was an einem Befund noch zu tun ist - und was hinzunehmen ist.
+    Liefert ([offen], Satz oder ""). Schrift unter 7 pt, die nach einer
+    Aenderung gleich bleibt, ist hinzunehmen: Ein zu breites Diagramm wird
+    durch Umstellen nicht groesser. Die letzte Seite zaehlt nur, wenn sie
+    fast leer ist."""
+    if not isinstance(b, dict):
+        return ["kein Befund"], ""
+    offen = []
+    if b.get("fehler"):
+        offen.append("Fehler")
+    if b.get("ueberlauf"):
+        offen.append("Ueberlauf")
+    if b.get("zuViel") or b.get("lueckeZuKurz"):
+        offen.append("Loesung passt nicht")
+    fuellung = [p for p in (b.get("fuellung") or []) if isinstance(p, (int, float))]
+    if any(p < 55 for p in fuellung[:-1]):
+        offen.append("halb leere Seite")
+    if len(fuellung) > 1 and fuellung[-1] < LETZTE_SEITE_MIN:
+        offen.append("letzte Seite fast leer (%d %%) - zusammenfassen oder kuerzen" % fuellung[-1])
+    hinnehmen = ""
+    klein = sorted(set(b.get("schriftKlein") or []))
+    if klein:
+        if isinstance(vorher, dict) and sorted(set(vorher.get("schriftKlein") or [])) == klein:
+            hinnehmen = ("Die kleine Schrift in Aufgabe %s ist unveraendert - das Bild ist fuer A4 zu breit. "
+                         "Hinnehmen, oder weniger Klassen nebeneinander (zwei Abbildungen) bzw. kuerzere "
+                         "Mitglieder." % ", ".join(map(str, klein)))
+        else:
+            offen.append("Schrift unter 7 pt (Bild zu breit: weniger Klassen nebeneinander oder kuerzere Mitglieder)")
+    return offen, hinnehmen
+
+
 def blattprobierer(kennung, ereignis, halt):
     """Das Werkzeug ausprobieren fuer eine Runde zum Arbeitsblatt: setzt
     den Entwurf mit kern/ der Werkstatt im Probelauf, gibt Seitenbild und
@@ -1076,17 +1111,32 @@ def blattprobierer(kennung, ereignis, halt):
         finally:
             BLATT_PROBEN.pop(nr, None)
         satz = blatt_befund(erg.get("befund"))
-        wie = wiederholungen_satz(blatt_wiederholungen(obj, folien))
+        wiederholt = blatt_wiederholungen(obj, folien)
+        wie = wiederholungen_satz(wiederholt)
         if wie:
             satz = satz[:-1] + " · " + wie + "."
+        offen, hinnehmen = blatt_offen(erg.get("befund"), probieren.vorher)
+        if wiederholt:
+            offen.append("wie im Vortrag")
+        probieren.vorher = erg.get("befund")
         ereignis({"art": "ausprobiert", "pfad": "Arbeitsblatt", "zeichen": 0, "grund": satz[:200]})
         bild = erg.get("bild") or ""
         bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
-        satz += (" Diese Fassung ist gemerkt: Weiter ausprobieren mit aenderung (nur, was sich aendert); "
-                 "passt sie, antworte mit blatt = \"%s\" statt sie noch einmal zu schreiben." % BLATT_AUSPROBIERT)
+        if hinnehmen:
+            satz += " " + hinnehmen
+        if offen:
+            satz += (" Noch zu tun: %s. Diese Fassung ist gemerkt: weiter ausprobieren mit aenderung (nur, was "
+                     "sich aendert)." % ", ".join(offen))
+        else:
+            # Gemessen (1. Dezember 2026): Ohne dieses Wort probierte das
+            # Modell sechsmal - um eine Schrift, die es nicht aendern konnte,
+            # und um die letzte Seite hin und her
+            satz += (" PASST - nichts mehr zu tun. Antworte jetzt mit blatt = \"%s\"; weiter ausprobieren "
+                     "lohnt nicht." % BLATT_AUSPROBIERT)
         return satz + ("" if bild else " (Kein Bild.)"), bild
 
     probieren.zuletzt = None
+    probieren.vorher = None
     return probieren
 
 
