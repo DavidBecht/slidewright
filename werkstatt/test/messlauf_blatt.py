@@ -110,7 +110,7 @@ def lauf_slidewright(projekt, wunsch, profil):
             # Die Pruefung gegen die Quellen laeuft danach (seit 1. Dezember 2026)
             t_pruef = time.time()
             try:
-                b.warte("/gegen die Quellen geprüft|Prüfung nicht/.test((%s.querySelector('.pruefung') || {})"
+                b.warte("/Gegen die Quellen geprüft:|Prüfung nicht möglich/.test((%s.querySelector('.pruefung') || {})"
                         ".textContent || '')" % k, 900)
                 aus["pruefung"] = b.js("%s.querySelector('.pruefung').textContent" % k)[:3000]
                 aus["pruefung_dauer_s"] = round(time.time() - t_pruef)

@@ -590,7 +590,7 @@ def teil_werkstatt():
                    and "3c. So sieht ein gutes Blatt aus" in mitschrift and "Vom Diagramm zum Code" not in mitschrift,
                    mitschrift[-600:])
             # Die Pruefung gegen die Quellen (Schritt 6, 1. Dezember 2026)
-            b.warte("/gegen die Quellen geprüft|Prüfung nicht/i.test("
+            b.warte("/Gegen die Quellen geprüft:|Prüfung nicht möglich/.test("
                     "(document.querySelector('.karte-blatt .pruefung') || {}).textContent || '')", 30)
             pruefe("Pruefung: laeuft nach dem Entwurf, ohne Hinweis 'keine Fehler gefunden'",
                    "keine Fehler gefunden" in b.js("document.querySelector('.karte-blatt .pruefung').textContent"),
