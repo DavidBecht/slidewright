@@ -696,6 +696,44 @@ def main():
     pruefe("... ein ganzes Blatt bleibt, wie es ist", e["antwort"]["blatt"], '{"x": "=ausprobiert"}')
     W.blatt_verweis_einsetzen({"antwort": "kein Objekt"}, probe("{}"))
     W.blatt_verweis_einsetzen({}, None)
+    pruefe("blatt_verweis_einsetzen meldet, ob eingesetzt wurde",
+           (W.blatt_verweis_einsetzen({"antwort": {"blatt": "=ausprobiert"}}, probe("{}")),
+            W.blatt_verweis_einsetzen({"antwort": {"blatt": "{}"}}, probe("{}"))), (True, False))
+
+    print("== Befund: was noch zu tun ist, was hinzunehmen (1. Dezember 2026)")
+    pruefe("alles gut: nichts offen", W.blatt_offen({"fuellung": [90, 80, 52]}), ([], ""))
+    pruefe("halb leer (nicht die letzte Seite)", W.blatt_offen({"fuellung": [90, 50, 80]})[0], ["halb leere Seite"])
+    pruefe("letzte Seite genau an der Grenze (25 %) ist gut", W.blatt_offen({"fuellung": [90, 25]})[0], [])
+    pruefe("letzte Seite darunter (24 %) ist offen", len(W.blatt_offen({"fuellung": [90, 24]})[0]), 1)
+    pruefe("eine einzige Seite ist nie 'fast leer'", W.blatt_offen({"fuellung": [10]})[0], [])
+    pruefe("Schrift klein beim ersten Mal: offen", len(W.blatt_offen({"fuellung": [90], "schriftKlein": [2]})[0]), 1)
+    o, h = W.blatt_offen({"fuellung": [90], "schriftKlein": [2, 1]}, {"schriftKlein": [1, 2]})
+    pruefe("... unveraendert danach: hinnehmen, nicht offen", (o, "Aufgabe 1, 2" in h), ([], True))
+    o, h = W.blatt_offen({"fuellung": [90], "schriftKlein": [2]}, {"schriftKlein": [1, 2]})
+    pruefe("... anders als vorher: wieder offen", (len(o), h), (1, ""))
+    pruefe("Fehler, Ueberlauf, Loesung zu lang: offen",
+           W.blatt_offen({"fehler": ["x"], "ueberlauf": [1], "zuViel": [2], "fuellung": [90]})[0],
+           ["Fehler", "Ueberlauf", "Loesung passt nicht"])
+    pruefe("kein Befund", W.blatt_offen(None)[0], ["kein Befund"])
+
+    print("== Stoppuhr fuer ausprobieren (1. Dezember 2026)")
+    import time as _t
+    m = {"probier_s": 0.0, "probier_n": 0, "aenderung": 0, "ganz": 0, "verweis": False}
+
+    def langsam(e):
+        _t.sleep(0.05)
+        if e.get("boom"):
+            raise RuntimeError("x")
+        return "ok", None
+    g = W.probieren_gemessen(langsam, m)
+    g({"blatt": "{}"})
+    g({"aenderung": "{}"})
+    g({"folie": "{}"})
+    g("kein dict" and {"blatt": "  "})
+    wirft("... eine Ausnahme geht weiter", RuntimeError, lambda: g({"boom": True}))
+    pruefe("zaehlt jeden Aufruf, auch den gescheiterten", m["probier_n"], 5)
+    pruefe("ganz / aenderung getrennt (leeres blatt zaehlt nicht)", (m["ganz"], m["aenderung"]), (1, 1))
+    pruefe("die Zeit summiert sich", m["probier_s"] >= 0.24, True)
     pruefe("... und wirft nie", True, True)
 
     folien = ("folien.push({ titel: 'Start' });\n"

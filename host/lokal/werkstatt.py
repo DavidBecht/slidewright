@@ -461,6 +461,26 @@ class RundeAbgelehnt(Exception):
     """Diese Runde darf jetzt nicht starten - mit Satz (runde_erlaubt)."""
 
 
+def probieren_gemessen(pr, messung):
+    """ausprobieren mit Stoppuhr (Nutzer, 1. Dezember 2026: erst messen, wo
+    die Zeit hingeht): Wie lange die Probelaeufe zusammen dauerten, wie oft
+    ein ganzes Blatt und wie oft nur eine aenderung kam. Was bleibt, ist die
+    Zeit des Modells (Denken, Schreiben) samt Lesen."""
+    def gemessen(eingabe):
+        t = time.monotonic()
+        if isinstance(eingabe, dict):
+            if isinstance(eingabe.get("blatt"), str) and eingabe["blatt"].strip():
+                messung["ganz"] += 1
+            elif isinstance(eingabe.get("aenderung"), str) and eingabe["aenderung"].strip():
+                messung["aenderung"] += 1
+        try:
+            return pr(eingabe)
+        finally:
+            messung["probier_s"] += time.monotonic() - t
+            messung["probier_n"] += 1
+    return gemessen
+
+
 def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
     """Eine Runde im Protokoll: Weg, Dauer, Token, wie viel gelesen und
     ausprobiert wurde, ob und woran sie scheiterte - nie, was gefragt,
@@ -471,13 +491,20 @@ def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
         antwort = (ergebnis or {}).get("antwort")
         PR.ereignis(
             "runde", weg="abo" if weg is KA else "api", bau=bool(bau), lesen=bool(daten.get("lesen")),
-            probieren=isinstance(daten.get("probe_rahmen"), str),
+            probieren=isinstance(daten.get("probe_rahmen"), str) or daten.get("probe_blatt") is True,
+            blatt=daten.get("probe_blatt") is True,
+            probier_s=round(r["messung"]["probier_s"], 1),
+            modell_s=round(max(0.0, dauer - r["messung"]["probier_s"]), 1),
+            blatt_ganz=r["messung"]["ganz"], blatt_aenderung=r["messung"]["aenderung"],
+            blatt_verweis=bool(r["messung"]["verweis"]),
             ok=bool((ergebnis or {}).get("ok")), fehlerart=(ergebnis or {}).get("art"),
             fehler=None if (ergebnis or {}).get("ok") else (ergebnis or {}).get("fehler"),
             dauer=round(dauer, 1), token_ein=nutzung.get("ein"), token_aus=nutzung.get("aus"),
             token_cache=nutzung.get("cache_gelesen"),
             gelesen=sum(e.get("zeichen") or 0 for e in ev if e.get("art") != "abgelehnt"),
-            lesevorgaenge=sum(1 for e in ev if e.get("art") in ("gelesen", "gesucht", "liste", "ordner")),
+            # Die Arten heissen in lesen.py lesen, suchen, liste - gezaehlt wurde
+            # bis 1. Dezember 2026 nach anderen Namen, also fast nie
+            lesevorgaenge=sum(1 for e in ev if e.get("art") in ("lesen", "suchen", "liste")),
             abgelehnt=sum(1 for e in ev if e.get("art") == "abgelehnt"),
             ausprobiert=sum(1 for e in ev if e.get("art") == "ausprobiert"),
             antwortart=antwort.get("art") if isinstance(antwort, dict) and isinstance(antwort.get("art"), str) else None,
@@ -496,7 +523,8 @@ def runde_starten(daten, kennung):
     nr = secrets.token_urlsafe(9)
     bau = daten.get("bau") if isinstance(daten.get("bau"), str) and BAU_NR.match(daten.get("bau")) else None
     r = {"kennung": kennung, "ereignisse": [], "fertig": False, "ergebnis": None, "bau": bau,
-         "halt": threading.Event(), "bescheid": threading.Condition()}
+         "halt": threading.Event(), "bescheid": threading.Condition(),
+         "messung": {"probier_s": 0.0, "probier_n": 0, "aenderung": 0, "ganz": 0, "verweis": False}}
     with RUNDEN_SPERRE:
         nein = runde_erlaubt(daten, kennung)
         if nein:
@@ -533,6 +561,7 @@ def runde_starten(daten, kennung):
         try:
             weg = MODELLWEG                      # einmal lesen: Umstellen aendert sie nicht
             mehr = {}
+            pr = None
             grenze, rest = bau_grenze(ort, bau)
             if daten.get("lesen") and eintrag and eintrag["kennung"] in OFFEN and rest != 0:
                 # Aus der Einstellung, nicht aus der Anfrage (None: keine)
@@ -569,11 +598,11 @@ def runde_starten(daten, kennung):
                     pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
                                    ereignis, r["halt"], eigen, originale)
                 if pr:
-                    mehr["probieren"] = pr
+                    mehr["probieren"] = probieren_gemessen(pr, r["messung"])
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
                                     daten.get("schema"), **mehr)
             ergebnis["ok"] = True
-            blatt_verweis_einsetzen(ergebnis, mehr.get("probieren"))
+            r["messung"]["verweis"] = blatt_verweis_einsetzen(ergebnis, pr)
             if r["halt"].is_set() and len(r["ereignisse"]) >= EREIGNISSE_MAX:
                 ergebnis = {"ok": False, "fehler": "Mehr als %d Lesevorgaenge in einer Runde - angehalten."
                             % EREIGNISSE_MAX}
@@ -983,13 +1012,50 @@ def blatt_verweis_einsetzen(ergebnis, probieren):
     ihn ab (kein JSON)."""
     antwort = ergebnis.get("antwort") if isinstance(ergebnis, dict) else None
     if not isinstance(antwort, dict) or not isinstance(antwort.get("blatt"), str):
-        return
+        return False
     if antwort["blatt"].strip() != BLATT_AUSPROBIERT:
-        return
+        return False
     zuletzt = getattr(probieren, "zuletzt", None)
     if zuletzt:
         antwort["blatt"] = zuletzt
         ergebnis["ausprobiert_uebernommen"] = True
+        return True
+    return False
+
+
+LETZTE_SEITE_MIN = 25          # Prozent: darunter lohnt Zusammenfassen
+
+
+def blatt_offen(b, vorher=None):
+    """Was an einem Befund noch zu tun ist - und was hinzunehmen ist.
+    Liefert ([offen], Satz oder ""). Schrift unter 7 pt, die nach einer
+    Aenderung gleich bleibt, ist hinzunehmen: Ein zu breites Diagramm wird
+    durch Umstellen nicht groesser. Die letzte Seite zaehlt nur, wenn sie
+    fast leer ist."""
+    if not isinstance(b, dict):
+        return ["kein Befund"], ""
+    offen = []
+    if b.get("fehler"):
+        offen.append("Fehler")
+    if b.get("ueberlauf"):
+        offen.append("Ueberlauf")
+    if b.get("zuViel") or b.get("lueckeZuKurz"):
+        offen.append("Loesung passt nicht")
+    fuellung = [p for p in (b.get("fuellung") or []) if isinstance(p, (int, float))]
+    if any(p < 55 for p in fuellung[:-1]):
+        offen.append("halb leere Seite")
+    if len(fuellung) > 1 and fuellung[-1] < LETZTE_SEITE_MIN:
+        offen.append("letzte Seite fast leer (%d %%) - zusammenfassen oder kuerzen" % fuellung[-1])
+    hinnehmen = ""
+    klein = sorted(set(b.get("schriftKlein") or []))
+    if klein:
+        if isinstance(vorher, dict) and sorted(set(vorher.get("schriftKlein") or [])) == klein:
+            hinnehmen = ("Die kleine Schrift in Aufgabe %s ist unveraendert - das Bild ist fuer A4 zu breit. "
+                         "Hinnehmen, oder weniger Klassen nebeneinander (zwei Abbildungen) bzw. kuerzere "
+                         "Mitglieder." % ", ".join(map(str, klein)))
+        else:
+            offen.append("Schrift unter 7 pt (Bild zu breit: weniger Klassen nebeneinander oder kuerzere Mitglieder)")
+    return offen, hinnehmen
 
 
 def blattprobierer(kennung, ereignis, halt):
@@ -1047,17 +1113,32 @@ def blattprobierer(kennung, ereignis, halt):
         finally:
             BLATT_PROBEN.pop(nr, None)
         satz = blatt_befund(erg.get("befund"))
-        wie = wiederholungen_satz(blatt_wiederholungen(obj, folien))
+        wiederholt = blatt_wiederholungen(obj, folien)
+        wie = wiederholungen_satz(wiederholt)
         if wie:
             satz = satz[:-1] + " · " + wie + "."
+        offen, hinnehmen = blatt_offen(erg.get("befund"), probieren.vorher)
+        if wiederholt:
+            offen.append("wie im Vortrag")
+        probieren.vorher = erg.get("befund")
         ereignis({"art": "ausprobiert", "pfad": "Arbeitsblatt", "zeichen": 0, "grund": satz[:200]})
         bild = erg.get("bild") or ""
         bild = bild.split(",", 1)[1] if bild.startswith("data:image/png;base64,") else None
-        satz += (" Diese Fassung ist gemerkt: Weiter ausprobieren mit aenderung (nur, was sich aendert); "
-                 "passt sie, antworte mit blatt = \"%s\" statt sie noch einmal zu schreiben." % BLATT_AUSPROBIERT)
+        if hinnehmen:
+            satz += " " + hinnehmen
+        if offen:
+            satz += (" Noch zu tun: %s. Diese Fassung ist gemerkt: weiter ausprobieren mit aenderung (nur, was "
+                     "sich aendert)." % ", ".join(offen))
+        else:
+            # Gemessen (1. Dezember 2026): Ohne dieses Wort probierte das
+            # Modell sechsmal - um eine Schrift, die es nicht aendern konnte,
+            # und um die letzte Seite hin und her
+            satz += (" PASST - nichts mehr zu tun. Antworte jetzt mit blatt = \"%s\"; weiter ausprobieren "
+                     "lohnt nicht." % BLATT_AUSPROBIERT)
         return satz + ("" if bild else " (Kein Bild.)"), bild
 
     probieren.zuletzt = None
+    probieren.vorher = None
     return probieren
 
 
