@@ -107,6 +107,15 @@ def lauf_slidewright(projekt, wunsch, profil):
                 b.warte("!/Wird gesetzt/.test(%s.textContent)" % k, 120)
             except TimeoutError:
                 pass
+            # Die Pruefung gegen die Quellen laeuft danach (seit 1. Dezember 2026)
+            t_pruef = time.time()
+            try:
+                b.warte("/Gegen die Quellen geprüft:|Prüfung nicht möglich/.test((%s.querySelector('.pruefung') || {})"
+                        ".textContent || '')" % k, 900)
+                aus["pruefung"] = b.js("%s.querySelector('.pruefung').textContent" % k)[:3000]
+                aus["pruefung_dauer_s"] = round(time.time() - t_pruef)
+            except TimeoutError:
+                aus["pruefung"] = "(keine)"
             aus["karte"] = b.js("%s.textContent" % k)[:4000]
             aus["liste"] = b.js("Array.prototype.map.call(%s.querySelectorAll('.leseliste li'), function (l) {"
                                 " return l.textContent; })" % k)

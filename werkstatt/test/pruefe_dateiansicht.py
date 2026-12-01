@@ -65,6 +65,11 @@ def welt_anlegen():
     schreiben("weg.html", "<!doctype html><!-- Slidewright: ein Vortrag als eine Datei. -->"
                           "<p>weg</p><script>setTimeout(function () { location.href = "
                           "'data:text/html,<p>draussen</p>'; }, 300)</script>")
+    # Weiterleitung direkt im Skript und per meta refresh (sicherheits-pruefer 0.11.0, M1)
+    schreiben("sofort.html", "<!doctype html><!-- Slidewright: ein Vortrag als eine Datei. -->"
+                             "<p>sofort</p><script>location.href = 'data:text/html,<p>draussen</p>';</script>")
+    schreiben("refresh.html", "<!doctype html><!-- Slidewright: ein Vortrag als eine Datei. -->"
+                              "<meta http-equiv=\"refresh\" content=\"0; url=data:text/html,<p>draussen</p>\"><p>r</p>")
     # Zitat in Zitat ohne Ende (N4)
     schreiben("tief.md", ">" * 3000 + " ganz unten\n")
     schreiben("geheim.pem", "-----BEGIN PRIVATE KEY-----\n")
@@ -181,14 +186,23 @@ def main():
 
             baum_klick(b, "probe.html")
             b.warte("document.querySelector('#da-rumpf iframe[data-art=html]')", 10)
-            b.ruhe(2)
+            b.ruhe(3)
             pruefe("HTML von Slidewright: laeuft im Reiter (abgeschottet)",
                    b.js("document.querySelector('#da-rumpf iframe').getAttribute('sandbox')") == "allow-scripts")
+            pruefe("... und wird nicht als Weiterleitung angehalten (Waechter bestaetigt)",
+                   not b.js("!!document.querySelector('#da-rumpf .da-meldung')") and
+                   b.js("!!document.querySelector('#da-rumpf iframe[data-art=html]')"))
 
             baum_klick(b, "weg.html")
             b.warte("/andere Seite/.test((document.querySelector('#da-rumpf .da-meldung') || {}).textContent || '')", 15)
             pruefe("eine Datei, die sich wegleitet: die Anzeige haelt an, der Rahmen ist weg",
                    not b.js("!!document.querySelector('#da-rumpf iframe')"))
+            for name in ("sofort.html", "refresh.html"):
+                baum_klick(b, name)
+                b.warte("/andere Seite/.test((document.querySelector('#da-rumpf .da-meldung') || {}).textContent "
+                        "|| '')", 15)
+                pruefe("Weiterleitung (%s): angehalten, kein Rahmen" % name,
+                       not b.js("!!document.querySelector('#da-rumpf iframe')"))
             baum_klick(b, "tief.md")
             b.warte(rahmen_doc("!!doc.querySelector('main.md blockquote')"), 15)
             pruefe("3000 Zitate ineinander: gesetzt, ohne Absturz",

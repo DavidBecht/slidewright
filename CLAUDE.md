@@ -1754,6 +1754,41 @@ Vortrag, aus dem Vortrag erzeugt.
   Unterlagen (eigene Ablage-Art `blaetter/<Name>/`), mehrere Blätter je
   Vortrag.
 
+**8b · Schneller und besser, gemessen** (Nutzer, 1. Dezember 2026:
+„wie könnte man die Erzeugung schneller und qualitativ besser machen“,
+dann „nach welchen Schritten wird gemessen“, „mach das“) — **gebaut**
+(0.11.0). Ablauf und Zahlen im CHANGELOG. Was daraus gilt:
+- **Erst messen.** Das Protokoll trennt je Runde Modell (samt Lesen) und
+  Probeläufe (`probieren_gemessen`) und zählt beim Blatt ganze Fassungen,
+  Änderungen und „=ausprobiert“. `werkstatt/test/messen.py` zeigt das für
+  jeden Messlauf; `messen_blatt_satz.py` setzt vorhandene Blätter ohne
+  Modell neu. Ergebnis: über 90 % der Zeit ist das Modell — gespart wird an
+  Modellrunden, nicht an Chrome.
+- **Ein Befund braucht ein Ende.** Ohne „PASST“ probierte das Modell
+  weiter, auch an Dingen, die es nicht lösen kann (`blatt_offen`).
+- **Vorbilder statt Regeln aus dem Bauch:** `lage().blaetter` nennt die
+  `blatt.js` anderer Vorträge, sie gehen als `<vorbilder-K>` (nur Pfade)
+  mit; Regel 3c ist aus einem Blatt der Lehrkraft abgeleitet.
+- **Prüfrunde** (`BLATTKI.pruefAnfrageBauen`, `blattPruefen`): zweite
+  Anfrage nach jedem Entwurf, nur mit Lesen, nie beim Präsentieren und nie
+  bei „Neu prüfen“; Hinweise als Text, Aufgaben außerhalb des Blatts fallen
+  weg, höchstens 8. Die Sendezeile nennt sie vorher (Regel 6).
+- **Vom `sicherheits-pruefer` geprüft** (0.11.0, kein hoher Befund): M1 —
+  die Weglenkungs-Erkennung zählte `load`; eine Weiterleitung direkt im
+  Skript gibt aber nur eines. Jetzt steht die Datei in einem inneren Rahmen
+  von `htmlansicht.html`, vor ihrem Inhalt ein Wächter, der eine Zufallszahl
+  nur beim echten `load` (`isTrusted`) meldet und sich sofort aus dem DOM
+  nimmt. Nachgebessert: Leseliste der Prüfrunde in `chat.json`
+  (`pruefGelesen`), Prüfung nur wenn angekündigt und über denselben Weg,
+  Anhalten beim Verwerfen, Hinweise als `<pruefhinweise-K>` (Material),
+  Stopp zwischen den zwei Chrome-Läufen. Offen: Das Ereignis `runde` hat 24
+  Felder, `protokoll.bereinigt` nimmt 30 — ein weiteres Feld darüber fiele
+  still weg.
+- **Bewusst offen:** UML, das für A4 zu breit ist, bleibt unter 7 pt —
+  lösbar nur, wenn `klassen` eine Ebene in zwei Reihen umbricht (Änderung
+  an `kern/bauteile.js`, vorher zum `architekt`). Blatt erst planen, dann
+  parallel: gerechnet nicht schneller, deshalb nicht gebaut.
+
 **8a · Reiter über der Bühne, Dateien ansehen** (Nutzer, 30. November
 2026: „man kommt aus dem Arbeitsblatt-Viewer nicht wieder zurück zum
 Vortrag“, „es nervt, dass man die nicht anklicken und öffnen kann“;

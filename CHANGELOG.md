@@ -1,5 +1,76 @@
 # Änderungen
 
+## 0.11.0 — 1. Dezember 2026
+
+### Arbeitsblätter: schneller und besser, gemessen
+
+Anlass: „Wie könnte man die Erzeugung schneller und qualitativ besser
+machen?“ — eine Messreihe über das claude.ai-Abo, je Stand zwei Läufe mit
+demselben OOP-Vortrag und Skriptum.
+
+| | Ausgangsmessung | Befund PASST | dazu Vorbild, Prüfrunde |
+| --- | --- | --- | --- |
+| Entwurf | 181 / 209 s | 147 / 114 s | 131 / 131 s |
+| davon Probeläufe | 12 / 13 s | 8 / 2 s | 4 / 4 s |
+| ausprobiert | 6 / 6 | 4 / 1 | 2 / 2 |
+| Token zurück | 20 100 / 23 000 | 16 500 / 13 400 | 15 500 / 15 600 |
+| Prüfrunde danach | – | – | 30 / 39 s, 1 / 2 echte Hinweise |
+
+- **Wohin die Zeit geht, steht jetzt im Protokoll** (Modell gegen
+  Probeläufe, Blatt ganz oder nur als Änderung, Antwort „=ausprobiert“).
+  Ergebnis: Über 90 % der Zeit ist das Modell, Chrome etwa 2 s je
+  Ausprobieren — deshalb kein „Chrome warm halten“.
+- **Der Befund sagt PASST.** Das Modell probierte sechsmal, um eine Schrift
+  unter 7 pt, die es nicht ändern konnte (das UML ist für A4 zu breit, nicht
+  zu hoch), und um die letzte Seite. Jetzt: unveränderte kleine Schrift ist
+  „hinzunehmen“, die letzte Seite zählt nur unter 25 % Füllung.
+- **Vorbilder:** Die Arbeitsblätter anderer Vorträge im Projekt (und mit ◎
+  markierte Blätter) gehen als Vorbild für Ton und Dichte mit — nur die
+  Pfade, gelesen wird sichtbar. Dazu Regel 3c, abgeleitet aus einem Blatt
+  der Lehrkraft: Ausgangslage, Tätigkeiten an einem Fall, Teile bauen
+  aufeinander auf, dicht.
+- **Prüfung gegen die Quellen:** Nach dem Entwurf prüft eine zweite, kurze
+  Anfrage die Lösungen gegen die genannten Quellen, sucht zweite richtige
+  Antworten und Mehrdeutiges. Sie hält das Übernehmen nicht auf; die
+  Hinweise stehen auf der Karte, „Hinweise einarbeiten“ füllt nur das
+  Eingabefeld. Die Sendezeile sagt vorher, dass sie folgt. In den Messläufen
+  fand sie echte Schwächen (eine Frage nach „einer“ Zeile, wo zwei falsch
+  sind; ein Begriff, der in den genannten Quellen nicht vorkommt).
+- **Bewusst nicht gebaut:** Blatt erst planen, dann Aufgaben parallel —
+  ein Blatt ist jetzt eine Runde von gut zwei Minuten, zwei Wellen zu je
+  drei Aufgaben wären nicht schneller.
+
+### Sicherheit
+
+Vom `sicherheits-pruefer` geprüft (kein hoher, ein mittlerer, sieben
+niedrige Befunde), nachgebessert:
+
+- **Eine Weiterleitung direkt im Skript einer HTML-Datei blieb im Reiter
+  unerkannt** (nachgestellt) — eine präparierte Datei mit der Marke von
+  Slidewright hätte eine fremde Seite im Werkstattfenster zeigen können.
+  Jetzt steht die Datei in einem inneren Rahmen; ein Wächter, den sie nicht
+  sehen kann, bestätigt das echte Laden. Prüffälle: Weiterleitung im
+  Skript, per `meta refresh`, verzögert — und dass eine echte Datei nicht
+  angehalten wird.
+- Die Prüfrunde: Ihre Leseliste bleibt bei der Runde (Regel 6), sie läuft
+  nur, wenn die Sendezeile sie angekündigt hat, und nur über denselben Weg;
+  beim Verwerfen hält sie an. „Hinweise einarbeiten“ gibt die Hinweise als
+  Material mit, nicht als Wunsch.
+- Ein Stopp wartet beim Blatt-Probelauf nicht mehr bis zu 120 s.
+
+### Behoben
+
+- Der Probelauf eines Blatts und der PDF-Druck hatten 25 s; unter Last
+  scheiterte das Ausprobieren still. Jetzt 60 s.
+- Die Weglenkungs-Erkennung im HTML-Reiter schlug unter Last fälschlich an.
+- Das Protokoll zählte Lesevorgänge unter falschen Namen, also fast nie.
+- `messlauf_bau.py` legte den Vortrag mit Vorlagefolien an — „Senden“
+  änderte dann nur Folie 1, statt den Vortrag zu bauen.
+- Gemessen: Eine Navigation per Skript lässt Chromes `--print-to-pdf` bis
+  zur Frist hängen. Ein präpariertes `kern/` kann so ein PDF verhindern,
+  aber nichts herausholen; die Prüfung zu H1 prüft jetzt ohne Navigation
+  und verlangt beide PDF.
+
 ## 0.10.0 — 30. November 2026
 
 ### Reiter über der Bühne, Dateien ansehen

@@ -100,6 +100,14 @@ def main():
                len(U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"]) == U.GELESEN_MAX)
         U.einstellungen_schreiben(vortrag, {"chat": [runde]})
         pruefe("ohne Leseliste: kein leeres Feld", "gelesen" not in U.einstellungen_lesen(vortrag)["chat"][0])
+        # Die Pruefung eines Arbeitsblatts (0.11.0): Satz und Leseliste bleiben, nur bei art blatt
+        U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, art="blatt", pruefung="x" * 500,
+                                                          pruefGelesen=gelesen + ["unsinn", {"art": 3}]),
+                                                     dict(runde, pruefung="nur beim Blatt", pruefGelesen=gelesen)]})
+        c = U.einstellungen_lesen(vortrag)["chat"]
+        pruefe("Pruefung: Satz gekuerzt, Leseliste gesaeubert, nur bei Blatt-Runden",
+               len(c[0]["pruefung"]) == 200 and len(c[0]["pruefGelesen"]) == len(U.gelesen_saeubern(gelesen))
+               and "pruefung" not in c[1] and "pruefGelesen" not in c[1], c)
         U.einstellungen_schreiben(vortrag, {"chat": [dict(runde, gelesen=[
             {"art": "suchen", "pfad": ".", "zeichen": 9, "dateien": ["a.md", "b/c.md"], "text": "GEHEIM"}])]})
         g = U.einstellungen_lesen(vortrag)["chat"][0]["gelesen"][0]

@@ -38,7 +38,7 @@ import time
 import urllib.parse
 import webbrowser
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -481,6 +481,30 @@ def probieren_gemessen(pr, messung):
     return gemessen
 
 
+BLAETTER_MAX = 10
+
+
+def andere_blaetter(dieser):
+    """Pfade (relativ zum Projekt) der blatt.js anderer Vortraege - hoechstens
+    BLAETTER_MAX, nur echte Dateien, kein Verweis."""
+    if not PROJEKT:
+        return []
+    aus = []
+    for f in PROJEKT.get("vortraege") or []:
+        rel = (f.get("rel") if isinstance(f, dict) else None)
+        if not isinstance(rel, str) or rel == dieser:
+            continue
+        pfad = os.path.join(PROJEKT["ordner"], *[t for t in rel.split("/") if t], "blatt.js")
+        try:
+            if os.path.isfile(pfad) and not os.path.islink(pfad) and not A.ist_verweis(os.path.dirname(pfad)):
+                aus.append((rel + "/" if rel else "") + "blatt.js")
+        except OSError:
+            continue
+        if len(aus) >= BLAETTER_MAX:
+            break
+    return aus
+
+
 def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
     """Eine Runde im Protokoll: Weg, Dauer, Token, wie viel gelesen und
     ausprobiert wurde, ob und woran sie scheiterte - nie, was gefragt,
@@ -669,7 +693,8 @@ def runde_erlaubt(daten, kennung):
     laufen hoechstens RUNDEN_ZUGLEICH Runden - jede haelt eine Verbindung."""
     laufend = [r for r in list(RUNDEN.values()) if not r["fertig"]]
     if len(laufend) >= RUNDEN_ZUGLEICH:
-        return ("Es laufen schon %d Fragen in anderen Reitern - erst eine abwarten oder anhalten."
+        return ("Es laufen schon %d Fragen (auch Pruefungen eines Arbeitsblatts oder in anderen Reitern) - "
+                "erst eine abwarten oder anhalten."
                 % len(laufend))
     if isinstance(daten.get("bau"), str):
         for r in laufend:
@@ -1107,7 +1132,7 @@ def blattprobierer(kennung, ereignis, halt):
         while len(BLATT_PROBEN) > PROBEN_MAX:
             BLATT_PROBEN.pop(next(iter(BLATT_PROBEN)))
         try:
-            erg = P.blatt_laufen(PORT, "/werkstatt/ui/blattprobe.html?probe=" + nr)
+            erg = P.blatt_laufen(PORT, "/werkstatt/ui/blattprobe.html?probe=" + nr, halt)
         except Exception as e:                  # noqa: BLE001
             return "Nicht ausprobiert: Probelauf nicht moeglich (%s)." % type(e).__name__, None
         finally:
@@ -2646,6 +2671,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # Ist kern/ des Vortrags aelter als das der Werkstatt? (7c)
             "kern": kern,
             "kernDateien": kern_dateien,
+            # Die Arbeitsblaetter der anderen Vortraege im Projekt - Vorbilder
+            # fuer Ton und Dichte eines neuen Blatts (1. Dezember 2026). Nur
+            # Pfade; gelesen wird ueber die Werkzeuge, also sichtbar (Regel 6)
+            "blaetter": andere_blaetter(v.get("vortrag")),
         })
 
     def _schluessel_setzen(self):

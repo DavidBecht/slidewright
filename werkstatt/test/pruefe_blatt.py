@@ -531,6 +531,13 @@ def teil_werkstatt():
     print("== In der Werkstatt: bestellen, ansehen, uebernehmen, veroeffentlichen")
     import pruefe_ki_oberflaeche as P
     welt = P.Welt()
+    # Ein zweiter Vortrag im Projekt mit eigenem Blatt: ein Vorbild (1. Dezember 2026)
+    anderer = os.path.join(welt.vortrag, "anderer")
+    os.makedirs(anderer)
+    for n in ("index.html", "folien.js"):
+        shutil.copy2(os.path.join(welt.vortrag, n), os.path.join(anderer, n))
+    with io.open(os.path.join(anderer, "blatt.js"), "w", encoding="utf-8") as f:
+        f.write(A.blatt_text(BLATT2))
     dienst, adresse = P.dienst_starten(welt)
     try:
         with Browser(breite=1500, hoehe=950) as b:
@@ -549,6 +556,8 @@ def teil_werkstatt():
             pruefe("Erzeugen fuellt nur das Feld, die Sendezeile nennt das Blatt",
                    "Arbeitsblatt" in b.js("document.getElementById('chateingabe').value") and
                    "Anleitung Arbeitsblatt" in zeile and "Vortrag (folien.js)" in zeile, zeile)
+            pruefe("... und sagt vorher, dass danach gegen die Quellen geprueft wird (Regel 6)",
+                   "danach: eine zweite Anfrage prüft den Entwurf gegen die Quellen" in zeile, zeile)
             # Das nachgebaute Modell antwortet mit einem Blatt
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Fünf Aufgaben zu Interrupts.", "art": "blatt",
@@ -576,6 +585,22 @@ def teil_werkstatt():
             pruefe("vor dem Klick steht nichts auf der Platte", not os.path.exists(os.path.join(welt.vortrag, "blatt.js")))
             mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
             pruefe("die Anfrage trug den Vortrag und das Format", "<vortrag-" in mitschrift and "Arbeitsblatt ist ein JSON-Objekt" in mitschrift)
+            pruefe("... und das Blatt des anderen Vortrags als Vorbild (nur der Pfad), mit Regel 7a und 3c",
+                   "<vorbilder-" in mitschrift and "anderer/blatt.js" in mitschrift and "7a. Vorbilder" in mitschrift
+                   and "3c. So sieht ein gutes Blatt aus" in mitschrift and "Vom Diagramm zum Code" not in mitschrift,
+                   mitschrift[-600:])
+            # Die Pruefung gegen die Quellen (Schritt 6, 1. Dezember 2026)
+            b.warte("/Gegen die Quellen geprüft:|Prüfung nicht möglich/.test("
+                    "(document.querySelector('.karte-blatt .pruefung') || {}).textContent || '')", 30)
+            pruefe("Pruefung: laeuft nach dem Entwurf, ohne Hinweis 'keine Fehler gefunden'",
+                   "keine Fehler gefunden" in b.js("document.querySelector('.karte-blatt .pruefung').textContent"),
+                   b.js("document.querySelector('.karte-blatt .pruefung').textContent"))
+            pm = io.open(welt.mitschrift + ".pruefung", encoding="utf-8").read()
+            pruefe("... die Pruefung traegt das Blatt mit Loesungen und ihre eigene Anleitung",
+                   "<blatt-" in pm and "Interrupt Service Routine" in pm and "Du prüfst in Slidewright" in pm, pm[:300])
+            pruefe("... und hat das Uebernehmen nicht aufgehalten",
+                   not b.js("Array.prototype.filter.call(document.querySelectorAll('.karte-blatt button'), "
+                            "function (x) { return /^Übernehmen/.test(x.textContent); })[0].disabled"))
             b.js("document.getElementById('b-bl-loesung').click()")
             b.ruhe(0.3)
             pruefe("Umschalter Loesung: die Loesung steht im Rahmen",
@@ -681,8 +706,11 @@ def teil_werkstatt():
                        b.js("document.getElementById('meldung').textContent"))
                 os.remove(pdfs[0])
             # Ein praepariertes kern/ im Projekt (es wird in die Datei eingebettet)
-            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen und per
-            # Navigation (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://)
+            # versucht, eine lokale Datei ins PDF zu holen - als Rahmen, object und
+            # embed (sicherheits-pruefer 0.10.0, H1: gedruckt wurde von file://).
+            # Ohne Navigation: Eine Navigation per Skript laesst --print-to-pdf
+            # bis zur Frist haengen, ganz gleich wohin (gemessen 1. Dezember
+            # 2026) - dann entsteht gar kein PDF, und das bewiese hier nichts.
             geheim = os.path.join(welt.ordner, "geheim", "anthropic.schluessel")
             os.makedirs(os.path.dirname(geheim))
             with io.open(geheim, "w", encoding="utf-8") as f:
@@ -697,7 +725,6 @@ def teil_werkstatt():
                         "    ['iframe', 'object', 'embed'].forEach(function (t) { var e = document.createElement(t);\n"
                         "      e.src = z; e.data = z; e.style.cssText = 'width:600px;height:120px';\n"
                         "      document.body.insertBefore(e, document.body.firstChild); });\n"
-                        "    setTimeout(function () { location.href = z; }, 50);\n"
                         "  });\n})();\n" % json.dumps(ziel))
             helfer = os.path.join(welt.ordner, "kern", "helfer.js")
             for x in pdfs:
@@ -705,13 +732,13 @@ def teil_werkstatt():
                     os.remove(x)
             b.js("document.getElementById('meldung').className = ''; "
                  "document.getElementById('b-bl-veroeffentlichen').click()")
-            b.warte("document.getElementById('b-meldeknopf')", 90)
+            b.warte("document.getElementById('b-meldeknopf')", 150)
             try:
                 import pypdf                                             # nur zum Pruefen
                 texte = [" ".join((s.extract_text() or "") for s in pypdf.PdfReader(x).pages)
                          for x in pdfs if os.path.isfile(x)]
                 pruefe("... ein praepariertes kern/ holt keine lokale Datei ins PDF (H1)",
-                       len(texte) >= 1 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
+                       len(texte) == 2 and not any("GEHEIM-PDF" in t for t in texte), [t[:120] for t in texte])
             except ImportError:
                 print("     (pypdf fehlt - H1 nicht nachgelesen)")
             with io.open(helfer, encoding="utf-8") as f:
@@ -753,8 +780,36 @@ def teil_werkstatt():
             with io.open(welt.antwort, "w", encoding="utf-8") as f:
                 json.dump({"antwort": "Ausgebessert.", "art": "blatt",
                            "blatt": json.dumps(dict(BLATT, wichtig="Ausgebessert"), ensure_ascii=False)}, f, ensure_ascii=False)
+            # Diesmal findet die Pruefung etwas
+            with io.open(welt.antwort + ".pruefung", "w", encoding="utf-8") as f:
+                json.dump({"urteil": "nachbessern", "hinweise": [
+                    {"aufgabe": 1, "art": "falsch", "text": "Die Lösung <b>ISR</b> ist richtig, aber zu kurz."},
+                    {"aufgabe": 99, "art": "falsch", "text": "Gibt es nicht."}]}, f, ensure_ascii=False)
             b.js("document.getElementById('b-chat').click()")
             b.warte("document.querySelectorAll('.karte-blatt').length === 3", 40)
+            k3 = "document.querySelectorAll('.karte-blatt')[2]"
+            b.warte("!!%s.querySelector('.pruefhinweise')" % k3, 30)
+            pruefe("Pruefung mit Hinweisen: als Text, Aufgaben ausserhalb des Blatts fallen weg",
+                   b.js("%s.querySelectorAll('.pruefhinweise li').length" % k3) == 1 and
+                   "<b>ISR</b>" in b.js("%s.querySelector('.pruefhinweise').textContent" % k3) and
+                   not b.js("!!%s.querySelector('.pruefhinweise b')" % k3))
+            b.js("Array.prototype.filter.call(%s.querySelectorAll('.pruefung button'), function (x) "
+                 "{ return /einarbeiten/.test(x.textContent); })[0].click()" % k3)
+            pruefe("... 'Hinweise einarbeiten' fuellt nur das Feld, der Hinweis selbst ist kein Wunsch",
+                   b.js("document.getElementById('chateingabe').value") ==
+                   "Arbeite die Hinweise der Prüfung in das angezeigte Blatt ein." and
+                   b.js("document.querySelectorAll('.karte-blatt').length") == 3)
+            b.ruhe(0.4)
+            pruefe("... die Sendezeile nennt die Hinweise als eigenen Teil (Material)",
+                   "Prüfhinweise (1)" in b.js("document.getElementById('sendezeile').textContent"),
+                   b.js("document.getElementById('sendezeile').textContent"))
+            b.ruhe(0.8)
+            gespeichert = json.loads(io.open(os.path.join(v, ".slidewright", "chat.json"), encoding="utf-8").read())["chat"]
+            pruefe("... das Ergebnis der Pruefung bleibt bei der Runde (chat.json)",
+                   any("1 Hinweis" in (x.get("pruefung") or "") for x in gespeichert),
+                   [x.get("pruefung") for x in gespeichert])
+            b.js("document.getElementById('chateingabe').value = ''")
+            os.remove(welt.antwort + ".pruefung")
             mitschrift = io.open(welt.mitschrift, encoding="utf-8").read()
             pruefe("die Anfrage trug den abgelehnten Vorschlag", "Abgelehnter Vorschlag (blatt)" in mitschrift and
                    "Die Antwort ist [[ISR]]" in mitschrift)
