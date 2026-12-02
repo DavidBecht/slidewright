@@ -771,14 +771,14 @@ def update_nachsehen():
         info = UP.nachsehen(VERSION, update_zugang())
     except UP.UpdateFehler as e:
         update_setzen(phase="fehler", fehler=str(e))
-        PR.ereignis("update", art="nachsehen_fehler")
+        PR.ereignis("update", schritt="nachsehen_fehler")
         return
     if not info.get("neu"):
         update_setzen(phase="aktuell")
         return
     update_setzen(phase="neu", info=info, version=info["version"], seite=info["seite"],
                   kann=UP.kann_einspielen(WURZEL), signiert=bool(info.get("zip") and info.get("sig")))
-    PR.ereignis("update", art="neu")
+    PR.ereignis("update", schritt="neu")
 
 
 def update_laden():
@@ -794,10 +794,10 @@ def update_laden():
         try:
             zip_pfad = UP.laden(info, update_ordner(), update_zugang(), fortschritt)
             update_setzen(phase="bereit", zip=zip_pfad, fortschritt=100)
-            PR.ereignis("update", art="geladen")
+            PR.ereignis("update", schritt="geladen")
         except UP.UpdateFehler as e:
             update_setzen(phase="fehler", fehler=str(e))
-            PR.ereignis("update", art="laden_fehler")
+            PR.ereignis("update", schritt="laden_fehler")
     threading.Thread(target=laufen, daemon=True).start()
     return True
 
@@ -4014,7 +4014,7 @@ def main():
             threading.Thread(target=update_nachsehen, daemon=True).start()
         if a.nach_update:
             update_setzen(gerade=VERSION)
-            PR.ereignis("update", art="eingespielt")
+            PR.ereignis("update", schritt="eingespielt")
 
             def aufraeumen(alt=a.nach_update):
                 time.sleep(20)

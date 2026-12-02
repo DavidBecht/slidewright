@@ -275,7 +275,7 @@ def echt():
         for n in [k for k in umgebung if k.startswith("PYTHON")]:
             umgebung.pop(n)
         py = os.path.join(installiert, "python", "python.exe")
-        dienst = subprocess.Popen([py, "-B", os.path.join(installiert, "host", "lokal", "werkstatt.py"),
+        dienst = subprocess.Popen([py, "-B", "-u", os.path.join(installiert, "host", "lokal", "werkstatt.py"),
                                    "--kein-fenster", "--pruefmodus", "--eine-instanz"], cwd=tmp, env=umgebung,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                   errors="replace")
@@ -326,15 +326,22 @@ def echt():
                 pass
             time.sleep(0.5)
         neu_pid = neu_info.get("pid")
-        pruefe("die neue Fassung laeuft (instanz.json: 0.99.0)", neu_info.get("version") == "0.99.0", neu_info)
+        time.sleep(5)                       # ein Absturz nach dem Schreiben von instanz.json zaehlt mit
+        sys.path.insert(0, HIER)
+        import werkstatt as W
+        pruefe("die neue Fassung laeuft (instanz.json: 0.99.0, der Prozess lebt)",
+               neu_info.get("version") == "0.99.0" and W.prozess_lebt(neu_pid), neu_info)
         pruefe("... aus demselben Ordner",
                '"0.99.0"' in open(os.path.join(installiert, "host", "lokal", "werkstatt.py"), encoding="utf-8").read())
-        for _ in range(60):
+        for _ in range(120):
             if not os.path.exists(installiert + ".alt"):
                 break
             time.sleep(0.5)
+        rest = []
+        for w, _o, dd in os.walk(installiert + ".alt"):
+            rest += [os.path.relpath(os.path.join(w, x), installiert + ".alt") for x in dd]
         pruefe("... und raeumt den alten Ordner weg", not os.path.exists(installiert + ".alt")
-               and not os.path.exists(installiert + ".neu"))
+               and not os.path.exists(installiert + ".neu"), rest[:10])
         log = os.path.join(tmp, "lokal", "Slidewright", "update", "helfer.log")
         pruefe("der Helfer hat protokolliert", os.path.isfile(log) and "Getauscht" in open(log, encoding="utf-8").read())
         d.server.shutdown()
