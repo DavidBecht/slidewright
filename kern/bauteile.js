@@ -421,6 +421,25 @@ window.BAUTEIL = (function () {
 
   api._schema = schemaPruefen;   // fuer test.html
 
+  /** Die oeffentliche Flaeche: je Bauteil die Namen seiner Optionen, Felder
+      einer Objekt-Option als „option.feld“. Fuer pruefe_kern_kompat.py - was
+      hier steht, faellt nie weg (Vortraege ohne eigenes kern/, 2.12.2026). */
+  api.flaeche = function () {
+    var aus = {};
+    api.namen().forEach(function (name) {
+      var props = DEF[name].optionen.properties || {};
+      var liste = [];
+      Object.keys(props).forEach(function (k) {
+        liste.push(k);
+        var p = props[k] || {};
+        var innen = p.properties || (p.items && p.items.properties);
+        if (innen) Object.keys(innen).forEach(function (f) { liste.push(k + '.' + f); });
+      });
+      aus[name] = liste.sort();
+    });
+    return aus;
+  };
+
   /* ========================================================= gemeinsam */
 
   /* Was mehrere Bauteile brauchen, steht hier und nicht in einem Bauteil-

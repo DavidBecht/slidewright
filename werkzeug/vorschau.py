@@ -58,7 +58,8 @@ def browser_finden():
 
 
 def adresse(vortrag, anhang=""):
-    quelle = os.path.join(WURZEL, vortrag, "index.html")
+    import mit_kern
+    quelle = os.path.join(mit_kern.ordner_zum_oeffnen(os.path.join(WURZEL, vortrag)), "index.html")
     if not os.path.isfile(quelle):
         abbruch(f"{quelle} gibt es nicht.")
     # Umlaute und Leerzeichen im Pfad muessen in die Adresse kodiert werden

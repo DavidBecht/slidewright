@@ -21,11 +21,13 @@ Beenden: Fenster schliessen, dann Strg+C im Terminal.
 """
 
 import argparse
+import atexit
 import codecs
 import hashlib
 import http.server
 import difflib
 import html
+import io
 import json
 import os
 import re
@@ -36,9 +38,10 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -58,6 +61,7 @@ import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
+import endung as EN                                           # noqa: E402
 import lesen as LS                                            # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
@@ -344,6 +348,10 @@ def reiter_auf(rel):
             raise PJ.ProjektFehler("Höchstens %d Vorträge zugleich offen - erst einen Reiter schließen."
                                    % REITER_MAX)
         v = _eintrag(rel, namen[rel])
+        # Ein Vortrag aus einem neueren Slidewright saehe hier kaputt aus
+        zu_neu = A.dokument_passt(v["ablage"], WURZEL)
+        if zu_neu:
+            raise PJ.ProjektFehler(zu_neu)
         OFFEN[v["kennung"]] = v
         vorschau_starten()
         reiter_merken()
@@ -428,6 +436,8 @@ def projekt_setzen(ordner, vortrag=None):
                      "name": namen[rel], "port": None, "server": None}
             else:
                 v = _eintrag(r, namen[r])
+                if A.dokument_passt(v["ablage"], WURZEL):
+                    continue                 # aus einem neueren Slidewright: nicht als Reiter
             OFFEN[v["kennung"]] = v
     A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
     PROBEN.clear()
@@ -726,7 +736,32 @@ def einstellungen_antwort():
     """Was GET und POST /api/einstellungen liefern."""
     return dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(), protokoll_tage=PR.TAGE,
                 protokoll_ordner=PR.ordner(), ausprobieren=ausprobieren_grenze(),
-                ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX)
+                ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX,
+                endung=endung_stand())
+
+
+def endung_stand():
+    """Die Endung .slidewright: ob sie hierher zeigt (Scheibe F). Unter
+    Windows immer genannt, sonst nicht (dann fehlt der Schalter)."""
+    if not EN.AN:
+        return None
+    try:
+        s = EN.stand(WURZEL, pruefmodus=bool(PRUEFMODUS))
+    except OSError:
+        s = {"stand": "aus"}
+    return {"stand": s["stand"], "wurzel": s.get("wurzel"),
+            "gewollt": einstellungen_datei().get("endung") is True}
+
+
+def endung_schalten(an):
+    """Ein Klick in den Einstellungen - die Zustimmung (auch, einer anderen
+    Slidewright-Kopie die Endung wegzunehmen). Aus heisst: abmelden."""
+    pruef = bool(PRUEFMODUS)
+    if an:
+        EN.anmelden(WURZEL, symbol=EN.symbol_ablegen(S.ordner()), uebernehmen=True, pruefmodus=pruef)
+    else:
+        EN.abmelden(WURZEL, pruefmodus=pruef)
+    einstellung_setzen({"endung": bool(an)})
 
 
 def ausprobieren_grenze():
@@ -1305,6 +1340,295 @@ def projekt_schliessen():
     vorschau_starten()
 
 
+# Doppelklick auf eine .slidewright (Nutzer, 2. Dezember 2026; Plan des
+# architekt, Scheibe D). Vertraut wird NIE ueber die Datei: Liegt der Vortrag
+# in einem vertrauten Projekt, geht er dort als Reiter auf; sonst fragt die
+# Startseite, welchem Ordner vertraut werden soll - der Klick ist die
+# Zustimmung (Regel 6). Ein heruntergeladener Ordner vertraut sich nie selbst.
+OEFFNEN = None          # {"vortrag", "angebote": [...], "internet"} oder {"meldung"}
+OEFFNEN_TIEFE = 4       # wie vortraege_finden: so tief sucht ein Projekt
+
+
+def aus_dem_internet(datei):
+    """Traegt die Datei die Markierung „aus dem Internet“ (Zone.Identifier, ZoneId 3)?"""
+    if os.name != "nt":
+        return False
+    try:
+        with open(datei + ":Zone.Identifier", encoding="utf-8", errors="replace") as f:
+            return bool(re.search(r"ZoneId\s*=\s*[34]\b", f.read(2000)))
+    except OSError:
+        return False
+
+
+def netzlaufwerk(pfad):
+    """Ein verbundenes Netzlaufwerk (Z:\\…) - vor jedem Plattenzugriff gefragt."""
+    if os.name != "nt" or len(pfad) < 2 or pfad[1] != ":":
+        return False
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetDriveTypeW(pfad[:2] + "\\") == 4      # DRIVE_REMOTE
+    except (AttributeError, OSError):
+        return False
+
+
+def doppelklick_pruefen(datei):
+    """Der Vortragsordner zu einer .slidewright - oder ProjektFehler mit Satz."""
+    if not isinstance(datei, str) or not datei.lower().endswith(A.DOKUMENT_ENDUNG):
+        raise PJ.ProjektFehler("Das ist keine .slidewright-Datei.")
+    if PJ.netzpfad(datei):
+        raise PJ.ProjektFehler("Ein Vortrag auf einem Netzlaufwerk wird nicht per Doppelklick geoeffnet - "
+                               "erst auf diesen Rechner kopieren.")
+    datei = os.path.abspath(datei)
+    if netzlaufwerk(datei):
+        raise PJ.ProjektFehler("Ein Vortrag auf einem Netzlaufwerk wird nicht per Doppelklick geoeffnet - "
+                               "erst auf diesen Rechner kopieren.")
+    if not os.path.isfile(datei) or os.path.islink(datei) or A.ist_verweis(datei):
+        raise PJ.ProjektFehler("Diese .slidewright-Datei gibt es nicht (oder sie ist ein Verweis).")
+    with open(datei, "rb") as f:
+        roh = f.read(A.DOKUMENT_MAX + 1)
+    try:
+        A.dokument_inhalt(roh)
+    except A.AblageFehler as e:
+        raise PJ.ProjektFehler(str(e))
+    vortrag = os.path.dirname(os.path.realpath(datei))
+    if PJ.netzpfad(vortrag):
+        raise PJ.ProjektFehler("Dieser Vortrag liegt hinter einem Verweis auf ein Netzlaufwerk.")
+    if os.path.normcase(vortrag) != os.path.normcase(os.path.dirname(datei)):
+        raise PJ.ProjektFehler("Der Weg zu diesem Vortrag fuehrt ueber einen Verweis (Junction, Symlink) - "
+                               "oeffne ihn dort, wo er wirklich liegt: " + vortrag)
+    if not A.ist_vortrag(vortrag):
+        raise PJ.ProjektFehler("Neben dieser .slidewright liegt kein Vortrag (index.html und folien.js).")
+    nicht_im_programm(vortrag)
+    return vortrag
+
+
+def doppelklick_projekt(vortrag):
+    """(Projektordner, rel) des naechsten vertrauten Vorfahren, unter dem der
+    Vortrag gefunden wuerde - oder None."""
+    p, teile = vortrag, []
+    for _ in range(OEFFNEN_TIEFE + 1):
+        if PJ.vertraut(p) and not any(t.startswith(".") for t in teile):
+            return p, "/".join(reversed(teile))
+        eltern = os.path.dirname(p)
+        if eltern == p:
+            break
+        teile.append(os.path.basename(p))
+        p = eltern
+    return None
+
+
+def doppelklick_angebote(vortrag):
+    """Welche Ordner die Rueckfrage anbietet: der Vortrag selbst (der engste
+    Rahmen, Vorgabe), sein Elternordner - und bei vortraege/<x> dessen Eltern."""
+    aus = [vortrag]
+    eltern = os.path.dirname(vortrag)
+    if eltern != vortrag:
+        aus.append(eltern)
+        if os.path.basename(eltern).lower() == "vortraege" and os.path.dirname(eltern) != eltern:
+            aus.append(os.path.dirname(eltern))
+    return aus
+
+
+def doppelklick(datei):
+    """Beim Start mit einer .slidewright: oeffnet den Vortrag, wenn sein
+    Projekt vertraut ist; sonst legt es die Rueckfrage fuer die Startseite ab."""
+    global OEFFNEN
+    try:
+        vortrag = doppelklick_pruefen(datei)
+    except (PJ.ProjektFehler, OSError, ValueError) as e:
+        OEFFNEN = {"meldung": str(e)}
+        return False
+    zu_neu = A.dokument_passt(vortrag, WURZEL)
+    if zu_neu:
+        OEFFNEN = {"meldung": zu_neu}
+        return False
+    treffer = doppelklick_projekt(vortrag)
+    if treffer:
+        try:
+            projekt_setzen(treffer[0], treffer[1])
+            OEFFNEN = None
+            return True
+        except (PJ.ProjektFehler, ValueError) as e:
+            OEFFNEN = {"meldung": str(e)}
+            return False
+    OEFFNEN = {"vortrag": vortrag, "angebote": doppelklick_angebote(vortrag),
+               "internet": aus_dem_internet(os.path.abspath(datei))}
+    return False
+
+
+def doppelklick_sicht():
+    """Was die Startseite von der offenen Rueckfrage zeigt."""
+    if not OEFFNEN:
+        return None
+    if "meldung" in OEFFNEN:
+        return {"meldung": OEFFNEN["meldung"]}
+    angebote = OEFFNEN["angebote"]
+    return {"name": os.path.basename(OEFFNEN["vortrag"]), "pfad": OEFFNEN["vortrag"],
+            "internet": OEFFNEN["internet"],
+            "angebote": [{"pfad": p, "name": os.path.basename(p) or p,
+                          "art": "vertraut" if PJ.vertraut(p) else ("vortrag" if i == 0 else "projekt")}
+                         for i, p in enumerate(angebote)]}
+
+
+# Eine Werkstatt je Benutzer (Plan des architekt, Scheibe E): Das eigene
+# Edge-Profil gibt es einmal - eine zweite Werkstatt faende ihr Fenster nicht.
+# Die laufende legt instanz.json in den Benutzerordner (Port, ein eigenes
+# Geheimnis - nie der Token); ein Doppelklick gibt dorthin nur den Dateipfad
+# weiter (/api/weiter) und endet. Die laufende prueft wie beim Start.
+INSTANZ = {"weiter": None}
+AUFGABEN = []                         # fuer die Huelle: {art: reiter|wechsel|meldung, ...}
+AUFGABE_NEU = threading.Condition()
+
+
+def instanz_datei():
+    return os.path.join(S.ordner(), "instanz.json")
+
+
+def instanz_schreiben(port):
+    """Exklusiv angelegt, nur fuer diesen Benutzer lesbar (0600 ausserhalb von
+    Windows; dort schuetzt die ACL von %APPDATA%) - sicherheits-pruefer 0.12.0, N5."""
+    import tempfile
+    INSTANZ["weiter"] = secrets.token_urlsafe(32)
+    os.makedirs(S.ordner(), exist_ok=True)               # ablage: kein Projekt (Benutzerordner)
+    pfad = instanz_datei()
+    roh = json.dumps({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "version": VERSION})
+    fd, neu = tempfile.mkstemp(dir=S.ordner(), prefix="instanz.", suffix=".neu")   # ablage: kein Projekt (Benutzerordner)
+    with io.open(fd, "w", encoding="utf-8") as f:   # ablage: kein Projekt (Benutzerordner)
+        f.write(roh)
+    os.replace(neu, pfad)                                # ablage: kein Projekt (Benutzerordner)
+
+
+def prozess_lebt(pid):
+    """Laeuft der Prozess noch? Ohne fremde Bibliothek."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return False                                     # gehoert einem anderen Benutzer
+    except OSError:
+        return False
+
+
+def beweis(weiter, zufall):
+    import hmac
+    return hmac.new(weiter.encode("utf-8"), zufall.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def instanz_wegraeumen(weiter):
+    """Nur, wenn noch dieselbe verwaiste Datei da liegt - eine zweite Werkstatt
+    kann sie inzwischen ersetzt haben (sicherheits-pruefer 0.12.0, N4)."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            if json.load(f).get("weiter") != weiter:
+                return
+        os.remove(instanz_datei())                       # ablage: kein Projekt (Benutzerordner)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def instanz_loeschen():
+    """Nur die eigene - eine neuere Werkstatt kann sie schon ersetzt haben."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            if json.load(f).get("pid") == os.getpid():
+                os.remove(instanz_datei())                   # ablage: kein Projekt (Benutzerordner)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def an_laufende_weitergeben(datei):
+    """Laeuft schon eine Werkstatt dieses Benutzers? Dann bekommt sie den Pfad
+    (oder nur „nach vorn“) - True heisst: diese hier endet.
+
+    Wer auf dem Port antwortet, muss es sein (sicherheits-pruefer 0.12.0, M1):
+    Der Prozess aus instanz.json lebt, und der Dienst beweist das Geheimnis
+    (HMAC ueber eine Zufallszahl) - erst dann geht der Pfad hinaus. Sonst ist
+    die Datei verwaist: weg damit, und diese Werkstatt startet selbst."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            d = json.load(f)
+        port, weiter, pid = int(d["port"]), str(d["weiter"]), d.get("pid")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if not prozess_lebt(pid) or not 0 < port < 65536:
+        instanz_wegraeumen(weiter)
+        return False
+    FE.vorn_erlauben()
+
+    def senden(daten):
+        anfrage = urllib.request.Request("http://127.0.0.1:%d/api/weiter" % port, method="POST",
+                                         data=json.dumps(daten).encode("utf-8"),
+                                         headers={"X-Weiter": weiter, "Content-Type": "application/json"})
+        with urllib.request.urlopen(anfrage, timeout=5) as a:
+            return json.loads(a.read().decode("utf-8"))
+    for versuch in range(3):
+        try:
+            zufall = secrets.token_hex(16)
+            antwort = senden({"zufall": zufall})
+            if not isinstance(antwort, dict) or not secrets.compare_digest(
+                    str(antwort.get("beweis") or ""), beweis(weiter, zufall)):
+                break                                    # antwortet, ist es aber nicht
+            antwort = senden({"datei": os.path.abspath(datei) if datei else None})
+            return isinstance(antwort, dict) and antwort.get("ok") is True
+        except (OSError, ValueError):
+            time.sleep(1.0 + versuch)
+    instanz_wegraeumen(weiter)
+    return False
+
+
+def aufgabe(eintrag):
+    with AUFGABE_NEU:
+        AUFGABEN.append(eintrag)
+        del AUFGABEN[:-5]
+        AUFGABE_NEU.notify_all()
+
+
+def weiter_bedienen(datei):
+    """Was die laufende Werkstatt mit einem weitergegebenen Doppelklick tut."""
+    global OEFFNEN
+    if not datei:
+        FE.nach_vorn()
+        return
+    try:
+        vortrag = doppelklick_pruefen(datei)
+    except (PJ.ProjektFehler, OSError, ValueError) as e:
+        aufgabe({"art": "meldung", "text": str(e)})
+        FE.nach_vorn()
+        return
+    zu_neu = A.dokument_passt(vortrag, WURZEL)
+    if zu_neu:
+        aufgabe({"art": "meldung", "text": zu_neu})
+        FE.nach_vorn()
+        return
+    treffer = doppelklick_projekt(vortrag)
+    if treffer and PROJEKT and os.path.normcase(os.path.realpath(treffer[0])) == \
+            os.path.normcase(os.path.realpath(PROJEKT["ordner"])):
+        try:
+            v = reiter_auf(treffer[1])
+            aufgabe({"art": "reiter", "kennung": v["kennung"]})
+        except PJ.ProjektFehler as e:
+            aufgabe({"art": "meldung", "text": str(e)})
+    else:
+        # Ein anderes Projekt: nichts wechselt ungefragt - die Huelle bietet es an
+        OEFFNEN = {"vortrag": vortrag, "angebote": [treffer[0]] if treffer else doppelklick_angebote(vortrag),
+                   "internet": aus_dem_internet(datei)}
+        aufgabe({"art": "wechsel", "name": os.path.basename(vortrag)})
+    FE.nach_vorn()
+
+
 def projekt_wechseln(ordner, vortrag=None):
     """Ein anderes Projekt oder einen anderen Vortrag oeffnen: neue Kennung,
     neuer Vorschau-Port, alte Proben weg. Liefert die neue Adresse."""
@@ -1405,6 +1729,8 @@ def bauteile_stand(ablage):
         return "aktuell"          # die Vorschau liefert ../kern/ aus dem kern/ der Werkstatt
     if rel != "kern/bauteile.js":
         return "abweichend"
+    if A.ohne_kern(ablage):
+        return "aktuell"          # kein eigenes kern/ - die Vorschau liefert das der Werkstatt
     kopie = _projektdatei(ablage, "kern/bauteile.js", 2_000_000)
     if kopie is None:
         return "fehlt"
@@ -1584,6 +1910,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if reiter and not PJ.netzpfad(reiter["ablage"]):
             # /projekt/ ist die Ablage dieses einen Vortrags - nie der Projektbaum
             basis, rest = reiter["ablage"], rein[len(PROJEKT_PRAEFIX):]
+            # Ein Vortrag ohne eigenes kern/ (2. Dezember 2026): kern/ der Werkstatt
+            if rest.startswith("kern/") and not os.path.lexists(os.path.join(basis, "kern")):
+                basis, rest = os.path.join(WURZEL, "kern"), rest[len("kern/"):]
         elif rein.startswith(KERN_PRAEFIX):
             basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
         elif rein.startswith(("/werkstatt/", "/docs/")):
@@ -1849,6 +2178,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._verlauf_lesen()
             if pfad == "/api/baum":
                 return self._baum()
+            if pfad == "/api/aufgabe":
+                return self._aufgabe()
             if pfad == "/api/datei":
                 return self._datei()
             if pfad == "/api/quellen":
@@ -1864,6 +2195,43 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     # ------------------------------------------------------------ Zugang
+
+    def _weiter(self):
+        """Ein Doppelklick, den eine zweite Werkstatt weitergibt (Scheibe E).
+        Ohne Token, aber nur mit dem Geheimnis aus instanz.json, ohne Origin
+        (ein Browser schickt bei fremden Seiten einen) und nur ein Dateipfad -
+        geprueft wird wie beim Start, vertraut wird nie."""
+        weiter = INSTANZ.get("weiter")
+        if not weiter or self.headers.get("Origin") or \
+                not secrets.compare_digest(self.headers.get("X-Weiter") or "", weiter):
+            self.send_error(403, "Nein.")
+            return
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(laenge, 8000)).decode("utf-8") or "{}")
+        except ValueError:
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        zufall = d.get("zufall")
+        if isinstance(zufall, str) and 16 <= len(zufall) <= 128:
+            # Nur der Beweis, dass hier wirklich die Werkstatt antwortet (M1)
+            return self._json({"beweis": beweis(weiter, zufall)})
+        datei = d.get("datei")
+        weiter_bedienen(datei if isinstance(datei, str) and len(datei) < 2000 else None)
+        return self._json({"ok": True})
+
+    def _aufgabe(self):
+        """Was die Huelle tun soll (ab=n). Kurzes Nachfragen, kein Warten: Eine
+        lange offene Anfrage belegte dauerhaft eine der sechs Verbindungen je
+        Herkunft, mit denen die Runden rechnen."""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            ab = max(0, int((frage.get("ab") or ["0"])[0]))
+        except ValueError:
+            ab = 0
+        with AUFGABE_NEU:
+            ab = min(ab, len(AUFGABEN))       # eine frische Huelle fragt mit einer grossen Zahl: nur Neues
+            return self._json({"aufgaben": AUFGABEN[ab:], "ab": len(AUFGABEN)})
 
     def _befugt(self):
         """Token und Herkunft pruefen. Meldet selbst, wenn es nicht passt.
@@ -1921,7 +2289,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                      "vortrag_name": hier["name"] if hier else None,
                      "offene": [v["vortrag"] for v in OFFEN.values()],
                      "vortraege": PROJEKT.get("vortraege") or []}
-        return self._json({"offen": offen, "liste": PJ.liste()})
+        return self._json({"offen": offen, "liste": PJ.liste(), "oeffnen": doppelklick_sicht()})
 
     def _reiter_liste(self):
         """Was die Huelle zeigt (6d): die offenen Vortraege mit ihren
@@ -2027,6 +2395,31 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     return self._json({"rueckfrage": frage, "pfad": pfad})
                 nicht_im_programm(pfad)              # vor dem Vertrauen, nicht danach
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad))})
+            if tun == "doppelklick":
+                # Die Antwort auf die Rueckfrage nach einem Doppelklick: welchem der
+                # angebotenen Ordner vertraut wird - nur einem aus der Liste
+                global OEFFNEN
+                if not OEFFNEN or "angebote" not in OEFFNEN:
+                    return self._json({"fehler": "Es gibt keine offene Rueckfrage."})
+                if daten.get("nein"):
+                    OEFFNEN = None
+                    return self._json({"ok": True})
+                wahl = daten.get("wahl")
+                if not isinstance(wahl, int) or isinstance(wahl, bool) or not 0 <= wahl < len(OEFFNEN["angebote"]):
+                    return self._json({"fehler": "Diese Wahl gibt es nicht."})
+                pfad = OEFFNEN["angebote"][wahl]
+                # Genau der Ordner, den der Knopf nannte - die Liste kann sich
+                # inzwischen geaendert haben (sicherheits-pruefer 0.12.0, N2)
+                if daten.get("pfad") != pfad:
+                    return self._json({"fehler": "Die Auswahl hat sich geändert - bitte noch einmal wählen."})
+                frage = PJ.pruefen(pfad)
+                if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
+                    return self._json({"rueckfrage": frage, "pfad": pfad})
+                nicht_im_programm(pfad)
+                rel = os.path.relpath(OEFFNEN["vortrag"], pfad).replace(os.sep, "/")
+                rel = "" if rel == "." else rel
+                OEFFNEN = None
+                return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad), rel)})
             if tun == "neu":
                 eltern = daten.get("eltern") or waehler_oeffnen("ordner")
                 if not eltern:
@@ -2730,10 +3123,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
-            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN + ("protokoll", "ausprobieren") for k in daten):
+            if not isinstance(daten, dict) or not daten or \
+                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung") for k in daten):
                 raise ValueError
-            if "protokoll" in daten and not isinstance(daten["protokoll"], bool):
-                raise ValueError
+            for schalter in ("protokoll", "endung"):
+                if schalter in daten and not isinstance(daten[schalter], bool):
+                    raise ValueError
             if "ausprobieren" in daten and not ausprobieren_taugt(daten["ausprobieren"]):
                 raise ValueError
         except ValueError:
@@ -2742,6 +3137,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if "ausprobieren" in daten:
             einstellung_setzen({"ausprobieren": daten.pop("ausprobieren")})
+        if "endung" in daten:
+            try:
+                endung_schalten(daten.pop("endung"))
+            except (EN.EndungFehler, OSError) as e:
+                self.send_error(409, str(e))
+                return
         if "protokoll" in daten:
             an = daten.pop("protokoll")
             if not an:
@@ -3100,6 +3501,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if not pfad.startswith("/api/"):
             self.send_error(404)
             return
+        if pfad == "/api/weiter":
+            return self._weiter()
         if not self._befugt() or not self._projekt_passt(pfad):
             return
         if pfad == "/api/projekt":
@@ -3371,6 +3774,7 @@ def mit_fenster_enden():
                 grund = sollte_enden(time.time(), LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
                                      arbeit=LEBEN["arbeit"], arbeitet=arbeitet, **fristen)
             if grund:
+                instanz_loeschen()
                 ende_protokollieren(grund)
                 print("[werkstatt] beendet: %s." % grund, flush=True)
                 os._exit(0)
@@ -3396,7 +3800,7 @@ def fenster_oeffnen(adresse):
             # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
             pid = getattr(prozess, "pid", None)
             if profil and isinstance(pid, int):
-                FE.erlauben(True, pid)
+                FE.erlauben(True, pid, prozess=prozess)
             return os.path.basename(p)
     webbrowser.open(adresse)
     return "Standardbrowser"
@@ -3414,7 +3818,13 @@ def main():
                              "claude.ai-Abo starten statt ueber den API-Schluessel "
                              "- nur fuer den eigenen Rechner; umstellbar in der "
                              "Oberflaeche")
+    parser.add_argument("--oeffnen", metavar="DATEI",
+                        help="einen Vortrag ueber seine .slidewright oeffnen (Doppelklick) - "
+                             "vertraut wird nie ueber die Datei")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--eine-instanz", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--endung-abmelden", action="store_true",
+                        help="die Endung .slidewright fuer diesen Benutzer abmelden und beenden")
     parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
@@ -3430,9 +3840,22 @@ def main():
     elif os.environ.get("SW_PRUEF_WAEHLER"):
         print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
               "nicht beachtet.")
+    if a.endung_abmelden:
+        print("[werkstatt] Endung: " + str(EN.abmelden(WURZEL, pruefmodus=bool(PRUEFMODUS))))
+        einstellung_setzen({"endung": False})
+        return
+    eine = (not a.kein_fenster and not PRUEFMODUS) or a.eine_instanz
+    datei = a.oeffnen or (a.vortrag if a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG) else None)
+    if eine and (datei or not a.vortrag) and an_laufende_weitergeben(datei):
+        print("[werkstatt] An die laufende Werkstatt weitergegeben.", flush=True)
+        return
+    # Eine .slidewright (Doppelklick, auch als einziges Argument: „Oeffnen mit“
+    # gibt %1): vertraut wird nie ueber die Datei - siehe doppelklick()
+    if a.oeffnen or (a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG)):
+        doppelklick(a.oeffnen or a.vortrag)
     # Ein Projekt beim Start: ein Name neben kern/ oder ein Pfad. Wer es
     # so angibt, hat gewaehlt - eine Rueckfrage (Sammelordner) entfaellt.
-    if a.vortrag:
+    elif a.vortrag:
         try:
             ordner = ordner_zum_start(a.vortrag)
             PJ.pruefen(ordner)
@@ -3455,6 +3878,15 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vorschau_starten()
     adresse = werkstatt_adresse()
+    if eine:
+        instanz_schreiben(PORT)
+        atexit.register(instanz_loeschen)
+        # Gewollt, aber zeigt nicht hierher (Ordner verschoben, neues Zip)?
+        # Dann neu - ausser eine andere, noch vorhandene Kopie hat sie
+        if einstellungen_datei().get("endung") is True:
+            threading.Thread(target=lambda: EN.beim_start(
+                WURZEL, True, symbol=EN.symbol_ablegen(S.ordner()), pruefmodus=bool(PRUEFMODUS)),
+                daemon=True).start()
 
     print("[werkstatt] " + ("Projekt: " + PROJEKT["ordner"] if PROJEKT
                             else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))

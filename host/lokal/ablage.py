@@ -271,7 +271,123 @@ def schreiben(ablage, rel, text):
         os.makedirs(ordner, exist_ok=True)
         _kein_verweis_bis(ablage, ziel)
     _ersetzen(ziel, text.encode("utf-8"))
+    if rel in ("folien.js", "blatt.js", "README.md"):
+        # Beim Speichern bekommt der Vortrag seine .slidewright bzw. deren
+        # Mindestfassung angehoben - nie beim blossen Oeffnen
+        try:
+            dokument_schreiben(ablage)
+        except (AblageFehler, OSError):
+            # Eine eigene Datei gleichen Namens bleibt; und ist sie gesperrt
+            # (Virenscanner, OneDrive), ist folien.js trotzdem geschrieben -
+            # die Antwort darf dann nicht „gescheitert“ sagen (N7)
+            pass
     return ziel
+
+
+# ------------------------------------------------------- Die eigene Endung
+
+# Ein Vortrag als Dokument von Slidewright (Nutzer, 2. Dezember 2026; Plan
+# des architekt): <Ordner>.slidewright neben der index.html. Doppelklick
+# oeffnet Slidewright mit diesem Vortrag. Darin nur Zahlen - kein Pfad, kein
+# Projekt, kein Titel: Die Datei kann auf nichts ausserhalb ihres Ordners
+# zeigen und sich nichts zusprechen (auch kein Vertrauen, Regel 6).
+DOKUMENT_ENDUNG = ".slidewright"
+DOKUMENT_FORMAT = 1
+DOKUMENT_MAX = 4096
+_PROGRAMM = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_FASSUNG = re.compile(r"kern-fassung:\s*(\d+)")
+
+
+def kern_fassung(ressourcen=None):
+    """Die kern-fassung der Werkstatt (Kopf von kern/vortrag.js), 0 wenn unbekannt."""
+    try:
+        with open(os.path.join(ressourcen or _PROGRAMM, "kern", "vortrag.js"), encoding="utf-8") as f:
+            m = _FASSUNG.search(f.read(4000))
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
+def dokument_name(ablage):
+    """<Ordnername>.slidewright - oder AblageFehler, wenn der Name nicht taugt."""
+    name = os.path.basename(os.path.abspath(ablage)) + DOKUMENT_ENDUNG
+    if not name_taugt(name):
+        raise AblageFehler("Der Ordnername taugt nicht als Dateiname.")
+    return name
+
+
+def _dokument_paare(paare):
+    if any(k == "__proto__" for k, _ in paare):
+        raise AblageFehler("Feld __proto__")
+    return dict(paare)
+
+
+def dokument_inhalt(roh):
+    """Das geprufte Objekt einer .slidewright - oder AblageFehler mit Satz."""
+    if not isinstance(roh, bytes) or len(roh) > DOKUMENT_MAX:
+        raise AblageFehler("Die .slidewright-Datei ist zu gross.")
+    try:
+        d = json.loads(roh.decode("utf-8"), object_pairs_hook=_dokument_paare)
+    except (ValueError, UnicodeDecodeError, AblageFehler):
+        raise AblageFehler("Die .slidewright-Datei ist kein Slidewright-Dokument.")
+    if not isinstance(d, dict) or d.get("slidewright") != "vortrag":
+        raise AblageFehler("Die .slidewright-Datei ist kein Slidewright-Dokument.")
+    for feld in ("format", "kern"):
+        if not isinstance(d.get(feld), int) or isinstance(d.get(feld), bool) or not 0 <= d[feld] <= 100000:
+            raise AblageFehler("Die .slidewright-Datei nennt kein gueltiges „%s“." % feld)
+    return d
+
+
+def dokument_lesen(ablage):
+    """Das Objekt der .slidewright des Vortrags, None ohne. AblageFehler, wenn
+    sie da, aber kein Slidewright-Dokument ist."""
+    roh = _roh_lesen(ablage, dokument_name(ablage), DOKUMENT_MAX)
+    return None if roh is None else dokument_inhalt(roh)
+
+
+def dokument_passt(ablage, ressourcen=None):
+    """None, wenn diese Werkstatt den Vortrag oeffnen darf - sonst ein Satz.
+    Ein neuerer Vortrag (hoehere kern-fassung oder unbekanntes Format) wird
+    nicht geoeffnet: Er saehe hier kaputt aus."""
+    try:
+        d = dokument_lesen(ablage)
+    except AblageFehler:
+        return None                   # eine fremde Datei gleichen Namens: nicht unsere Sache
+    if d is None:
+        return None
+    if d["format"] > DOKUMENT_FORMAT:
+        return "Dieser Vortrag stammt aus einem neueren Slidewright (Format %d) - bitte aktualisieren." % d["format"]
+    eigene = kern_fassung(ressourcen)
+    if d["kern"] > eigene:
+        return ("Dieser Vortrag braucht ein neueres Slidewright (kern-Fassung %d, dieses hat %d) - "
+                "bitte aktualisieren." % (d["kern"], eigene))
+    return None
+
+
+def dokument_schreiben(ablage, ressourcen=None):
+    """Schreibt <Ordner>.slidewright: Format und Mindestfassung (die eigene
+    kern-fassung, nie abwaerts). Ueberschrieben wird nur eine Datei, die
+    selbst ein Slidewright-Dokument ist. Liefert den Namen."""
+    ablage = _ablage_pruefen(ablage)
+    name = dokument_name(ablage)
+    try:
+        alt = _roh_lesen(ablage, name, DOKUMENT_MAX)
+    except AblageFehler:
+        raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt." % name)
+    kern = kern_fassung(ressourcen)
+    if alt is not None:
+        try:
+            d = dokument_inhalt(alt)
+        except AblageFehler:
+            raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt." % name)
+        kern = max(kern, d["kern"])
+        if d["format"] == DOKUMENT_FORMAT and d["kern"] == kern:
+            return name                    # schon so
+    text = json.dumps({"slidewright": "vortrag", "format": DOKUMENT_FORMAT, "kern": kern}) + "\n"
+    ziel = os.path.join(ablage, name)
+    _kein_verweis_bis(ablage, ziel)
+    _ersetzen(ziel, text.encode("utf-8"))
+    return name
 
 
 def _ersetzen(ziel, roh):
@@ -478,6 +594,8 @@ def blatt_seite(ablage, ressourcen):
     if eigen:
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
     kern = os.path.join(ablage, "kern") if eigen else os.path.join(os.path.dirname(ablage), "kern")
+    if eigen and not os.path.lexists(kern):
+        kern = os.path.join(ressourcen, "kern")      # Vortrag ohne eigenes kern/
     if not all(os.path.isfile(os.path.join(kern, n)) for n in ("helfer.js", "bauteile.js", "arbeitsblatt.js")):
         raise AblageFehler("Das kern/ dieses Vortrags ist älter als die Werkstatt - erst links "
                            "„kern/ aktualisieren“, dann gibt es Arbeitsblätter.")
@@ -670,9 +788,32 @@ def kern_plan(ablage, ressourcen):
     return {"art": art, "dateien": dateien, "index": neu_index, "alt": alt, "neu": neu}
 
 
+def ohne_kern(ablage):
+    """Laedt dieser Vortrag kern/ aus seinem Ordner, ohne eines zu haben?
+    Dann laeuft er mit dem kern/ der Werkstatt (seit 2. Dezember 2026)."""
+    try:
+        roh = _roh_lesen(ablage, "index.html", 1_000_000)
+    except AblageFehler:
+        return False
+    if roh is None or os.path.lexists(os.path.join(ablage, "kern")):
+        return False
+    seite = roh.decode("utf-8", "replace")
+    # Genau ein Lader, nicht in einer Attrappe (textarea, template, noscript) -
+    # dieselbe Strenge wie kern_plan; sonst „unbekannt“
+    treffer = list(_LADER.finditer(seite))
+    if len(treffer) != 1 or len(_LADER.findall(_ohne_fremde_elemente(ohne_kommentare(seite)))) != 1:
+        return False
+    m = treffer[0]
+    return bool(m and re.search(r"""['"]kern/helfer\.js['"]""", m.group("liste")))
+
+
 def kern_lage(ablage, ressourcen):
-    """("aktuell"|"veraltet"|"unbekannt", [was ersetzt wuerde]) - die
-    Liste nennt die Oberflaeche vor dem zweiten Klick."""
+    """("aktuell"|"veraltet"|"unbekannt"|"werkstatt", [was ersetzt wuerde]) -
+    die Liste nennt die Oberflaeche vor dem zweiten Klick. "werkstatt": der
+    Vortrag hat kein eigenes kern/ und laeuft mit dem der Werkstatt - da gibt
+    es nichts zu aktualisieren."""
+    if ohne_kern(ablage):
+        return "werkstatt", []
     try:
         p = kern_plan(ablage, ressourcen)
     except (AblageFehler, OSError):
@@ -996,13 +1137,12 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
             quelle = os.path.join(vorlage, datei)
             if os.path.isfile(quelle):
                 shutil.copyfile(quelle, os.path.join(ziel, datei))
-        shutil.copytree(kern, os.path.join(ziel, "kern"),
-                        ignore=shutil.ignore_patterns(".*", "__pycache__"))
-        # OneDrive markiert Ordner als schreibgeschuetzt, copytree uebernimmt
-        # das - die Kopie liesse sich dann nicht mehr loeschen oder ersetzen
-        for wurzel, ordner, dateien in os.walk(os.path.join(ziel, "kern")):
-            for n in [wurzel] + [os.path.join(wurzel, d) for d in dateien]:
-                os.chmod(n, stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if n == wurzel else 0))
+        # Kein eigenes kern/ mehr (Nutzer, 2. Dezember 2026): Ein Vortrag ist
+        # ein Dokument von Slidewright; er laeuft mit dem kern/ der Werkstatt
+        # (rueckwaertskompatibel, pruefe_kern_kompat.py), weitergegeben wird die
+        # veroeffentlichte Datei. Die index.html laedt weiter 'kern/…' - fehlt
+        # der Ordner, kommt kern/ aus der Werkstatt (ohne_kern).
+        del kern
         index = os.path.join(ziel, "index.html")
         with open(index, encoding="utf-8", newline="") as f:
             text = f.read()
@@ -1012,6 +1152,7 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
         if titel is not None:
             with open(os.path.join(ziel, "folien.js"), "w", encoding="utf-8", newline="") as f:
                 f.write(leere_folien(titel))
+        dokument_schreiben(ziel, ressourcen)
     except BaseException:
         _wegraeumen(neu_angelegt[0] if neu_angelegt else ziel)
         raise

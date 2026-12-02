@@ -1482,6 +1482,11 @@ body.huelle {
 .fensterknopf svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; }
 .fensterknopf:hover { background: var(--hebung); color: var(--tinte); }
 .fensterknopf.zu:hover { background: var(--fenster-zu); color: var(--tinte); }
+.fensterknopf.zu.fragt { background: var(--fenster-zu); color: var(--tinte); }
+.schliessenhinweis { align-self: center; margin-right: 8px; padding: 2px 8px; border: 1px solid var(--warn);
+                     border-radius: var(--rund); color: var(--tinte); background: var(--hebung); font-size: 12px;
+                     white-space: nowrap; }
+.schliessenhinweis[hidden] { display: none; }
 /* Ohne Groessenrahmen des Browsers: Kanten zum Ziehen */
 #kanten[hidden] { display: none; }
 .kante { position: fixed; z-index: 30; }
@@ -2056,3 +2061,14 @@ body.praesentieren #buehne { margin-top: 0; }
 .pruefung { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linie); }
 .pruefhinweise { margin: 6px 0 8px; padding-left: 18px; color: var(--tinte-weich); font-size: 12.5px; }
 .pruefhinweise li { margin: 3px 0; }
+
+/* Rueckfrage nach einem Doppelklick auf eine .slidewright (2. Dezember 2026) */
+.oeffnenkarte { margin: 18px 0 8px; padding: 14px 16px; border: 1px solid var(--primaer-rand);
+                border-radius: var(--rund-gross, 12px); background: var(--feld); }
+.oeffnenkarte[hidden] { display: none; }
+.oeffnenkarte h2 { margin-top: 0; }
+.oeffnenkarte .warnung { color: var(--tinte); border-left: 3px solid var(--warn); padding-left: 8px; font-size: 13px; }
+.oeffnenkarte .warnung[hidden] { display: none; }
+
+.aufgabenhinweis { display: inline-flex; align-items: center; gap: 6px; border-color: var(--primaer-rand); }
+.aufgabenhinweis[hidden] { display: none; }

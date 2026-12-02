@@ -365,6 +365,16 @@
 <section id="startseite" hidden>
   <div class="startkarte">
     <h1>Slidewright</h1>
+    <!-- Doppelklick auf eine .slidewright, deren Ordner noch nicht vertraut ist
+         (2. Dezember 2026): Der Klick hier ist die Zustimmung (Regel 6) -->
+    <div id="oeffnenkarte" class="oeffnenkarte" hidden>
+      <h2 id="oeffnentitel"></h2>
+      <p class="hinweis" id="oeffnentext"></p>
+      <p class="warnung" id="oeffneninternet" hidden>Diese Datei wurde aus dem Internet heruntergeladen.
+        Vertraue dem Ordner nur, wenn du weißt, woher er kommt.</p>
+      <p class="warnung" id="oeffnenrueckfrage" hidden></p>
+      <div class="startknoepfe" id="oeffnenknoepfe"></div>
+    </div>
     <p class="hinweis">Ein Projekt ist ein Ordner mit Unterlagen — Skripten, Übungen,
       anderen Vorträgen. Ihn zu öffnen heißt, ihm zu vertrauen: Das Modell darf darin lesen.
       Geschrieben wird nur in die Vorträge darin.</p>
@@ -476,6 +486,11 @@
       benutzt wird. Darin stehen Knöpfe, Dauern, Zahlen und Fehlermeldungen, nie Folientext,
       Prompt, Antwort, Dateinamen oder Pfade aus dem Projekt. Es wird nirgends hingeschickt.
       <span class="zahl" id="protokollort"></span></p>
+    <div class="grenzzeile" id="endungzeile" hidden>
+      <label><input type="checkbox" id="endung-an"> Doppelklick auf eine <span class="zahl">.slidewright</span>
+        öffnet Slidewright</label>
+    </div>
+    <p class="hinweis" id="endunghinweis" hidden></p>
     <div class="knoepfe">
       <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
       <button id="b-einstellungen-zu">Abbrechen</button>

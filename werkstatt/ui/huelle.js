@@ -45,11 +45,67 @@
   }
   leben();
   setInterval(leben, 20000);
+  setTimeout(function () { aufgabenHolen(); }, 0);
   window.addEventListener('pagehide', function () {
     try {
       navigator.sendBeacon('/api/tschuess?t=' + encodeURIComponent(token), new Blob([''], { type: 'text/plain' }));
     } catch (e) { /* dann endet er nach OHNE_ZEICHEN */ }
   });
+
+  /* Ein Doppelklick auf eine .slidewright, waehrend die Werkstatt laeuft
+     (2. Dezember 2026, Scheibe E): Die zweite Werkstatt gibt den Pfad an diese
+     weiter, der Dienst prueft ihn und legt eine Aufgabe ab - ein neuer
+     Reiter, eine Meldung, oder das Angebot, ins andere Projekt zu wechseln.
+     Nichts wechselt ungefragt. */
+  var aufgabeAb = 1e9;                 // beim ersten Mal: nur, was ab jetzt kommt
+  function aufgabenHolen() {
+    fetch('/api/aufgabe?t=' + encodeURIComponent(token) + '&ab=' + aufgabeAb).then(function (r) {
+      return r.json();
+    }).then(function (d) {
+      aufgabeAb = typeof d.ab === 'number' ? d.ab : aufgabeAb;
+      (d.aufgaben || []).forEach(aufgabeTun);
+      setTimeout(aufgabenHolen, 2000);
+    }).catch(function () { setTimeout(aufgabenHolen, 5000); });
+  }
+
+  function hinweisZeigen(text, knopf, tun) {
+    var h = E('aufgabenhinweis');
+    h.textContent = text;
+    if (knopf) {
+      var k = document.createElement('button');
+      k.className = 'klein';
+      k.textContent = knopf;
+      k.addEventListener('click', tun);
+      h.appendChild(k);
+    }
+    var weg = document.createElement('button');
+    weg.className = 'klein nur-symbol';
+    weg.textContent = '×';
+    weg.title = 'Schließen';
+    weg.addEventListener('click', function () { h.hidden = true; });
+    h.appendChild(weg);
+    h.hidden = false;
+  }
+
+  function aufgabeTun(a) {
+    if (!a || typeof a !== 'object') return;
+    if (a.art === 'reiter' && typeof a.kennung === 'string') {
+      laden(a.kennung).then(allenSagen);
+    } else if (a.art === 'meldung') {
+      hinweisZeigen(String(a.text || '').slice(0, 300));
+    } else if (a.art === 'wechsel') {
+      hinweisZeigen('„' + String(a.name || '').slice(0, 80) + '“ liegt in einem anderen Projekt.', 'Öffnen …', function () {
+        var offen = reiter.filter(function (r) { return r.zustand && (r.zustand.ungespeichert || r.zustand.arbeitet); });
+        if (offen.length) {
+          hinweisZeigen('Erst speichern bzw. die Anfrage abwarten in: ' +
+                        offen.map(function (r) { return r.name; }).join(', '));
+          return;
+        }
+        // Projekt schliessen: die Startseite fragt dann, welchem Ordner vertraut wird
+        api('projekt', { tun: 'schliessen' }).then(function () { location.reload(); });
+      });
+    }
+  }
 
   function api(pfad, daten) {
     var mehr = daten === undefined ? {} : {
@@ -251,9 +307,11 @@
     }
   });
 
-  // Ein Neuladen oder Schliessen des Fensters mit Ungespeichertem: der Browser fragt
+  // Ein Neuladen oder Schliessen des Fensters mit Ungespeichertem: der Browser fragt -
+  // ausser die Huelle hat schon selbst gefragt (schliessenFragen)
+  var verlassenErlaubt = false;
   window.addEventListener('beforeunload', function (ev) {
-    if (reiter.some(function (r) { return r.zustand && r.zustand.ungespeichert; })) {
+    if (!verlassenErlaubt && reiter.some(function (r) { return r.zustand && r.zustand.ungespeichert; })) {
       ev.preventDefault();
       ev.returnValue = '';
     }
@@ -277,7 +335,7 @@
 
   function befehlSenden(was) {
     menueZu();
-    if (was === 'beenden') { fenster('zu'); return; }
+    if (was === 'beenden') { schliessenFragen(); return; }
     var f = sichtbarerRahmen();
     if (f && f.contentWindow) f.contentWindow.postMessage({ sw6d: true, art: 'befehl', was: was }, location.origin);
   }
@@ -340,6 +398,57 @@
      aendern macht der Dienst - er folgt dem Mauszeiger, bis losgelassen. */
   var fensterDa = false;
 
+  /* Schliessen (Nutzer, 2. Dezember 2026: „das Schliessen geht nicht immer,
+     manchmal tut es nichts“). Gemessen: Mit Ungespeichertem fragte der
+     Browser per beforeunload - als eigenes kleines Fenster neben dem
+     zugeschnittenen, leicht uebersehen. Jetzt fragt die Huelle selbst, sichtbar
+     an ihrem Knopf (zweiter Klick wie beim Reiter), und laesst die Frage des
+     Browsers danach weg. Der Dienst beendet den eigenen Edge-Prozess, falls
+     das Fenster trotzdem stehen bleibt (fenster.schliessen). */
+  var schliessenFragt = false;
+  var schliessenUhr = null;
+  function schliessenFragen() {
+    var offen = reiter.filter(function (r) { return r.zustand && (r.zustand.ungespeichert || r.zustand.arbeitet); });
+    if (offen.length && !schliessenFragt) {
+      schliessenFragt = true;
+      var was = offen.some(function (r) { return r.zustand.arbeitet; }) ? 'eine Anfrage läuft noch' : 'nicht gespeichert';
+      var knopf = E('f-zu');
+      knopf.classList.add('fragt');
+      knopf.title = 'In ' + offen.map(function (r) { return r.name || 'einem Reiter'; }).join(', ') + ': ' + was +
+        '. Noch einmal klicken schließt trotzdem.';
+      E('schliessenhinweis').textContent = was === 'nicht gespeichert'
+        ? 'Ungespeichertes geht verloren — noch einmal klicken schließt.'
+        : 'Eine Anfrage läuft noch — noch einmal klicken schließt.';
+      E('schliessenhinweis').hidden = false;
+      clearTimeout(schliessenUhr);
+      schliessenUhr = setTimeout(function () {
+        schliessenFragt = false;
+        knopf.classList.remove('fragt');
+        knopf.title = 'Schließen';
+        E('schliessenhinweis').hidden = true;
+      }, 4000);
+      return;
+    }
+    verlassenErlaubt = true;
+    E('schliessenhinweis').hidden = true;
+    if (!fensterDa) {
+      // Ohne eigenes Fenster (Browser-Reiter) darf ein Skript das Fenster oft
+      // nicht schliessen - dann wenigstens sagen, was zu tun ist
+      window.close();
+      setTimeout(function () {
+        E('schliessenhinweis').textContent = 'Dieses Fenster schließt der Browser - Strg+W oder Alt+F4.';
+        E('schliessenhinweis').hidden = false;
+      }, 400);
+      return;
+    }
+    fenster('zu').then(function (st) {
+      if (st && st.ok) return;
+      E('schliessenhinweis').textContent = 'Das Fenster ließ sich nicht schließen - Alt+F4 schließt es.';
+      E('schliessenhinweis').hidden = false;
+      verlassenErlaubt = false;
+    });
+  }
+
   function fenster(tun, mehr) {
     if (!fensterDa) {
       if (tun === 'zu') window.close();
@@ -397,7 +506,7 @@
   });
   E('f-min').addEventListener('click', function () { fenster('min'); });
   E('f-max').addEventListener('click', function () { fenster('max').then(bereichSetzen); });
-  E('f-zu').addEventListener('click', function () { fenster('zu'); });
+  E('f-zu').addEventListener('click', schliessenFragen);
   // Ziehen an der freien Flaeche der Oberleiste, Doppelklick maximiert
   E('oberleiste').addEventListener('pointerdown', function (ev) {
     if (!fensterDa || ev.button !== 0 || ev.target.closest('button, a, input, .reiter-tab, .menueliste')) return;

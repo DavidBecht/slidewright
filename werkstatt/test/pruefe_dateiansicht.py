@@ -233,7 +233,7 @@ def main():
             b.js("document.getElementById('b-bl-loesung').click()")
             q = ("(function () { var d = document.getElementById('bl-rahmen').contentDocument; "
                  "return d && d.querySelector('.bl-quelle a[data-rel]'); })()")
-            b.warte("!!" + q, 15)
+            b.warte("!!" + q, 45)   # unter der Last von pruefen.py -j 6 brauchte das Setzen mehr als 15 s
             pruefe("die Quelle ist ein Link mit Zeilen", b.js(q + ".dataset.rel") == "skript/k3.md" and
                    b.js(q + ".dataset.ab") == "30", b.js(q + ".textContent"))
             b.js(q + ".click()")

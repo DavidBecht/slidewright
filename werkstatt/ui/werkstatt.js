@@ -1697,6 +1697,18 @@
       E('protokoll-an').checked = lesenGrenzen.protokoll;
       E('protokollort').textContent = lesenGrenzen.protokoll_ordner ? ' Ort: ' + lesenGrenzen.protokoll_ordner : '';
     }
+    var en = lesenGrenzen.endung;
+    E('endungzeile').hidden = E('endunghinweis').hidden = !en;
+    if (en) {
+      E('endung-an').checked = en.stand === 'an';
+      E('endung-an').disabled = en.stand === 'fremd';
+      E('endunghinweis').textContent =
+        en.stand === 'fremd' ? 'Die Endung gehört einem anderen Programm — Slidewright lässt sie, wie sie ist.'
+        : en.stand === 'anderes' ? 'Angemeldet für eine andere Slidewright-Kopie (' + (en.wurzel || '?') +
+          '). Einschalten nimmt sie dorthin, wo diese Werkstatt liegt.'
+        : 'Nur für deinen Benutzer, ohne Adminrechte. Der Doppelklick öffnet den Vortrag in seinem Projekt; ' +
+          'einem Ordner, dem du noch nicht vertraust, wird erst nach deiner Frage vertraut.';
+    }
     E('grenze-anfrage-an').focus();
   }
 
@@ -1713,6 +1725,8 @@
     });
     if (fehler) { melden(fehler, 'schlecht'); return; }
     if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
+    var en = lesenGrenzen.endung;
+    if (en && en.stand !== 'fremd' && E('endung-an').checked !== (en.stand === 'an')) neu.endung = E('endung-an').checked;
     if (typeof lesenGrenzen.ausprobieren === 'number') {
       var n = parseInt(E('ausprobieren').value, 10);
       if (!(n >= lesenGrenzen.ausprobieren_min && n <= lesenGrenzen.ausprobieren_max)) {
@@ -4335,7 +4349,62 @@
     }).catch(function (e) { melden('Projekte nicht lesbar: ' + e, 'schlecht'); });
   }
 
+  /** Die Rueckfrage nach einem Doppelklick auf eine .slidewright (Scheibe D). */
+  function oeffnenZeichnen() {
+    var o = (projektStand || {}).oeffnen;
+    var karte = E('oeffnenkarte');
+    if (!karte) return;
+    karte.hidden = !o;
+    if (!o) return;
+    var knoepfe = E('oeffnenknoepfe');
+    knoepfe.innerHTML = '';
+    E('oeffnenrueckfrage').hidden = true;
+    if (o.meldung) {
+      E('oeffnentitel').textContent = 'Der Vortrag lässt sich nicht öffnen';
+      E('oeffnentext').textContent = o.meldung;
+      E('oeffneninternet').hidden = true;
+      return;
+    }
+    E('oeffnentitel').textContent = 'Vortrag „' + o.name + '“ öffnen?';
+    E('oeffnentext').textContent = 'Er liegt in ' + o.pfad + '. Öffnen heißt, einem Ordner zu vertrauen: ' +
+      'Slidewright und das Modell dürfen darin lesen, geschrieben wird nur in die Vorträge darin. Welchem?';
+    E('oeffneninternet').hidden = !o.internet;
+    o.angebote.forEach(function (a, i) {
+      var k = el('button', i === 0 ? 'speichern' : '', a.art === 'vertraut'
+        ? 'Im Projekt „' + a.name + '“ öffnen'
+        : a.art === 'vortrag' ? 'Nur diesem Vortrag vertrauen'
+        : 'Dem Ordner „' + a.name + '“ vertrauen (mit allem darin)');
+      k.title = a.pfad;
+      k.dataset.wahl = String(i);
+      k.addEventListener('click', function () { oeffnenWaehlen(i, false, a.pfad); });
+      knoepfe.appendChild(k);
+    });
+    var nein = knoepfe.appendChild(el('button', '', 'Abbrechen'));
+    nein.addEventListener('click', function () {
+      HOST.projektTun({ tun: 'doppelklick', nein: true }).then(function () { return projekteLaden(); });
+    });
+  }
+
+  function oeffnenWaehlen(i, bestaetigt, pfad) {
+    HOST.projektTun({ tun: 'doppelklick', wahl: i, pfad: pfad, bestaetigt: bestaetigt }).then(function (r) {
+      if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
+      if (r.rueckfrage) {
+        E('oeffnenrueckfrage').textContent = r.rueckfrage;
+        E('oeffnenrueckfrage').hidden = false;
+        var k = E('oeffnenknoepfe').querySelector('[data-wahl="' + i + '"]');
+        if (k) {
+          k.textContent = 'Trotzdem vertrauen';
+          k.onclick = function (ev) { ev.stopImmediatePropagation(); oeffnenWaehlen(i, true, pfad); };
+        }
+        return;
+      }
+      if (r.adresse && EINGEBETTET) { anHuelle({ art: 'neu laden' }); return; }
+      if (r.adresse) location.replace(r.adresse);
+    }).catch(function (e) { melden('Nicht geöffnet: ' + (e.message || e), 'schlecht'); });
+  }
+
   function projekteZeichnen() {
+    oeffnenZeichnen();
     var s = projektStand || { liste: [] };
     var hier = s.offen ? s.offen.ordner : null;
     E('projektname').textContent = s.offen ? s.offen.name : '—';

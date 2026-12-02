@@ -132,7 +132,9 @@ nur die kleinere Schrift, nicht den Umbruch. Drei Läufe sind kein Beweis;
 2. **Die Präsentation bleibt eine statische Seite.** Doppelklick, kein Build,
    offline lauffähig. Werkzeug und Vortrag sind getrennte Dateien: Was einen
    API-Schlüssel oder einen lokalen Dienst braucht, bleibt in der Werkstatt,
-   nie in `index.html`.
+   nie in `index.html`. **Seit 0.12.0** gilt das für das, was weitergegeben
+   wird — die veröffentlichte `<Vortrag>.html`; der Arbeitsordner eines
+   neuen Vortrags braucht Slidewright (siehe *Die eigene Endung*).
 3. **Kein API-Schlüssel im Repository, keiner im veröffentlichten Artefakt,
    keiner in einem Protokoll.** Der Schlüssel gehört dem Nutzer und lebt
    außerhalb des Projekts — im Benutzerordner oder in einer
@@ -501,6 +503,69 @@ Standardbibliothek.
   Python), Defender-Prüfung, und das Fenster selbst (Edge im App-Modus)
   aus dem Zip — beides von Hand.
 
+## Die eigene Endung `.slidewright`
+
+**Steht seit 2. Dezember 2026** (0.12.0; Nutzer: „der kern ist ja in
+slidewright. warum muss der mitreisen?“, entworfen vom `architekt`, Scheiben
+A–F gebaut, G zurückgestellt).
+
+- **Regel 2 gilt für das, was weitergegeben wird** — die veröffentlichte
+  `<Vortrag>.html`. Der Arbeitsordner eines neuen Vortrags hat **kein**
+  eigenes `kern/`; seine `index.html` lädt weiter `kern/…`, die Werkstatt
+  bildet das auf ihr eigenes ab (`_abbildung`), ebenso Export
+  (`einzeldatei.KERN_WERKSTATT`), Blatt, `werkzeug/mit_kern.py`. Ohne
+  Slidewright geöffnet, zeigt `#ohne-slidewright` einen Hinweis (von
+  `kern/stil.css` ausgeblendet). Altbestand mit eigenem `kern/` bleibt.
+- **Damit muss `kern/` rückwärtskompatibel bleiben:** `kern-fassung` im Kopf
+  von `kern/vortrag.js`; `pruefe_kern_kompat.py` gegen
+  `werkstatt/test/kompat/flaeche.json`. Nie etwas wegnehmen oder umbenennen;
+  wer etwas hinzufügt, erhöht die Fassung und ruft `--aktualisieren`.
+- **`<Ordner>.slidewright`**: `{"slidewright":"vortrag","format":1,"kern":N}`,
+  höchstens 4 KB, kein Pfad. Ein festes Ziel in `ablage`
+  (`dokument_schreiben`), nur Zahlen, `kern` steigt nie ab; eine fremde Datei
+  gleichen Namens bleibt. Zu neu → `dokument_passt` gibt einen Satz, der
+  Reiter geht nicht auf.
+- **Doppelklick** (`--oeffnen <datei>`): geprüft wie ein Pfad (kein
+  Netzpfad, kein Verweis, gültiger Inhalt, ein Vortrag daneben). Vertraut
+  wird **nie** über die Datei: im nächsten vertrauten Vorfahren (≤ 4 tief,
+  kein Punktordner) geht er auf, sonst fragt die Startseite (Vortrag,
+  Elternordner, Projekt über `vortraege/`) — der Klick ist die Zustimmung,
+  ein Sammelordner braucht weiter den zweiten Klick. Zone.Identifier
+  (ZoneId 3/4) zeigt eine Warnung.
+- **Eine Werkstatt je Benutzer**: `%APPDATA%\Slidewright\instanz.json`
+  (pid, port, `weiter` — ein eigenes Geheimnis, nie der Token). Eine zweite
+  gibt den Pfad an `POST /api/weiter` (nur mit `X-Weiter`, ohne Origin) und
+  endet; die laufende prüft wie beim Start und legt eine Aufgabe ab, die die
+  Hülle über `/api/aufgabe` abholt (Reiter, Meldung, Angebot zum Wechsel).
+  Nur wer ein eigenes Fenster hat, schreibt `instanz.json`
+  (`--eine-instanz` für Prüfungen).
+- **Registrierung** (`host/lokal/endung.py`): HKCU, ProgID
+  `Slidewright.Vortrag`, Merkmal `SlidewrightWurzel`, nur mit Zustimmung
+  (Einstellungen, `"endung": true`). Nie einem fremden Programm oder einer
+  anderen vorhandenen Kopie weggenommen, außer auf Klick. Prüfungen nur unter
+  `HKCU\Software\SlidewrightPruefung` — nie unter dem echten Schlüssel.
+  Geprüft in `pruefe_endung.py`, bis zum echt ausgeführten Befehl.
+- **Vom `sicherheits-pruefer` geprüft** (0.12.0): kein hoher Befund, ein
+  mittlerer, acht niedrige — alle nachgebessert. **M1:** Die zweite Werkstatt
+  glaubte jedem, der auf dem Port aus einer verwaisten `instanz.json`
+  antwortete (ein Prozess eines anderen Benutzers hätte jeden Start
+  geschluckt und die Pfade mitgelesen). Jetzt muss der Prozess leben und der
+  Dienst das Geheimnis beweisen (HMAC über eine Zufallszahl), bevor ein Pfad
+  hinausgeht. Dazu: Edge wird nur beendet, solange das eigene
+  `Popen`-Objekt lebt (keine wiederverwendete PID, N1); die Wahl auf der
+  Startseite muss den angezeigten Pfad nennen (N2); verbundene Netzlaufwerke
+  und Verweise im Pfad werden vor dem Zugriff abgelehnt (N3); eine verwaiste
+  `instanz.json` wird nur weggeräumt, wenn sie noch dieselbe ist (N4);
+  `instanz.json` und das Symbol exklusiv angelegt (N5); eine maschinenweite
+  Zuordnung gilt als fremd (N6); ein gesperrtes `.slidewright` lässt das
+  Speichern nicht scheitern (N7); `mit_kern.py` kopiert nur die
+  Vortragsdateien (N8).
+- **Offen (G):** ältere Vorträge umstellen (`kern/` weg, nur bei
+  byte-gleicher Kopie, über `kern_zurueck` umkehrbar — Löschen über `ablage`
+  ist neu, vorher `sicherheits-pruefer`); ein gerendertes
+  Kompatibilitätsnetz (alte Vorträge mit neuem `kern/` im Bild); ein
+  Hinweis beim ersten Start der portablen Fassung, dass es den Schalter gibt.
+
 ## Ein Vortrag als eine Datei
 
 **Steht seit 23. November 2026.** Ein Knopf *Veröffentlichen* in der
@@ -609,8 +674,8 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   Vortrag (`aktiv`).
 - **„Neues Projekt“** legt einen leeren Ordner an; **„Neuer Vortrag“**
   legt im Projekt `vortraege/<Name>` an (fehlende Zwischenordner mit),
-  aus der Vorlage, mit eigener Kopie von `kern/` — ohne das
-  Schreibschutz-Attribut, das OneDrive an Ordner hängt.
+  aus der Vorlage — **seit 0.12.0 ohne eigenes `kern/`** (siehe *Die
+  eigene Endung*), mit `<Name>.slidewright`.
 - **Unterlagen und Vorlagen links gibt es nicht mehr** —
   `/api/unterlagen` ist weg, `werkstatt.json` wird nur noch gelesen (ihr
   Chat übernommen). 5d schrumpft auf „globale Freigabe eines Ordners
@@ -706,7 +771,10 @@ werden genau das.
 geschlüsselt nach dem aufgelösten Pfad), nie im Projekt — ein geklonter
 Ordner darf sich nicht selbst vertrauen.
 
-**`kern/` liegt im Projekt.** „Neues Projekt“ kopiert `kern/` hinein, und
+**Überholt seit 0.12.0** (siehe *Die eigene Endung*): Neue Vorträge haben
+kein eigenes `kern/` mehr; statisch läuft nur die veröffentlichte Datei, die
+`index.html` zeigt ohne Slidewright einen Hinweis. Was folgt, gilt für den
+Altbestand: **`kern/` liegt im Projekt.** „Neues Projekt“ kopiert `kern/` hinein, und
 `index.html` lädt `kern/…` statt `../kern/`. Nur so läuft der Doppelklick
 ohne Elternordner (Regel 2), und der Lizenzhinweis reist mit. Ist die
 Kopie älter als die Werkstatt, bietet diese „kern/ aktualisieren“ an — von

@@ -71,7 +71,8 @@ def vortraege_finden():
 
 
 def drucken(browser, name, ziel_dir):
-    quelle = os.path.join(WURZEL, name, "index.html")
+    import mit_kern
+    quelle = os.path.join(mit_kern.ordner_zum_oeffnen(os.path.join(WURZEL, name)), "index.html")
     ziel = os.path.abspath(os.path.join(ziel_dir, name + ".pdf"))
 
     # Umlaute und Leerzeichen im Pfad muessen in die Adresse hinein kodiert

@@ -52,14 +52,20 @@ _zug = threading.Lock()
 MIN_B, MIN_H = 720, 480
 
 
-def erlauben(an=True, pid=None):
+def erlauben(an=True, pid=None, prozess=None):
     """Die Werkstatt hat ihr Fenster selbst geoeffnet - nur dann. pid: der
     Edge-Prozess mit eigenem Profil; nur seine Fenster gelten (ein Fenster
     nur am Titel zu erkennen, traf auch einen normalen Browser, in dem
     jemand die Huelle geoeffnet hatte - sicherheits-pruefer, 0.6.9, M1)."""
-    global _erlaubt, _pid
+    global _erlaubt, _pid, _proc
     _erlaubt = bool(an) and AN
     _pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
+    # Das Popen-Objekt bleibt: solange sein Handle offen ist, vergibt Windows
+    # die PID nicht neu, und poll() sagt, ob Edge noch lebt (sicherheits-pruefer 0.12.0, N1)
+    _proc = prozess if _pid is not None else None
+
+
+_proc = None
 
 
 def _prozess(h):
@@ -156,10 +162,74 @@ def maximiert():
     return gefunden() and bool(_u.IsZoomed(_hwnd))
 
 
-def schliessen():
+def nach_vorn():
+    """Das Fenster nach vorn holen (ein Doppelklick auf eine .slidewright ging
+    an diese laufende Werkstatt). Die zweite Werkstatt hat vorher
+    AllowSetForegroundWindow gerufen - sonst blinkt nur die Taskleiste."""
     if not gefunden():
         return False
-    return bool(_u.PostMessageW(_hwnd, 0x0010, 0, 0))     # WM_CLOSE
+    if _u.IsIconic(_hwnd):
+        _u.ShowWindow(_hwnd, 9)                           # SW_RESTORE
+    return bool(_u.SetForegroundWindow(_hwnd))
+
+
+def vorn_erlauben():
+    """In der zweiten Werkstatt: jedem erlauben, sein Fenster nach vorn zu holen."""
+    if AN:
+        try:
+            _u.AllowSetForegroundWindow(-1)               # ASFW_ANY
+        except (AttributeError, OSError):
+            pass
+
+
+SCHLIESSEN_FRIST = 4.0      # s - danach wird der eigene Edge-Prozess beendet
+
+
+def _prozess_beenden(pid):
+    """Den eigenen Edge-Prozess beenden (eigenes Profil - nie den Browser des
+    Nutzers). Mit seinen Kindern; taskkill liegt fest unter System32."""
+    if not (AN and isinstance(pid, int) and pid > 0):
+        return False
+    taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+    try:
+        import subprocess
+        r = subprocess.run([taskkill, "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+        return r.returncode == 0
+    except (OSError, ValueError, Exception):   # noqa: BLE001 - dann eben nicht
+        return False
+
+
+def schliessen(frist=None):
+    """Das Fenster schliessen (Nutzer, 2. Dezember 2026: „das Schliessen geht
+    nicht immer, manchmal tut es nichts“). Gemessen: Hat die Seite eine
+    beforeunload-Abfrage, bleibt das Fenster nach WM_CLOSE offen und ein
+    Dialog erscheint - im zugeschnittenen Fenster leicht uebersehen. Und war
+    das Handle verloren, geschah gar nichts. Jetzt: WM_CLOSE an das Fenster
+    (oder, ohne Handle, an jedes Fenster des eigenen Edge-Prozesses); steht
+    es nach `frist` Sekunden noch, wird der eigene Edge-Prozess beendet. Die
+    Huelle fragt vorher selbst, ob Ungespeichertes verloren gehen darf."""
+    if not (_erlaubt and AN):
+        return False
+    frist = SCHLIESSEN_FRIST if frist is None else frist
+    ziele = [_hwnd] if gefunden() else eigene_fenster()
+    for h in ziele:
+        _u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE
+    pid = _pid
+    if not ziele and not pid:
+        return False
+
+    proc = _proc
+
+    def nachsehen():
+        time.sleep(frist)
+        # Nur ein Edge, das nachweislich noch laeuft - nie eine PID, die
+        # inzwischen einem anderen Prozess gehoeren koennte
+        lebt = proc is not None and proc.poll() is None and getattr(proc, "pid", None) == pid
+        offen = [h for h in ziele if _u.IsWindow(h) and _prozess(h) == pid] if ziele else [True]
+        if offen and lebt and _pid == pid:
+            _prozess_beenden(pid)
+    threading.Thread(target=nachsehen, daemon=True).start()
+    return True
 
 
 # Ein frisches Edge-Profil meldet sich auf einem Rechner mit Schul- oder
