@@ -158,6 +158,42 @@ def lizenzen(python_zip, raeder, programm=None):
     return "\n\n".join(teile)
 
 
+def _laden(url, ziel, pruefsumme):
+    """Laedt url nach ziel - und behaelt es nur, wenn die Pruefsumme stimmt."""
+    if os.path.isfile(ziel) and sha256(ziel) == pruefsumme:
+        return
+    if not url.startswith("https://"):
+        raise SystemExit("[zip] Nur https: %s" % url)
+    with urllib.request.urlopen(url, timeout=180) as a, open(ziel + ".teil", "wb") as f:
+        shutil.copyfileobj(a, f)
+    if sha256(ziel + ".teil") != pruefsumme:
+        os.remove(ziel + ".teil")
+        raise SystemExit("[zip] %s passt nicht zur Sperre - nichts gebaut." % os.path.basename(ziel))
+    os.replace(ziel + ".teil", ziel)
+
+
+def nach_sperre():
+    """Genau die Dateien der eingecheckten Sperre laden (fuer den Release-Bau in
+    CI): Python von python.org, jedes Wheel ueber die JSON-Schnittstelle von PyPI
+    beim Dateinamen. Jede Pruefsumme muss stimmen - keine neue Sperre."""
+    sperre = json.load(open(SPERRE, encoding="utf-8"))
+    os.makedirs(BAU, exist_ok=True)
+    py = sperre["python"]
+    melden("Python %s nach Sperre" % py["version"])
+    _laden(py["url"], os.path.join(BAU, py["datei"]), py["sha256"])
+    raeder = os.path.join(BAU, sperre["wheels_ordner"])
+    os.makedirs(raeder, exist_ok=True)
+    for w in sperre["wheels"]:
+        name, version = w["datei"].split("-")[:2]
+        with urllib.request.urlopen("https://pypi.org/pypi/%s/%s/json" % (name, version), timeout=60) as a:
+            info = json.load(a)
+        treffer = [u for u in info.get("urls", []) if u.get("filename") == w["datei"]]
+        if not treffer or treffer[0].get("digests", {}).get("sha256") != w["sha256"]:
+            raise SystemExit("[zip] %s gibt es auf PyPI nicht mit dieser Pruefsumme." % w["datei"])
+        _laden(treffer[0]["url"], os.path.join(raeder, w["datei"]), w["sha256"])
+    melden("%d Pakete nach Sperre geladen" % len(sperre["wheels"]))
+
+
 def bauen():
     if not os.path.isfile(SPERRE):
         raise SystemExit("[zip] Keine Sperre - einmal mit --holen laden.")
@@ -380,9 +416,13 @@ def main():
     a = argparse.ArgumentParser(description="Slidewright als portabler Ordner (Zip).")
     a.add_argument("--holen", action="store_true", help="Python und Pakete laden, Sperre schreiben")
     a.add_argument("--pruefen", action="store_true", help="nach dem Bau ausgepackt starten und fragen")
+    a.add_argument("--nach-sperre", action="store_true",
+                   help="genau die Dateien der Sperre laden (Pruefsummen), keine neue Sperre - fuer CI")
     args = a.parse_args()
     if args.holen:
         holen()
+    elif args.nach_sperre:
+        nach_sperre()
     ziel = bauen()
     if args.pruefen:
         fehler = pruefen(ziel)

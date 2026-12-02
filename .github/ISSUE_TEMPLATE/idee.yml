@@ -1,0 +1,21 @@
+name: Idee oder Wunsch
+description: Ein Bauteil, eine Funktion, eine Verbesserung.
+labels: [idee]
+body:
+  - type: textarea
+    id: wozu
+    attributes:
+      label: Wozu?
+      description: Was willst du erklären oder erreichen — und woran scheitert es heute?
+    validations:
+      required: true
+  - type: textarea
+    id: wie
+    attributes:
+      label: Wie könnte es aussehen?
+  - type: checkboxes
+    id: rahmen
+    attributes:
+      label: Rahmen
+      options:
+        - label: Ich habe CLAUDE.md überflogen (die harten Regeln, z. B. kein freies Positionieren, kein Dienst).

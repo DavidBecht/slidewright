@@ -1,0 +1,42 @@
+# Die Projektseite auf GitHub Pages: Startseite, Doku, Galerie der Bauteile
+# und ein Beispielvortrag - jeder als eine Datei exportiert (werkzeug/seite_bauen.py).
+name: Seite
+
+on:
+  push:
+    branches: [main]
+    paths: [seite/**, docs/**, galerie/**, vorlage/**, kern/**, CHANGELOG.md, werkstatt/ui/markdown.js,
+            host/lokal/einzeldatei.py, werkzeug/seite_bauen.py, .github/workflows/seite.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python werkzeug/seite_bauen.py -o _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  veroeffentlichen:
+    needs: bauen
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    steps:
+      - id: seite
+        uses: actions/deploy-pages@v4

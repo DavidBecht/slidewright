@@ -1,0 +1,45 @@
+# Alle Pruefungen auf Windows - dieselbe Reihe wie vor einem Release
+# (werkzeug/pruefen.py). Kein Modell, kein Netz ausser fuer die Pakete.
+name: Pruefen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4          # nur fuer js_pruefen.py (node --check)
+        with:
+          node-version: "22"
+      - name: Pakete
+        run: python -m pip install --disable-pip-version-check anthropic pypdf
+      - name: Alle Pruefungen
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python werkzeug/pruefen.py -j 3
+      - name: Ausgaben bei einem Fehler
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pruefausgaben
+          path: ${{ runner.temp }}/slidewright-pruefen/
+          if-no-files-found: ignore

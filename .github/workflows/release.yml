@@ -1,0 +1,72 @@
+# Ein Release: Tag v<VERSION> pushen. Gebaut wird das portable Zip genau aus
+# der eingecheckten Sperre (Pruefsummen), ausgepackt geprueft, und als
+# ENTWURF hochgeladen - samt SHA256SUMS.
+#
+# Signiert wird NICHT hier: Der private Schluessel liegt nur beim
+# Projektverantwortlichen, offline. Er laedt den Entwurf, prueft ihn, signiert
+# lokal (werkzeug/signieren.py), laedt die .sig hoch und veroeffentlicht.
+# Das Update in der Werkstatt nimmt nur ein Zip mit gueltiger Signatur.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Fassung muss zum Tag passen
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path host/lokal/werkstatt.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} passt nicht zu VERSION $v" }
+      - name: Python und Pakete nach Sperre
+        run: python werkzeug/zip_bauen.py --nach-sperre
+      - name: Ausgepackt pruefen
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python werkzeug/zip_bauen.py --pruefen
+      - name: Pruefsummen
+        shell: pwsh
+        run: |
+          Get-ChildItem dist/*.zip | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - name: Abschnitt aus dem CHANGELOG
+        shell: pwsh
+        run: |
+          $zeilen = Get-Content CHANGELOG.md -Encoding utf8
+          $an = $false; $text = @()
+          foreach ($z in $zeilen) {
+            if ($z -match '^## ') { if ($an) { break }; $an = $true; continue }
+            if ($an) { $text += $z }
+          }
+          $text -join "`n" | Out-File -Encoding utf8 notizen.md
+      - name: Entwurf anlegen
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "${{ github.ref_name }}" (Get-ChildItem dist/*.zip).FullName dist/SHA256SUMS.txt `
+            --draft --title "Slidewright ${{ github.ref_name }}" --notes-file notizen.md
+      - name: Ohne Tag - nur als Artefakt
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: slidewright-zip
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt

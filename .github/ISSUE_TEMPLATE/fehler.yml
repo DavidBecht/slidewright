@@ -1,0 +1,45 @@
+name: Fehler melden
+description: Etwas funktioniert nicht, wie es soll.
+labels: [fehler]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke! Bitte **keine** Schlüssel, Zugangsdaten oder Unterlagen anhängen, die nicht öffentlich sein dürfen.
+        Eine Sicherheitslücke bitte nicht hier, sondern wie in [SECURITY.md](../blob/main/SECURITY.md) beschrieben melden.
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Und was hättest du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. Projekt öffnen …
+        2. Auf … klicken
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Fassung
+      description: Steht im Menü und im Namen des Zips, z. B. 0.12.0
+    validations:
+      required: true
+  - type: dropdown
+    id: weg
+    attributes:
+      label: Weg zum Modell
+      options: [Anthropic-API, Claude Code (Abo), betrifft das Modell nicht]
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll (freiwillig)
+      description: |
+        `python werkzeug/protokoll_auswerten.py --tage 1` zeigt Fehler aus dem eigenen Protokoll.
+        Darin stehen nie Folientext, Prompts oder Pfade aus dem Projekt — trotzdem vorher ansehen.
+      render: text

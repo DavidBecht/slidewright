@@ -1,0 +1,8 @@
+# Nur die Actions der Workflows. Die Pakete im Zip stehen fest in
+# werkzeug/zip_bauen.sperre und werden bewusst von Hand erneuert (--holen).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
