@@ -2069,3 +2069,6 @@ body.praesentieren #buehne { margin-top: 0; }
 .oeffnenkarte h2 { margin-top: 0; }
 .oeffnenkarte .warnung { color: var(--tinte); border-left: 3px solid var(--warn); padding-left: 8px; font-size: 13px; }
 .oeffnenkarte .warnung[hidden] { display: none; }
+
+.aufgabenhinweis { display: inline-flex; align-items: center; gap: 6px; border-color: var(--primaer-rand); }
+.aufgabenhinweis[hidden] { display: none; }

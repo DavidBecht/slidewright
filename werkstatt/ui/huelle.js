@@ -45,11 +45,67 @@
   }
   leben();
   setInterval(leben, 20000);
+  setTimeout(function () { aufgabenHolen(); }, 0);
   window.addEventListener('pagehide', function () {
     try {
       navigator.sendBeacon('/api/tschuess?t=' + encodeURIComponent(token), new Blob([''], { type: 'text/plain' }));
     } catch (e) { /* dann endet er nach OHNE_ZEICHEN */ }
   });
+
+  /* Ein Doppelklick auf eine .slidewright, waehrend die Werkstatt laeuft
+     (2. Dezember 2026, Scheibe E): Die zweite Werkstatt gibt den Pfad an diese
+     weiter, der Dienst prueft ihn und legt eine Aufgabe ab - ein neuer
+     Reiter, eine Meldung, oder das Angebot, ins andere Projekt zu wechseln.
+     Nichts wechselt ungefragt. */
+  var aufgabeAb = 1e9;                 // beim ersten Mal: nur, was ab jetzt kommt
+  function aufgabenHolen() {
+    fetch('/api/aufgabe?t=' + encodeURIComponent(token) + '&ab=' + aufgabeAb).then(function (r) {
+      return r.json();
+    }).then(function (d) {
+      aufgabeAb = typeof d.ab === 'number' ? d.ab : aufgabeAb;
+      (d.aufgaben || []).forEach(aufgabeTun);
+      setTimeout(aufgabenHolen, 2000);
+    }).catch(function () { setTimeout(aufgabenHolen, 5000); });
+  }
+
+  function hinweisZeigen(text, knopf, tun) {
+    var h = E('aufgabenhinweis');
+    h.textContent = text;
+    if (knopf) {
+      var k = document.createElement('button');
+      k.className = 'klein';
+      k.textContent = knopf;
+      k.addEventListener('click', tun);
+      h.appendChild(k);
+    }
+    var weg = document.createElement('button');
+    weg.className = 'klein nur-symbol';
+    weg.textContent = '×';
+    weg.title = 'Schließen';
+    weg.addEventListener('click', function () { h.hidden = true; });
+    h.appendChild(weg);
+    h.hidden = false;
+  }
+
+  function aufgabeTun(a) {
+    if (!a || typeof a !== 'object') return;
+    if (a.art === 'reiter' && typeof a.kennung === 'string') {
+      laden(a.kennung).then(allenSagen);
+    } else if (a.art === 'meldung') {
+      hinweisZeigen(String(a.text || '').slice(0, 300));
+    } else if (a.art === 'wechsel') {
+      hinweisZeigen('„' + String(a.name || '').slice(0, 80) + '“ liegt in einem anderen Projekt.', 'Öffnen …', function () {
+        var offen = reiter.filter(function (r) { return r.zustand && (r.zustand.ungespeichert || r.zustand.arbeitet); });
+        if (offen.length) {
+          hinweisZeigen('Erst speichern bzw. die Anfrage abwarten in: ' +
+                        offen.map(function (r) { return r.name; }).join(', '));
+          return;
+        }
+        // Projekt schliessen: die Startseite fragt dann, welchem Ordner vertraut wird
+        api('projekt', { tun: 'schliessen' }).then(function () { location.reload(); });
+      });
+    }
+  }
 
   function api(pfad, daten) {
     var mehr = daten === undefined ? {} : {

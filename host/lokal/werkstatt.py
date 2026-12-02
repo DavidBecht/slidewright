@@ -21,6 +21,7 @@ Beenden: Fenster schliessen, dann Strg+C im Terminal.
 """
 
 import argparse
+import atexit
 import codecs
 import hashlib
 import http.server
@@ -36,6 +37,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 
 VERSION = "0.11.0"
@@ -1414,10 +1416,112 @@ def doppelklick_sicht():
         return None
     if "meldung" in OEFFNEN:
         return {"meldung": OEFFNEN["meldung"]}
+    angebote = OEFFNEN["angebote"]
     return {"name": os.path.basename(OEFFNEN["vortrag"]), "pfad": OEFFNEN["vortrag"],
             "internet": OEFFNEN["internet"],
             "angebote": [{"pfad": p, "name": os.path.basename(p) or p,
-                          "art": "vortrag" if i == 0 else "projekt"} for i, p in enumerate(OEFFNEN["angebote"])]}
+                          "art": "vertraut" if PJ.vertraut(p) else ("vortrag" if i == 0 else "projekt")}
+                         for i, p in enumerate(angebote)]}
+
+
+# Eine Werkstatt je Benutzer (Plan des architekt, Scheibe E): Das eigene
+# Edge-Profil gibt es einmal - eine zweite Werkstatt faende ihr Fenster nicht.
+# Die laufende legt instanz.json in den Benutzerordner (Port, ein eigenes
+# Geheimnis - nie der Token); ein Doppelklick gibt dorthin nur den Dateipfad
+# weiter (/api/weiter) und endet. Die laufende prueft wie beim Start.
+INSTANZ = {"weiter": None}
+AUFGABEN = []                         # fuer die Huelle: {art: reiter|wechsel|meldung, ...}
+AUFGABE_NEU = threading.Condition()
+
+
+def instanz_datei():
+    return os.path.join(S.ordner(), "instanz.json")
+
+
+def instanz_schreiben(port):
+    INSTANZ["weiter"] = secrets.token_urlsafe(32)
+    os.makedirs(S.ordner(), exist_ok=True)               # ablage: kein Projekt (Benutzerordner)
+    pfad = instanz_datei()
+    with open(pfad + ".neu", "w", encoding="utf-8") as f:  # ablage: kein Projekt (Benutzerordner)
+        json.dump({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "version": VERSION}, f)
+    os.replace(pfad + ".neu", pfad)                      # ablage: kein Projekt (Benutzerordner)
+
+
+def instanz_loeschen():
+    """Nur die eigene - eine neuere Werkstatt kann sie schon ersetzt haben."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            if json.load(f).get("pid") == os.getpid():
+                os.remove(instanz_datei())                   # ablage: kein Projekt (Benutzerordner)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def an_laufende_weitergeben(datei):
+    """Laeuft schon eine Werkstatt dieses Benutzers? Dann bekommt sie den Pfad
+    (oder nur „nach vorn“) - True heisst: diese hier endet. Eine verwaiste
+    instanz.json (Prozess tot, keine Antwort) wird weggeraeumt."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            d = json.load(f)
+        port, weiter = int(d["port"]), str(d["weiter"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    FE.vorn_erlauben()
+    roh = json.dumps({"datei": os.path.abspath(datei) if datei else None}).encode("utf-8")
+    for versuch in range(3):
+        try:
+            anfrage = urllib.request.Request("http://127.0.0.1:%d/api/weiter" % port, data=roh, method="POST",
+                                             headers={"X-Weiter": weiter, "Content-Type": "application/json"})
+            with urllib.request.urlopen(anfrage, timeout=5) as a:
+                return json.loads(a.read().decode("utf-8")).get("ok") is True
+        except (OSError, ValueError):
+            time.sleep(1.0 + versuch)
+    try:
+        os.remove(instanz_datei())                           # ablage: kein Projekt (Benutzerordner)
+    except OSError:
+        pass
+    return False
+
+
+def aufgabe(eintrag):
+    with AUFGABE_NEU:
+        AUFGABEN.append(eintrag)
+        del AUFGABEN[:-5]
+        AUFGABE_NEU.notify_all()
+
+
+def weiter_bedienen(datei):
+    """Was die laufende Werkstatt mit einem weitergegebenen Doppelklick tut."""
+    global OEFFNEN
+    if not datei:
+        FE.nach_vorn()
+        return
+    try:
+        vortrag = doppelklick_pruefen(datei)
+    except (PJ.ProjektFehler, OSError, ValueError) as e:
+        aufgabe({"art": "meldung", "text": str(e)})
+        FE.nach_vorn()
+        return
+    zu_neu = A.dokument_passt(vortrag, WURZEL)
+    if zu_neu:
+        aufgabe({"art": "meldung", "text": zu_neu})
+        FE.nach_vorn()
+        return
+    treffer = doppelklick_projekt(vortrag)
+    if treffer and PROJEKT and os.path.normcase(os.path.realpath(treffer[0])) == \
+            os.path.normcase(os.path.realpath(PROJEKT["ordner"])):
+        try:
+            v = reiter_auf(treffer[1])
+            aufgabe({"art": "reiter", "kennung": v["kennung"]})
+        except PJ.ProjektFehler as e:
+            aufgabe({"art": "meldung", "text": str(e)})
+    else:
+        # Ein anderes Projekt: nichts wechselt ungefragt - die Huelle bietet es an
+        OEFFNEN = {"vortrag": vortrag, "angebote": [treffer[0]] if treffer else doppelklick_angebote(vortrag),
+                   "internet": aus_dem_internet(datei)}
+        aufgabe({"art": "wechsel", "name": os.path.basename(vortrag)})
+    FE.nach_vorn()
 
 
 def projekt_wechseln(ordner, vortrag=None):
@@ -1969,6 +2073,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._verlauf_lesen()
             if pfad == "/api/baum":
                 return self._baum()
+            if pfad == "/api/aufgabe":
+                return self._aufgabe()
             if pfad == "/api/datei":
                 return self._datei()
             if pfad == "/api/quellen":
@@ -1984,6 +2090,38 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     # ------------------------------------------------------------ Zugang
+
+    def _weiter(self):
+        """Ein Doppelklick, den eine zweite Werkstatt weitergibt (Scheibe E).
+        Ohne Token, aber nur mit dem Geheimnis aus instanz.json, ohne Origin
+        (ein Browser schickt bei fremden Seiten einen) und nur ein Dateipfad -
+        geprueft wird wie beim Start, vertraut wird nie."""
+        weiter = INSTANZ.get("weiter")
+        if not weiter or self.headers.get("Origin") or \
+                not secrets.compare_digest(self.headers.get("X-Weiter") or "", weiter):
+            self.send_error(403, "Nein.")
+            return
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(laenge, 8000)).decode("utf-8") or "{}")
+            datei = d.get("datei") if isinstance(d, dict) else None
+        except ValueError:
+            datei = None
+        weiter_bedienen(datei if isinstance(datei, str) and len(datei) < 2000 else None)
+        return self._json({"ok": True})
+
+    def _aufgabe(self):
+        """Was die Huelle tun soll (ab=n). Kurzes Nachfragen, kein Warten: Eine
+        lange offene Anfrage belegte dauerhaft eine der sechs Verbindungen je
+        Herkunft, mit denen die Runden rechnen."""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            ab = max(0, int((frage.get("ab") or ["0"])[0]))
+        except ValueError:
+            ab = 0
+        with AUFGABE_NEU:
+            ab = min(ab, len(AUFGABEN))       # eine frische Huelle fragt mit einer grossen Zahl: nur Neues
+            return self._json({"aufgaben": AUFGABEN[ab:], "ab": len(AUFGABEN)})
 
     def _befugt(self):
         """Token und Herkunft pruefen. Meldet selbst, wenn es nicht passt.
@@ -3241,6 +3379,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if not pfad.startswith("/api/"):
             self.send_error(404)
             return
+        if pfad == "/api/weiter":
+            return self._weiter()
         if not self._befugt() or not self._projekt_passt(pfad):
             return
         if pfad == "/api/projekt":
@@ -3512,6 +3652,7 @@ def mit_fenster_enden():
                 grund = sollte_enden(time.time(), LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
                                      arbeit=LEBEN["arbeit"], arbeitet=arbeitet, **fristen)
             if grund:
+                instanz_loeschen()
                 ende_protokollieren(grund)
                 print("[werkstatt] beendet: %s." % grund, flush=True)
                 os._exit(0)
@@ -3559,6 +3700,7 @@ def main():
                         help="einen Vortrag ueber seine .slidewright oeffnen (Doppelklick) - "
                              "vertraut wird nie ueber die Datei")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--eine-instanz", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
@@ -3574,6 +3716,11 @@ def main():
     elif os.environ.get("SW_PRUEF_WAEHLER"):
         print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
               "nicht beachtet.")
+    eine = (not a.kein_fenster and not PRUEFMODUS) or a.eine_instanz
+    datei = a.oeffnen or (a.vortrag if a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG) else None)
+    if eine and (datei or not a.vortrag) and an_laufende_weitergeben(datei):
+        print("[werkstatt] An die laufende Werkstatt weitergegeben.", flush=True)
+        return
     # Eine .slidewright (Doppelklick, auch als einziges Argument: „Oeffnen mit“
     # gibt %1): vertraut wird nie ueber die Datei - siehe doppelklick()
     if a.oeffnen or (a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG)):
@@ -3603,6 +3750,9 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vorschau_starten()
     adresse = werkstatt_adresse()
+    if eine:
+        instanz_schreiben(PORT)
+        atexit.register(instanz_loeschen)
 
     print("[werkstatt] " + ("Projekt: " + PROJEKT["ordner"] if PROJEKT
                             else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))

@@ -156,6 +156,26 @@ def maximiert():
     return gefunden() and bool(_u.IsZoomed(_hwnd))
 
 
+def nach_vorn():
+    """Das Fenster nach vorn holen (ein Doppelklick auf eine .slidewright ging
+    an diese laufende Werkstatt). Die zweite Werkstatt hat vorher
+    AllowSetForegroundWindow gerufen - sonst blinkt nur die Taskleiste."""
+    if not gefunden():
+        return False
+    if _u.IsIconic(_hwnd):
+        _u.ShowWindow(_hwnd, 9)                           # SW_RESTORE
+    return bool(_u.SetForegroundWindow(_hwnd))
+
+
+def vorn_erlauben():
+    """In der zweiten Werkstatt: jedem erlauben, sein Fenster nach vorn zu holen."""
+    if AN:
+        try:
+            _u.AllowSetForegroundWindow(-1)               # ASFW_ANY
+        except (AttributeError, OSError):
+            pass
+
+
 SCHLIESSEN_FRIST = 4.0      # s - danach wird der eigene Edge-Prozess beendet
 
 

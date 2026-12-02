@@ -4356,8 +4356,9 @@
       'Slidewright und das Modell dürfen darin lesen, geschrieben wird nur in die Vorträge darin. Welchem?';
     E('oeffneninternet').hidden = !o.internet;
     o.angebote.forEach(function (a, i) {
-      var k = el('button', i === 0 ? 'speichern' : '', a.art === 'vortrag'
-        ? 'Nur diesem Vortrag vertrauen'
+      var k = el('button', i === 0 ? 'speichern' : '', a.art === 'vertraut'
+        ? 'Im Projekt „' + a.name + '“ öffnen'
+        : a.art === 'vortrag' ? 'Nur diesem Vortrag vertrauen'
         : 'Dem Ordner „' + a.name + '“ vertrauen (mit allem darin)');
       k.title = a.pfad;
       k.dataset.wahl = String(i);
