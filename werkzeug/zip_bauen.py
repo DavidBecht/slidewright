@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -321,9 +322,22 @@ def pruefen(zipdatei):
             antwort = json.loads(roh) if code == 200 else {}
             neu = os.path.join(arbeit, "Probe", "vortraege", "Erster")
             melden("Neuer Vortrag im Projekt: %s" % ("ok" if antwort.get("adresse") else antwort))
+            # Seit 0.12.0 ohne eigenes kern/, mit <Name>.slidewright - das kern/
+            # kommt aus dem Programm, ueber die Vorschau
             if "vortrag=" not in (antwort.get("adresse") or "") or \
-                    not os.path.isfile(os.path.join(neu, "kern", "vortrag.js")):
+                    os.path.exists(os.path.join(neu, "kern")) or \
+                    not os.path.isfile(os.path.join(neu, "Erster.slidewright")):
                 fehler.append("ein neuer Vortrag laesst sich nicht anlegen: %s" % antwort)
+            else:
+                v = urllib.parse.parse_qs(urllib.parse.urlparse(antwort["adresse"]).query).get("v", [""])[0]
+                try:
+                    with urllib.request.urlopen(v.replace("index.html", "kern/vortrag.js"), timeout=20) as a:
+                        kern_da = b"kern-fassung" in a.read()
+                except (OSError, ValueError):
+                    kern_da = False
+                melden("kern/ fuer den Vortrag aus dem Programm: %s" % ("ok" if kern_da else "fehlt"))
+                if not kern_da:
+                    fehler.append("die Vorschau liefert dem neuen Vortrag kein kern/ aus dem Programm")
             # Die Lesewerkzeuge (5b): startet der MCP-Server mit dem
             # gebuendelten Python, und antwortet er?
             mcp_projekt = neu
