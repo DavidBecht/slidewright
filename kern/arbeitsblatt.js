@@ -31,6 +31,15 @@ window.BLATT = (function () {
   var SOZIAL = { einzel: 'Einzelarbeit', partner: 'Partnerarbeit', gruppe: 'Gruppenarbeit' };
 
   var api = {};
+  // Die Felder von blatt.js (Fassung 2) - veroeffentlicht, nie umbenennen
+  var BLATT_FELDER = ['fassung', 'kopf', 'lernziele', 'kaesten', 'aufgaben', 'mitnehmen', 'selbst'];
+  var KOPF_FELDER = ['kicker', 'titel', 'untertitel'];
+  var KASTEN_FELDER = ['art', 'titel', 'text'];
+  var AUFGABE_FELDER = ['titel', 'sozialform', 'minuten', 'anleitung', 'quellen', 'neueSeite', 'teile'];
+  var TEIL_FELDER = { tabelle: ['kopf', 'zeilen'], reihenfolge: ['schritte', 'loesung'], luecken: ['text', 'woerter'],
+    auswahl: ['mehrere', 'optionen'], frage: ['text', 'zeilen', 'loesung'], code: ['sprache', 'text', 'woerter'],
+    zuordnen: ['links', 'rechts', 'loesung'], kasten: ['art', 'titel', 'text'],
+    abbildung: ['bauteil', 'optionen', 'zeigen', 'unter', 'loesung'] };
   var daten = null;
   var loesungZeigen = false;
 
@@ -279,11 +288,11 @@ window.BLATT = (function () {
     var nurFelder = function (o, felder, wo) {
       Object.keys(o).forEach(function (k) { if (felder.indexOf(k) < 0) f.push(wo + ': unbekanntes Feld „' + k + '“'); });
     };
-    nurFelder(b, ['fassung', 'kopf', 'lernziele', 'kaesten', 'aufgaben', 'mitnehmen', 'selbst'], 'Blatt');
+    nurFelder(b, BLATT_FELDER, 'Blatt');
     var k = b.kopf;
     if (!k || typeof k !== 'object' || Array.isArray(k) || !istText(k.titel) || !k.titel.trim()) f.push('kopf.titel fehlt');
     else {
-      nurFelder(k, ['kicker', 'titel', 'untertitel'], 'kopf');
+      nurFelder(k, KOPF_FELDER, 'kopf');
       ['kicker', 'titel', 'untertitel'].forEach(function (x) {
         if (k[x] !== undefined && !istText(k[x])) f.push('kopf.' + x + ' ist Text');
         ohneLuecke(k[x], 'kopf.' + x);
@@ -304,13 +313,13 @@ window.BLATT = (function () {
     };
     if (b.kaesten !== undefined) {
       if (!liste(b.kaesten)) f.push('kaesten: eine Liste');
-      else b.kaesten.forEach(function (x, i) { kasten(x, 'kaesten[' + i + ']'); if (x) nurFelder(x, ['art', 'titel', 'text'], 'kaesten[' + i + ']'); });
+      else b.kaesten.forEach(function (x, i) { kasten(x, 'kaesten[' + i + ']'); if (x) nurFelder(x, KASTEN_FELDER, 'kaesten[' + i + ']'); });
     }
     if (!liste(b.aufgaben, 1)) { f.push('aufgaben: mindestens eine'); return f; }
     b.aufgaben.forEach(function (a, i) {
       var wo = 'Aufgabe ' + (i + 1);
       if (!a || typeof a !== 'object' || Array.isArray(a)) { f.push(wo + ': kein Objekt'); return; }
-      nurFelder(a, ['titel', 'sozialform', 'minuten', 'anleitung', 'quellen', 'neueSeite', 'teile'], wo);
+      nurFelder(a, AUFGABE_FELDER, wo);
       if (!istText(a.titel) || !a.titel.trim()) f.push(wo + ': titel fehlt');
       ohneLuecke(a.titel, wo + '.titel');
       if (!Object.prototype.hasOwnProperty.call(SOZIAL, a.sozialform)) f.push(wo + ': sozialform muss einzel, partner oder gruppe sein');
@@ -326,10 +335,7 @@ window.BLATT = (function () {
         var w = wo + ', Teil ' + (j + 1);
         if (!t || typeof t !== 'object' || Array.isArray(t)) { f.push(w + ': kein Objekt'); return; }
         if (TEILE.indexOf(t.typ) < 0) { f.push(w + ': typ muss einer von ' + TEILE.join(', ') + ' sein'); return; }
-        var felder = { tabelle: ['kopf', 'zeilen'], reihenfolge: ['schritte', 'loesung'], luecken: ['text', 'woerter'],
-          auswahl: ['mehrere', 'optionen'], frage: ['text', 'zeilen', 'loesung'], code: ['sprache', 'text', 'woerter'],
-          zuordnen: ['links', 'rechts', 'loesung'], kasten: ['art', 'titel', 'text'],
-          abbildung: ['bauteil', 'optionen', 'zeigen', 'unter', 'loesung'] }[t.typ];
+        var felder = TEIL_FELDER[t.typ];
         nurFelder(t, ['typ'].concat(felder), w);
         var woerter = function () {
           if (t.woerter !== undefined && (!liste(t.woerter) || !t.woerter.every(istText))) f.push(w + ': woerter ist eine Liste von Wörtern');
@@ -780,6 +786,12 @@ window.BLATT = (function () {
   /* ------------------------------------------------- fuer die Werkstatt */
 
   api.fassung = 2;
+  /** Die oeffentliche Flaeche von blatt.js - fuer pruefe_kern_kompat.py. */
+  api.flaeche = function () {
+    return { blatt: BLATT_FELDER.slice(), kopf: KOPF_FELDER.slice(), kasten: KASTEN_FELDER.slice(),
+             aufgabe: AUFGABE_FELDER.slice(), teile: JSON.parse(JSON.stringify(TEIL_FELDER)),
+             typen: TEILE.slice(), papier: PAPIER.slice() };
+  };
   api.typen = TEILE.slice();
   api.papier = PAPIER.slice();
 
