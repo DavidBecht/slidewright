@@ -52,14 +52,20 @@ _zug = threading.Lock()
 MIN_B, MIN_H = 720, 480
 
 
-def erlauben(an=True, pid=None):
+def erlauben(an=True, pid=None, prozess=None):
     """Die Werkstatt hat ihr Fenster selbst geoeffnet - nur dann. pid: der
     Edge-Prozess mit eigenem Profil; nur seine Fenster gelten (ein Fenster
     nur am Titel zu erkennen, traf auch einen normalen Browser, in dem
     jemand die Huelle geoeffnet hatte - sicherheits-pruefer, 0.6.9, M1)."""
-    global _erlaubt, _pid
+    global _erlaubt, _pid, _proc
     _erlaubt = bool(an) and AN
     _pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
+    # Das Popen-Objekt bleibt: solange sein Handle offen ist, vergibt Windows
+    # die PID nicht neu, und poll() sagt, ob Edge noch lebt (sicherheits-pruefer 0.12.0, N1)
+    _proc = prozess if _pid is not None else None
+
+
+_proc = None
 
 
 def _prozess(h):
@@ -212,10 +218,15 @@ def schliessen(frist=None):
     if not ziele and not pid:
         return False
 
+    proc = _proc
+
     def nachsehen():
         time.sleep(frist)
-        offen = [h for h in ziele if _u.IsWindow(h)] if ziele else [True]
-        if offen and pid and (_pid == pid):
+        # Nur ein Edge, das nachweislich noch laeuft - nie eine PID, die
+        # inzwischen einem anderen Prozess gehoeren koennte
+        lebt = proc is not None and proc.poll() is None and getattr(proc, "pid", None) == pid
+        offen = [h for h in ziele if _u.IsWindow(h) and _prozess(h) == pid] if ziele else [True]
+        if offen and lebt and _pid == pid:
             _prozess_beenden(pid)
     threading.Thread(target=nachsehen, daemon=True).start()
     return True

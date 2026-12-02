@@ -4376,7 +4376,7 @@
         : 'Dem Ordner „' + a.name + '“ vertrauen (mit allem darin)');
       k.title = a.pfad;
       k.dataset.wahl = String(i);
-      k.addEventListener('click', function () { oeffnenWaehlen(i, false); });
+      k.addEventListener('click', function () { oeffnenWaehlen(i, false, a.pfad); });
       knoepfe.appendChild(k);
     });
     var nein = knoepfe.appendChild(el('button', '', 'Abbrechen'));
@@ -4385,8 +4385,8 @@
     });
   }
 
-  function oeffnenWaehlen(i, bestaetigt) {
-    HOST.projektTun({ tun: 'doppelklick', wahl: i, bestaetigt: bestaetigt }).then(function (r) {
+  function oeffnenWaehlen(i, bestaetigt, pfad) {
+    HOST.projektTun({ tun: 'doppelklick', wahl: i, pfad: pfad, bestaetigt: bestaetigt }).then(function (r) {
       if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
       if (r.rueckfrage) {
         E('oeffnenrueckfrage').textContent = r.rueckfrage;
@@ -4394,7 +4394,7 @@
         var k = E('oeffnenknoepfe').querySelector('[data-wahl="' + i + '"]');
         if (k) {
           k.textContent = 'Trotzdem vertrauen';
-          k.onclick = function (ev) { ev.stopImmediatePropagation(); oeffnenWaehlen(i, true); };
+          k.onclick = function (ev) { ev.stopImmediatePropagation(); oeffnenWaehlen(i, true, pfad); };
         }
         return;
       }

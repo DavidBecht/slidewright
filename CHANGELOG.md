@@ -1,5 +1,58 @@
 # Änderungen
 
+## 0.12.0 — 2. Dezember 2026
+
+### Die eigene Endung: `<Vortrag>.slidewright`
+
+Anlass: „Der kern ist ja in Slidewright. Warum muss der mitreisen? …
+neue Dateiendung?“ Weitergegeben wird ein Vortrag als eine `.html`
+(*Veröffentlichen*); der Arbeitsordner braucht sein eigenes `kern/` nicht.
+
+- **Neue Vorträge haben kein eigenes `kern/` mehr.** Die `index.html` lädt
+  weiter `kern/…`; fehlt der Ordner, liefert die Werkstatt ihr eigenes
+  `kern/` aus, und Export, Arbeitsblatt, `vorschau.py` und
+  `pdf_erzeugen.py` nehmen es ebenso. Ohne Slidewright geöffnet, zeigt die
+  `index.html` einen Hinweis, wie man den Vortrag ansieht und bearbeitet
+  (ausgeblendet von `kern/stil.css`). Ältere Vorträge mit eigenem `kern/`
+  laufen unverändert.
+- **Rückwärtskompatibel, geprüft.** `kern/vortrag.js` trägt eine
+  `kern-fassung` (jetzt 2). `pruefe_kern_kompat.py` vergleicht die
+  öffentliche Fläche — Helfer, Bauteile samt Optionen, Felder von Folie und
+  Arbeitsblatt, CSS-Klassen — mit `werkstatt/test/kompat/flaeche.json`:
+  Wegnehmen fällt durch, Hinzufügen verlangt eine höhere Fassung.
+- **`<Ordner>.slidewright`** neben der `index.html`: nur
+  `{"slidewright":"vortrag","format":1,"kern":N}` — kein Pfad, kein Titel.
+  Entsteht mit jedem neuen Vortrag und beim ersten Speichern eines älteren.
+  `kern` ist die Mindestfassung; ein Vortrag aus einem neueren Slidewright
+  wird nicht geöffnet, sondern mit Satz abgelehnt.
+- **Doppelklick öffnet Slidewright.** Liegt der Vortrag in einem
+  vertrauten Projekt, geht er dort als Reiter auf. Sonst fragt die
+  Startseite, welchem Ordner vertraut werden soll — dem Vortrag, seinem
+  Elternordner oder dem Projekt über `vortraege/` —, mit Warnung, wenn die
+  Datei aus dem Internet kommt. **Vertraut wird nie über die Datei.**
+- **Eine Werkstatt je Benutzer.** Läuft schon eine, geht der Doppelklick
+  an sie (`instanz.json` im Benutzerordner, eigenes Geheimnis, nie der
+  Token): im selben Projekt ein neuer Reiter, sonst ein Angebot oben in der
+  Leiste — nichts wechselt ungefragt.
+- **Anmelden in Windows nur mit Zustimmung:** Schalter in den
+  Einstellungen, nur für den eigenen Benutzer (HKCU), ohne Adminrechte, mit
+  eigenem Dokumentsymbol. Der Start schreibt einen veralteten Befehl neu
+  (Ordner verschoben, neues Zip), nimmt aber nie einer anderen vorhandenen
+  Slidewright-Kopie oder einem fremden Programm die Endung.
+  `werkstatt.py --endung-abmelden` nimmt sie wieder weg.
+- **Zurückgestellt:** ältere Vorträge auf „ohne eigenes `kern/`“
+  umstellen (löscht über den Schreibweg, braucht vorher eine eigene
+  Prüfung).
+
+### Schließen
+
+Anlass: „Das Schließen geht nicht immer. Manchmal tut es nichts.“
+Nachgestellt: Ein `beforeunload`-Dialog im Rahmen hielt das Fenster offen,
+und ein verlorener Fenstergriff tat nichts. Jetzt fragt die Hülle selbst
+(zweiter Klick, sichtbarer Hinweis), und bleibt das Fenster danach stehen,
+beendet der Dienst nach 4 s den eigenen Edge-Prozess. Geprüft mit echtem
+Edge in `pruefe_fenster.py`.
+
 ## 0.11.0 — 1. Dezember 2026
 
 ### Arbeitsblätter: schneller und besser, gemessen

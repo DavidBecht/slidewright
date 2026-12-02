@@ -41,7 +41,13 @@ def ordner_zum_oeffnen(ordner):
         return _KOPIEN[ordner]
     tmp = tempfile.mkdtemp(prefix="slidewright-mitkern-")
     ziel = os.path.join(tmp, os.path.basename(ordner))
-    shutil.copytree(ordner, ziel, ignore=shutil.ignore_patterns(".*", "*.pdf", "__pycache__"))
+    # Nur die Dateien eines Vortrags, nie Verweise - eine Wurzel-Ablage hat
+    # daneben Unterlagen, die nicht in %TEMP% gehoeren (sicherheits-pruefer 0.12.0, N8)
+    os.makedirs(ziel)
+    for name in ("index.html", "folien.js", "bilder.js", "eigen.css", "blatt.js", "blatt.html"):
+        quelle = os.path.join(ordner, name)
+        if os.path.isfile(quelle) and not os.path.islink(quelle):
+            shutil.copyfile(quelle, os.path.join(ziel, name))
     shutil.copytree(KERN, os.path.join(ziel, "kern"), ignore=shutil.ignore_patterns(".*", "__pycache__"))
     _KOPIEN[ordner] = ziel
     atexit.register(shutil.rmtree, tmp, True)

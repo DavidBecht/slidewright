@@ -276,8 +276,11 @@ def schreiben(ablage, rel, text):
         # Mindestfassung angehoben - nie beim blossen Oeffnen
         try:
             dokument_schreiben(ablage)
-        except AblageFehler:
-            pass                      # eine eigene Datei gleichen Namens bleibt
+        except (AblageFehler, OSError):
+            # Eine eigene Datei gleichen Namens bleibt; und ist sie gesperrt
+            # (Virenscanner, OneDrive), ist folien.js trotzdem geschrieben -
+            # die Antwort darf dann nicht „gescheitert“ sagen (N7)
+            pass
     return ziel
 
 

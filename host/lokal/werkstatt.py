@@ -27,6 +27,7 @@ import hashlib
 import http.server
 import difflib
 import html
+import io
 import json
 import os
 import re
@@ -40,7 +41,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -1359,6 +1360,17 @@ def aus_dem_internet(datei):
         return False
 
 
+def netzlaufwerk(pfad):
+    """Ein verbundenes Netzlaufwerk (Z:\\…) - vor jedem Plattenzugriff gefragt."""
+    if os.name != "nt" or len(pfad) < 2 or pfad[1] != ":":
+        return False
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetDriveTypeW(pfad[:2] + "\\") == 4      # DRIVE_REMOTE
+    except (AttributeError, OSError):
+        return False
+
+
 def doppelklick_pruefen(datei):
     """Der Vortragsordner zu einer .slidewright - oder ProjektFehler mit Satz."""
     if not isinstance(datei, str) or not datei.lower().endswith(A.DOKUMENT_ENDUNG):
@@ -1367,6 +1379,9 @@ def doppelklick_pruefen(datei):
         raise PJ.ProjektFehler("Ein Vortrag auf einem Netzlaufwerk wird nicht per Doppelklick geoeffnet - "
                                "erst auf diesen Rechner kopieren.")
     datei = os.path.abspath(datei)
+    if netzlaufwerk(datei):
+        raise PJ.ProjektFehler("Ein Vortrag auf einem Netzlaufwerk wird nicht per Doppelklick geoeffnet - "
+                               "erst auf diesen Rechner kopieren.")
     if not os.path.isfile(datei) or os.path.islink(datei) or A.ist_verweis(datei):
         raise PJ.ProjektFehler("Diese .slidewright-Datei gibt es nicht (oder sie ist ein Verweis).")
     with open(datei, "rb") as f:
@@ -1376,6 +1391,11 @@ def doppelklick_pruefen(datei):
     except A.AblageFehler as e:
         raise PJ.ProjektFehler(str(e))
     vortrag = os.path.dirname(os.path.realpath(datei))
+    if PJ.netzpfad(vortrag):
+        raise PJ.ProjektFehler("Dieser Vortrag liegt hinter einem Verweis auf ein Netzlaufwerk.")
+    if os.path.normcase(vortrag) != os.path.normcase(os.path.dirname(datei)):
+        raise PJ.ProjektFehler("Der Weg zu diesem Vortrag fuehrt ueber einen Verweis (Junction, Symlink) - "
+                               "oeffne ihn dort, wo er wirklich liegt: " + vortrag)
     if not A.ist_vortrag(vortrag):
         raise PJ.ProjektFehler("Neben dieser .slidewright liegt kein Vortrag (index.html und folien.js).")
     nicht_im_programm(vortrag)
@@ -1465,12 +1485,58 @@ def instanz_datei():
 
 
 def instanz_schreiben(port):
+    """Exklusiv angelegt, nur fuer diesen Benutzer lesbar (0600 ausserhalb von
+    Windows; dort schuetzt die ACL von %APPDATA%) - sicherheits-pruefer 0.12.0, N5."""
+    import tempfile
     INSTANZ["weiter"] = secrets.token_urlsafe(32)
     os.makedirs(S.ordner(), exist_ok=True)               # ablage: kein Projekt (Benutzerordner)
     pfad = instanz_datei()
-    with open(pfad + ".neu", "w", encoding="utf-8") as f:  # ablage: kein Projekt (Benutzerordner)
-        json.dump({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "version": VERSION}, f)
-    os.replace(pfad + ".neu", pfad)                      # ablage: kein Projekt (Benutzerordner)
+    roh = json.dumps({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "version": VERSION})
+    fd, neu = tempfile.mkstemp(dir=S.ordner(), prefix="instanz.", suffix=".neu")   # ablage: kein Projekt (Benutzerordner)
+    with io.open(fd, "w", encoding="utf-8") as f:   # ablage: kein Projekt (Benutzerordner)
+        f.write(roh)
+    os.replace(neu, pfad)                                # ablage: kein Projekt (Benutzerordner)
+
+
+def prozess_lebt(pid):
+    """Laeuft der Prozess noch? Ohne fremde Bibliothek."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return False                                     # gehoert einem anderen Benutzer
+    except OSError:
+        return False
+
+
+def beweis(weiter, zufall):
+    import hmac
+    return hmac.new(weiter.encode("utf-8"), zufall.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def instanz_wegraeumen(weiter):
+    """Nur, wenn noch dieselbe verwaiste Datei da liegt - eine zweite Werkstatt
+    kann sie inzwischen ersetzt haben (sicherheits-pruefer 0.12.0, N4)."""
+    try:
+        with open(instanz_datei(), encoding="utf-8") as f:
+            if json.load(f).get("weiter") != weiter:
+                return
+        os.remove(instanz_datei())                       # ablage: kein Projekt (Benutzerordner)
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 def instanz_loeschen():
@@ -1485,28 +1551,41 @@ def instanz_loeschen():
 
 def an_laufende_weitergeben(datei):
     """Laeuft schon eine Werkstatt dieses Benutzers? Dann bekommt sie den Pfad
-    (oder nur „nach vorn“) - True heisst: diese hier endet. Eine verwaiste
-    instanz.json (Prozess tot, keine Antwort) wird weggeraeumt."""
+    (oder nur „nach vorn“) - True heisst: diese hier endet.
+
+    Wer auf dem Port antwortet, muss es sein (sicherheits-pruefer 0.12.0, M1):
+    Der Prozess aus instanz.json lebt, und der Dienst beweist das Geheimnis
+    (HMAC ueber eine Zufallszahl) - erst dann geht der Pfad hinaus. Sonst ist
+    die Datei verwaist: weg damit, und diese Werkstatt startet selbst."""
     try:
         with open(instanz_datei(), encoding="utf-8") as f:
             d = json.load(f)
-        port, weiter = int(d["port"]), str(d["weiter"])
-    except (OSError, ValueError, KeyError, TypeError):
+        port, weiter, pid = int(d["port"]), str(d["weiter"]), d.get("pid")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if not prozess_lebt(pid) or not 0 < port < 65536:
+        instanz_wegraeumen(weiter)
         return False
     FE.vorn_erlauben()
-    roh = json.dumps({"datei": os.path.abspath(datei) if datei else None}).encode("utf-8")
+
+    def senden(daten):
+        anfrage = urllib.request.Request("http://127.0.0.1:%d/api/weiter" % port, method="POST",
+                                         data=json.dumps(daten).encode("utf-8"),
+                                         headers={"X-Weiter": weiter, "Content-Type": "application/json"})
+        with urllib.request.urlopen(anfrage, timeout=5) as a:
+            return json.loads(a.read().decode("utf-8"))
     for versuch in range(3):
         try:
-            anfrage = urllib.request.Request("http://127.0.0.1:%d/api/weiter" % port, data=roh, method="POST",
-                                             headers={"X-Weiter": weiter, "Content-Type": "application/json"})
-            with urllib.request.urlopen(anfrage, timeout=5) as a:
-                return json.loads(a.read().decode("utf-8")).get("ok") is True
+            zufall = secrets.token_hex(16)
+            antwort = senden({"zufall": zufall})
+            if not isinstance(antwort, dict) or not secrets.compare_digest(
+                    str(antwort.get("beweis") or ""), beweis(weiter, zufall)):
+                break                                    # antwortet, ist es aber nicht
+            antwort = senden({"datei": os.path.abspath(datei) if datei else None})
+            return isinstance(antwort, dict) and antwort.get("ok") is True
         except (OSError, ValueError):
             time.sleep(1.0 + versuch)
-    try:
-        os.remove(instanz_datei())                           # ablage: kein Projekt (Benutzerordner)
-    except OSError:
-        pass
+    instanz_wegraeumen(weiter)
     return False
 
 
@@ -2130,9 +2209,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(min(laenge, 8000)).decode("utf-8") or "{}")
-            datei = d.get("datei") if isinstance(d, dict) else None
         except ValueError:
-            datei = None
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        zufall = d.get("zufall")
+        if isinstance(zufall, str) and 16 <= len(zufall) <= 128:
+            # Nur der Beweis, dass hier wirklich die Werkstatt antwortet (M1)
+            return self._json({"beweis": beweis(weiter, zufall)})
+        datei = d.get("datei")
         weiter_bedienen(datei if isinstance(datei, str) and len(datei) < 2000 else None)
         return self._json({"ok": True})
 
@@ -2324,6 +2408,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 if not isinstance(wahl, int) or isinstance(wahl, bool) or not 0 <= wahl < len(OEFFNEN["angebote"]):
                     return self._json({"fehler": "Diese Wahl gibt es nicht."})
                 pfad = OEFFNEN["angebote"][wahl]
+                # Genau der Ordner, den der Knopf nannte - die Liste kann sich
+                # inzwischen geaendert haben (sicherheits-pruefer 0.12.0, N2)
+                if daten.get("pfad") != pfad:
+                    return self._json({"fehler": "Die Auswahl hat sich geändert - bitte noch einmal wählen."})
                 frage = PJ.pruefen(pfad)
                 if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
                     return self._json({"rueckfrage": frage, "pfad": pfad})
@@ -3712,7 +3800,7 @@ def fenster_oeffnen(adresse):
             # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
             pid = getattr(prozess, "pid", None)
             if profil and isinstance(pid, int):
-                FE.erlauben(True, pid)
+                FE.erlauben(True, pid, prozess=prozess)
             return os.path.basename(p)
     webbrowser.open(adresse)
     return "Standardbrowser"

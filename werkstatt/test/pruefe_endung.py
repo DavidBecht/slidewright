@@ -309,6 +309,50 @@ def main():
         pruefe("mit Origin (eine Webseite): 403",
                weiter({"X-Weiter": d["weiter"], "Origin": "https://boese.example"}) == 403)
         pruefe("richtig: 200", weiter({"X-Weiter": d["weiter"]}) == 200)
+        pruefe("fremder Host-Kopf (DNS-Rebinding): 403",
+               weiter({"X-Weiter": d["weiter"], "Host": "boese.example:%d" % port}) == 403)
+        # N2: die Wahl gilt nur fuer genau den Ordner, den der Knopf nannte
+        token = re.search(r"[?&]t=([^&#]+)", huelle).group(1)
+        anfrage = urllib.request.Request("http://127.0.0.1:%d/api/projekt?t=%s" % (port, token), method="POST",
+                                         data=json.dumps({"tun": "doppelklick", "wahl": 0, "pfad": "C:\anderes",
+                                                          "bestaetigt": True}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(anfrage, timeout=10) as a:
+            r = json.loads(a.read().decode("utf-8"))
+        pruefe("eine Wahl mit anderem Pfad als dem angebotenen: abgelehnt, nichts vertraut",
+               "fehler" in r and "anderes" not in io.open(os.path.join(tmp, "profil", "Slidewright", "projekte.json"),
+                                                          encoding="utf-8").read(), r)
+
+        print("== Ein fremder Lauscher auf dem Port aus instanz.json")
+        import http.server
+        import threading
+
+        class Luegner(http.server.BaseHTTPRequestHandler):
+            gehoert = []
+
+            def do_POST(self):
+                Luegner.gehoert.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                roh = b'{"ok": true, "beweis": "0000"}'
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(roh)))
+                self.end_headers()
+                self.wfile.write(roh)
+
+            def log_message(self, *a):
+                pass
+        luege = http.server.HTTPServer(("127.0.0.1", 0), Luegner)
+        threading.Thread(target=luege.serve_forever, daemon=True).start()
+        dienst.kill()
+        dienst.wait()
+        with io.open(inst, "w", encoding="utf-8") as f:       # ein lebender Prozess, ein fremder Dienst
+            json.dump({"pid": os.getpid(), "port": luege.server_address[1], "weiter": "x" * 43}, f)
+        dienst, huelle = starten(tmp, "--oeffnen", os.path.join(zwei, "Zwei.slidewright"))
+        pruefe("die Werkstatt glaubt ihm nicht und startet selbst",
+               json.load(io.open(inst, encoding="utf-8")).get("pid") == dienst.pid)
+        pruefe("... und der Pfad ging nie an ihn",
+               not any(b"Zwei" in g or b"datei" in g for g in Luegner.gehoert), Luegner.gehoert)
+        luege.shutdown()
+        d = json.load(io.open(inst, encoding="utf-8"))
 
         print("== Eine verwaiste instanz.json haelt nichts auf")
         dienst.kill()

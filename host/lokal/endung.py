@@ -80,6 +80,18 @@ def stand(wurzel, pruefmodus=False):
     b = _basis(pruefmodus)
     progid = _lesen(b + "\\" + ENDUNG)
     if progid is None:
+        # Auch maschinenweit (HKLM, zusammengefuehrt in HKCR) - eine Anmeldung
+        # fuer diesen Benutzer wuerde sie ueberdecken (sicherheits-pruefer 0.12.0, N6)
+        if not pruefmodus:
+            try:
+                with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, ENDUNG) as k:
+                    fremd = winreg.QueryValueEx(k, "")[0]
+                if fremd and fremd != PROGID:
+                    return {"stand": "fremd", "moeglich": True}
+            except OSError:
+                pass
+        if _lesen(b + "\\" + PROGID) is not None and not isinstance(_lesen(b + "\\" + PROGID, MERKMAL), str):
+            return {"stand": "fremd", "moeglich": True}
         return {"stand": "aus", "moeglich": True}
     if progid != PROGID:
         return {"stand": "fremd", "moeglich": True}
@@ -264,9 +276,11 @@ def symbol_ablegen(ordner):
                 return ziel
     except OSError:
         pass
-    with open(ziel + ".neu", "wb") as f:                        # ablage: kein Projekt (Benutzerordner)
+    import tempfile
+    fd, neu = tempfile.mkstemp(dir=ordner, prefix="vortrag.", suffix=".neu")   # ablage: kein Projekt (Benutzerordner), exklusiv (N5)
+    with os.fdopen(fd, "wb") as f:    # ablage: kein Projekt (Benutzerordner)
         f.write(daten)
-    os.replace(ziel + ".neu", ziel)                             # ablage: kein Projekt (Benutzerordner)
+    os.replace(neu, ziel)                                       # ablage: kein Projekt (Benutzerordner)
     return ziel
 
 
