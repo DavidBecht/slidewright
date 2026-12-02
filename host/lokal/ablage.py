@@ -271,7 +271,120 @@ def schreiben(ablage, rel, text):
         os.makedirs(ordner, exist_ok=True)
         _kein_verweis_bis(ablage, ziel)
     _ersetzen(ziel, text.encode("utf-8"))
+    if rel in ("folien.js", "blatt.js", "README.md"):
+        # Beim Speichern bekommt der Vortrag seine .slidewright bzw. deren
+        # Mindestfassung angehoben - nie beim blossen Oeffnen
+        try:
+            dokument_schreiben(ablage)
+        except AblageFehler:
+            pass                      # eine eigene Datei gleichen Namens bleibt
     return ziel
+
+
+# ------------------------------------------------------- Die eigene Endung
+
+# Ein Vortrag als Dokument von Slidewright (Nutzer, 2. Dezember 2026; Plan
+# des architekt): <Ordner>.slidewright neben der index.html. Doppelklick
+# oeffnet Slidewright mit diesem Vortrag. Darin nur Zahlen - kein Pfad, kein
+# Projekt, kein Titel: Die Datei kann auf nichts ausserhalb ihres Ordners
+# zeigen und sich nichts zusprechen (auch kein Vertrauen, Regel 6).
+DOKUMENT_ENDUNG = ".slidewright"
+DOKUMENT_FORMAT = 1
+DOKUMENT_MAX = 4096
+_PROGRAMM = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_FASSUNG = re.compile(r"kern-fassung:\s*(\d+)")
+
+
+def kern_fassung(ressourcen=None):
+    """Die kern-fassung der Werkstatt (Kopf von kern/vortrag.js), 0 wenn unbekannt."""
+    try:
+        with open(os.path.join(ressourcen or _PROGRAMM, "kern", "vortrag.js"), encoding="utf-8") as f:
+            m = _FASSUNG.search(f.read(4000))
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
+def dokument_name(ablage):
+    """<Ordnername>.slidewright - oder AblageFehler, wenn der Name nicht taugt."""
+    name = os.path.basename(os.path.abspath(ablage)) + DOKUMENT_ENDUNG
+    if not name_taugt(name):
+        raise AblageFehler("Der Ordnername taugt nicht als Dateiname.")
+    return name
+
+
+def _dokument_paare(paare):
+    if any(k == "__proto__" for k, _ in paare):
+        raise AblageFehler("Feld __proto__")
+    return dict(paare)
+
+
+def dokument_inhalt(roh):
+    """Das geprufte Objekt einer .slidewright - oder AblageFehler mit Satz."""
+    if not isinstance(roh, bytes) or len(roh) > DOKUMENT_MAX:
+        raise AblageFehler("Die .slidewright-Datei ist zu gross.")
+    try:
+        d = json.loads(roh.decode("utf-8"), object_pairs_hook=_dokument_paare)
+    except (ValueError, UnicodeDecodeError, AblageFehler):
+        raise AblageFehler("Die .slidewright-Datei ist kein Slidewright-Dokument.")
+    if not isinstance(d, dict) or d.get("slidewright") != "vortrag":
+        raise AblageFehler("Die .slidewright-Datei ist kein Slidewright-Dokument.")
+    for feld in ("format", "kern"):
+        if not isinstance(d.get(feld), int) or isinstance(d.get(feld), bool) or not 0 <= d[feld] <= 100000:
+            raise AblageFehler("Die .slidewright-Datei nennt kein gueltiges „%s“." % feld)
+    return d
+
+
+def dokument_lesen(ablage):
+    """Das Objekt der .slidewright des Vortrags, None ohne. AblageFehler, wenn
+    sie da, aber kein Slidewright-Dokument ist."""
+    roh = _roh_lesen(ablage, dokument_name(ablage), DOKUMENT_MAX)
+    return None if roh is None else dokument_inhalt(roh)
+
+
+def dokument_passt(ablage, ressourcen=None):
+    """None, wenn diese Werkstatt den Vortrag oeffnen darf - sonst ein Satz.
+    Ein neuerer Vortrag (hoehere kern-fassung oder unbekanntes Format) wird
+    nicht geoeffnet: Er saehe hier kaputt aus."""
+    try:
+        d = dokument_lesen(ablage)
+    except AblageFehler:
+        return None                   # eine fremde Datei gleichen Namens: nicht unsere Sache
+    if d is None:
+        return None
+    if d["format"] > DOKUMENT_FORMAT:
+        return "Dieser Vortrag stammt aus einem neueren Slidewright (Format %d) - bitte aktualisieren." % d["format"]
+    eigene = kern_fassung(ressourcen)
+    if d["kern"] > eigene:
+        return ("Dieser Vortrag braucht ein neueres Slidewright (kern-Fassung %d, dieses hat %d) - "
+                "bitte aktualisieren." % (d["kern"], eigene))
+    return None
+
+
+def dokument_schreiben(ablage, ressourcen=None):
+    """Schreibt <Ordner>.slidewright: Format und Mindestfassung (die eigene
+    kern-fassung, nie abwaerts). Ueberschrieben wird nur eine Datei, die
+    selbst ein Slidewright-Dokument ist. Liefert den Namen."""
+    ablage = _ablage_pruefen(ablage)
+    name = dokument_name(ablage)
+    try:
+        alt = _roh_lesen(ablage, name, DOKUMENT_MAX)
+    except AblageFehler:
+        raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt." % name)
+    kern = kern_fassung(ressourcen)
+    if alt is not None:
+        try:
+            d = dokument_inhalt(alt)
+        except AblageFehler:
+            raise AblageFehler("Neben der index.html liegt schon eine eigene %s - die bleibt." % name)
+        kern = max(kern, d["kern"])
+        if d["format"] == DOKUMENT_FORMAT and d["kern"] == kern:
+            return name                    # schon so
+    text = json.dumps({"slidewright": "vortrag", "format": DOKUMENT_FORMAT, "kern": kern}) + "\n"
+    ziel = os.path.join(ablage, name)
+    _kein_verweis_bis(ablage, ziel)
+    _ersetzen(ziel, text.encode("utf-8"))
+    return name
 
 
 def _ersetzen(ziel, roh):
@@ -1036,6 +1149,7 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
         if titel is not None:
             with open(os.path.join(ziel, "folien.js"), "w", encoding="utf-8", newline="") as f:
                 f.write(leere_folien(titel))
+        dokument_schreiben(ziel, ressourcen)
     except BaseException:
         _wegraeumen(neu_angelegt[0] if neu_angelegt else ziel)
         raise

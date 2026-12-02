@@ -603,6 +603,43 @@ def main():
         pruefe("ein Grund „kern“ macht keinen Stand von kern/ vor",
                not (V.schnappschuss(o, "kern") or "").endswith("-kern"))
 
+        print("== Die eigene Endung: <Ordner>.slidewright (2. Dezember 2026)")
+        import json as _j
+        dv = A.neuer_vortrag("vortraege/Endung", WURZEL, titel="E")
+        dpf = os.path.join(dv, "Endung.slidewright")
+        d0 = _j.loads(io.open(dpf, encoding="utf-8").read())
+        pruefe("ein neuer Vortrag hat Endung.slidewright: Format 1, kern-fassung der Werkstatt, sonst nichts",
+               d0 == {"slidewright": "vortrag", "format": 1, "kern": A.kern_fassung()} and A.kern_fassung() >= 2, d0)
+        pruefe("... er passt zu dieser Werkstatt", A.dokument_passt(dv) is None)
+        for name, inhalt in (("hoehere kern-fassung", {"slidewright": "vortrag", "format": 1, "kern": 999}),
+                             ("hoeheres Format", {"slidewright": "vortrag", "format": 2, "kern": 1})):
+            schreiben(dpf, _j.dumps(inhalt))
+            pruefe("aus einem neueren Slidewright (%s): wird nicht geoeffnet, mit Satz" % name,
+                   "neueres Slidewright" in (A.dokument_passt(dv) or "") or
+                   "neueren Slidewright" in (A.dokument_passt(dv) or ""), A.dokument_passt(dv))
+        A.schreiben(dv, "folien.js", "folien.push({ titel: 'x' });\n")
+        pruefe("Speichern senkt die Mindestfassung nie", _j.loads(io.open(dpf, encoding="utf-8").read())["kern"] == 1
+               or _j.loads(io.open(dpf, encoding="utf-8").read())["kern"] >= A.kern_fassung())
+        schreiben(dpf, _j.dumps({"slidewright": "vortrag", "format": 1, "kern": 1}))
+        A.schreiben(dv, "folien.js", "folien.push({ titel: 'y' });\n")
+        pruefe("Speichern hebt eine niedrigere auf die eigene an",
+               _j.loads(io.open(dpf, encoding="utf-8").read())["kern"] == A.kern_fassung())
+        for name, roh in (("kein JSON", "hallo"), ("fremdes JSON", '{"a": 1}'), ("__proto__", '{"slidewright": "vortrag", '
+                          '"format": 1, "kern": 1, "__proto__": {}}'), ("zu gross", '{"slidewright": "vortrag", "x": "'
+                          + "a" * 5000 + '", "format": 1, "kern": 1}'), ("kern als Text", '{"slidewright": "vortrag", '
+                          '"format": 1, "kern": "2"}')):
+            schreiben(dpf, roh)
+            abgelehnt("eine fremde .slidewright (%s) bleibt" % name, lambda: A.dokument_schreiben(dv), "eigene")
+            pruefe("... unveraendert, und Speichern laeuft trotzdem (%s)" % name,
+                   (A.schreiben(dv, "folien.js", "x") and io.open(dpf, encoding="utf-8").read() == roh))
+            pruefe("... eine fremde Datei sperrt das Oeffnen nicht (%s)" % name, A.dokument_passt(dv) is None)
+        os.remove(dpf)
+        A.schreiben(dv, "chat.json" if False else ".slidewright/chat.json", "{}")
+        pruefe("blosses Speichern des Chats legt keine .slidewright an (nur folien.js, blatt.js, README.md)",
+               not os.path.exists(dpf))
+        A.schreiben(dv, "README.md", "# x\n")
+        pruefe("... das README schon", os.path.isfile(dpf))
+
         print("== Neuer Vortrag mit Titelfolie (27. November 2026)")
         o = A.neuer_vortrag("vortraege/leer", WURZEL, titel="Pipe <b>lining</b> \"3A\" ' \\ ‮</script>")
         t = io.open(os.path.join(o, "folien.js"), encoding="utf-8").read()

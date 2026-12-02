@@ -344,6 +344,10 @@ def reiter_auf(rel):
             raise PJ.ProjektFehler("Höchstens %d Vorträge zugleich offen - erst einen Reiter schließen."
                                    % REITER_MAX)
         v = _eintrag(rel, namen[rel])
+        # Ein Vortrag aus einem neueren Slidewright saehe hier kaputt aus
+        zu_neu = A.dokument_passt(v["ablage"], WURZEL)
+        if zu_neu:
+            raise PJ.ProjektFehler(zu_neu)
         OFFEN[v["kennung"]] = v
         vorschau_starten()
         reiter_merken()
@@ -428,6 +432,8 @@ def projekt_setzen(ordner, vortrag=None):
                      "name": namen[rel], "port": None, "server": None}
             else:
                 v = _eintrag(r, namen[r])
+                if A.dokument_passt(v["ablage"], WURZEL):
+                    continue                 # aus einem neueren Slidewright: nicht als Reiter
             OFFEN[v["kennung"]] = v
     A.projekt_setzen(ordner)                 # geschrieben wird nur darin, nur ueber ablage.py
     PROBEN.clear()
