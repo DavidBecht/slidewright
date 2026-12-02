@@ -44,14 +44,14 @@ def pruefe(name, bedingung, zusatz=""):
         print("FEHL %s  -> %s" % (name, str(zusatz)[:300]))
 
 
-def starten(tmp, waehler):
+def starten(tmp, waehler, extra=()):
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8",
                     APPDATA=os.path.join(tmp, "profil"), XDG_CONFIG_HOME=os.path.join(tmp, "profil"),
                     USERPROFILE=os.path.join(tmp, "heim"), SW_PRUEF_WAEHLER=waehler)
     for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer"):
         umgebung.pop(n, None)
     p = subprocess.Popen([sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-                          "--kein-fenster", "--pruefmodus"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          "--kein-fenster", "--pruefmodus"] + list(extra), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, encoding="utf-8", errors="replace", env=umgebung)
     for _ in range(40):
         m = re.search(r"(http://127\.0\.0\.1:\d+/werkstatt/ui/index\.html\S*)", p.stdout.readline() or "")
@@ -67,6 +67,78 @@ def code(url):
             return a.status
     except urllib.error.HTTPError as e:
         return e.code
+
+
+def doppelklick():
+    """Doppelklick auf eine .slidewright (2. Dezember 2026, Scheibe D): Ein
+    Ordner, dem noch nicht vertraut wird, fragt auf der Startseite - der Klick
+    ist die Zustimmung; ein vertrautes Projekt oeffnet den Vortrag sofort."""
+    import json as _j
+    sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+    import ablage as A
+    print("== Doppelklick auf eine .slidewright")
+    tmp = tempfile.mkdtemp(prefix="slidewright-dk-")
+    try:
+        os.makedirs(os.path.join(tmp, "heim"))
+        kurs = os.path.join(tmp, "arbeit", "Kurs")
+        os.makedirs(kurs)
+        A.projekt_setzen(kurs)
+        vortrag = A.neuer_vortrag("vortraege/Doppel", WURZEL, titel="Doppel")
+        A.projekt_setzen(None)
+        datei = os.path.join(vortrag, "Doppel.slidewright")
+        pruefe("der neue Vortrag hat seine .slidewright", os.path.isfile(datei))
+        waehler = os.path.join(tmp, "waehler.txt")
+        dienst, adresse = starten(tmp, waehler, ["--oeffnen", datei])
+        try:
+            with Browser() as b:
+                b.oeffnen(adresse)
+                b.warte("!document.getElementById('oeffnenkarte').hidden", 20)
+                knoepfe = b.js("Array.prototype.map.call(document.querySelectorAll('#oeffnenknoepfe button'), "
+                               "function (k) { return k.textContent; })")
+                pruefe("nicht vertraut: die Startseite fragt - dieser Vortrag, vortraege/, das Projekt, Abbrechen",
+                       len(knoepfe) == 4 and knoepfe[0] == "Nur diesem Vortrag vertrauen" and "Kurs" in knoepfe[2],
+                       knoepfe)
+                profil = os.path.join(tmp, "profil", "Slidewright", "projekte.json")
+                pruefe("... und vertraut bis dahin niemandem",
+                       not os.path.isfile(profil) or "Kurs" not in io.open(profil, encoding="utf-8").read())
+                b.js("document.querySelector('#oeffnenknoepfe [data-wahl=\"2\"]').click()")
+                b.warte("document.getElementById('vortragname') && "
+                        "document.getElementById('vortragname').textContent === 'Doppel'", 25)
+                pruefe("dem Projekt vertraut: der Vortrag ist offen", True)
+                gemerkt = _j.loads(io.open(profil, encoding="utf-8").read())
+                pruefe("... vertraut ist genau das gewaehlte Projekt",
+                       [os.path.basename(x["pfad"]) for x in gemerkt["projekte"]] == ["Kurs"], gemerkt)
+        finally:
+            dienst.kill()
+        # Ein zweiter Doppelklick: das Projekt ist jetzt vertraut - keine Frage mehr
+        dienst, adresse = starten(tmp, waehler, ["--oeffnen", datei])
+        try:
+            with Browser() as b:
+                b.oeffnen(adresse)
+                b.warte("document.getElementById('vortragname') && "
+                        "document.getElementById('vortragname').textContent === 'Doppel'", 25)
+                pruefe("vertrautes Projekt: der Vortrag geht ohne Frage auf",
+                       b.js("document.getElementById('oeffnenkarte').hidden"))
+        finally:
+            dienst.kill()
+        # Kaputte und zu neue Dateien: eine Meldung, keine weisse Seite
+        for name, inhalt in (("fremd", "kein json"),
+                             ("zu neu", _j.dumps({"slidewright": "vortrag", "format": 1, "kern": 999}))):
+            with io.open(datei, "w", encoding="utf-8") as f:
+                f.write(inhalt)
+            dienst, adresse = starten(tmp, waehler, ["--oeffnen", datei])
+            try:
+                with Browser() as b:
+                    b.oeffnen(adresse)
+                    b.warte("!document.getElementById('oeffnenkarte').hidden", 20)
+                    pruefe("%s: eine Meldung statt eines Vortrags" % name,
+                           "nicht öffnen" in b.js("document.getElementById('oeffnentitel').textContent")
+                           and not b.js("document.querySelectorAll('#oeffnenknoepfe button').length"),
+                           b.js("document.getElementById('oeffnentext').textContent"))
+            finally:
+                dienst.kill()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main():
@@ -432,6 +504,7 @@ def main():
         dienst.wait()
         shutil.rmtree(tmp, ignore_errors=True)
 
+    doppelklick()
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0

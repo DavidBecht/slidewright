@@ -2061,3 +2061,11 @@ body.praesentieren #buehne { margin-top: 0; }
 .pruefung { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linie); }
 .pruefhinweise { margin: 6px 0 8px; padding-left: 18px; color: var(--tinte-weich); font-size: 12.5px; }
 .pruefhinweise li { margin: 3px 0; }
+
+/* Rueckfrage nach einem Doppelklick auf eine .slidewright (2. Dezember 2026) */
+.oeffnenkarte { margin: 18px 0 8px; padding: 14px 16px; border: 1px solid var(--primaer-rand);
+                border-radius: var(--rund-gross, 12px); background: var(--feld); }
+.oeffnenkarte[hidden] { display: none; }
+.oeffnenkarte h2 { margin-top: 0; }
+.oeffnenkarte .warnung { color: var(--tinte); border-left: 3px solid var(--warn); padding-left: 8px; font-size: 13px; }
+.oeffnenkarte .warnung[hidden] { display: none; }

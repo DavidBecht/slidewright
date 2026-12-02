@@ -1311,6 +1311,115 @@ def projekt_schliessen():
     vorschau_starten()
 
 
+# Doppelklick auf eine .slidewright (Nutzer, 2. Dezember 2026; Plan des
+# architekt, Scheibe D). Vertraut wird NIE ueber die Datei: Liegt der Vortrag
+# in einem vertrauten Projekt, geht er dort als Reiter auf; sonst fragt die
+# Startseite, welchem Ordner vertraut werden soll - der Klick ist die
+# Zustimmung (Regel 6). Ein heruntergeladener Ordner vertraut sich nie selbst.
+OEFFNEN = None          # {"vortrag", "angebote": [...], "internet"} oder {"meldung"}
+OEFFNEN_TIEFE = 4       # wie vortraege_finden: so tief sucht ein Projekt
+
+
+def aus_dem_internet(datei):
+    """Traegt die Datei die Markierung „aus dem Internet“ (Zone.Identifier, ZoneId 3)?"""
+    if os.name != "nt":
+        return False
+    try:
+        with open(datei + ":Zone.Identifier", encoding="utf-8", errors="replace") as f:
+            return bool(re.search(r"ZoneId\s*=\s*[34]\b", f.read(2000)))
+    except OSError:
+        return False
+
+
+def doppelklick_pruefen(datei):
+    """Der Vortragsordner zu einer .slidewright - oder ProjektFehler mit Satz."""
+    if not isinstance(datei, str) or not datei.lower().endswith(A.DOKUMENT_ENDUNG):
+        raise PJ.ProjektFehler("Das ist keine .slidewright-Datei.")
+    if PJ.netzpfad(datei):
+        raise PJ.ProjektFehler("Ein Vortrag auf einem Netzlaufwerk wird nicht per Doppelklick geoeffnet - "
+                               "erst auf diesen Rechner kopieren.")
+    datei = os.path.abspath(datei)
+    if not os.path.isfile(datei) or os.path.islink(datei) or A.ist_verweis(datei):
+        raise PJ.ProjektFehler("Diese .slidewright-Datei gibt es nicht (oder sie ist ein Verweis).")
+    with open(datei, "rb") as f:
+        roh = f.read(A.DOKUMENT_MAX + 1)
+    try:
+        A.dokument_inhalt(roh)
+    except A.AblageFehler as e:
+        raise PJ.ProjektFehler(str(e))
+    vortrag = os.path.dirname(os.path.realpath(datei))
+    if not A.ist_vortrag(vortrag):
+        raise PJ.ProjektFehler("Neben dieser .slidewright liegt kein Vortrag (index.html und folien.js).")
+    nicht_im_programm(vortrag)
+    return vortrag
+
+
+def doppelklick_projekt(vortrag):
+    """(Projektordner, rel) des naechsten vertrauten Vorfahren, unter dem der
+    Vortrag gefunden wuerde - oder None."""
+    p, teile = vortrag, []
+    for _ in range(OEFFNEN_TIEFE + 1):
+        if PJ.vertraut(p) and not any(t.startswith(".") for t in teile):
+            return p, "/".join(reversed(teile))
+        eltern = os.path.dirname(p)
+        if eltern == p:
+            break
+        teile.append(os.path.basename(p))
+        p = eltern
+    return None
+
+
+def doppelklick_angebote(vortrag):
+    """Welche Ordner die Rueckfrage anbietet: der Vortrag selbst (der engste
+    Rahmen, Vorgabe), sein Elternordner - und bei vortraege/<x> dessen Eltern."""
+    aus = [vortrag]
+    eltern = os.path.dirname(vortrag)
+    if eltern != vortrag:
+        aus.append(eltern)
+        if os.path.basename(eltern).lower() == "vortraege" and os.path.dirname(eltern) != eltern:
+            aus.append(os.path.dirname(eltern))
+    return aus
+
+
+def doppelklick(datei):
+    """Beim Start mit einer .slidewright: oeffnet den Vortrag, wenn sein
+    Projekt vertraut ist; sonst legt es die Rueckfrage fuer die Startseite ab."""
+    global OEFFNEN
+    try:
+        vortrag = doppelklick_pruefen(datei)
+    except (PJ.ProjektFehler, OSError, ValueError) as e:
+        OEFFNEN = {"meldung": str(e)}
+        return False
+    zu_neu = A.dokument_passt(vortrag, WURZEL)
+    if zu_neu:
+        OEFFNEN = {"meldung": zu_neu}
+        return False
+    treffer = doppelklick_projekt(vortrag)
+    if treffer:
+        try:
+            projekt_setzen(treffer[0], treffer[1])
+            OEFFNEN = None
+            return True
+        except (PJ.ProjektFehler, ValueError) as e:
+            OEFFNEN = {"meldung": str(e)}
+            return False
+    OEFFNEN = {"vortrag": vortrag, "angebote": doppelklick_angebote(vortrag),
+               "internet": aus_dem_internet(os.path.abspath(datei))}
+    return False
+
+
+def doppelklick_sicht():
+    """Was die Startseite von der offenen Rueckfrage zeigt."""
+    if not OEFFNEN:
+        return None
+    if "meldung" in OEFFNEN:
+        return {"meldung": OEFFNEN["meldung"]}
+    return {"name": os.path.basename(OEFFNEN["vortrag"]), "pfad": OEFFNEN["vortrag"],
+            "internet": OEFFNEN["internet"],
+            "angebote": [{"pfad": p, "name": os.path.basename(p) or p,
+                          "art": "vortrag" if i == 0 else "projekt"} for i, p in enumerate(OEFFNEN["angebote"])]}
+
+
 def projekt_wechseln(ordner, vortrag=None):
     """Ein anderes Projekt oder einen anderen Vortrag oeffnen: neue Kennung,
     neuer Vorschau-Port, alte Proben weg. Liefert die neue Adresse."""
@@ -1932,7 +2041,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                      "vortrag_name": hier["name"] if hier else None,
                      "offene": [v["vortrag"] for v in OFFEN.values()],
                      "vortraege": PROJEKT.get("vortraege") or []}
-        return self._json({"offen": offen, "liste": PJ.liste()})
+        return self._json({"offen": offen, "liste": PJ.liste(), "oeffnen": doppelklick_sicht()})
 
     def _reiter_liste(self):
         """Was die Huelle zeigt (6d): die offenen Vortraege mit ihren
@@ -2038,6 +2147,27 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     return self._json({"rueckfrage": frage, "pfad": pfad})
                 nicht_im_programm(pfad)              # vor dem Vertrauen, nicht danach
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad))})
+            if tun == "doppelklick":
+                # Die Antwort auf die Rueckfrage nach einem Doppelklick: welchem der
+                # angebotenen Ordner vertraut wird - nur einem aus der Liste
+                global OEFFNEN
+                if not OEFFNEN or "angebote" not in OEFFNEN:
+                    return self._json({"fehler": "Es gibt keine offene Rueckfrage."})
+                if daten.get("nein"):
+                    OEFFNEN = None
+                    return self._json({"ok": True})
+                wahl = daten.get("wahl")
+                if not isinstance(wahl, int) or isinstance(wahl, bool) or not 0 <= wahl < len(OEFFNEN["angebote"]):
+                    return self._json({"fehler": "Diese Wahl gibt es nicht."})
+                pfad = OEFFNEN["angebote"][wahl]
+                frage = PJ.pruefen(pfad)
+                if frage and not daten.get("bestaetigt") and not PJ.vertraut(pfad):
+                    return self._json({"rueckfrage": frage, "pfad": pfad})
+                nicht_im_programm(pfad)
+                rel = os.path.relpath(OEFFNEN["vortrag"], pfad).replace(os.sep, "/")
+                rel = "" if rel == "." else rel
+                OEFFNEN = None
+                return self._json({"adresse": projekt_wechseln(PJ.vertrauen(pfad), rel)})
             if tun == "neu":
                 eltern = daten.get("eltern") or waehler_oeffnen("ordner")
                 if not eltern:
@@ -3425,6 +3555,9 @@ def main():
                              "claude.ai-Abo starten statt ueber den API-Schluessel "
                              "- nur fuer den eigenen Rechner; umstellbar in der "
                              "Oberflaeche")
+    parser.add_argument("--oeffnen", metavar="DATEI",
+                        help="einen Vortrag ueber seine .slidewright oeffnen (Doppelklick) - "
+                             "vertraut wird nie ueber die Datei")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
@@ -3441,9 +3574,13 @@ def main():
     elif os.environ.get("SW_PRUEF_WAEHLER"):
         print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
               "nicht beachtet.")
+    # Eine .slidewright (Doppelklick, auch als einziges Argument: „Oeffnen mit“
+    # gibt %1): vertraut wird nie ueber die Datei - siehe doppelklick()
+    if a.oeffnen or (a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG)):
+        doppelklick(a.oeffnen or a.vortrag)
     # Ein Projekt beim Start: ein Name neben kern/ oder ein Pfad. Wer es
     # so angibt, hat gewaehlt - eine Rueckfrage (Sammelordner) entfaellt.
-    if a.vortrag:
+    elif a.vortrag:
         try:
             ordner = ordner_zum_start(a.vortrag)
             PJ.pruefen(ordner)
