@@ -1697,6 +1697,9 @@
       E('protokoll-an').checked = lesenGrenzen.protokoll;
       E('protokollort').textContent = lesenGrenzen.protokoll_ordner ? ' Ort: ' + lesenGrenzen.protokoll_ordner : '';
     }
+    var mitUpdate = typeof lesenGrenzen.update === 'boolean';
+    E('updatezeile').hidden = E('updatehinweis').hidden = !mitUpdate;
+    if (mitUpdate) E('update-an').checked = lesenGrenzen.update;
     var en = lesenGrenzen.endung;
     E('endungzeile').hidden = E('endunghinweis').hidden = !en;
     if (en) {
@@ -1725,6 +1728,7 @@
     });
     if (fehler) { melden(fehler, 'schlecht'); return; }
     if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
+    if (typeof lesenGrenzen.update === 'boolean') neu.update = E('update-an').checked;
     var en = lesenGrenzen.endung;
     if (en && en.stand !== 'fremd' && E('endung-an').checked !== (en.stand === 'an')) neu.endung = E('endung-an').checked;
     if (typeof lesenGrenzen.ausprobieren === 'number') {
