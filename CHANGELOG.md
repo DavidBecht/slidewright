@@ -1,5 +1,36 @@
 # Änderungen
 
+## 0.13.0 — 2. Dezember 2026
+
+### Öffentlich
+
+Slidewright liegt jetzt unter
+[github.com/DavidBecht/slidewright](https://github.com/DavidBecht/slidewright),
+mit einer Seite (Doku, alle Bauteile zum Ausprobieren im Browser, ein
+Beispielvortrag), automatischen Prüfungen auf Windows, Releases aus einem
+Workflow, `SECURITY.md`, `CONTRIBUTING.md` und Vorlagen für Issues. Im README
+steht der Vorbehalt: wer das Urheberrecht hält und ob der Weg über das
+claude.ai-Abo erlaubt ist, ist noch offen.
+
+### Neue Fassungen aus der Werkstatt
+
+Anlass: „Slidewright starten, dann überprüfen auf neue Version und einen
+Update-Knopf anbieten. Slidewright schließt sich, ein anderes Programm
+tauscht die Dateien aus, Slidewright wird wieder gestartet.“
+
+- Beim Start fragt die Werkstatt GitHub einmal nach dem neuesten Release
+  (abschaltbar in den Einstellungen; ohne Kennung, ohne Zähler). Gibt es ein
+  neueres, steht oben *Slidewright X ist da · Aktualisieren*.
+- Ein Klick lädt das Zip und prüft es: **Ed25519-Signatur** (der private
+  Schlüssel liegt offline beim Projektverantwortlichen, nie in CI),
+  Prüfsumme, Aufbau. Dann schließt sich Slidewright, ein Helfer tauscht den
+  Programmordner aus — scheitert etwas, bleibt die alte Fassung ganz — und
+  startet die neue. Der alte Ordner wird danach weggeräumt.
+- Nur für die portable Windows-Fassung in einem beschreibbaren Ordner; sonst
+  führt der Knopf zur Seite des Releases.
+- Edge startet nicht mehr mit dem Programmordner als Arbeitsordner (hielt
+  ihn sonst fest).
+
 ## 0.12.0 — 2. Dezember 2026
 
 ### Die eigene Endung: `<Vortrag>.slidewright`

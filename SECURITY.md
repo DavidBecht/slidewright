@@ -12,7 +12,11 @@ steht in [CLAUDE.md](CLAUDE.md) unter *Die sieben harten Regeln*. Kurz:
 - Das Modell schreibt nie selbst: Vorschlag → Probelauf in einem
   abgeschotteten Chrome ohne Netz → Diff → Schnappschuss → dein Klick.
 - Nichts verlässt den Rechner außer der Anfrage an den Modellweg, den du
-  gewählt hast. Kein Dienst von uns, keine Zählung.
+  gewählt hast, und beim Start **einer** Anfrage an `api.github.com` nach
+  einer neuen Fassung (abschaltbar in den Einstellungen; ohne Kennung).
+  Kein Dienst von uns. GitHub selbst zählt, wie oft eine Release-Datei
+  geladen wurde — das sieht der Projektverantwortliche, sonst wird nichts
+  gezählt.
 
 ## Eine Lücke melden
 
@@ -34,5 +38,7 @@ bietet sie beim Start an.
 
 Jedes Release hat `SHA256SUMS.txt` und eine Signatur (Ed25519) zum Zip. Der
 öffentliche Schlüssel steht in `host/lokal/update.py`; der private liegt
-nur offline beim Projektverantwortlichen, nie in diesem Repository oder in
-CI.
+nur beim Projektverantwortlichen, mit Passphrase verschlüsselt — nie in
+diesem Repository oder in CI. CI legt ein Release nur als Entwurf an;
+signiert wird erst, wenn das Zip aus CI Byte für Byte dem lokal gebauten
+gleicht.

@@ -792,8 +792,8 @@ def update_laden():
         def fortschritt(n, gesamt):
             update_setzen(fortschritt=int(100 * n / gesamt) if gesamt else 0)
         try:
-            zip_pfad = UP.laden(info, update_ordner(), update_zugang(), fortschritt)
-            update_setzen(phase="bereit", zip=zip_pfad, fortschritt=100)
+            zip_pfad, sha = UP.laden(info, update_ordner(), update_zugang(), fortschritt)
+            update_setzen(phase="bereit", zip=zip_pfad, sha=sha, fortschritt=100)
             PR.ereignis("update", schritt="geladen")
         except UP.UpdateFehler as e:
             update_setzen(phase="fehler", fehler=str(e))
@@ -804,15 +804,21 @@ def update_laden():
 
 def update_einspielen():
     """Auspacken, Helfer starten, Fenster zu, Dienst beenden."""
+    if runde_laeuft():
+        raise UP.UpdateFehler("Erst die laufende Anfrage abwarten.")
     with UPDATE_SPERRE:
         if UPDATE.get("phase") != "bereit":
             raise UP.UpdateFehler("Das Update ist noch nicht geladen.")
-        zip_pfad, version = UPDATE["zip"], UPDATE["version"]
-    if runde_laeuft():
-        raise UP.UpdateFehler("Erst die laufende Anfrage abwarten.")
+        # Sofort - ein zweites „einspielen“ zugleich packte ins selbe .neu (N2)
+        UPDATE["phase"] = "spielt_ein"
+        zip_pfad, version, sha = UPDATE["zip"], UPDATE["version"], UPDATE.get("sha")
     # Im Pruefmodus startet die neue Fassung ebenso ohne Fenster - die Pruefung sieht sie an instanz.json
     mit = ("--kein-fenster", "--pruefmodus", "--eine-instanz") if PRUEFMODUS else ()
-    log = UP.einspielen(zip_pfad, WURZEL, os.getpid(), version, mit=mit)
+    try:
+        log = UP.einspielen(zip_pfad, WURZEL, os.getpid(), version, mit=mit, sha=sha)
+    except BaseException:
+        update_setzen(phase="bereit")
+        raise
     update_setzen(phase="startet")
     PR.ereignis("ende", grund="update")
 
@@ -4019,6 +4025,7 @@ def main():
             def aufraeumen(alt=a.nach_update):
                 time.sleep(20)
                 UP.alt_wegraeumen(alt, WURZEL)
+                UP.reste_wegraeumen(update_ordner())
             threading.Thread(target=aufraeumen, daemon=True).start()
         if einstellungen_datei().get("endung") is True:
             threading.Thread(target=lambda: EN.beim_start(

@@ -156,8 +156,19 @@ def nachsehen(aktuell, zugang=None):
             "zip": urls.get(datei), "sig": urls.get(datei + ".sig")}
 
 
-def zip_pruefen(pfad):
-    """Hat das Zip die Form der portablen Fassung? Keine Wege nach draussen."""
+def zip_fassung(z):
+    """Die VERSION aus host/lokal/werkstatt.py im Zip (oder None)."""
+    try:
+        roh = z.read("Slidewright/host/lokal/werkstatt.py")[:20000].decode("utf-8", "replace")
+    except KeyError:
+        return None
+    m = re.search(r'^VERSION = "(\d+\.\d+\.\d+)"', roh, re.M)
+    return m.group(1) if m else None
+
+
+def zip_pruefen(pfad, version=None):
+    """Hat das Zip die Form der portablen Fassung? Keine Wege nach draussen.
+    Mit version: steht genau diese Fassung darin (sicherheits-pruefer 0.13.0, N4)."""
     try:
         with zipfile.ZipFile(pfad) as z:
             eintraege = z.infolist()
@@ -178,6 +189,8 @@ def zip_pruefen(pfad):
             fehlt = [p for p in PFLICHT if p not in namen]
             if fehlt:
                 raise UpdateFehler("Dem Zip fehlt %s." % fehlt[0])
+            if version is not None and zip_fassung(z) != version:
+                raise UpdateFehler("Im Zip steht eine andere Fassung als %s." % version)
     except zipfile.BadZipFile:
         raise UpdateFehler("Das ist kein gueltiges Zip.")
 
@@ -209,12 +222,20 @@ def laden(info, ordner, zugang=None, fortschritt=None):
         geladen = zugang.holen(info["zip"], ZIP_MAX, ziel=teil, fortschritt=fortschritt)
         if geladen != sha:
             raise UpdateFehler("Das geladene Zip passt nicht zur Signatur - das Update wird nicht eingespielt.")
-        zip_pruefen(teil)
+        zip_pruefen(teil, info["version"])
         os.replace(teil, ziel)                                  # ablage: kein Projekt (Benutzerordner)
     finally:
         if os.path.exists(teil):
             os.remove(teil)                                     # ablage: kein Projekt (Benutzerordner)
-    return ziel
+    return ziel, sha
+
+
+def datei_sha(pfad):
+    h = hashlib.sha256()
+    with open(pfad, "rb") as f:
+        for stueck in iter(lambda: f.read(1 << 20), b""):
+            h.update(stueck)
+    return h.hexdigest()
 
 
 def kann_einspielen(wurzel):
@@ -244,16 +265,33 @@ def _wegraeumen(pfad):
         shutil.rmtree(pfad, onerror=schreibbar)
 
 
-def einspielen(zip_pfad, wurzel, pid, version, mit=()):
+def ist_verweis(pfad):
+    try:
+        return os.path.islink(pfad) or (hasattr(os.path, "isjunction") and os.path.isjunction(pfad)) or \
+            bool(getattr(os.lstat(pfad), "st_file_attributes", 0) & 0x400)      # REPARSE_POINT
+    except OSError:
+        return False
+
+
+def einspielen(zip_pfad, wurzel, pid, version, mit=(), sha=None):
     """Auspacken neben den Programmordner, Helfer starten. Danach muss die
-    Werkstatt enden - der Helfer wartet auf pid. Gibt die Logdatei zurueck."""
+    Werkstatt enden - der Helfer wartet auf pid. Gibt die Logdatei zurueck.
+    sha: die signierte Pruefsumme - die Datei wird vor dem Auspacken noch
+    einmal gerechnet (zwischen Laden und Einspielen austauschbar, N3)."""
     grund = kann_einspielen(wurzel)
     if grund:
         raise UpdateFehler(grund)
-    zip_pruefen(zip_pfad)
+    if sha is not None and datei_sha(zip_pfad) != sha:
+        raise UpdateFehler("Das geladene Zip hat sich seit der Pruefung geaendert - nicht eingespielt.")
+    zip_pruefen(zip_pfad, version)
     wurzel = os.path.abspath(wurzel)
     neu = wurzel + ".neu"
+    if ist_verweis(neu):
+        raise UpdateFehler("Neben dem Programmordner liegt ein Verweis %s - bitte von Hand entfernen." % os.path.basename(neu))
     _wegraeumen(neu)
+    if os.path.lexists(neu):
+        raise UpdateFehler("%s laesst sich nicht wegraeumen - bitte von Hand entfernen." % os.path.basename(neu))
+    os.mkdir(neu)                                               # exklusiv (N1)
     with zipfile.ZipFile(zip_pfad) as z:
         for e in z.infolist():
             rel = e.filename[len("Slidewright/"):]
@@ -282,10 +320,39 @@ def einspielen(zip_pfad, wurzel, pid, version, mit=()):
 
 
 def alt_wegraeumen(alt, wurzel):
-    """Nach einem Update: <Ordner>.alt weg - nur genau dieser Nachbar, und nur,
-    wenn er wie ein Programmordner von Slidewright aussieht."""
+    """Nach einem Update: <Ordner>.alt weg - nur genau dieser Nachbar, nur wenn
+    er wie ein Programmordner von Slidewright aussieht, kein Verweis ist und
+    oben nichts enthaelt, was die neue Fassung nicht auch hat. Hat jemand
+    selbst etwas hineingelegt, bleibt er stehen (sicherheits-pruefer 0.13.0, N6)."""
     alt, wurzel = os.path.abspath(alt), os.path.abspath(wurzel)
-    if alt != wurzel + ".alt" or not os.path.isfile(os.path.join(alt, "host", "lokal", "werkstatt.py")):
+    if alt != wurzel + ".alt" or ist_verweis(alt) or \
+            not os.path.isfile(os.path.join(alt, "host", "lokal", "werkstatt.py")):
+        return False
+    try:
+        fremd = {n.lower() for n in os.listdir(alt)} - {n.lower() for n in os.listdir(wurzel)}
+    except OSError:
+        return False
+    if fremd:
         return False
     _wegraeumen(alt)
     return not os.path.exists(alt)
+
+
+def reste_wegraeumen(update_ordner):
+    """Nach einem Update: das geladene Zip und die Helfer-Ordner in %TEMP% -
+    nur Namen nach genau diesem Muster (N7)."""
+    try:
+        for n in os.listdir(update_ordner):
+            if re.fullmatch(r"Slidewright-\d+\.\d+\.\d+-win64\.zip(\.teil)?", n):
+                os.remove(os.path.join(update_ordner, n))       # ablage: kein Projekt (Benutzerordner)
+    except OSError:
+        pass
+    tmp = tempfile.gettempdir()
+    try:
+        for n in os.listdir(tmp):
+            p = os.path.join(tmp, n)
+            if n.startswith("slidewright-update-") and not ist_verweis(p) and \
+                    os.path.isfile(os.path.join(p, "update_helfer.py")):
+                _wegraeumen(p)
+    except OSError:
+        pass

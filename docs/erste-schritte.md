@@ -66,7 +66,8 @@ Slidewright vorher, welchem Ordner es vertrauen soll.
 ## Was nicht passiert
 
 - Nichts wird gezählt, es gibt kein Konto und keinen Dienst von uns.
-- Slidewright fragt beim Start niemanden im Netz — außer dem Weg zum
-  Modell, den du gewählt hast.
+- Beim Start fragt Slidewright nur GitHub, ob es eine neue Fassung gibt
+  (abschaltbar in den Einstellungen). Sonst geht nur an den Weg zum Modell,
+  den du gewählt hast, etwas hinaus.
 - Das Modell schreibt nie selbst. Jede Änderung geht über Prüfung, Diff und
   deinen Klick.

@@ -50,7 +50,7 @@ def _gleich(P, Q):
 def _x_aus(y, vorzeichen):
     if y >= p:
         return None
-    x2 = (y * y - 1) * pow(d * y * y + 1, p - 2, p)
+    x2 = (y * y - 1) * pow(d * y * y + 1, p - 2, p) % p
     if x2 == 0:
         return None if vorzeichen else 0
     x = pow(x2, (p + 3) // 8, p)
@@ -118,6 +118,9 @@ def pruefen(oeffentlicher, nachricht, signatur):
     A = _entpacken(oeffentlicher)
     R = _entpacken(signatur[:32])
     if A is None or R is None:
+        return False
+    # Ein Schluessel kleiner Ordnung bestaetigte fast alles (sicherheits-pruefer 0.13.0, N11)
+    if _gleich(_mal(8, A), (0, 1, 1, 0)):
         return False
     s = int.from_bytes(signatur[32:], "little")
     if s >= q:

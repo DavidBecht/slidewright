@@ -68,6 +68,9 @@ def rfc():
                E.oeffentlich(g) == o and E.signieren(g, m) == s and E.pruefen(o, m, s))
         pruefe("Test %d: ein Bit anders - abgelehnt" % i,
                not E.pruefen(o, m + b"x", s) and not E.pruefen(o, m, s[:-1] + bytes([s[-1] ^ 1])))
+    eins = int.to_bytes(1, 32, "little")                       # die Identitaet (0, 1)
+    pruefe("Schluessel kleiner Ordnung: nie gueltig (N11)",
+           not E.pruefen(eins, b"beliebig", eins + bytes(32)))
     pruefe("Muell als Schluessel oder Signatur: False, keine Ausnahme",
            not E.pruefen(b"\xff" * 32, b"", b"\x00" * 64) and not E.pruefen(b"", b"", b""))
     pruefe("der Schluessel in update.py ist 32 Bytes hex",
@@ -154,7 +157,8 @@ def laden_und_faelschen():
         pruefe("Entwurf: nicht neu", not UP.nachsehen("0.12.0", zugang)["neu"])
         d.anbieten("0.99.0")
         ordner = os.path.join(tmp, "update")
-        pfad = UP.laden(info, ordner, zugang)
+        pfad, sha = UP.laden(info, ordner, zugang)
+        pruefe("laden gibt die signierte Pruefsumme mit", sha == UP.datei_sha(pfad))
         pruefe("laden: Signatur und Pruefsumme passen, Zip liegt im Update-Ordner",
                os.path.isfile(pfad) and os.path.dirname(pfad) == ordner)
 
@@ -184,6 +188,9 @@ def laden_und_faelschen():
             zz.writestr("Slidewright/nur.txt", "x")
         sig_schreiben(zb, geheim)
         abgelehnt("ein Zip ohne die portable Form", info, muster="fehlt")
+        zip_bauen(z, "0.98.0")                                      # altes Zip, als 0.99.0 signiert (N4)
+        sig_schreiben(z, geheim, version="0.99.0")
+        abgelehnt("im Zip steht eine andere Fassung als signiert", info, muster="andere Fassung")
         abgelehnt("ohne Signatur", dict(info, sig=None), muster="signiert")
         abgelehnt("Weiterleitung zu einem fremden Rechner", dict(info, sig=d.url + "/weg"), muster="Adresse")
         abgelehnt("kein https (ausser im Pruefmodus 127.0.0.1)", info, UP.Zugang(
@@ -230,6 +237,38 @@ def helfer():
             pruefe("Ordner gesperrt: nichts getauscht, die alte Fassung bleibt ganz",
                    code == 1 and open(os.path.join(w, "host", "lokal", "werkstatt.py")).read() == "alt"
                    and os.path.isdir(w + ".neu"), log[-300:])
+        w = aufbauen("E")
+        os.makedirs(w + ".alt")                                     # etwas Fremdes gleichen Namens (N5)
+        open(os.path.join(w + ".alt", "meins.txt"), "w").close()
+        code, log = laufen(w)
+        pruefe("ein fremdes <Ordner>.alt: nicht geloescht, nichts getauscht",
+               code == 1 and os.path.isfile(os.path.join(w + ".alt", "meins.txt"))
+               and open(os.path.join(w, "host", "lokal", "werkstatt.py")).read() == "alt", log[-200:])
+        w = aufbauen("F")
+        code, log = laufen(w)
+        open(os.path.join(w + ".alt", "eigenes.docx"), "w").close()  # jemand legte etwas hinein (N6)
+        pruefe("alt_wegraeumen laesst .alt stehen, wenn etwas Eigenes darin liegt",
+               not UP.alt_wegraeumen(w + ".alt", w) and os.path.isfile(os.path.join(w + ".alt", "eigenes.docx")))
+        if os.name == "nt":
+            w = aufbauen("G")
+            shutil.rmtree(w + ".neu")
+            ziel = os.path.join(tmp, "fremdziel")
+            os.makedirs(os.path.join(ziel, "host", "lokal"))
+            open(os.path.join(ziel, "host", "lokal", "werkstatt.py"), "w").close()
+            subprocess.run(["cmd", "/c", "mklink", "/J", w + ".neu", ziel], capture_output=True)
+            code, log = laufen(w)
+            pruefe("<Ordner>.neu als Junction: der Helfer setzt sie nicht ein (N1)",
+                   code == 1 and open(os.path.join(w, "host", "lokal", "werkstatt.py")).read() == "alt", log[-200:])
+            os.makedirs(os.path.join(w, "python"))                  # sieht portabel aus
+            open(os.path.join(w, "python", "pythonw.exe"), "w").close()
+            zz = os.path.join(tmp, "Slidewright-0.99.0-win64.zip")
+            zip_bauen(zz, "0.99.0")
+            try:
+                UP.einspielen(zz, w, 1, "0.99.0")
+                pruefe("einspielen: eine Junction .neu wird abgelehnt (N1)", False)
+            except UP.UpdateFehler as e:
+                pruefe("einspielen: eine Junction .neu wird abgelehnt (N1)", "Verweis" in str(e), e)
+            os.rmdir(w + ".neu")
         w = aufbauen("D")
         shutil.rmtree(w + ".neu")
         code, log = laufen(w)

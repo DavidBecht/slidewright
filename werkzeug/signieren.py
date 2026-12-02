@@ -40,15 +40,71 @@ def sha256(pfad):
     return h.hexdigest()
 
 
+# Der private Schluessel mit Passphrase (sicherheits-pruefer 0.13.0, M3): scrypt
+# leitet 64 Bytes ab, die ersten 32 maskieren den Schluessel (XOR), die
+# zweiten 32 pruefen die Passphrase. Nur Standardbibliothek.
+SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
+
+
+def _ableiten(passphrase, salz):
+    return hashlib.scrypt(passphrase.encode("utf-8"), salt=salz, maxmem=64 * 1024 * 1024, dklen=64, **SCRYPT)
+
+
+def verschluesselt(geheim, passphrase):
+    salz = os.urandom(16)
+    k = _ableiten(passphrase, salz)
+    return "slidewright-signatur 1 scrypt %s %s %s\n" % (salz.hex(), bytes(a ^ b for a, b in zip(geheim, k[:32])).hex(),
+                                                        k[32:].hex())
+
+
+def entschluesselt(zeile, passphrase):
+    teile = zeile.split()
+    salz, maske, pruef = bytes.fromhex(teile[3]), bytes.fromhex(teile[4]), bytes.fromhex(teile[5])
+    k = _ableiten(passphrase, salz)
+    if k[32:] != pruef:
+        sys.exit("[signieren] Falsche Passphrase.")
+    return bytes(a ^ b for a, b in zip(maske, k[:32]))
+
+
+def passphrase(zweimal=False):
+    import getpass
+    p = getpass.getpass("Passphrase fuer den Signierschluessel: ")
+    if zweimal and getpass.getpass("Noch einmal: ") != p:
+        sys.exit("[signieren] Die beiden Eingaben sind verschieden.")
+    if zweimal and len(p) < 12:
+        sys.exit("[signieren] Bitte mindestens 12 Zeichen.")
+    return p
+
+
 def schluessel_lesen(pfad):
     try:
         with open(pfad, encoding="ascii") as f:
-            geheim = bytes.fromhex(f.read().strip())
-    except (OSError, ValueError):
+            zeile = f.read().strip()
+    except OSError:
         sys.exit("[signieren] Kein privater Schluessel unter %s - erst --neu." % pfad)
+    if zeile.startswith("slidewright-signatur 1 scrypt "):
+        return entschluesselt(zeile, passphrase())
+    print("[signieren] WARNUNG: Der Schluessel liegt im Klartext - einmal --verschluesseln.")
+    try:
+        geheim = bytes.fromhex(zeile)
+    except ValueError:
+        sys.exit("[signieren] Der Schluessel in %s ist unlesbar." % pfad)
     if len(geheim) != 32:
         sys.exit("[signieren] Der Schluessel in %s hat nicht 32 Bytes." % pfad)
     return geheim
+
+
+def verschluesseln(pfad):
+    geheim = schluessel_lesen(pfad)
+    with open(pfad, encoding="ascii") as f:
+        if f.read().startswith("slidewright-signatur"):
+            sys.exit("[signieren] Schon verschluesselt.")
+    text = verschluesselt(geheim, passphrase(zweimal=True))
+    neu = pfad + ".neu"
+    with open(neu, "w", encoding="ascii") as f:
+        f.write(text)
+    os.replace(neu, pfad)
+    print("[signieren] Verschluesselt: %s" % pfad)
 
 
 def neu(pfad):
@@ -56,9 +112,10 @@ def neu(pfad):
         sys.exit("[signieren] Es gibt schon einen Schluessel: %s - der bleibt." % pfad)
     os.makedirs(os.path.dirname(pfad), exist_ok=True)
     geheim = ed25519.neuer_schluessel()
+    text = verschluesselt(geheim, passphrase(zweimal=True))
     fd = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write(geheim.hex() + "\n")
+        f.write(text)
     print("[signieren] Privater Schluessel: %s (sichern - z. B. auf einem Stick im Schrank)." % pfad)
     print("[signieren] Oeffentlicher Schluessel fuer host/lokal/update.py:")
     print(ed25519.oeffentlich(geheim).hex())
@@ -69,8 +126,8 @@ def signieren(zip_pfad, geheim):
     m = re.fullmatch(r"Slidewright-(\d+\.\d+\.\d+)-win64\.zip", datei)
     if not m:
         sys.exit("[signieren] Unerwarteter Name: %s" % datei)
-    update.zip_pruefen(zip_pfad)
     version, sha = m.group(1), sha256(zip_pfad)
+    update.zip_pruefen(zip_pfad, version)                       # VERSION im Zip = Name (N4)
     oeffentlich = ed25519.oeffentlich(geheim).hex()
     if oeffentlich != update.OEFFENTLICHER_SCHLUESSEL:
         sys.exit("[signieren] Dieser Schluessel passt nicht zu update.py - so signiert, nahme die Werkstatt "
@@ -93,7 +150,7 @@ def gh(*args):
     return r.stdout
 
 
-def release(tag, geheim, veroeffentlichen):
+def release(tag, geheim, veroeffentlichen, ohne_vergleich=False):
     version = tag.lstrip("v")
     datei = "Slidewright-%s-win64.zip" % version
     tmp = tempfile.mkdtemp(prefix="slidewright-signieren-")
@@ -106,8 +163,12 @@ def release(tag, geheim, veroeffentlichen):
         if not gleich:
             sys.exit("[signieren] Das Zip aus CI ist nicht das lokal gebaute - nicht signiert. "
                      "Erst klaeren (anderer Stand? andere Sperre?).")
+    elif not ohne_vergleich:
+        # Ohne Vergleich waere die Signatur nur so gut wie CI (sicherheits-pruefer 0.13.0, M1)
+        sys.exit("[signieren] Kein lokaler Bau zum Vergleich (dist/%s). Erst bauen: "
+                 "python werkzeug/zip_bauen.py --nach-sperre - oder bewusst --ohne-vergleich." % datei)
     else:
-        print("[signieren] Kein lokaler Bau zum Vergleich (dist/%s) - signiert wird das Zip aus CI." % datei)
+        print("[signieren] --ohne-vergleich: signiert wird das Zip aus CI, ungeprueft.")
     sig = signieren(geladen, geheim)
     gh("release", "upload", tag, sig, "--repo", update.REPO, "--clobber")
     print("[signieren] Signatur hochgeladen.")
@@ -124,13 +185,17 @@ def main():
     a.add_argument("--neu", action="store_true")
     a.add_argument("--release", metavar="TAG")
     a.add_argument("--veroeffentlichen", action="store_true")
+    a.add_argument("--ohne-vergleich", action="store_true", help="CI-Zip ohne lokalen Bau signieren (nicht empfohlen)")
+    a.add_argument("--verschluesseln", action="store_true", help="einen Schluessel im Klartext mit Passphrase schuetzen")
     a.add_argument("--schluessel", default=os.path.join(ORDNER, "privat.ed25519"))
     x = a.parse_args()
     if x.neu:
         return neu(x.schluessel)
+    if x.verschluesseln:
+        return verschluesseln(x.schluessel)
     geheim = schluessel_lesen(x.schluessel)
     if x.release:
-        return release(x.release, geheim, x.veroeffentlichen)
+        return release(x.release, geheim, x.veroeffentlichen, x.ohne_vergleich)
     if not x.zip:
         a.error("ein Zip, --release oder --neu")
     signieren(x.zip, geheim)

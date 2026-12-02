@@ -48,6 +48,13 @@ def warten(pid, frist=60.0):
         k.CloseHandle(h)
 
 
+def verweis(pfad):
+    try:
+        return os.path.islink(pfad) or bool(getattr(os.lstat(pfad), "st_file_attributes", 0) & 0x400)
+    except OSError:
+        return False
+
+
 def umbenennen(von, nach, log, versuche=20):
     for i in range(versuche):
         try:
@@ -84,12 +91,19 @@ def main():
         schreiben(x.log, "Die Werkstatt endet nicht - abgebrochen, nichts getauscht.")
         return 1
     time.sleep(1.0)                                             # Edge und Dateien loslassen lassen
-    if neu != wurzel + ".neu" or not os.path.isfile(os.path.join(neu, "host", "lokal", "werkstatt.py")):
-        schreiben(x.log, "Die neue Fassung fehlt - nichts getauscht.")
+    if neu != wurzel + ".neu" or verweis(neu) or not os.path.isfile(os.path.join(neu, "host", "lokal", "werkstatt.py")):
+        schreiben(x.log, "Die neue Fassung fehlt oder ist ein Verweis - nichts getauscht.")
         return 1
-    if os.path.exists(alt):
+    if os.path.lexists(alt):
+        # Nur ein frueheres <Ordner>.alt von Slidewright - nie etwas Fremdes (N5)
+        if verweis(alt) or not os.path.isfile(os.path.join(alt, "host", "lokal", "werkstatt.py")):
+            schreiben(x.log, "%s ist nicht von Slidewright - nichts getauscht." % alt)
+            return 1
         import shutil
         shutil.rmtree(alt, ignore_errors=True)
+        if os.path.lexists(alt):
+            schreiben(x.log, "%s laesst sich nicht wegraeumen - nichts getauscht." % alt)
+            return 1
     if not umbenennen(wurzel, alt, x.log, x.versuche):
         schreiben(x.log, "Der Programmordner liess sich nicht umbenennen - die alte Fassung startet wieder.")
         if not x.nicht_starten:
