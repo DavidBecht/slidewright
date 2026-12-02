@@ -1697,6 +1697,18 @@
       E('protokoll-an').checked = lesenGrenzen.protokoll;
       E('protokollort').textContent = lesenGrenzen.protokoll_ordner ? ' Ort: ' + lesenGrenzen.protokoll_ordner : '';
     }
+    var en = lesenGrenzen.endung;
+    E('endungzeile').hidden = E('endunghinweis').hidden = !en;
+    if (en) {
+      E('endung-an').checked = en.stand === 'an';
+      E('endung-an').disabled = en.stand === 'fremd';
+      E('endunghinweis').textContent =
+        en.stand === 'fremd' ? 'Die Endung gehört einem anderen Programm — Slidewright lässt sie, wie sie ist.'
+        : en.stand === 'anderes' ? 'Angemeldet für eine andere Slidewright-Kopie (' + (en.wurzel || '?') +
+          '). Einschalten nimmt sie dorthin, wo diese Werkstatt liegt.'
+        : 'Nur für deinen Benutzer, ohne Adminrechte. Der Doppelklick öffnet den Vortrag in seinem Projekt; ' +
+          'einem Ordner, dem du noch nicht vertraust, wird erst nach deiner Frage vertraut.';
+    }
     E('grenze-anfrage-an').focus();
   }
 
@@ -1713,6 +1725,8 @@
     });
     if (fehler) { melden(fehler, 'schlecht'); return; }
     if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
+    var en = lesenGrenzen.endung;
+    if (en && en.stand !== 'fremd' && E('endung-an').checked !== (en.stand === 'an')) neu.endung = E('endung-an').checked;
     if (typeof lesenGrenzen.ausprobieren === 'number') {
       var n = parseInt(E('ausprobieren').value, 10);
       if (!(n >= lesenGrenzen.ausprobieren_min && n <= lesenGrenzen.ausprobieren_max)) {

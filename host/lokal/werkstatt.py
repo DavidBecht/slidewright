@@ -60,6 +60,7 @@ import ki_abo as KA                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
+import endung as EN                                           # noqa: E402
 import lesen as LS                                            # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
@@ -734,7 +735,32 @@ def einstellungen_antwort():
     """Was GET und POST /api/einstellungen liefern."""
     return dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(), protokoll_tage=PR.TAGE,
                 protokoll_ordner=PR.ordner(), ausprobieren=ausprobieren_grenze(),
-                ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX)
+                ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX,
+                endung=endung_stand())
+
+
+def endung_stand():
+    """Die Endung .slidewright: ob sie hierher zeigt (Scheibe F). Unter
+    Windows immer genannt, sonst nicht (dann fehlt der Schalter)."""
+    if not EN.AN:
+        return None
+    try:
+        s = EN.stand(WURZEL, pruefmodus=bool(PRUEFMODUS))
+    except OSError:
+        s = {"stand": "aus"}
+    return {"stand": s["stand"], "wurzel": s.get("wurzel"),
+            "gewollt": einstellungen_datei().get("endung") is True}
+
+
+def endung_schalten(an):
+    """Ein Klick in den Einstellungen - die Zustimmung (auch, einer anderen
+    Slidewright-Kopie die Endung wegzunehmen). Aus heisst: abmelden."""
+    pruef = bool(PRUEFMODUS)
+    if an:
+        EN.anmelden(WURZEL, symbol=EN.symbol_ablegen(S.ordner()), uebernehmen=True, pruefmodus=pruef)
+    else:
+        EN.abmelden(WURZEL, pruefmodus=pruef)
+    einstellung_setzen({"endung": bool(an)})
 
 
 def ausprobieren_grenze():
@@ -3009,10 +3035,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
-            if not isinstance(daten, dict) or not daten or any(k not in GRENZEN + ("protokoll", "ausprobieren") for k in daten):
+            if not isinstance(daten, dict) or not daten or \
+                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung") for k in daten):
                 raise ValueError
-            if "protokoll" in daten and not isinstance(daten["protokoll"], bool):
-                raise ValueError
+            for schalter in ("protokoll", "endung"):
+                if schalter in daten and not isinstance(daten[schalter], bool):
+                    raise ValueError
             if "ausprobieren" in daten and not ausprobieren_taugt(daten["ausprobieren"]):
                 raise ValueError
         except ValueError:
@@ -3021,6 +3049,12 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if "ausprobieren" in daten:
             einstellung_setzen({"ausprobieren": daten.pop("ausprobieren")})
+        if "endung" in daten:
+            try:
+                endung_schalten(daten.pop("endung"))
+            except (EN.EndungFehler, OSError) as e:
+                self.send_error(409, str(e))
+                return
         if "protokoll" in daten:
             an = daten.pop("protokoll")
             if not an:
@@ -3701,6 +3735,8 @@ def main():
                              "vertraut wird nie ueber die Datei")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--eine-instanz", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--endung-abmelden", action="store_true",
+                        help="die Endung .slidewright fuer diesen Benutzer abmelden und beenden")
     parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version",
                         version="Slidewright Werkstatt " + VERSION)
@@ -3716,6 +3752,10 @@ def main():
     elif os.environ.get("SW_PRUEF_WAEHLER"):
         print("[werkstatt] Hinweis: SW_PRUEF_WAEHLER ist gesetzt und wird ohne --pruefmodus "
               "nicht beachtet.")
+    if a.endung_abmelden:
+        print("[werkstatt] Endung: " + str(EN.abmelden(WURZEL, pruefmodus=bool(PRUEFMODUS))))
+        einstellung_setzen({"endung": False})
+        return
     eine = (not a.kein_fenster and not PRUEFMODUS) or a.eine_instanz
     datei = a.oeffnen or (a.vortrag if a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG) else None)
     if eine and (datei or not a.vortrag) and an_laufende_weitergeben(datei):
@@ -3753,6 +3793,12 @@ def main():
     if eine:
         instanz_schreiben(PORT)
         atexit.register(instanz_loeschen)
+        # Gewollt, aber zeigt nicht hierher (Ordner verschoben, neues Zip)?
+        # Dann neu - ausser eine andere, noch vorhandene Kopie hat sie
+        if einstellungen_datei().get("endung") is True:
+            threading.Thread(target=lambda: EN.beim_start(
+                WURZEL, True, symbol=EN.symbol_ablegen(S.ordner()), pruefmodus=bool(PRUEFMODUS)),
+                daemon=True).start()
 
     print("[werkstatt] " + ("Projekt: " + PROJEKT["ordner"] if PROJEKT
                             else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))

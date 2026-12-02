@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
 sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
 from cdp import Browser                                      # noqa: E402
 import ablage as A                                           # noqa: E402
+import endung as EN                                          # noqa: E402
 
 fehler = 0
 WERKSTATT = os.path.join(WURZEL, "host", "lokal", "werkstatt.py")
@@ -84,6 +85,154 @@ def zweite(tmp, *args, frist=30):
 def tabs(b):
     return b.js("Array.prototype.map.call(document.querySelectorAll('.reiter-tab .reiter-name'), "
                 "function (x) { return x.textContent; })")
+
+
+def registrierung():
+    """Scheibe F ohne Dienst: nur unter HKCU\\Software\\SlidewrightPruefung."""
+    import struct
+    import winreg
+    print("== Die Anmeldung in der Registrierung (Pruefschluessel)")
+    EN.abmelden(pruefmodus=True)
+    tmp = tempfile.mkdtemp(prefix="slidewright-reg-")
+    try:
+        hier, andere = os.path.join(tmp, "Slidewright"), os.path.join(tmp, "Alt")
+        for w in (hier, andere):
+            os.makedirs(os.path.join(w, "host", "lokal"))
+            io.open(os.path.join(w, "host", "lokal", "werkstatt.py"), "w").close()
+        pruefe("leer: aus", EN.stand(hier, True)["stand"] == "aus")
+        pruefe("ohne Zustimmung schreibt der Start nichts", EN.beim_start(hier, False, pruefmodus=True) is None
+               and EN.stand(hier, True)["stand"] == "aus")
+        st = EN.anmelden(hier, symbol=os.path.join(tmp, "v.ico"), pruefmodus=True)
+        pruefe("angemeldet: an", st["stand"] == "an", st)
+        cmd = EN._lesen(EN.PRUEF_BASIS + r"\Slidewright.Vortrag\shell\open\command")
+        pruefe("der Befehl: pythonw, -B, werkstatt.py dieses Ordners, --oeffnen \"%1\"",
+               cmd.endswith('--oeffnen "%1"') and " -B " in cmd and os.path.join(hier, "host", "lokal", "werkstatt.py") in cmd,
+               cmd)
+        pruefe("... und nie im echten Schluessel (Pruefmodus)",
+               EN._lesen(EN.BASIS + r"\Slidewright.Vortrag", EN.MERKMAL) != hier)
+        # Eine andere, vorhandene Kopie: der Start nimmt ihr die Endung nicht
+        pruefe("eine andere Kopie startet: die Endung bleibt bei der ersten",
+               EN.beim_start(andere, True, pruefmodus=True)["stand"] == "anderes"
+               and EN.stand(hier, True)["stand"] == "an")
+        pruefe("... ohne Klick auch beim Anmelden nicht",
+               EN.anmelden(andere, pruefmodus=True)["stand"] == "anderes" and EN.stand(hier, True)["stand"] == "an")
+        pruefe("... mit Klick (uebernehmen) schon",
+               EN.anmelden(andere, uebernehmen=True, pruefmodus=True)["stand"] == "an"
+               and EN.stand(hier, True)["stand"] == "anderes")
+        # Die Kopie, die sie hat, ist weg (Ordner geloescht): der naechste Start nimmt sie
+        shutil.rmtree(andere)
+        pruefe("die Kopie ist weg: der Start nimmt die Endung zurueck",
+               EN.beim_start(hier, True, pruefmodus=True)["stand"] == "an")
+        # Verschoben: dasselbe Merkmal, anderer Befehl - neu geschrieben
+        winreg.SetValue(winreg.HKEY_CURRENT_USER, EN.PRUEF_BASIS + r"\Slidewright.Vortrag\shell\open\command",
+                        winreg.REG_SZ, '"C:\\weg\\pythonw.exe" x')
+        pruefe("ein veralteter Befehl: der Start schreibt ihn neu",
+               EN.beim_start(hier, True, pruefmodus=True)["stand"] == "an")
+        EN.abmelden(os.path.join(tmp, "nie"), pruefmodus=True)
+        pruefe("abmelden von einer anderen Kopie aus: die vorhandene behaelt die Endung",
+               EN.stand(hier, True)["stand"] == "an")
+        # Ein fremdes Programm hat die Endung
+        winreg.SetValue(winreg.HKEY_CURRENT_USER, EN.PRUEF_BASIS + "\\.slidewright", winreg.REG_SZ, "Fremd.Datei")
+        pruefe("fremd: erkannt", EN.stand(hier, True)["stand"] == "fremd")
+        try:
+            EN.anmelden(hier, uebernehmen=True, pruefmodus=True)
+            pruefe("fremd: anmelden lehnt ab", False)
+        except EN.EndungFehler:
+            pruefe("fremd: anmelden lehnt ab, auch mit Klick", True)
+        EN.abmelden(hier, pruefmodus=True)
+        pruefe("fremd: abmelden laesst sie stehen",
+               EN._lesen(EN.PRUEF_BASIS + "\\.slidewright") == "Fremd.Datei")
+        pruefe("fremd: der Start laesst sie stehen", EN.beim_start(hier, True, pruefmodus=True)["stand"] == "fremd")
+        EN._loeschen(EN.PRUEF_BASIS + "\\.slidewright")
+        for zeichen in ('"', "%"):
+            try:
+                EN.befehl(os.path.join(tmp, "a" + zeichen + "b"))
+                pruefe("Programmordner mit %s: abgelehnt" % zeichen, False)
+            except EN.EndungFehler:
+                pruefe("Programmordner mit %s: abgelehnt" % zeichen, True)
+        ico = EN.symbol_bytes()
+        n = struct.unpack("<HHH", ico[:6])
+        pruefe("das Symbol ist ein ICO mit vier PNG (16, 32, 48, 256)",
+               n == (0, 1, 4) and ico.count(b"\x89PNG") == 4, n)
+        z = EN.symbol_ablegen(os.path.join(tmp, "profil"))
+        pruefe("... abgelegt im Benutzerordner, beim zweiten Mal unveraendert",
+               EN.symbol_ablegen(os.path.join(tmp, "profil")) == z and io.open(z, "rb").read() == ico)
+    finally:
+        EN.abmelden(pruefmodus=True)
+        try:
+            EN._loeschen(r"Software\SlidewrightPruefung")
+        except OSError:
+            pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def ueber_den_dienst():
+    """Der Schalter in den Einstellungen - und der eingetragene Befehl, echt
+    ausgefuehrt, gibt an die laufende Werkstatt weiter."""
+    print("== Der Schalter in den Einstellungen, der Befehl aus der Registrierung")
+    EN.abmelden(pruefmodus=True)
+    tmp = tempfile.mkdtemp(prefix="slidewright-endung2-")
+    dienst = None
+    try:
+        os.makedirs(os.path.join(tmp, "heim"))
+        kurs = os.path.join(tmp, "arbeit", "Kurs")
+        os.makedirs(kurs)
+        A.projekt_setzen(kurs)
+        eins = A.neuer_vortrag("vortraege/Eins", WURZEL, titel="Eins")
+        zwei = A.neuer_vortrag("vortraege/Zwei", WURZEL, titel="Zwei")
+        A.projekt_setzen(None)
+        dienst, huelle = starten(tmp, os.path.join(eins, ".."))
+        token = re.search(r"[?&]t=([^&#]+)", huelle).group(1)
+        port = re.search(r":(\d+)/", huelle).group(1)
+
+        def einstellungen(daten=None):
+            url = "http://127.0.0.1:%s/api/einstellungen?t=%s" % (port, token)
+            anfrage = urllib.request.Request(url, data=None if daten is None else json.dumps(daten).encode(),
+                                             method="GET" if daten is None else "POST",
+                                             headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(anfrage, timeout=15) as a:
+                return json.loads(a.read().decode("utf-8"))
+        pruefe("GET: endung aus, nicht gewollt", einstellungen()["endung"] == {"stand": "aus", "wurzel": None,
+                                                                          "gewollt": False}, einstellungen()["endung"])
+        e = einstellungen({"endung": True})["endung"]
+        pruefe("Einschalten: angemeldet fuer diesen Programmordner, gemerkt",
+               e["stand"] == "an" and e["gewollt"] is True and os.path.normcase(e["wurzel"]) == os.path.normcase(WURZEL), e)
+        symbol = EN._lesen(EN.PRUEF_BASIS + r"\Slidewright.Vortrag\DefaultIcon")
+        pruefe("... mit Symbol aus dem Benutzerordner",
+               symbol and os.path.join(tmp, "profil") in symbol and os.path.isfile(symbol.split('"')[1]), symbol)
+        try:
+            einstellungen({"endung": "ja"})
+            pruefe("kein Wahrheitswert: 400", False)
+        except urllib.error.HTTPError as f:
+            pruefe("kein Wahrheitswert: 400", f.code == 400)
+
+        # Den eingetragenen Befehl ausfuehren, wie es der Explorer taete
+        cmd = EN._lesen(EN.PRUEF_BASIS + r"\Slidewright.Vortrag\shell\open\command")
+        cmd = cmd.replace("%1", os.path.join(zwei, "Zwei.slidewright"))
+        with Browser(breite=1400, hoehe=900) as b:
+            b.oeffnen(huelle)
+            b.warte("document.querySelectorAll('.reiter-tab').length >= 1", 25)
+            r = subprocess.run(cmd, env=umgebung(tmp), timeout=40)
+            pruefe("der Befehl aus der Registrierung endet (gab weiter)", r.returncode == 0, r.returncode)
+            b.warte("Array.prototype.some.call(document.querySelectorAll('.reiter-tab .reiter-name'), "
+                    "function (x) { return x.textContent === 'Zwei'; })", 20)
+            pruefe("... und in der laufenden Werkstatt ist „Zwei“ ein Reiter", "Zwei" in tabs(b), tabs(b))
+
+        e = einstellungen({"endung": False})["endung"]
+        pruefe("Ausschalten: abgemeldet, gemerkt", e["stand"] == "aus" and e["gewollt"] is False, e)
+        pruefe("... nichts bleibt im Pruefschluessel",
+               EN._lesen(EN.PRUEF_BASIS + "\\.slidewright") is None and
+               EN._lesen(EN.PRUEF_BASIS + r"\Slidewright.Vortrag", EN.MERKMAL) is None)
+    finally:
+        if dienst is not None:
+            dienst.kill()
+        EN.abmelden(pruefmodus=True)
+        try:
+            EN._loeschen(r"Software\SlidewrightPruefung")
+        except OSError:
+            pass
+        A.projekt_setzen(None)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main():
@@ -174,6 +323,9 @@ def main():
             dienst.kill()
         A.projekt_setzen(None)
         shutil.rmtree(tmp, ignore_errors=True)
+    if EN.AN:
+        registrierung()
+        ueber_den_dienst()
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0
