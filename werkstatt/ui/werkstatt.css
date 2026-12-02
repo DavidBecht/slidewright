@@ -1482,6 +1482,11 @@ body.huelle {
 .fensterknopf svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; }
 .fensterknopf:hover { background: var(--hebung); color: var(--tinte); }
 .fensterknopf.zu:hover { background: var(--fenster-zu); color: var(--tinte); }
+.fensterknopf.zu.fragt { background: var(--fenster-zu); color: var(--tinte); }
+.schliessenhinweis { align-self: center; margin-right: 8px; padding: 2px 8px; border: 1px solid var(--warn);
+                     border-radius: var(--rund); color: var(--tinte); background: var(--hebung); font-size: 12px;
+                     white-space: nowrap; }
+.schliessenhinweis[hidden] { display: none; }
 /* Ohne Groessenrahmen des Browsers: Kanten zum Ziehen */
 #kanten[hidden] { display: none; }
 .kante { position: fixed; z-index: 30; }

@@ -162,10 +162,66 @@ def echt():
         shutil.rmtree(profil, ignore_errors=True)
 
 
+def schliessen_haengt():
+    """Nutzer, 2. Dezember 2026: „das Schliessen geht nicht immer, manchmal tut
+    es nichts“. Nachgestellt: eine Seite mit beforeunload-Abfrage (wie die
+    Huelle mit Ungespeichertem) - WM_CLOSE allein liess das Fenster stehen und
+    oeffnete einen Dialog. Und: ein verlorenes Handle."""
+    import ctypes
+    import ctypes.wintypes as W
+    u = ctypes.windll.user32
+    edge = [p for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe") if os.path.isfile(p)]
+    if not edge:
+        print("     (kein Edge - uebersprungen)")
+        return
+    print("== Schliessen, wenn die Seite fragt oder das Handle fehlt")
+    for fall in ("fragt", "ohne Handle"):
+        profil = tempfile.mkdtemp(prefix="sw-fenster-zu-")
+        marke = "swzu" + str(os.getpid()) + ("abcdefgh" if fall == "fragt" else "ijklmnop")
+        seite = ("data:text/html,<title>%s</title><p>x</p><script>addEventListener('beforeunload',"
+                 "function(e){e.preventDefault();e.returnValue='';});</script>" % marke)
+        p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=700,500"]
+                             + FE.EDGE_SCHALTER)
+        try:
+            FE.erlauben(True, p.pid)
+            frist = time.time() + 20
+            while time.time() < frist and not FE.finden(marke):
+                pass
+            if not FE.gefunden():
+                pruefe("%s: Fenster gefunden" % fall, False)
+                continue
+            time.sleep(2)
+            # beforeunload greift erst nach einer Geste in der Seite
+            r = W.RECT()
+            u.GetWindowRect(FE._hwnd, ctypes.byref(r))
+            u.SetForegroundWindow(FE._hwnd)
+            u.SetCursorPos(r.left + 200, r.top + 200)
+            u.mouse_event(0x0002, 0, 0, 0, 0)
+            u.mouse_event(0x0004, 0, 0, 0, 0)
+            time.sleep(0.5)
+            h = FE._hwnd
+            if fall == "ohne Handle":
+                FE._hwnd = None                    # wie nach einem verlorenen Handle
+            pruefe("%s: schliessen nimmt den Auftrag an" % fall, FE.schliessen(frist=1.5), True)
+            ende = time.time() + 8
+            while time.time() < ende and (u.IsWindow(h) or p.poll() is None):
+                time.sleep(0.2)
+            pruefe("%s: das Fenster ist weg und der eigene Edge-Prozess beendet" % fall,
+                   (bool(u.IsWindow(h)), p.poll() is not None), (False, True))
+        finally:
+            FE._erlaubt, FE._hwnd = False, None
+            if p.poll() is None:
+                p.kill()
+            time.sleep(0.5)
+            shutil.rmtree(profil, ignore_errors=True)
+
+
 def main():
     still()
     if "--still" not in sys.argv and os.name == "nt":
         echt()
+        schliessen_haengt()
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not FEHLER else "%d FEHL" % len(FEHLER)))
     return 1 if FEHLER else 0
 

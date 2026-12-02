@@ -241,6 +241,19 @@ def main():
                    rahmen(1, "document.body.textContent.indexOf('„Alpha“ ist noch etwas ungespeichert') >= 0"),
                    rahmen(1, "document.body.textContent.slice(-300)"))
             pruefe("... der Dienst ist beim alten Projekt", ruf(basis, token, "/api/folien?vortrag=" + k0)[0] == 200)
+            # Schliessen mit Ungespeichertem (2. Dezember 2026): die Huelle fragt
+            # selbst, sichtbar am Knopf - nicht der Browser in einem eigenen Dialog
+            b.js("document.getElementById('f-zu').click()")
+            b.ruhe(0.3)
+            pruefe("Schliessen mit ●: erst ein sichtbarer Hinweis, nichts geschlossen",
+                   (b.js("!document.getElementById('schliessenhinweis').hidden"),
+                    "noch einmal klicken" in b.js("document.getElementById('schliessenhinweis').textContent"),
+                    b.js("document.getElementById('f-zu').classList.contains('fragt')"),
+                    "Alpha" in b.js("document.getElementById('f-zu').title"), len(tabs())),
+                   (True, True, True, True, 2))
+            b.warte("document.getElementById('schliessenhinweis').hidden", 8)
+            pruefe("... nach 4 s zurueck, ohne zu schliessen", len(tabs()) == 2 and
+                   not b.js("document.getElementById('f-zu').classList.contains('fragt')"))
             rahmen(0, "(document.getElementById('speicherstand').className = '')")
             b.warte("!document.querySelector('.reiter-marke.ungespeichert')", 5)
             anderes_oeffnen()

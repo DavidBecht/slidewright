@@ -156,10 +156,49 @@ def maximiert():
     return gefunden() and bool(_u.IsZoomed(_hwnd))
 
 
-def schliessen():
-    if not gefunden():
+SCHLIESSEN_FRIST = 4.0      # s - danach wird der eigene Edge-Prozess beendet
+
+
+def _prozess_beenden(pid):
+    """Den eigenen Edge-Prozess beenden (eigenes Profil - nie den Browser des
+    Nutzers). Mit seinen Kindern; taskkill liegt fest unter System32."""
+    if not (AN and isinstance(pid, int) and pid > 0):
         return False
-    return bool(_u.PostMessageW(_hwnd, 0x0010, 0, 0))     # WM_CLOSE
+    taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+    try:
+        import subprocess
+        r = subprocess.run([taskkill, "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+        return r.returncode == 0
+    except (OSError, ValueError, Exception):   # noqa: BLE001 - dann eben nicht
+        return False
+
+
+def schliessen(frist=None):
+    """Das Fenster schliessen (Nutzer, 2. Dezember 2026: „das Schliessen geht
+    nicht immer, manchmal tut es nichts“). Gemessen: Hat die Seite eine
+    beforeunload-Abfrage, bleibt das Fenster nach WM_CLOSE offen und ein
+    Dialog erscheint - im zugeschnittenen Fenster leicht uebersehen. Und war
+    das Handle verloren, geschah gar nichts. Jetzt: WM_CLOSE an das Fenster
+    (oder, ohne Handle, an jedes Fenster des eigenen Edge-Prozesses); steht
+    es nach `frist` Sekunden noch, wird der eigene Edge-Prozess beendet. Die
+    Huelle fragt vorher selbst, ob Ungespeichertes verloren gehen darf."""
+    if not (_erlaubt and AN):
+        return False
+    frist = SCHLIESSEN_FRIST if frist is None else frist
+    ziele = [_hwnd] if gefunden() else eigene_fenster()
+    for h in ziele:
+        _u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE
+    pid = _pid
+    if not ziele and not pid:
+        return False
+
+    def nachsehen():
+        time.sleep(frist)
+        offen = [h for h in ziele if _u.IsWindow(h)] if ziele else [True]
+        if offen and pid and (_pid == pid):
+            _prozess_beenden(pid)
+    threading.Thread(target=nachsehen, daemon=True).start()
+    return True
 
 
 # Ein frisches Edge-Profil meldet sich auf einem Rechner mit Schul- oder
