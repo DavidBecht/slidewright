@@ -50,6 +50,9 @@ def _unterhalb(pfad, basis):
     return pfad == basis or pfad.startswith(basis.rstrip(os.sep) + os.sep)
 
 
+KERN_WERKSTATT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "kern")
+
+
 def _lesen_erlaubt(ordner, rel):
     """Der Pfad einer eingebetteten Datei - oder ExportFehler.
 
@@ -67,6 +70,11 @@ def _lesen_erlaubt(ordner, rel):
         raise ExportFehler("Punktdatei oder -ordner: " + rel)
     voll = os.path.normpath(os.path.join(ordner, sauber))
     kern = os.path.join(os.path.dirname(os.path.abspath(ordner)), "kern")
+    # Ein Vortrag ohne eigenes kern/ (seit 2. Dezember 2026): 'kern/…' kommt
+    # aus dem kern/ der Werkstatt, das neben diesem Skript liegt
+    if teile[0] == "kern" and len(teile) == 2 and not os.path.lexists(os.path.join(ordner, "kern")):
+        kern = KERN_WERKSTATT
+        voll = os.path.join(KERN_WERKSTATT, teile[1])
     if not (_unterhalb(voll, ordner) or _unterhalb(voll, kern)):
         raise ExportFehler("Liegt ausserhalb von Vortrag und kern/: " + rel)
     if not os.path.isfile(voll):

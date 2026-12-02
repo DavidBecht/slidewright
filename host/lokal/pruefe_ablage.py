@@ -17,6 +17,7 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,16 @@ WURZEL = os.path.dirname(os.path.dirname(HIER))
 sys.path.insert(0, HIER)
 
 FEHLER = []
+
+
+def kern_kopie(vortrag):
+    """Ein eigenes kern/ wie im Altbestand (seit 2. Dezember 2026 legt
+    neuer_vortrag keines mehr an) - ohne den Schreibschutz von OneDrive."""
+    ziel = os.path.join(vortrag, "kern")
+    shutil.copytree(os.path.join(WURZEL, "kern"), ziel, ignore=shutil.ignore_patterns(".*", "__pycache__"))
+    for wurzel, _, dateien in os.walk(ziel):
+        for n in [wurzel] + [os.path.join(wurzel, d) for d in dateien]:
+            os.chmod(n, stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if n == wurzel else 0))
 
 
 def pruefe(name, ok, zusatz=""):
@@ -207,9 +218,17 @@ def main():
 
         print("== Neuer Vortrag in ...")
         neu = A.neuer_vortrag("vortraege/cache", WURZEL)
-        pruefe("angelegt, mit kern/ und index.html, die kern/ laedt",
-               A.ist_vortrag(neu) and os.path.isfile(os.path.join(neu, "kern", "vortrag.js"))
+        # Seit 2. Dezember 2026 ohne eigenes kern/: er laeuft mit dem der Werkstatt
+        pruefe("angelegt, ohne eigenes kern/, die index.html laedt kern/ (aus der Werkstatt)",
+               A.ist_vortrag(neu) and not os.path.lexists(os.path.join(neu, "kern"))
+               and "'kern/helfer.js'" in io.open(os.path.join(neu, "index.html"), encoding="utf-8").read()
                and "../kern/" not in io.open(os.path.join(neu, "index.html"), encoding="utf-8").read())
+        pruefe("... ohne_kern, Stand 'werkstatt' (nichts zu aktualisieren)",
+               (A.ohne_kern(neu), A.kern_lage(neu, WURZEL)), (True, ("werkstatt", [])))
+        pruefe("... die Hinweisseite steht in der index.html (ohne Slidewright sichtbar)",
+               'id="ohne-slidewright"' in io.open(os.path.join(neu, "index.html"), encoding="utf-8").read())
+        pruefe("... ein Arbeitsblatt bekommt die Seite mit dem kern/ der Werkstatt",
+               "'kern/arbeitsblatt.js'" in A.blatt_seite(neu, WURZEL))
         pruefe("ohne werkstatt.json und .slidewright der Vorlage",
                not os.path.exists(os.path.join(neu, "werkstatt.json"))
                and not os.path.exists(os.path.join(neu, ".slidewright")))
@@ -218,9 +237,7 @@ def main():
         abgelehnt("gibt es schon", lambda: A.neuer_vortrag("vortraege/cache", WURZEL), "schon")
         zwischen = A.neuer_vortrag("neu/ganz/x", WURZEL)
         pruefe("fehlende Zwischenordner entstehen mit", A.ist_vortrag(zwischen))
-        pruefe("die Kopie von kern/ ist nicht schreibgeschuetzt (OneDrive)",
-               os.access(os.path.join(zwischen, "kern"), os.W_OK)
-               and not getattr(os.stat(os.path.join(zwischen, "kern")), "st_file_attributes", 0) & 1)
+        pruefe("... auch dort ohne eigenes kern/", not os.path.lexists(os.path.join(zwischen, "kern")))
         shutil.rmtree(os.path.join(projekt, "neu"))
         schreiben(os.path.join(projekt, "eine_datei"), "x")
         abgelehnt("eine Datei als Zwischenordner", lambda: A.neuer_vortrag("eine_datei/x", WURZEL), "Datei")
@@ -329,8 +346,10 @@ def main():
                 return f.read()
 
         def altern(rel):
-            """Ein neuer Vortrag, kuenstlich so alt wie einer aus 5a."""
+            """Ein neuer Vortrag, kuenstlich so alt wie einer aus 5a - mit eigenem
+            kern/ (das haben neue seit 2. Dezember 2026 nicht mehr)."""
             o = A.neuer_vortrag(rel, WURZEL)
+            kern_kopie(o)
             with open(os.path.join(o, "kern", "helfer.js"), "ab") as f:
                 f.write(b"\n// alte Fassung\n")
             os.remove(os.path.join(o, "kern", "bauteile.js"))
@@ -373,6 +392,7 @@ def main():
 
         # Nur Zeilenenden anders: gilt nicht als aelter
         alt2 = A.neuer_vortrag("vortraege/alt2", WURZEL)
+        kern_kopie(alt2)   # Altbestand mit eigenem kern/
         h = os.path.join(alt2, "kern", "stil.css")
         roh = lies(h)
         with open(h, "wb") as f:
@@ -411,6 +431,7 @@ def main():
 
         def mit_index(rel, ersetzen):
             o = A.neuer_vortrag(rel, WURZEL)
+            kern_kopie(o)   # Altbestand
             p = os.path.join(o, "index.html")
             i = ersetzen(lies(p))
             with open(p, "wb") as f:
@@ -589,8 +610,8 @@ def main():
                A.ist_leer(t) and t.count("folien.push(") == 1 and "Pipe" in t)
         pruefe("... der Titel maskiert: kein HTML, kein </script>, kein Bidi",
                "<b>" not in t and "</script>" not in t and "‮" not in t and "&lt;b&gt;" in t, t[-400:])
-        pruefe("... und kern/ samt index.html wie bei jedem neuen Vortrag",
-               os.path.isfile(os.path.join(o, "kern", "bauteile.js")) and A.kern_stand(o, WURZEL) == "aktuell")
+        pruefe("... und wie jeder neue Vortrag ohne eigenes kern/ (laeuft mit dem der Werkstatt)",
+               not os.path.lexists(os.path.join(o, "kern")) and A.kern_stand(o, WURZEL) == "werkstatt")
         o2 = A.neuer_vortrag("vortraege/ohne-titel", WURZEL, titel="")
         pruefe("leerer Titel: „Neuer Vortrag“", "Neuer Vortrag" in io.open(os.path.join(o2, "folien.js"),
                                                                            encoding="utf-8").read())

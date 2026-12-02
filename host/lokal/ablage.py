@@ -478,6 +478,8 @@ def blatt_seite(ablage, ressourcen):
     if eigen:
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
     kern = os.path.join(ablage, "kern") if eigen else os.path.join(os.path.dirname(ablage), "kern")
+    if eigen and not os.path.lexists(kern):
+        kern = os.path.join(ressourcen, "kern")      # Vortrag ohne eigenes kern/
     if not all(os.path.isfile(os.path.join(kern, n)) for n in ("helfer.js", "bauteile.js", "arbeitsblatt.js")):
         raise AblageFehler("Das kern/ dieses Vortrags ist älter als die Werkstatt - erst links "
                            "„kern/ aktualisieren“, dann gibt es Arbeitsblätter.")
@@ -670,9 +672,32 @@ def kern_plan(ablage, ressourcen):
     return {"art": art, "dateien": dateien, "index": neu_index, "alt": alt, "neu": neu}
 
 
+def ohne_kern(ablage):
+    """Laedt dieser Vortrag kern/ aus seinem Ordner, ohne eines zu haben?
+    Dann laeuft er mit dem kern/ der Werkstatt (seit 2. Dezember 2026)."""
+    try:
+        roh = _roh_lesen(ablage, "index.html", 1_000_000)
+    except AblageFehler:
+        return False
+    if roh is None or os.path.lexists(os.path.join(ablage, "kern")):
+        return False
+    seite = roh.decode("utf-8", "replace")
+    # Genau ein Lader, nicht in einer Attrappe (textarea, template, noscript) -
+    # dieselbe Strenge wie kern_plan; sonst „unbekannt“
+    treffer = list(_LADER.finditer(seite))
+    if len(treffer) != 1 or len(_LADER.findall(_ohne_fremde_elemente(ohne_kommentare(seite)))) != 1:
+        return False
+    m = treffer[0]
+    return bool(m and re.search(r"""['"]kern/helfer\.js['"]""", m.group("liste")))
+
+
 def kern_lage(ablage, ressourcen):
-    """("aktuell"|"veraltet"|"unbekannt", [was ersetzt wuerde]) - die
-    Liste nennt die Oberflaeche vor dem zweiten Klick."""
+    """("aktuell"|"veraltet"|"unbekannt"|"werkstatt", [was ersetzt wuerde]) -
+    die Liste nennt die Oberflaeche vor dem zweiten Klick. "werkstatt": der
+    Vortrag hat kein eigenes kern/ und laeuft mit dem der Werkstatt - da gibt
+    es nichts zu aktualisieren."""
+    if ohne_kern(ablage):
+        return "werkstatt", []
     try:
         p = kern_plan(ablage, ressourcen)
     except (AblageFehler, OSError):
@@ -996,13 +1021,12 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
             quelle = os.path.join(vorlage, datei)
             if os.path.isfile(quelle):
                 shutil.copyfile(quelle, os.path.join(ziel, datei))
-        shutil.copytree(kern, os.path.join(ziel, "kern"),
-                        ignore=shutil.ignore_patterns(".*", "__pycache__"))
-        # OneDrive markiert Ordner als schreibgeschuetzt, copytree uebernimmt
-        # das - die Kopie liesse sich dann nicht mehr loeschen oder ersetzen
-        for wurzel, ordner, dateien in os.walk(os.path.join(ziel, "kern")):
-            for n in [wurzel] + [os.path.join(wurzel, d) for d in dateien]:
-                os.chmod(n, stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if n == wurzel else 0))
+        # Kein eigenes kern/ mehr (Nutzer, 2. Dezember 2026): Ein Vortrag ist
+        # ein Dokument von Slidewright; er laeuft mit dem kern/ der Werkstatt
+        # (rueckwaertskompatibel, pruefe_kern_kompat.py), weitergegeben wird die
+        # veroeffentlichte Datei. Die index.html laedt weiter 'kern/…' - fehlt
+        # der Ordner, kommt kern/ aus der Werkstatt (ohne_kern).
+        del kern
         index = os.path.join(ziel, "index.html")
         with open(index, encoding="utf-8", newline="") as f:
             text = f.read()

@@ -152,12 +152,14 @@ def main():
             pruefe("der Ort wird vorgeschlagen: vortraege/<Name>", vorschlag == "vortraege/Pipelining", vorschlag)
             warte_projekt("Rechnerarchitektur")
             erster = os.path.join(projekt, "vortraege", "Pipelining")
-            pruefe("der Vortrag ist entstanden, mit kern/, auch vortraege/ dazu",
-                   os.path.isfile(os.path.join(erster, "kern", "vortrag.js")))
+            pruefe("der Vortrag ist entstanden, ohne eigenes kern/, auch vortraege/ dazu",
+                   os.path.isfile(os.path.join(erster, "index.html")) and
+                   not os.path.lexists(os.path.join(erster, "kern")))
             pruefe("die Unterlagen sind unberuehrt",
                    os.listdir(os.path.join(projekt, "skript")) == ["kapitel3.md"])
             b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
-            pruefe("die Vorschau laeuft (mit kern/ aus dem Vortrag)", True)
+            pruefe("die Vorschau laeuft (mit dem kern/ der Werkstatt), ohne die Hinweisseite",
+                   b.js_rahmen("getComputedStyle(document.getElementById('ohne-slidewright')).display") == "none")
             k1 = kennung()
             v1 = b.js("document.getElementById('vorschau').src")
             # Auf den Zustand warten, nicht auf die Uhr: unter Last (pruefen.py -j 6)
@@ -251,17 +253,25 @@ def main():
                    code(basis + "/api/baum?t=%s&vortrag=fremd" % token) == 409)
             pruefe("kein Lesen gezaehlt: der Baum erscheint in keiner Leseliste", not b.ausnahmen, b.ausnahmen)
 
-            print("== Der neue Vortrag laeuft per Doppelklick, fuer sich")
+            # Seit 2. Dezember 2026 hat ein neuer Vortrag kein eigenes kern/: Per
+            # Doppelklick zeigt er den Hinweis, weitergegeben wird die veroeffentlichte Datei
+            print("== Per Doppelklick: der Hinweis statt einer weissen Seite")
             with Browser(zusatz=["--proxy-server=http://127.0.0.1:9", "--allow-file-access-from-files"]) as d:
                 d.netz_mitschreiben()
                 start = urllib.parse.urljoin("file:", urllib.request.pathname2url(os.path.join(erster, "index.html")))
                 d.oeffnen(start)
-                d.warte("document.querySelectorAll('.folie').length > 0", 20)
-                d.ruhe(0.8)
+                d.ruhe(1.5)
+                pruefe("der Hinweis steht da, sichtbar, mit beiden Wegen (ansehen, bearbeiten)",
+                       (d.js("getComputedStyle(document.getElementById('ohne-slidewright')).display"),
+                        ".slidewright" in d.js("document.getElementById('ohne-slidewright').textContent"),
+                        d.js("document.getElementById('ohne-slidewright').getBoundingClientRect().height") > 200),
+                       ("flex", True, True))
                 ordner_url = urllib.parse.urljoin("file:", urllib.request.pathname2url(erster)).lower()
                 draussen = [u for u in d.anfragen if u.startswith("file:") and not u.lower().startswith(ordner_url)]
                 pruefe("es laedt nichts von ausserhalb seines Ordners", not draussen, draussen)
-                pruefe("ohne Ausnahme", not d.ausnahmen, d.ausnahmen)
+                # Die Webschriften der Vorlage sind bekannt (CLAUDE.md, „Was im Weg steht“)
+                pruefe("ins Netz nur die bekannten Webschriften",
+                       not [u for u in d.anfragen if u.startswith("http") and "fonts.g" not in u], d.anfragen)
 
             print("== Ein zweiter Vortrag, dann zurueck ueber die Liste")
             vortrag_anlegen("b-vortrag-neu", "Cache")
@@ -340,7 +350,7 @@ def main():
             desktop = os.path.join(heim, "Desktop")
             for d_ in ("index.html", "folien.js", "eigen.css", "bilder.js"):
                 shutil.copyfile(os.path.join(erster_vortrag, d_), os.path.join(desktop, d_))
-            shutil.copytree(os.path.join(erster_vortrag, "kern"), os.path.join(desktop, "kern"))
+            shutil.copytree(os.path.join(WURZEL, "kern"), os.path.join(desktop, "kern"))
             waehle(desktop)
             b.js("document.getElementById('b-projekt').click()")
             b.ruhe(0.3)

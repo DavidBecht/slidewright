@@ -417,10 +417,49 @@ def teil_werkstatt(tmp):
         welt.weg()
 
 
+def teil_ohne_kern(tmp):
+    """Ein Vortrag ohne eigenes kern/ (seit 2. Dezember 2026): Der Export nimmt
+    das kern/ der Werkstatt, die Datei laeuft fuer sich und zeigt keinen
+    Hinweis; vorschau.py misst ihn ueber eine Wegwerfkopie mit kern/."""
+    import subprocess
+    import ablage as A
+    print("== Ein Vortrag ohne eigenes kern/")
+    projekt = os.path.join(tmp, "ohnekern")
+    os.makedirs(projekt)
+    A.projekt_setzen(projekt)
+    try:
+        v = A.neuer_vortrag("vortraege/Ohne", WURZEL, titel="Ohne kern")
+    finally:
+        A.projekt_setzen(None)
+    pruefe("angelegt ohne kern/", not os.path.lexists(os.path.join(v, "kern")))
+    e = E.bauen(v)
+    html = e["html"]
+    pruefe("Export: helfer.js, vortrag.js und stil.css der Werkstatt eingebettet",
+           "window.H = (function" in html and "kern-fassung:" in html and "#ohne-slidewright" in html,
+           e.get("eingebettet"))
+    ziel = os.path.join(tmp, "ohne-kern.html")
+    with io.open(ziel, "w", encoding="utf-8", newline="") as f:
+        f.write(html)
+    with Browser(zusatz=["--proxy-server=http://127.0.0.1:9"]) as b:
+        b.oeffnen(url(ziel))
+        b.warte("document.querySelectorAll('.folie').length > 0", 15)
+        pruefe("... die Datei laeuft fuer sich, der Hinweis ist unsichtbar",
+               b.js("getComputedStyle(document.getElementById('ohne-slidewright')).display") == "none"
+               and not b.ausnahmen, b.ausnahmen)
+    r = subprocess.run([sys.executable, os.path.join(WURZEL, "werkzeug", "vorschau.py"), v, "--pruefen"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    # Die leere Titelfolie hat keine Materialangabe - ein richtiger Befund (Rueckgabe 1);
+    # entscheidend ist, dass gemessen wurde und nicht die Hinweisseite
+    pruefe("vorschau.py --pruefen misst ihn (Wegwerfkopie mit kern/)",
+           "Folie  1" in r.stdout and "Bindet die index.html" not in (r.stdout + r.stderr), (r.stdout + r.stderr)[-400:])
+    pruefe("... und legt im Vortragsordner kein kern/ an", not os.path.lexists(os.path.join(v, "kern")))
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="slidewright-export-")
     try:
         teil_ohne_browser(os.path.join(tmp, "werk"))
+        teil_ohne_kern(tmp)
         teil_bauteile()
         teil_im_browser(tmp)
         teil_werkstatt(tmp)

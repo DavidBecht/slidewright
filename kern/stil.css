@@ -944,3 +944,8 @@ body.wahlmodus .sw-griff {
   }
   .folie.nacht::after { color: var(--nacht-leise); }
 }
+
+/* Der Hinweis „Das ist ein Slidewright-Vortrag zum Bearbeiten“ in jeder
+   index.html: Mit kern/ (Werkstatt, veroeffentlichte Datei) unsichtbar, ohne
+   kern/ (Doppelklick auf einen Vortrag ohne eigenes kern/) steht er da. */
+#ohne-slidewright { display: none !important; }

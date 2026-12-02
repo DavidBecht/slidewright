@@ -1405,6 +1405,8 @@ def bauteile_stand(ablage):
         return "aktuell"          # die Vorschau liefert ../kern/ aus dem kern/ der Werkstatt
     if rel != "kern/bauteile.js":
         return "abweichend"
+    if A.ohne_kern(ablage):
+        return "aktuell"          # kein eigenes kern/ - die Vorschau liefert das der Werkstatt
     kopie = _projektdatei(ablage, "kern/bauteile.js", 2_000_000)
     if kopie is None:
         return "fehlt"
@@ -1584,6 +1586,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if reiter and not PJ.netzpfad(reiter["ablage"]):
             # /projekt/ ist die Ablage dieses einen Vortrags - nie der Projektbaum
             basis, rest = reiter["ablage"], rein[len(PROJEKT_PRAEFIX):]
+            # Ein Vortrag ohne eigenes kern/ (2. Dezember 2026): kern/ der Werkstatt
+            if rest.startswith("kern/") and not os.path.lexists(os.path.join(basis, "kern")):
+                basis, rest = os.path.join(WURZEL, "kern"), rest[len("kern/"):]
         elif rein.startswith(KERN_PRAEFIX):
             basis, rest = os.path.join(WURZEL, "kern"), rein[len(KERN_PRAEFIX):]
         elif rein.startswith(("/werkstatt/", "/docs/")):
