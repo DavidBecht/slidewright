@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.13.3 — 3. Dezember 2026
 
 ### Behoben
 
