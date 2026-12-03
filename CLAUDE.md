@@ -457,7 +457,8 @@ Werkstatt läuft.
   Geheimnis (`X-Slidewright-MCP`, ohne Origin) mit dem Aufruf. Ein
   falscher Dienst auf dem Port bekommt es nie.
 - **Freigabe je Projekt**, nicht Vertrauen allein: `"desktop": true` in
-  `projekte.json`, im Blatt *Einstellungen → Claude Desktop* mit zweitem
+  `projekte.json`, im Blatt *Verbindung zum Modell* (eigener Abschnitt unter
+  den Wegen, „liest in Slidewright“ — kein Weg für den Chat) mit zweitem
   Klick und Warnsatz (Claude Desktop ist ein fremdes Programm mit eigenen
   Werkzeugen, Erinnerungen und Konnektoren; was es liest, geht an das
   Claude-Konto). Projekte heißen nach ihrem Namen, kein absoluter Pfad geht
@@ -466,7 +467,10 @@ Werkstatt läuft.
   über `lesen.Leser`, also dieselbe Pfadprüfung und Sperrliste wie jeder
   Weg zum Modell. Ergebnisse stehen in `<material projekt="…">`.
 - **Regel 6:** Jedes Lesen steht sofort als Meldung in der Werkstatt
-  (solange eine Freigabe besteht, fragt die Oberfläche alle 3 s nach) und
+  (solange eine Freigabe besteht, fragt die Oberfläche alle 3 s nach), in
+  der Mitte der Oberleiste als `● Claude Desktop` neben dem Weg (Kupfer
+  „liest“, Bernstein „angehalten“, Klick öffnet die Liste; nur eine Anzeige,
+  keine Wahl — Nutzer: „warum über die einstellungen?“) und
   mit Pfad und Zeichen in der Liste des Blatts; *Anhalten* sperrt jeden
   weiteren Aufruf. Das Protokoll zählt nur (`desktop`: Werkzeug, Zeichen).
 - Geprüft in `pruefe_desktop.py`: ohne Dienst (Freigabe, Pfade, Stopp, das
@@ -475,7 +479,7 @@ Werkstatt läuft.
   Entziehen, Anhalten, Protokoll.
 - **Offen:** Scheibe 2 (*ausprobieren* mit Bild), 3 (*vorschlagen* — als
   Runde mit `roh`, dann *Neu prüfen* zur Karte, Regel 7), 4 (Reiter öffnen);
-  eine Anzeige „● Claude Desktop“ in der Oberleiste der Hülle; der
+  der
   `sicherheits-pruefer` vor dem Release; ob Anthropic die Nutzung so
   sieht, gehört zur offenen Abo-Frage.
 
