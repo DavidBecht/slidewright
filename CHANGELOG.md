@@ -1,5 +1,19 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Behoben
+
+- Über der Oberleiste der Werkstatt stand unter Windows 11 ein heller Streifen
+  mit runden Ecken: der Hintergrund (Mica), den Windows hinter die Titelleiste
+  von Edge legt. Er lag außerhalb des Fensterbereichs und blieb trotzdem
+  sichtbar. Jetzt schaltet die Werkstatt ihn für ihr Fenster ab.
+  `pruefe_fenster.py` vergleicht dafür die Punkte über der Seite mit dem
+  Hintergrund (ohne die Korrektur: 55 von 72 anders, mit: keiner).
+- `pruefe_fenster.py` prüfte „Schließen, wenn die Seite fragt“ seit 0.12.0
+  ohne das eigene `Popen`-Objekt und konnte das Beenden von Edge so nie
+  erreichen. Die Werkstatt selbst war nicht betroffen.
+
 ## 0.13.1 — 3. Dezember 2026
 
 ### Doku mit Bildern
