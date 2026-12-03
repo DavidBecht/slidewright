@@ -37,6 +37,9 @@ tauscht die Dateien aus, Slidewright wird wieder gestartet.“
   Typ aus, statt die Windows-Registry zu fragen. Stand dort für `.mjs` oder
   `.js` etwas anderes (gesehen auf den Rechnern von GitHub), lud die
   PDF-Ansicht nicht und ein Probelauf meldete „keine Folien“.
+- Claude Code abgemeldet: Endete es sofort, sagte die Werkstatt manchmal
+  „keine Antwort geliefert“ statt „bitte anmelden“ — stderr war noch nicht
+  ganz gelesen.
 
 ## 0.12.0 — 2. Dezember 2026
 
