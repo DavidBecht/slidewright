@@ -242,6 +242,7 @@ def main():
         pruefe("Freigaben nie, keine Websuche, kein AGENTS.md",
                (m["konfig"].get("approval_policy"), m["konfig"].get("web_search"),
                 m["konfig"].get("project_doc_max_bytes")), ("never", "disabled", 0))
+        pruefe("Denkstufe hoch", m["konfig"].get("model_reasoning_effort"), "high")
         pruefe("alle Faehigkeiten aus der Liste abgeschaltet", sorted(m["aus"]), sorted(KC.AUS))
         pruefe("Shell und unified_exec sind dabei", {"shell_tool", "unified_exec"} <= set(m["aus"]), True)
         pruefe("ohne Projekt: kein MCP-Server",

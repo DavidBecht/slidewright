@@ -5518,6 +5518,17 @@
             '(alle Schritte sichtbar). Um mindestens ' + ((pb.ueberKopf || 0) + (pb.ueberFuss || 0)) +
             ' px niedriger: weniger Zeilen, kleinere Zeichnung (viewBox statt fester Höhe), zwei Spalten.');
         }
+        // Starr ohne Grund (Regel 8): einmal mit dem Befund noch einmal - der
+        // erste Versuch bleibt als Rueckfall. Die erste Folie ist die
+        // Titelfolie; wer den Grund in antwort nennt, wird nicht gefragt.
+        if (pb.schritte === 0 && i > 0 && versuch === 0 &&
+            !/starr|ohne Schritte|keine Schritte/i.test(p.antwort || '')) {
+          f.rueckfall = ergebnis;
+          return fehlschlag('Probelauf: Die Folie zeigt alles auf einmal - kein einziger Schritt. Bau sie ' +
+            'Klick für Klick auf (data-ab in der Reihenfolge der Erklärung) oder nimm ein passendes Bauteil ' +
+            '(Regel 8). Ist sie starr richtig (Zitat, Zusammenfassung), liefere sie wieder und nenne den ' +
+            'Grund in antwort.');
+        }
         annehmen(ergebnis);
       });
     }).catch(function (e) {

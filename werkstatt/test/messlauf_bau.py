@@ -1,6 +1,7 @@
 """messlauf_bau.py -- Ein ganzer Vortrag, echt gebaut, und was es kostet.
 
     python werkstatt/test/messlauf_bau.py --wirklich --abo   # ueber Claude Code
+    python werkstatt/test/messlauf_bau.py --wirklich --codex # ueber Codex (ChatGPT-Abo)
     python werkstatt/test/messlauf_bau.py --wirklich         # ueber den API-Schluessel
 
 Mit eigenem Material statt des eingebauten Skripts:
@@ -8,7 +9,7 @@ Mit eigenem Material statt des eingebauten Skripts:
     python werkstatt/test/messlauf_bau.py --wirklich --abo --material <ordner>
         --wunsch "Ein Vortrag zu ..." [--name Projektname] [--folien 0]
 
---material kopiert nur Textdateien (.md, .cs, .txt, .py, .java, .xaml)
+--material kopiert nur Textdateien (.md, .cs, .txt, .py, .java, .xaml, .ipynb, .sql)
 ohne bin/, obj/ und Punktordner in das Wegwerf-Projekt - das Original
 bleibt unberuehrt, OneDrive laedt keine PDFs und Bilder herunter.
 --folien N kuerzt die Gliederung auf N Folien (Vorgabe 5), 0 laesst sie.
@@ -112,7 +113,7 @@ UEBUNG = """# Uebung 4
 """
 
 
-TEXT_ENDUNGEN = (".md", ".cs", ".txt", ".py", ".java", ".xaml")
+TEXT_ENDUNGEN = (".md", ".cs", ".txt", ".py", ".java", ".xaml", ".ipynb", ".sql")
 
 
 def wert(schalter):
@@ -184,6 +185,7 @@ def main():
     dienst = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
          projekt, "--kein-fenster"] + (["--abo"] if abo else []) +
+        (["--codex"] if "--codex" in sys.argv else []) +
         (["--pruefmodus"] if ohne_bauteile else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=umgebung)
@@ -206,7 +208,7 @@ def main():
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 30)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
-            b.warte("/claude-opus/.test(document.getElementById('sendezeile').textContent)", 60)
+            b.warte("/claude-opus|Codex/.test(document.getElementById('sendezeile').textContent)", 60)
             # Erst, wenn die Zeile das Lesen nennt - sonst geht die Runde ohne
             # Lesen hinaus (gefunden im Messlauf zu 0.9.0)
             b.warte("/darf lesen/.test(document.getElementById('sendezeile').textContent)", 120)
@@ -285,6 +287,11 @@ def main():
     print("[mess] Bauteile: %s; BAUTEIL im Vortrag %d-mal" % (
         "ausgeblendet (--ohne-bauteile)" if ohne_bauteile else "angeboten",
         len(re.findall(r"BAUTEIL\.\w+\(", geschrieben))))
+    # Regel 8: Wie viele Folien bauen sich auf (data-ab, schritte, ein Bauteil)?
+    bloecke = geschrieben.split("folien.push(")[1:]
+    bewegt = sum(1 for b in bloecke if re.search(r"data-ab|schritte\s*:|BAUTEIL\.\w+\(", b))
+    print("[mess] Folien mit Schritten oder Bauteil: %d von %d; %d KB" % (bewegt, len(bloecke),
+                                                                       len(geschrieben.encode("utf-8")) // 1024))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import messen as MS
     MS.zeigen(MS.runden(profil))

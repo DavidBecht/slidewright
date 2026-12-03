@@ -262,7 +262,15 @@
       'zurück. Was nur ein Timer herstellt, steht zusätzlich in schritt().',
       '6. Für den Inhalt unter dem Kopf bleiben rund 450 Pixel. Was nicht ' +
       'passt, wird abgeschnitten - lieber kürzen als quetschen.',
-      '7. Text auf der Folie ist Deutsch mit echten Umlauten.'
+      '7. Text auf der Folie ist Deutsch mit echten Umlauten.',
+      // Ohne diese Regel baute Codex (3. Dezember 2026) neun starre Folien:
+      // Bewegung hing bisher an der Neigung eines Modells, nicht am Auftrag
+      '8. Eine Folie erklärt in Schritten. Entsteht eine Inhaltsfolie neu oder wird sie ' +
+      'neu gestaltet, baut sie sich Klick für Klick auf (data-ab, in der Reihenfolge der ' +
+      'Erklärung) oder nimmt ein passendes Bauteil, an dem das Publikum drehen kann. Wo ' +
+      'eine Zeichnung, ein Ablauf oder ein Vergleich etwas zeigt, wird es gezeigt, nicht ' +
+      'nur aufgezählt. Starr nur mit Grund (Titelfolie, Zitat, Zusammenfassung) - nenne ' +
+      'ihn dann in `antwort`. Vorhandene Schritte nimmst du nur weg, wenn der Wunsch es sagt.'
     ].join('\n');
   }
 

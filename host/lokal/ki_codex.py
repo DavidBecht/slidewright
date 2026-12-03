@@ -61,6 +61,7 @@ ITEMS_ERLAUBT = {"agent_message", "reasoning", "error"}
 
 # Gemessen an codex-cli 0.173: was es an eingebauten Faehigkeiten abzuschalten
 # gibt. Unbekannte Namen stoeren Codex nicht (es warnt nur).
+DENKSTUFE = "high"          # none, minimal, low, medium, high, xhigh, max (gemessen an 0.173)
 AUS = ("shell_tool", "unified_exec", "apps", "plugins", "remote_plugin", "hooks",
        "image_generation", "view_image", "browser_use", "browser_use_external",
        "in_app_browser", "computer_use", "multi_agent", "multi_agent_v2", "sleep_tool",
@@ -242,6 +243,9 @@ def _befehl(ablage, arbeit, mcp_args=None, werkzeuge=()):
                      "-c", "web_search=" + _toml("disabled"),
                      "-c", "project_doc_max_bytes=0",
                      "-c", "analytics.enabled=false",
+                     # Ohne Angabe nahm Codex seine Vorgabe und lieferte je Folie
+                     # gut 1 200 Token: starre Karten (DQL, 3. Dezember 2026)
+                     "-c", "model_reasoning_effort=" + _toml(DENKSTUFE),
                      "-c", "model_instructions_file=" + _toml(os.path.join(ablage, "system.md"))]
     for f in AUS:
         b += ["--disable", f]
