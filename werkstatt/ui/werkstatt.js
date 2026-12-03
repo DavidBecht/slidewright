@@ -4080,6 +4080,9 @@
         });
       }
       rahmen.src = d.art === 'pdf' ? 'pdfansicht.html' : 'htmlansicht.html';
+    } else if (/\.slidewright$/i.test(d.rel)) {
+      dateiMeldung('Das ist die Datei eines Vortrags, kein Inhalt zum Ansehen.',
+                   'Geöffnet wird der Vortrag im Projektbaum: Klick auf seinen Ordner oder auf diese Datei.');
     } else if (/\.html?$/i.test(d.rel)) {
       dateiMeldung('Diese Webseite stammt nicht von Slidewright und wird hier nicht angezeigt.',
                    d.extern ? 'Mit „Extern öffnen“ geht sie im Browser auf.' : '');
@@ -4681,7 +4684,19 @@
       n.insertAdjacentHTML('beforeend', symbol(e.gesperrt ? 'schloss' : 'datei'));
       n.appendChild(el('span', 'btext', e.name));
       zeile.appendChild(el('span', 'bgroesse', groesse(e.bytes || 0)));
-      if (!e.gesperrt && !e.online && kannDateien() && mitVortrag()) {
+      var zuVortrag = e.gesperrt ? null : vortragZurDatei(rel, e.name, d.eintraege);
+      if (zuVortrag !== null) {
+        // index.html eines Vortrags und <Ordner>.slidewright öffnen den
+        // Vortrag, statt die Datei anzuzeigen (Nutzer, 3. Dezember 2026:
+        // „wie soll ich denn einen anderen Vortrag öffnen?“)
+        n.classList.add('ansehbar');
+        n.title = zuVortrag === baumVortrag ? 'Dieser Vortrag ist hier offen'
+          : 'Vortrag „' + (zuVortrag || 'Projektwurzel') + '“ — Klick öffnet ihn als Reiter';
+        n.addEventListener('click', function () {
+          if (zuVortrag === baumVortrag) return ansichtZeigen('folien');
+          vortragOeffnen(zuVortrag);
+        });
+      } else if (!e.gesperrt && !e.online && kannDateien() && mitVortrag()) {
         n.classList.add('ansehbar');
         n.title = 'Ansehen: ' + r;
         n.addEventListener('click', function () { dateiOeffnen(r); });
@@ -4704,6 +4719,20 @@
       ul.appendChild(li);
     });
     if (d.mehr) baumHinweis(ul, '… und ' + d.mehr + ' weitere', tiefe);
+  }
+
+  /** Gehört eine Datei im Baum zu einem Vortrag? Die index.html neben einer
+      folien.js (dieselbe Regel wie lesen.baum) und <Name>.slidewright neben
+      dem Vortragsordner <Name>. Liefert dessen Pfad oder null. */
+  function vortragZurDatei(ordner, name, eintraege) {
+    if (/^index\.html$/i.test(name) && eintraege.some(function (x) { return !x.ordner && x.name === 'folien.js'; })) {
+      return ordner;
+    }
+    var m = /^(.+)\.slidewright$/i.exec(name);
+    if (m && eintraege.some(function (x) { return x.ordner && x.vortrag && x.name === m[1]; })) {
+      return (ordner ? ordner + '/' : '') + m[1];
+    }
+    return null;
   }
 
   function quelleUmschalten(r) {
