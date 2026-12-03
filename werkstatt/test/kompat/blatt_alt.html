@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arbeitsblatt</title>
+<!-- Slidewright - das Arbeitsblatt zu diesem Vortrag. Bearbeitet wird
+     blatt.js (Daten, kein Code); gesetzt wird von kern/arbeitsblatt.js.
+     Mit #loesung in der Adresse zeigt die Seite die Loesung. -->
+<link rel="stylesheet" href="../kern/arbeitsblatt.css">
+</head>
+<body>
+<main id="blatt"></main>
+<script>
+(function () {
+  var q = location.search;
+  ['../kern/arbeitsblatt.js', 'blatt.js']
+    .forEach(function (d) { document.write('<script src="' + d + q + '"><\/script>'); });
+})();
+</script>
+</body>
+</html>

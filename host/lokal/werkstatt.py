@@ -1975,6 +1975,17 @@ def bilanz_stimmt(text):
 
 
 class Dienst(http.server.SimpleHTTPRequestHandler):
+    # Feste Typen fuer alles, was die Werkstatt und ein Vortrag ausliefern.
+    # Ohne sie fragt Python die Windows-Registry - und die kann falsch sein
+    # (gesehen auf dem Laeufer von GitHub: .mjs nicht als JavaScript, pdf.js
+    # lud nicht). Ein Modul mit falschem Typ laedt der Browser gar nicht.
+    extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map, **{
+        ".html": "text/html", ".htm": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+        ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+        ".ico": "image/x-icon", ".pdf": "application/pdf", ".md": "text/plain", ".txt": "text/plain",
+        ".woff2": "font/woff2", ".woff": "font/woff", ".wasm": "application/wasm"})
+
     def __init__(self, *a, **k):
         super().__init__(*a, directory=WURZEL, **k)
 

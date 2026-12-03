@@ -169,8 +169,10 @@ def teil_ohne_browser(tmp):
     pruefe("eine vorhandene blatt.html bleibt", A.blatt_anlegen(v, WURZEL) is False and
            "eigene Aenderung" in io.open(os.path.join(v, "blatt.html"), encoding="utf-8").read())
     # Die erste Vorlage (0.8.x, ohne Bauteile) wird ersetzt - byte-genau, auch mit CRLF
-    alt = subprocess.run(["git", "show", "4250aac:werkstatt/vorlagen/blatt.html"], cwd=WURZEL,
-                         capture_output=True).stdout.replace(b"'../kern/", b"'kern/")
+    # (als Datei, nicht ueber git show: CI checkt flach aus, und die Historie wurde umgeschrieben)
+    with open(os.path.join(WURZEL, "werkstatt", "test", "kompat", "blatt_alt.html"), "rb") as f:
+        alt = f.read().replace(b"'../kern/", b"'kern/")
+    assert alt, "werkstatt/test/kompat/blatt_alt.html fehlt"
     for name, inhalt in (("LF", alt), ("CRLF", alt.replace(b"\n", b"\r\n"))):
         with open(os.path.join(v, "blatt.html"), "wb") as f:
             f.write(inhalt)

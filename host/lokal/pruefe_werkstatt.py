@@ -640,6 +640,19 @@ def main():
     pruefe("Abschied vor 3 s: bleibt (ein Neuladen darf dauern)", E(103, 90, 100, 0), None)
     pruefe("Abschied vor 8 s, kein neues Zeichen: endet", E(108, 90, 100, 0), "Fenster geschlossen")
     pruefe("Abschied, dann wieder ein Zeichen (Neuladen): bleibt", E(130, 101, 100, 0), None)
+
+    # Dateitypen haengen nicht an der Registry (CI 0.13.0: dort war .mjs/.js
+    # kein JavaScript, pdf.js und folien.js luden nicht)
+    import mimetypes
+    echt = mimetypes.guess_type
+    mimetypes.guess_type = lambda *a, **k: ("text/plain", None)
+    try:
+        d = W.Dienst.__new__(W.Dienst)
+        for name, soll in (("/werkstatt/fremd/pdfjs/pdf.mjs", "text/javascript"), ("/projekt/folien.js", "text/javascript"),
+                           ("/kern/stil.css", "text/css"), ("/x/INDEX.HTML", "text/html"), ("/b.svg", "image/svg+xml")):
+            pruefe("Typ ohne Registry: " + name, d.guess_type(name), soll)
+    finally:
+        mimetypes.guess_type = echt
     pruefe("Abschied ohne je ein Zeichen: endet", E(108, None, 100, 0), "Fenster geschlossen")
     pruefe("letztes Zeichen vor 1799 s: bleibt (eingefroren meldet sich ein Fenster lange nicht)",
            E(1899, 100, None, 0), None)
