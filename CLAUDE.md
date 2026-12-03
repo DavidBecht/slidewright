@@ -493,9 +493,17 @@ danach fragt; ebenso eine Einzeldatei.
   ein fremdes `.alt` wird nie gelöscht (N5), `.alt` mit Eigenem bleibt stehen
   (N6), Reste weg (N7), Tag-Name nur über `env` (N8), Seite: Rechte nur im
   Job, der veröffentlicht (N9), Doku (N10), Ed25519 lehnt Schlüssel kleiner
-  Ordnung ab (N11). **Offen:** Branch- und Tag-Schutz auf GitHub einstellen;
-  der Signierschlüssel gehört auf ein Wechselmedium, nicht auf den Rechner,
-  auf dem Agenten mit Shell laufen.
+  Ordnung ab (N11). **Auf GitHub** (3. Dezember 2026): Regelsätze schützen
+  `main` (nicht löschen, kein Force-Push) und die Tags `v*` (nicht löschen,
+  nicht verschieben) — ein Tag ist danach endgültig, also erst taggen, wenn
+  *Prüfen* auf GitHub grün ist. Das Zip aus CI war beim ersten Release Byte
+  für Byte das lokal gebaute. Die Läufer von GitHub fanden, was lokal nie
+  auffiel: Dateitypen aus der Registry (`.mjs`/`.js` kein JavaScript — jetzt
+  feste Typen in `Dienst.extensions_map`), ein nicht abgewarteter
+  stderr-Leser im Abo-Weg, ein Test mit einem Commit-Hash (nach dem
+  Umschreiben weg). **Offen:** Der Signierschlüssel (mit Passphrase) gehört
+  auf ein Wechselmedium, nicht auf den Rechner, auf dem Agenten mit Shell
+  laufen.
 - **Vorerst unsigniert.** Wer das Zertifikat beantragt (Person oder HTL),
   wird mit der Urheberrechtsfrage entschieden.
 - **macOS und Linux: vorerst nichts.** Dort bleibt `python werkstatt.py`.
