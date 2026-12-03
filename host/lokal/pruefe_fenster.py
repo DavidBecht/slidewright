@@ -106,6 +106,13 @@ def echt():
         # rechnet die Pruefung mit 40 px Leiste wie die Huelle mit innerHeight
         innen_b, innen_h = c.right, c.bottom - 40
         pruefe("Bereich setzen", FE.bereich(innen_b, innen_h), True)
+        # Das erste Setzen nimmt Titel- und Rahmenstil weg, die Client-Flaeche
+        # aendert sich; die Huelle misst danach neu (resize) - hier ebenso
+        time.sleep(0.5)
+        u.GetClientRect(FE._hwnd, ctypes.byref(c))
+        innen_b, innen_h = c.right, c.bottom - 40
+        pruefe("... ohne Titel- und Rahmenstil", u.GetWindowLongW(FE._hwnd, -16) & FE._TITEL_RAHMEN, 0)
+        FE.bereich(innen_b, innen_h)
         rgn = g.CreateRectRgn(0, 0, 0, 0)
         art = u.GetWindowRgn(FE._hwnd, rgn)
         box = W.RECT()
@@ -124,7 +131,7 @@ def echt():
         u.SetForegroundWindow(FE._hwnd)
         time.sleep(1.0)
         punkte = [(r.left + 30 + i * (r.right - r.left - 60) // 23, r.top + j) for i in range(24)
-                  for j in (6, 16, 26) if r.top + j < r.top + box.top - 2]
+                  for j in (0, 6, 16, 26) if r.top + j < r.top + box.top - 2]
         mit = bildpunkte(punkte)
         u.ShowWindow(FE._hwnd, 6)
         time.sleep(1.2)
@@ -139,8 +146,23 @@ def echt():
         pruefe("Unsinn als Masse: kein Bereich", (FE.bereich(10, 10), FE.bereich("x", 5), FE.bereich(99999, 600)),
                (False, False, False))
         FE.maximieren()
-        time.sleep(0.6)
+        time.sleep(0.8)
         pruefe("maximieren", FE.maximiert(), True)
+        # Die Seite fuellt genau den Arbeitsbereich - nicht das Fensterrechteck
+        # (Nutzer, 3. Dezember 2026: die Seite begann maximiert 23 px tiefer)
+        c2, pk2, rm = W.RECT(), W.POINT(0, 0), W.RECT()
+        u.GetClientRect(FE._hwnd, ctypes.byref(c2))
+        u.ClientToScreen(FE._hwnd, ctypes.byref(pk2))
+        u.GetWindowRect(FE._hwnd, ctypes.byref(rm))
+        FE.bereich(c2.right, c2.bottom - 40)        # wie die Huelle nach dem Groessenwechsel
+        rg2 = g.CreateRectRgn(0, 0, 0, 0)
+        u.GetWindowRgn(FE._hwnd, rg2)
+        b2 = W.RECT()
+        g.GetRgnBox(rg2, ctypes.byref(b2))
+        w = FE._arbeitsbereich()
+        pruefe("... die Seite fuellt genau den Arbeitsbereich",
+               (rm.left + b2.left, rm.top + b2.top, rm.left + b2.right, rm.top + b2.bottom),
+               (w.left, w.top, w.right, w.bottom))
         FE.maximieren()
         time.sleep(0.6)
         pruefe("... und wiederherstellen", FE.maximiert(), False)

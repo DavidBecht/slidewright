@@ -2212,7 +2212,13 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   „weiße Leiste über der Oberleiste“): außerhalb des Bereichs und trotzdem
   sichtbar — `fenster._ohne_hintergrund` setzt `DWMWA_SYSTEMBACKDROP_TYPE`
   auf keinen; `pruefe_fenster.py` vergleicht die Punkte darüber mit dem
-  Hintergrund, nicht nur die Zahlen des Bereichs. Gefunden wird das Fenster über eine zufällige Marke, die die
+  Hintergrund, nicht nur die Zahlen des Bereichs.
+  **Rand und Maximieren** (Nutzer, nach 0.13.2): Windows 11 zieht Rand
+  und Schatten um das ganze Fensterrechteck, also auch um die abgeschnittene
+  Leiste; `_ohne_rahmen` nimmt `WS_CAPTION | WS_THICKFRAME` weg (Ziehen und
+  Größe ändern macht `ziehen` ohnehin selbst). `SW_MAXIMIZE` maximiert das
+  Rechteck, nicht die Seite — `maximieren` legt das Fenster selbst so, dass
+  die Seite genau den Arbeitsbereich füllt (`_seite`, `_vor_max`). Gefunden wird das Fenster über eine zufällige Marke, die die
   Hülle kurz als Titel setzt. Ziehen und Größe ändern: Eine gepostete
   `WM_NCLBUTTONDOWN` wirkt über Prozessgrenzen nicht (gemessen); die
   Hülle meldet den Druck samt Zeigerposition, ein Faden im Dienst folgt

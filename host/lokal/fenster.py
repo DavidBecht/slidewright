@@ -134,14 +134,23 @@ def bereich(innen_b, innen_h):
         innen_b, innen_h = int(innen_b), int(innen_h)
     except (TypeError, ValueError):
         return False
+    # Erst die Stile: Ihr Wechsel verschiebt die Client-Flaeche um einen Punkt
+    _ohne_hintergrund()
+    _ohne_rahmen()
     r, c, p = _rechtecke()
     if not (50 <= innen_b <= c.right + 2 and 50 <= innen_h <= c.bottom + 2):
         return False
+    global _seite
     links = p.x - r.left
     oben = p.y - r.top + (c.bottom - innen_h)
-    _ohne_hintergrund()
+    # Wie die Seite im Fenster sitzt - fuers eigene Maximieren
+    _seite = (links, oben, (r.right - r.left) - links - innen_b, (r.bottom - r.top) - oben - innen_h)
     rgn = _g.CreateRectRgn(links, oben, links + innen_b, oben + innen_h)
     return bool(_u.SetWindowRgn(_hwnd, rgn, True))
+
+
+_seite = None          # (links, oben, rechts, unten): Abstand der Seite zum Fensterrand
+_vor_max = None        # das Rechteck vor dem eigenen Maximieren, sonst None
 
 
 def _ohne_hintergrund():
@@ -160,6 +169,39 @@ def _ohne_hintergrund():
         pass
 
 
+_TITEL_RAHMEN = 0x00C00000 | 0x00040000     # WS_CAPTION | WS_THICKFRAME
+
+
+def _ohne_rahmen():
+    """Titel- und Groessenrahmen-Stil weg (Nutzer, 3. Dezember 2026, nach
+    0.13.2: „eine transparente Leiste mit Rand drueber“). Windows 11 zeichnet
+    Rand und Schatten um das ganze Fensterrechteck - auch um die
+    abgeschnittene Leiste von Edge. Ohne diese Stile nicht mehr (gemessen);
+    der Bereich ueber der Seite ist dann leer und laesst Klicks durch. Ziehen
+    und Groesse aendern machen wir ohnehin selbst. Nur wenn noch gesetzt -
+    das Umschalten loest ein neues Setzen des Bereichs aus."""
+    try:
+        stil = _u.GetWindowLongW(_hwnd, -16)            # GWL_STYLE
+        if stil & _TITEL_RAHMEN:
+            _u.SetWindowLongW(_hwnd, -16, stil & ~_TITEL_RAHMEN)
+            # SWP_NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED
+            _u.SetWindowPos(_hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+    except (AttributeError, OSError):
+        pass
+
+
+def _arbeitsbereich():
+    """Der Arbeitsbereich (ohne Taskleiste) des Bildschirms mit dem Fenster."""
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("rcMonitor", W.RECT), ("rcWork", W.RECT), ("dwFlags", W.DWORD)]
+    mon = _u.MonitorFromWindow(_hwnd, 2)               # MONITOR_DEFAULTTONEAREST
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if not _u.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        return None
+    return mi.rcWork
+
+
 def minimieren():
     if not gefunden():
         return False
@@ -168,15 +210,40 @@ def minimieren():
 
 
 def maximieren():
-    """Maximieren oder, wenn schon maximiert, wiederherstellen."""
+    """Maximieren oder, wenn schon maximiert, wiederherstellen.
+
+    Selbst, nicht mit SW_MAXIMIZE (Nutzer, 3. Dezember 2026: „das Vollbild
+    spart diese [Leiste] nicht aus“): Windows maximiert das Fensterrechteck,
+    die Seite sass darin unter der unsichtbaren Leiste von Edge, 23 px unter
+    dem Bildschirmrand - und ohne Titelstil deckte es die Taskleiste zu.
+    Jetzt wird das Fenster so gelegt, dass genau die Seite den Arbeitsbereich
+    fuellt; was darueber und daneben liegt, ist ausserhalb des Bereichs."""
+    global _vor_max
     if not gefunden():
         return False
-    _u.ShowWindow(_hwnd, 9 if _u.IsZoomed(_hwnd) else 3)
+    if _u.IsZoomed(_hwnd):                              # von Windows maximiert (Win+Pfeil)
+        _u.ShowWindow(_hwnd, 9)
+        return True
+    if _vor_max is not None:
+        a = _vor_max
+        _vor_max = None
+        _u.SetWindowPos(_hwnd, 0, a[0], a[1], a[2], a[3], 0x0004 | 0x0010)
+        return True
+    w = _arbeitsbereich()
+    if w is None or _seite is None:
+        _u.ShowWindow(_hwnd, 3)
+        return True
+    r = W.RECT()
+    _u.GetWindowRect(_hwnd, ctypes.byref(r))
+    _vor_max = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    links, oben, rechts, unten = _seite
+    _u.SetWindowPos(_hwnd, 0, w.left - links, w.top - oben, (w.right - w.left) + links + rechts,
+                    (w.bottom - w.top) + oben + unten, 0x0004 | 0x0010)
     return True
 
 
 def maximiert():
-    return gefunden() and bool(_u.IsZoomed(_hwnd))
+    return gefunden() and (bool(_u.IsZoomed(_hwnd)) or _vor_max is not None)
 
 
 def nach_vorn():
@@ -303,6 +370,18 @@ def ziehen(art="bewegen", start=None):
                 _u.GetWindowRect(_hwnd, ctypes.byref(r2))
                 b2 = r2.right - r2.left
                 _u.SetWindowPos(_hwnd, 0, int(p0.x - anteil * b2), max(0, p0.y - 12), 0, 0, 0x0001 | 0x0004 | 0x0010)
+            global _vor_max
+            if _vor_max is not None:
+                # Selbst maximiert: beim Bewegen die alte Groesse unter dem
+                # Zeiger, an einer Kante ab der jetzigen Groesse weiter
+                a, _vor_max = _vor_max, None
+                if art == "bewegen":
+                    r = W.RECT()
+                    _u.GetWindowRect(_hwnd, ctypes.byref(r))
+                    anteil = (p0.x - r.left) / max(1, r.right - r.left)
+                    oben = p0.y - (r.top + (_seite[1] if _seite else 0))
+                    _u.SetWindowPos(_hwnd, 0, int(p0.x - anteil * a[2]),
+                                    p0.y - oben - (_seite[1] if _seite else 0), a[2], a[3], 0x0004 | 0x0010)
             r0 = W.RECT()
             _u.GetWindowRect(_hwnd, ctypes.byref(r0))
             ende = time.time() + 120
