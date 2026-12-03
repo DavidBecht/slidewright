@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slidewright</title>
+<meta name="description" content="Erklärungen, an denen man drehen kann: laufende, parametrisierte Vorträge aus deinen eigenen Unterlagen. Frei, MIT, ohne Konto.">
+<link rel="stylesheet" href="seite.css">
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="./"><span class="punkt" aria-hidden="true"></span>Slidewright</a>
+  <nav>
+    <a href="galerie.html">Bauteile</a>
+    <a href="beispiel.html">Beispiel</a>
+    <a href="doku.html">Doku</a>
+    <a href="https://github.com/DavidBecht/slidewright">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="held">
+    <p class="kicker">frei · MIT · ohne Konto · offline</p>
+    <h1>Erklärungen, an denen man drehen kann.</h1>
+    <p class="lead">Slidewright baut aus deinen Unterlagen — Skripten, Quelltext, Messdaten —
+      Vorträge, die laufen: der Automat, in den das Publikum eigene Wörter tippt; die
+      Wertiteration, deren Diskontfaktor man verstellt; das UML-Diagramm, das Klasse für
+      Klasse aufgeht. Ein Vortrag ist eine Webseite. Veröffentlicht ist er eine einzige
+      <code>.html</code>-Datei, die per Doppelklick läuft.</p>
+    <p class="knoepfe">
+      <a class="knopf primaer" href="https://github.com/DavidBecht/slidewright/releases/latest">Für Windows laden</a>
+      <a class="knopf" href="galerie.html">Bauteile ausprobieren</a>
+    </p>
+    <p class="klein">Zip auspacken, <code>Slidewright.cmd</code> doppelklicken. Keine Installation,
+      kein Python nötig, keine Adminrechte.</p>
+  </section>
+
+  <section class="drei">
+    <article>
+      <h2>Die Bühne daneben</h2>
+      <p>Wie ein KI-Client — nur dass das Werkstück kein Text ist, sondern eine laufende
+        Präsentation. Man sieht sofort, was entstanden ist.</p>
+    </article>
+    <article>
+      <h2>Zeigen statt beschreiben</h2>
+      <p>Auf der Folie auf ein Element klicken, dann Text selbst ändern oder dem Modell sagen,
+        was anders werden soll. Jede Änderung als Diff, umkehrbar.</p>
+    </article>
+    <article>
+      <h2>Geprüfte Bauteile</h2>
+      <p>Automat, Zeitstrahl, Latenz, UML aus PlantUML, Bitfeld, Pipeline, Gitterwelt,
+        neuronales Netz … Das Modell greift zu Bauteilen, die schon funktionieren, statt jedes
+        Mal SVG zu erfinden.</p>
+    </article>
+  </section>
+
+  <section class="anders">
+    <h2>Nicht noch ein KI-Präsentationswerkzeug</h2>
+    <p>Andere Werkzeuge fangen bei einem Prompt an und erfinden den Inhalt. Slidewright fängt
+      bei deinen Unterlagen an, und die Zahlen kommen aus dem echten Werkzeug — eine Zahl, die
+      nur aus dem Modell kommt, ist ein Entwurf mit Fragezeichen. Was das Modell liest, steht
+      während der Antwort mit Pfad und Zeichenzahl da; geschrieben wird nur über Prüfung, Diff
+      und Klick.</p>
+    <ul class="punkte">
+      <li><strong>Dein Schlüssel oder dein Abo.</strong> Die Anthropic-API mit eigenem Schlüssel, oder Claude Code
+        mit dem claude.ai-Abo. Kein Dienst von uns dazwischen.</li>
+      <li><strong>Arbeitsblätter</strong> aus dem Vortrag — mit neuen Fällen, Lösungsblatt und Quelle je Aufgabe, als HTML und PDF.</li>
+      <li><strong>Nichts wird gezählt.</strong> Kein Konto, keine Nutzungszahlen, kein Update-Dienst von uns.</li>
+    </ul>
+  </section>
+
+  <section class="hinweis">
+    <h2>Stand</h2>
+    <p>Slidewright entsteht an der HTL Rankweil für den eigenen Unterricht und ist früh. Zwei Fragen
+      sind vor einer breiteren Verbreitung noch offen: wer das Urheberrecht hält, und ob der Weg
+      über das claude.ai-Abo (Claude Code) den Bedingungen von Anthropic entspricht. Bis das
+      geklärt ist, ist der empfohlene Weg der eigene API-Schlüssel.</p>
+  </section>
+</main>
+
+<footer class="fuss">
+  <span>MIT-Lizenz</span>
+  <a href="https://github.com/DavidBecht/slidewright/blob/main/CHANGELOG.md">Änderungen</a>
+  <a href="https://github.com/DavidBecht/slidewright/blob/main/SECURITY.md">Sicherheit</a>
+</footer>
+</body>
+</html>

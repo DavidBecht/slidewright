@@ -46,6 +46,7 @@
   leben();
   setInterval(leben, 20000);
   setTimeout(function () { aufgabenHolen(); }, 0);
+  setTimeout(function () { updateHolen(0); }, 2000);
   window.addEventListener('pagehide', function () {
     try {
       navigator.sendBeacon('/api/tschuess?t=' + encodeURIComponent(token), new Blob([''], { type: 'text/plain' }));
@@ -85,6 +86,64 @@
     weg.addEventListener('click', function () { h.hidden = true; });
     h.appendChild(weg);
     h.hidden = false;
+  }
+
+  /* Neue Fassung (Schritt 3): Der Dienst sieht beim Start einmal nach; hier
+     steht das Angebot. Laden und Einspielen nur auf Klick - und nicht, solange
+     ein Reiter Ungespeichertes hat oder arbeitet. */
+  var updateGezeigt = false;
+  function updateHolen(versuch) {
+    api('update').then(function (u) {
+      if (u.gerade && !updateGezeigt) {
+        updateGezeigt = true;
+        hinweisZeigen('Slidewright ist jetzt auf ' + String(u.gerade).slice(0, 20) + '.');
+      }
+      if (u.phase === 'pruefe' && versuch < 20) { setTimeout(function () { updateHolen(versuch + 1); }, 3000); return; }
+      if (u.phase === 'neu') updateAnbieten(u);
+    }).catch(function () { /* Dienst weg: egal */ });
+  }
+
+  function belegt() {
+    return reiter.filter(function (r) { return r.zustand && (r.zustand.ungespeichert || r.zustand.arbeitet); });
+  }
+
+  function updateAnbieten(u) {
+    var v = String(u.version || '').slice(0, 20);
+    var seite = typeof u.seite === 'string' && /^https:\/\/github\.com\//.test(u.seite) ? u.seite : null;
+    if (u.kann || !u.signiert) {
+      // Kein Einspielen hier (Git-Klon, Programme-Ordner, keine Signatur): nur die Seite
+      hinweisZeigen('Slidewright ' + v + ' ist da.', seite ? 'Zur Seite' : null, function () { window.open(seite, '_blank', 'noopener'); });
+      return;
+    }
+    hinweisZeigen('Slidewright ' + v + ' ist da.', 'Aktualisieren', function () {
+      var b = belegt();
+      if (b.length) {
+        hinweisZeigen('Erst speichern bzw. die Anfrage abwarten in: ' + b.map(function (r) { return r.name; }).join(', '));
+        return;
+      }
+      api('update', { tun: 'laden' }).then(function (r) {
+        if (r.fehler) { hinweisZeigen(String(r.fehler).slice(0, 300)); return; }
+        updateLaedt(v);
+      });
+    });
+  }
+
+  function updateLaedt(v) {
+    api('update').then(function (u) {
+      if (u.phase === 'laedt') {
+        hinweisZeigen('Lade Slidewright ' + v + ' … ' + (u.fortschritt || 0) + ' %');
+        setTimeout(function () { updateLaedt(v); }, 700);
+      } else if (u.phase === 'bereit') {
+        if (belegt().length) { hinweisZeigen('Geladen. Erst speichern, dann noch einmal.'); return; }
+        hinweisZeigen('Geprüft. Slidewright schließt sich und startet als ' + v + ' neu …');
+        verlassenErlaubt = true;
+        api('update', { tun: 'einspielen' }).then(function (r) {
+          if (r.fehler) { verlassenErlaubt = false; hinweisZeigen(String(r.fehler).slice(0, 300)); }
+        });
+      } else if (u.phase === 'fehler') {
+        hinweisZeigen(String(u.fehler || 'Update gescheitert.').slice(0, 300));
+      }
+    });
   }
 
   function aufgabeTun(a) {

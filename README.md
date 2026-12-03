@@ -1,24 +1,80 @@
-# Slidewright <!-- omit in toc -->
+# Slidewright
 
-Animierte Präsentationen, die **Webseiten** sind. Kein PowerPoint, kein Node,
-kein Build.
+[![Prüfen](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml/badge.svg)](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml)
+[![Release](https://img.shields.io/github/v/release/DavidBecht/slidewright?label=Release)](https://github.com/DavidBecht/slidewright/releases/latest)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
+[![Seite](https://img.shields.io/badge/Seite-Doku%20%26%20Bauteile-e06c3a)](https://davidbecht.github.io/slidewright/)
+[![Windows](https://img.shields.io/badge/Windows-portabel-0078d4)](https://github.com/DavidBecht/slidewright/releases/latest)
+
+**Erklärungen, an denen man drehen kann.** Slidewright baut aus deinen
+Unterlagen — Skripten, Quelltext, Messdaten — Vorträge, die laufen: der
+Automat, in den das Publikum eigene Wörter tippt; die Wertiteration, deren
+Diskontfaktor man verstellt; das UML-Diagramm, das Klasse für Klasse
+aufgeht. Ein Vortrag ist eine Webseite; veröffentlicht ist er **eine**
+`.html`-Datei, die per Doppelklick und offline läuft.
+
+→ **[Bauteile im Browser ausprobieren](https://davidbecht.github.io/slidewright/galerie.html)**
+· [Beispielvortrag](https://davidbecht.github.io/slidewright/beispiel.html)
+· [Doku](https://davidbecht.github.io/slidewright/doku.html)
+
+## Laden
+
+**Windows:** [neuestes Release](https://github.com/DavidBecht/slidewright/releases/latest)
+→ `Slidewright-<Version>-win64.zip` auspacken (auch auf einen USB-Stick) →
+`Slidewright.cmd` doppelklicken. Keine Installation, kein Python nötig,
+keine Adminrechte. Neue Fassungen bietet die Werkstatt beim Start an.
+
+**macOS, Linux, Entwicklung:**
 
 ```
-start vorlage\index.html          Windows
+git clone https://github.com/DavidBecht/slidewright
+cd slidewright
+python -m pip install anthropic pypdf
+python host/lokal/werkstatt.py
 ```
 
-Doppelklick genügt. Offline läuft es auch — dann fehlen nur die
-Google-Schriften, und Segoe UI und Consolas springen ein.
+Weiter mit [Erste Schritte](docs/erste-schritte.md).
 
-- [Steuerung](#steuerung)
-- [Die Dateien](#die-dateien)
-- [Einen Vortrag anlegen](#einen-vortrag-anlegen)
-- [Als PDF](#als-pdf)
-- [Woher es kommt](#woher-es-kommt)
+## Was es ist — und was nicht
 
----
+Ein Arbeitsplatz wie ein KI-Client, nur dass das Werkstück eine laufende
+Präsentation daneben ist:
 
-## Steuerung
+- **Unterlagen statt Prompt.** Ein Projekt ist ein Ordner mit deinem
+  Material. Das Modell liest darin — jedes Lesen steht sofort mit Pfad und
+  Zeichenzahl im Chat — und eine Zahl, die nur aus dem Modell kommt, ist ein
+  Entwurf mit Fragezeichen.
+- **Zeigen statt beschreiben.** Auf der Folie auf ein Element klicken, dann
+  den Text selbst ändern oder dem Modell sagen, was anders werden soll.
+- **Geprüfte Bauteile.** Automat, Zeitstrahl, Latenz, UML aus PlantUML,
+  Bitfeld, Pipeline, Speicherkarte, Gitterwelt, Q-Lernen, neuronales Netz,
+  Backpropagation — bedienbar, druckbar, mit Belegen, die Zahlen aus dem
+  Material nachrechnen.
+- **Jede Änderung ist umkehrbar.** Vorschlag → Probelauf in einem
+  abgeschotteten Browser → Diff → Schnappschuss → dein Klick. Das Modell
+  schreibt nie selbst.
+- **Arbeitsblätter** aus dem Vortrag, mit neuen Fällen, Lösungsblatt und
+  Quelle je Aufgabe, als HTML und PDF.
+
+Zum Modell geht es über die **Anthropic-API mit deinem eigenen Schlüssel**
+oder über **Claude Code mit deinem claude.ai-Abo**. Es gibt keinen Dienst
+von uns, kein Konto, keine Nutzungszahlen.
+
+## Stand und Vorbehalt
+
+Slidewright entsteht an der HTL Rankweil für den eigenen Unterricht. Es ist
+früh, und zwei Fragen sind offen:
+
+- **Urheberrecht:** Wer es hält (Person oder Schule), ist noch nicht
+  abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
+- **Der Weg über das claude.ai-Abo:** Anthropic erlaubt Drittprogrammen
+  nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten
+  ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
+  Ob das unveränderte Claude Code mit deiner eigenen Anmeldung darunter
+  fällt, ist ungeklärt und wird mit Anthropic geklärt. Bis dahin ist der
+  empfohlene Weg der eigene API-Schlüssel.
+
+## Einen Vortrag halten
 
 | Taste | Wirkung |
 | --- | --- |
@@ -26,146 +82,37 @@ Google-Schriften, und Segoe UI und Consolas springen ein.
 | <kbd>←</kbd> | zurück |
 | <kbd>↓</kbd> <kbd>↑</kbd> | ganze Folie vor und zurück |
 | Zahl + <kbd>Enter</kbd> | zu dieser Folie springen |
-| <kbd>R</kbd> | Animation der Folie noch einmal |
-| <kbd>N</kbd> | **Sprechzettel** — was zu sagen ist, Folie für Folie |
-| <kbd>T</kbd> | Uhr einblenden |
+| <kbd>N</kbd> | Sprechzettel |
+| <kbd>T</kbd> | Uhr |
 | <kbd>F</kbd> | Vollbild |
 | <kbd>O</kbd> <kbd>Esc</kbd> | Übersicht aller Folien |
 
-Klick ins Bild geht weiter, Shift-Klick zurück. Am Touchgerät wischen.
+`index.html#14.5` ist Folie 14 mit fünf aufgebauten Schritten. Als PDF:
+im Browser <kbd>Strg</kbd>+<kbd>P</kbd> (Querformat, Hintergrundgrafiken an)
+oder `python werkzeug/pdf_erzeugen.py <vortrag>`.
 
-> **Die Adresszeile merkt sich die Stelle.** `index.html#14` ist Folie 14,
-> `index.html#14.5` dieselbe Folie mit allen fünf Schritten aufgebaut.
-> Praktisch zum Proben einer einzelnen Stelle.
-
-## Die Dateien
+## Aufbau
 
 ```
-kern/              wird nie je Vortrag angepasst
-  stil.css         Design, feste Bühne 1280 × 720, auf das Fenster skaliert
-  vortrag.js       Navigation, Schritte, Übersicht, Sprechzettel, Uhr, Druck
-  helfer.js        window.H — Farben, Zeitsteuerung, Diagramm, Bitreihe …
-vorlage/           lauffähiger Beispielvortrag, neun Folien
-  index.html       Gerüst und Pfeilspitzen
-  folien.js        die Folien — hier steckt die Arbeit
-  bilder.js        Zeichnungen zum Thema
-  eigen.css        was nur dieser Vortrag braucht
-werkstatt/         der Editor: Vorschau, Folienliste, Textfelder
-host/              die Gehäuse — vscode, lokal, tauri
-werkzeug/          pdf_erzeugen.py, vorschau.py, js_pruefen.py
-docs/              die ausführliche Anleitung zum Bauen eines Vortrags
-CLAUDE.md          Produktsicht: Ziel, Architektur, Agenten, Arbeitsweise
+kern/        das Format: Bühne, Navigation, Helfer, Bauteile, Arbeitsblatt —
+             landet in jedem veröffentlichten Vortrag, bleibt rückwärtskompatibel
+werkstatt/   der Editor (Oberfläche, Anbindung ans Modell, Prüfungen)
+host/lokal/  das Gehäuse: Python-Dienst, Fenster, Schreibweg, Lesewerkzeuge
+vorlage/     ein Beispielvortrag, galerie/ jedes Bauteil auf einer Folie
+werkzeug/    Prüfreihe, Zip-Bau, PDF, Vorschau, Projektseite
+docs/        Anleitungen
+CLAUDE.md    die Produktsicht: Ziel, harte Regeln, Fahrplan
 ```
 
-## Folien bearbeiten
+## Mitmachen
 
-Die **Werkstatt** zeigt die Folie live neben dem Code, listet alle Folien zum
-Umsortieren und macht die Textfelder direkt änderbar:
+Gern — siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken bitte
+nach [SECURITY.md](SECURITY.md) melden. Es gilt der
+[Verhaltenskodex](CODE_OF_CONDUCT.md).
 
-```bash
-python host/lokal/werkstatt.py           # als eigenes Fenster: zeigt die Projekte
-python host/lokal/werkstatt.py vorlage   # gleich die Vorlage öffnen
-python host/vscode/bauen.py              # VS-Code-Erweiterung bauen und installieren
-```
+## Lizenz
 
-**Projekte:** Ein Projekt ist ein Ordner mit einem Vortrag. Links oben in
-der Werkstatt stehen die letzten; *Neues Projekt* legt einen Ordner mit
-den Dateien der Vorlage und einer Kopie von `kern/` an — der läuft danach
-auch ohne Werkstatt per Doppelklick. Einen Ordner zu öffnen heißt, ihm zu
-vertrauen; Laufwerke, der Benutzerordner und Systemordner gehen nicht,
-Desktop, Dokumente und Downloads nur mit einer Rückfrage.
-
-In VS Code dann in der Befehlspalette: **Slidewright: Werkstatt öffnen**.
-Mehr dazu in [`werkstatt/README.md`](werkstatt/README.md).
-
-### Veröffentlichen: ein Vortrag als eine Datei
-
-In der Werkstatt oben *Veröffentlichen* — heraus kommt `<vortrag>.html`,
-eine einzige Datei mit allem darin. Sie läuft per Doppelklick und
-offline und lässt sich per Mail, Moodle oder Stick weitergeben. Chat,
-Unterlagen und Verlauf gehen nicht mit. Ohne Werkstatt:
-
-```
-python host/lokal/einzeldatei.py vorlage -o vorlage.html
-```
-
-Webschriften aus dem Netz (die Vorlage lädt Inter von Google Fonts)
-werden dabei entfernt; die Folien nehmen dann die Systemschrift.
-
-### Mit einem Modell
-
-Im eigenen Fenster kann die Werkstatt eine Folie von Claude ändern lassen.
-Einmalig:
-
-```bash
-pip install anthropic
-```
-
-Dann oben in der Leiste auf **Schlüssel** klicken und einen eigenen
-API-Schlüssel von Anthropic eintragen. Er bleibt im Benutzerprofil, nie im
-Projekt, und die Werkstatt zeigt danach nur noch seine letzten vier Zeichen.
-
-**Ein claude.ai-Abo reicht dafür nicht.** API-Aufrufe laufen über das
-Guthaben des API-Kontos in der Anthropic-Console (*Plans & Billing*),
-getrennt vom Abo. Fehlt Guthaben, sagt die Werkstatt genau das.
-
-Im Reiter **Chat** sagen, was an der aktuellen Folie anders werden soll.
-Unter der Eingabe steht, **bevor** etwas gesendet wird, was hinausginge und
-wie viele Zeichen das sind. Die Antwort ist ein Vorschlag mit Unterschied
-und kleiner Vorschau; geschrieben wird erst, wenn du *Übernehmen* drückst,
-und zurück geht es über *Verlauf*. Unter jeder Antwort stehen die
-verbrauchten Token — was sie kosten, steht in der Preisliste von Anthropic.
-Der Chatverlauf liegt in `werkstatt.json` neben dem Vortrag und ist beim
-nächsten Öffnen wieder da.
-
-Ohne Paket oder Schlüssel funktioniert alles andere wie bisher.
-
-Die neun Folien der Vorlage zeigen jedes Bauteil einmal, und im Sprechzettel
-(<kbd>N</kbd>) steht jeweils, wie die Folie gebaut ist. Das ist gleichzeitig
-Beispiel und Nachschlagewerk — beim Anlegen eines echten Vortrags lohnt es
-sich, die Vorlage daneben offen zu lassen.
-
-## Einen Vortrag anlegen
-
-`vorlage/` kopieren, als Schwesterordner von `kern/`:
-
-```bash
-cp -r vorlage/ 03_zustandsautomaten/
-```
-
-Dann `index.html` den Titel geben und `folien.js` neu schreiben. Alles
-Weitere — der Folienaufbau, die fertigen CSS-Klassen, die Helfer, die
-Konventionen und die Fallen — steht in [`docs/vortrag-bauen.md`](docs/vortrag-bauen.md).
-
-Soll der Vortrag in einem anderen Repository liegen, wandert `kern/` mit:
-Ein Vortragsordner allein ist nicht lauffähig.
-
-## Als PDF
-
-```bash
-python werkzeug/pdf_erzeugen.py              # alle Vorträge in diesem Ordner
-python werkzeug/pdf_erzeugen.py 01-1_ISA     # nur einer
-```
-
-Eine Folie pro Seite, 1280 × 720 Pixel, alle Aufbauschritte eingeblendet,
-Seitenzahl unten links; Bedienknöpfe und Sprechzettel bleiben weg. Das Skript
-startet Chrome oder Edge ohne Fenster — findet es keinen von beiden, hilft der
-Pfad in der Umgebungsvariablen `VORTRAG_BROWSER`.
-
-Im Browser tut es <kbd>Strg</kbd>+<kbd>P</kbd> genauso. Querformat und
-„Hintergrundgrafiken drucken" einschalten.
-
-## Woher es kommt
-
-Aus zwei Vorträgen, die beide weiter gehalten werden und noch auf ihrer
-eigenen Kopie des Gerüsts laufen:
-
-| Vortrag | Pfad |
-| --- | --- |
-| Reinforcement Learning, 58 Folien | `HIF/dsai-4hif-skriptum/rl/script/vortrag/` |
-| Instruction Set Architecture, 31 Folien | `MegaCard/script/vorträge/01-1_ISA/` |
-
-Aus dem ersten stammen das Design, die Ablaufsteuerung und die Diagramme, aus
-dem zweiten die aufgeräumte Trennung zwischen Gerüst und Vortrag, die
-Landkarte, die Bitreihe und die Druckvorbereitung. **Neue Vorträge entstehen
-hier.**
+[MIT](LICENSE), für alles — auch `kern/`, das in jedem veröffentlichten
+Vortrag steckt (der Lizenzhinweis reist im Kopfkommentar mit). Fremde Teile:
+pdf.js (Apache-2.0) in der Werkstatt; im Zip Python (PSF) und die Pakete in
+`DRITTE-LIZENZEN.txt`.

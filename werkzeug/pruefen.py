@@ -60,6 +60,7 @@ PRUEFUNGEN = [
     ("projekte", "host/lokal/pruefe_projekte.py"),
     ("lesen", "host/lokal/pruefe_lesen.py"),
     ("ablage", "host/lokal/pruefe_ablage.py"),
+    ("update", "host/lokal/pruefe_update.py"),
     ("dienst", "host/lokal/pruefe_dienst.py"),
     ("dialog", "host/lokal/pruefe_dialog.py --still"),
     ("fenster", "host/lokal/pruefe_fenster.py --still"),

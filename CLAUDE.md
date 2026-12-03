@@ -239,10 +239,18 @@ ist, bleibt für diese Fassung MIT. Das ist die einzige Entscheidung in
 diesem Dokument, die sich nicht zurücknehmen lässt — sie ist bewusst so
 getroffen.
 
-**Noch nicht getan:** Das Projekt liegt bisher nur lokal. „Open Source"
-heißt, es gehört in ein öffentliches Repository — das ist ein eigener
-Schritt und braucht vorher Klarheit darüber, wer das Urheberrecht hält
-(siehe `LICENSE`).
+**Öffentlich seit 0.13.0** (Nutzer, 2. Dezember 2026:
+„öffentliches Repo mit GitHub Page und Doku-Seite und Release-Workflow und
+Badges“): `github.com/DavidBecht/slidewright`, Seite unter
+`davidbecht.github.io/slidewright` (`seite/`, gebaut von
+`werkzeug/seite_bauen.py`: Startseite, Doku, Galerie und Beispiel als je
+eine Datei). Workflows: *Prüfen* (alle Prüfungen auf Windows), *Seite*,
+*Release* (Tag `v<VERSION>` → Zip genau nach Sperre, `--nach-sperre`,
+ausgepackt geprüft, als **Entwurf** mit `SHA256SUMS.txt`). Die Autoren der
+Historie wurden vorher auf die noreply-Adresse umgeschrieben. **Bewusst
+offen und im README genannt:** wer das Urheberrecht hält, und die Abo-Frage
+mit Anthropic — der Nutzer hat entschieden, trotzdem zu veröffentlichen,
+mit dem Vorbehalt sichtbar.
 
 ## Vorerst nur das Python-Gehäuse
 
@@ -451,8 +459,43 @@ danach fragt; ebenso eine Einzeldatei.
 - **In den Programmordner wird nie geschrieben.** Projekte liegen, wo der
   Nutzer sie wählt; Schlüssel und Einstellungen in `%APPDATA%`.
 - **Ein Browser muss nicht mit.** Fenster und Probelauf nehmen Edge.
-- **Kein Update-Dienst** („Kein Dienst“ gilt). Neue Fassung: neues Zip.
-  Die Werkstatt fragt beim Start niemanden im Netz.
+- **Neue Fassungen** (Nutzer, 2. Dezember 2026; ersetzt „kein
+  Update-Dienst“): Beim Start **eine** Anfrage an die GitHub-API nach dem
+  neuesten Release — abschaltbar in den Einstellungen (`"update"`), ohne
+  Kennung, ohne Zähler; ein Dienst von uns ist es weiterhin nicht. Laden und
+  einspielen nur auf Klick in der Oberleiste, nicht, solange ein Reiter
+  Ungespeichertes hat oder arbeitet. `host/lokal/update.py`: Die `.zip.sig`
+  (Ed25519, `ed25519.py` in reinem Python) muss zum Schlüssel in
+  `update.py` passen, die SHA-256 zur signierten Zeile, das Zip zur
+  portablen Form. `update_helfer.py` läuft aus `%TEMP%` mit einer Kopie des
+  neuen Python, wartet auf das Ende, tauscht `<Ordner>` ↔ `<Ordner>.neu`
+  (zurück, wenn etwas scheitert) und startet die neue mit `--nach-update`,
+  die `<Ordner>.alt` wegräumt. Nur die portable Fassung mit beschreibbarem
+  Elternordner; sonst zeigt die Oberleiste die Seite des Releases.
+  **Signiert wird offline** (`werkzeug/signieren.py --release v…
+  --veroeffentlichen`): Der private Schlüssel liegt nur beim
+  Projektverantwortlichen (`%USERPROFILE%\.slidewright-signatur\`), nie im
+  Repository, nie in CI; der Workflow legt nur einen Entwurf an, und erst die
+  Signatur macht ihn zum Release. Wer den Schlüssel verliert, braucht eine
+  neue Fassung mit neuem öffentlichem Schlüssel, die man von Hand lädt.
+  Geprüft in `pruefe_update.py` — bis zum echten Zip, das sich selbst
+  ersetzt und neu startet (fand einen Absturz der neuen Fassung beim Start).
+  **Vom `sicherheits-pruefer` geprüft** (0.13.0): kein hoher Befund, drei
+  mittlere — M1 `signieren.py --release` signierte ohne lokalen Bau blind
+  das Zip aus CI (jetzt Abbruch, `--ohne-vergleich` nur bewusst); M2 der
+  Release-Workflow hatte Schreibrechte für den ganzen Bau und Actions an
+  Tags (jetzt `contents: read`, ein eigener kleiner Job schreibt den
+  Entwurf, `persist-credentials: false`, Actions auf Commit-SHAs); M3 der
+  private Schlüssel lag im Klartext (jetzt mit Passphrase, scrypt;
+  `--verschluesseln` für einen vorhandenen). Niedrig und nachgebessert:
+  `.neu` als Junction (N1), zweimal einspielen zugleich (N2), SHA vor dem
+  Auspacken neu gerechnet (N3), VERSION im Zip muss zur Signatur passen (N4),
+  ein fremdes `.alt` wird nie gelöscht (N5), `.alt` mit Eigenem bleibt stehen
+  (N6), Reste weg (N7), Tag-Name nur über `env` (N8), Seite: Rechte nur im
+  Job, der veröffentlicht (N9), Doku (N10), Ed25519 lehnt Schlüssel kleiner
+  Ordnung ab (N11). **Offen:** Branch- und Tag-Schutz auf GitHub einstellen;
+  der Signierschlüssel gehört auf ein Wechselmedium, nicht auf den Rechner,
+  auf dem Agenten mit Shell laufen.
 - **Vorerst unsigniert.** Wer das Zertifikat beantragt (Person oder HTL),
   wird mit der Urheberrechtsfrage entschieden.
 - **macOS und Linux: vorerst nichts.** Dort bleibt `python werkstatt.py`.
@@ -1044,7 +1087,8 @@ Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
 **Was aus dem Template nicht gilt:**
 
 - **Kein Tailwind, keine Webfonts, kein Symbol-Font.** Die Werkstatt startet
-  offline und fragt beim Start niemanden im Netz (Regel 6). Symbole als
+  offline und fragt beim Start niemanden im Netz außer GitHub nach einer
+  neuen Fassung, abschaltbar (Regel 6). Symbole als
   Inline-SVG, eine Handvoll, nicht mehr.
 - **Keine Werkzeugleiste mit Verschieben, Bereich wählen, Zeichnen, Grafik
   einfügen** — das ist Regel 4, und Zeichnen ist zurückgestellt.

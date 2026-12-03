@@ -41,7 +41,7 @@ FELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 ARTEN = {
     # aus dem Dienst
     "start": set(), "ende": {"grund"}, "http_fehler": {"nachricht"}, "ausnahme": {"nachricht", "stapel"},
-    "runde": {"fehler"}, "probelauf": set(), "schreiben": set(), "projekt": set(),
+    "runde": {"fehler"}, "probelauf": set(), "schreiben": set(), "projekt": set(), "update": set(),
     # aus der Oberflaeche (ueber /api/protokoll, nur diese)
     "klick": set(), "taste": set(), "ui_fehler": {"nachricht", "stapel"}, "meldung": {"nachricht"},
     "karte": set(), "bau": set(), "ansicht": set(),

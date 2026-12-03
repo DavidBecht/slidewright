@@ -41,7 +41,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -62,6 +62,7 @@ import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
 import endung as EN                                           # noqa: E402
+import update as UP                                           # noqa: E402
 import lesen as LS                                            # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
@@ -737,7 +738,106 @@ def einstellungen_antwort():
     return dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(), protokoll_tage=PR.TAGE,
                 protokoll_ordner=PR.ordner(), ausprobieren=ausprobieren_grenze(),
                 ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX,
-                endung=endung_stand())
+                endung=endung_stand(), update=einstellungen_datei().get("update", True) is not False)
+
+
+# Neue Fassungen (Schritt 3, 2. Dezember 2026): beim Start einmal nachsehen
+# (abschaltbar), laden und einspielen nur auf Klick. Siehe update.py.
+UPDATE = {"phase": "aus"}
+UPDATE_SPERRE = threading.Lock()
+
+
+def update_zugang():
+    """Im Pruefmodus ein lokaler Dienst und ein Pruefschluessel, sonst GitHub."""
+    q, k = os.environ.get("SW_PRUEF_UPDATE_QUELLE"), os.environ.get("SW_PRUEF_UPDATE_SCHLUESSEL")
+    if PRUEFMODUS and q and k:
+        return UP.Zugang(quelle=q, schluessel=k, lokal_erlaubt=True)
+    return UP.Zugang()
+
+
+def update_ordner():
+    basis = os.environ.get("LOCALAPPDATA")
+    return os.path.join(basis, "Slidewright", "update") if basis else os.path.join(S.ordner(), "update")
+
+
+def update_setzen(**werte):
+    with UPDATE_SPERRE:
+        UPDATE.update(werte)
+
+
+def update_nachsehen():
+    update_setzen(phase="pruefe", fehler=None)
+    try:
+        info = UP.nachsehen(VERSION, update_zugang())
+    except UP.UpdateFehler as e:
+        update_setzen(phase="fehler", fehler=str(e))
+        PR.ereignis("update", schritt="nachsehen_fehler")
+        return
+    if not info.get("neu"):
+        update_setzen(phase="aktuell")
+        return
+    update_setzen(phase="neu", info=info, version=info["version"], seite=info["seite"],
+                  kann=UP.kann_einspielen(WURZEL), signiert=bool(info.get("zip") and info.get("sig")))
+    PR.ereignis("update", schritt="neu")
+
+
+def update_laden():
+    with UPDATE_SPERRE:
+        info = UPDATE.get("info")
+        if UPDATE.get("phase") not in ("neu", "fehler") or not info:
+            return False
+        UPDATE.update(phase="laedt", fortschritt=0, fehler=None)
+
+    def laufen():
+        def fortschritt(n, gesamt):
+            update_setzen(fortschritt=int(100 * n / gesamt) if gesamt else 0)
+        try:
+            zip_pfad, sha = UP.laden(info, update_ordner(), update_zugang(), fortschritt)
+            update_setzen(phase="bereit", zip=zip_pfad, sha=sha, fortschritt=100)
+            PR.ereignis("update", schritt="geladen")
+        except UP.UpdateFehler as e:
+            update_setzen(phase="fehler", fehler=str(e))
+            PR.ereignis("update", schritt="laden_fehler")
+    threading.Thread(target=laufen, daemon=True).start()
+    return True
+
+
+def update_einspielen():
+    """Auspacken, Helfer starten, Fenster zu, Dienst beenden."""
+    if runde_laeuft():
+        raise UP.UpdateFehler("Erst die laufende Anfrage abwarten.")
+    with UPDATE_SPERRE:
+        if UPDATE.get("phase") != "bereit":
+            raise UP.UpdateFehler("Das Update ist noch nicht geladen.")
+        # Sofort - ein zweites „einspielen“ zugleich packte ins selbe .neu (N2)
+        UPDATE["phase"] = "spielt_ein"
+        zip_pfad, version, sha = UPDATE["zip"], UPDATE["version"], UPDATE.get("sha")
+    # Im Pruefmodus startet die neue Fassung ebenso ohne Fenster - die Pruefung sieht sie an instanz.json
+    mit = ("--kein-fenster", "--pruefmodus", "--eine-instanz") if PRUEFMODUS else ()
+    try:
+        log = UP.einspielen(zip_pfad, WURZEL, os.getpid(), version, mit=mit, sha=sha)
+    except BaseException:
+        update_setzen(phase="bereit")
+        raise
+    update_setzen(phase="startet")
+    PR.ereignis("ende", grund="update")
+
+    def beenden():
+        time.sleep(1.0)
+        FE.schliessen(frist=2.0)
+        time.sleep(3.5)
+        instanz_loeschen()
+        os._exit(0)
+    threading.Thread(target=beenden, daemon=True).start()
+    return log
+
+
+def update_sicht():
+    with UPDATE_SPERRE:
+        u = dict(UPDATE)
+    aus = {k: u.get(k) for k in ("phase", "version", "seite", "kann", "fehler", "fortschritt", "gerade", "signiert")}
+    aus["aktuell"] = VERSION
+    return aus
 
 
 def endung_stand():
@@ -2180,6 +2280,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._baum()
             if pfad == "/api/aufgabe":
                 return self._aufgabe()
+            if pfad == "/api/update":
+                return self._json(update_sicht())
             if pfad == "/api/datei":
                 return self._datei()
             if pfad == "/api/quellen":
@@ -2219,6 +2321,28 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         datei = d.get("datei")
         weiter_bedienen(datei if isinstance(datei, str) and len(datei) < 2000 else None)
         return self._json({"ok": True})
+
+    def _update(self):
+        """{tun: nachsehen | laden | einspielen} - jedes nur auf Klick."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            tun = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8")).get("tun")
+        except (ValueError, AttributeError):
+            tun = None
+        try:
+            if tun == "nachsehen":
+                threading.Thread(target=update_nachsehen, daemon=True).start()
+            elif tun == "laden":
+                if not update_laden():
+                    return self._json(dict(update_sicht(), fehler="Gerade gibt es nichts zu laden."))
+            elif tun == "einspielen":
+                update_einspielen()
+            else:
+                self.send_error(400, "Erwartet: tun = nachsehen, laden oder einspielen")
+                return
+        except UP.UpdateFehler as e:
+            return self._json(dict(update_sicht(), fehler=str(e)))
+        return self._json(update_sicht())
 
     def _aufgabe(self):
         """Was die Huelle tun soll (ab=n). Kurzes Nachfragen, kein Warten: Eine
@@ -3124,9 +3248,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
             if not isinstance(daten, dict) or not daten or \
-                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung") for k in daten):
+                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung", "update") for k in daten):
                 raise ValueError
-            for schalter in ("protokoll", "endung"):
+            for schalter in ("protokoll", "endung", "update"):
                 if schalter in daten and not isinstance(daten[schalter], bool):
                     raise ValueError
             if "ausprobieren" in daten and not ausprobieren_taugt(daten["ausprobieren"]):
@@ -3137,6 +3261,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if "ausprobieren" in daten:
             einstellung_setzen({"ausprobieren": daten.pop("ausprobieren")})
+        if "update" in daten:
+            einstellung_setzen({"update": daten.pop("update")})
         if "endung" in daten:
             try:
                 endung_schalten(daten.pop("endung"))
@@ -3507,6 +3633,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/projekt":
             return self._projekt()
+        if pfad == "/api/update":
+            return self._update()
         if pfad == "/api/tschuess":
             lebenszeichen(abschied=True)
             self.send_response(204)
@@ -3794,7 +3922,9 @@ def fenster_oeffnen(adresse):
                              "--user-data-dir=" + profil] + FE.EDGE_SCHALTER
             except OSError:
                 profil, argumente = None, [p, "--app=" + adresse, "--window-size=1500,950"]
-            prozess = subprocess.Popen(argumente)
+            # Nie mit dem Programmordner als Arbeitsordner - Edge hielte ihn sonst
+            # fest, und ein Update koennte ihn nicht umbenennen
+            prozess = subprocess.Popen(argumente, cwd=profil or S.ordner())
             # Eigenes App-Fenster: die Huelle darf es ohne die Leiste von Edge
             # zeigen und selbst minimieren, maximieren, schliessen (fenster.py) -
             # nur mit eigenem Profil, sonst gehoert das Fenster dem Browser des Nutzers
@@ -3823,6 +3953,7 @@ def main():
                              "vertraut wird nie ueber die Datei")
     parser.add_argument("--pruefmodus", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--eine-instanz", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--nach-update", metavar="ALT", help=argparse.SUPPRESS)
     parser.add_argument("--endung-abmelden", action="store_true",
                         help="die Endung .slidewright fuer diesen Benutzer abmelden und beenden")
     parser.add_argument("--ende-mit-fenster", action="store_true", help=argparse.SUPPRESS)
@@ -3883,6 +4014,19 @@ def main():
         atexit.register(instanz_loeschen)
         # Gewollt, aber zeigt nicht hierher (Ordner verschoben, neues Zip)?
         # Dann neu - ausser eine andere, noch vorhandene Kopie hat sie
+        # Neue Fassung? Einmal beim Start, abschaltbar - laden nur auf Klick
+        if einstellungen_datei().get("update", True) is not False and \
+                (not PRUEFMODUS or os.environ.get("SW_PRUEF_UPDATE_QUELLE")):
+            threading.Thread(target=update_nachsehen, daemon=True).start()
+        if a.nach_update:
+            update_setzen(gerade=VERSION)
+            PR.ereignis("update", schritt="eingespielt")
+
+            def aufraeumen(alt=a.nach_update):
+                time.sleep(20)
+                UP.alt_wegraeumen(alt, WURZEL)
+                UP.reste_wegraeumen(update_ordner())
+            threading.Thread(target=aufraeumen, daemon=True).start()
         if einstellungen_datei().get("endung") is True:
             threading.Thread(target=lambda: EN.beim_start(
                 WURZEL, True, symbol=EN.symbol_ablegen(S.ordner()), pruefmodus=bool(PRUEFMODUS)),

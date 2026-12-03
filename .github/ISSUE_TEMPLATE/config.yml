@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Sicherheitslücke melden (privat)
+    url: https://github.com/DavidBecht/slidewright/security/advisories/new
+    about: Bitte nicht öffentlich — siehe SECURITY.md.
