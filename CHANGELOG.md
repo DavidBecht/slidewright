@@ -31,6 +31,13 @@ tauscht die Dateien aus, Slidewright wird wieder gestartet.“
 - Edge startet nicht mehr mit dem Programmordner als Arbeitsordner (hielt
   ihn sonst fest).
 
+### Behoben
+
+- Der Dienst liefert `.js`, `.mjs`, `.css`, `.html` und Bilder mit festem
+  Typ aus, statt die Windows-Registry zu fragen. Stand dort für `.mjs` oder
+  `.js` etwas anderes (gesehen auf den Rechnern von GitHub), lud die
+  PDF-Ansicht nicht und ein Probelauf meldete „keine Folien“.
+
 ## 0.12.0 — 2. Dezember 2026
 
 ### Die eigene Endung: `<Vortrag>.slidewright`
