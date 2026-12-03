@@ -300,7 +300,8 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
             threading.Thread(target=_probieren_bedienen, args=(ablage, probieren, fertig),
                              daemon=True).start()
         fehler_text = []
-        threading.Thread(target=_fehler_lesen, args=(p, fehler_text), daemon=True).start()
+        fehlerleser = threading.Thread(target=_fehler_lesen, args=(p, fehler_text), daemon=True)
+        fehlerleser.start()
         try:
             try:
                 p.stdin.write(nachricht)
@@ -321,6 +322,10 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
 
         if mitleser:
             mitleser.join(5)                                   # was noch nachkam
+        # stderr bis zu Ende lesen lassen: Endet Claude Code sofort (abgemeldet),
+        # stand der Satz sonst noch nicht da - "keine Antwort" statt "anmelden"
+        # (gesehen in CI, 0.13.0)
+        fehlerleser.join(5)
         if halt is not None and halt.is_set():
             raise K.KiFehler("Angehalten.", "angehalten")
         if verstoss:
