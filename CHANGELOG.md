@@ -19,6 +19,11 @@
 
 ### Behoben
 
+- Ein Klick auf die `index.html` eines Vortrags oder auf `<Vortrag>.slidewright`
+  im Projektbaum öffnet jetzt den Vortrag als Reiter. Vorher wollte der
+  Dateibetrachter sie anzeigen und meldete „stammt nicht von Slidewright“
+  bzw. „zeigt Slidewright nicht an“. Gehört die Datei zum offenen Vortrag,
+  führt der Klick zu den Folien.
 - Markdown: Fett um Code (`` **`code` kopieren** ``) stand als `**` im Text — im
   Dateibetrachter der Werkstatt und auf der Projektseite. Doppelte
   Backticks verlieren die Leerzeichen innen, wie in CommonMark.

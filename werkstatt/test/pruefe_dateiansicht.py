@@ -73,6 +73,12 @@ def welt_anlegen():
     # Zitat in Zitat ohne Ende (N4)
     schreiben("tief.md", ">" * 3000 + " ganz unten\n")
     schreiben("geheim.pem", "-----BEGIN PRIVATE KEY-----\n")
+    # Ein zweiter Vortrag mit seiner .slidewright daneben (Nutzer, 3. Dezember
+    # 2026: index.html und .slidewright im Baum sollen den Vortrag oeffnen)
+    os.makedirs(os.path.join(v, "vortraege", "Zweiter"))
+    for n in ("index.html", "folien.js"):
+        schreiben("vortraege/Zweiter/" + n, io.open(os.path.join(v, n), encoding="utf-8", newline="").read())
+    schreiben("vortraege/Zweiter.slidewright", '{"slidewright":"vortrag","format":1,"kern":1}')
     blatt = json.loads(json.dumps(PB.BLATT2))
     blatt["aufgaben"][0]["quellen"] = ["Folie 4", "skript/k3.md (Zeilen 30-34)"]
     schreiben("blatt.js", "/* slidewright:blatt 1 */\nBLATT.setze(" + json.dumps(blatt, ensure_ascii=False) + ");\n")
@@ -245,6 +251,30 @@ def main():
                    b.js(rahmen_doc("Array.prototype.map.call(doc.querySelectorAll('.markiert'), function (x) "
                                    "{ return x.dataset.von + '-' + x.dataset.bis; })")))
             pruefe("keine Ausnahme in der Werkstatt", b.ausnahmen == [], b.ausnahmen)
+
+            print("== index.html und .slidewright oeffnen den Vortrag")
+            n = len(reiter(b))
+            baum_klick(b, "index.html")
+            b.warte("(document.querySelector('#ansichten [aria-selected=true]') || {}).dataset.ansicht === 'folien'", 10)
+            pruefe("index.html des offenen Vortrags fuehrt zu den Folien, kein Datei-Reiter",
+                   aktiv(b) == "folien" and len(reiter(b)) == n and
+                   b.js("document.getElementById('dateiansicht').hidden"), (aktiv(b), reiter(b)))
+            baum_klick(b, "vortraege")
+            b.warte("Array.prototype.some.call(document.querySelectorAll('.bzeile .btext'), "
+                    "function (x) { return x.textContent === 'Zweiter.slidewright'; })", 10)
+            pruefe(".slidewright sagt, dass sie den Vortrag oeffnet",
+                   "öffnet ihn" in b.js("Array.prototype.filter.call(document.querySelectorAll('.bzeile .bname'), "
+                                        "function (x) { return x.textContent.indexOf('Zweiter.slidewright') >= 0; })"
+                                        "[0].title"))
+            vorher = b.js("location.href")
+            baum_klick(b, "Zweiter.slidewright")
+            b.warte("location.href !== %s && !!document.querySelector('.bzeile.vortrag.hier')" % json.dumps(vorher), 30)
+            pruefe("... und oeffnet vortraege/Zweiter",
+                   b.js("(document.querySelector('.bzeile.vortrag.hier') || {dataset: {}}).dataset.rel")
+                   == "vortraege/Zweiter",
+                   b.js("(document.querySelector('.bzeile.vortrag.hier') || {dataset: {}}).dataset.rel"))
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            pruefe("... mit seinen Folien", b.js("document.querySelectorAll('#folienliste li').length") > 0)
     finally:
         dienst.kill()
         welt.weg()
