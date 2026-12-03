@@ -1,5 +1,19 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Behoben
+
+- Nach 0.13.2 stand über der Oberleiste statt des hellen Streifens ein
+  durchsichtiger Bereich mit Rand: Windows 11 zieht Rand und Schatten um das
+  ganze Fenster, auch um die abgeschnittene Leiste von Edge. Das Fenster hat
+  jetzt keinen Titel- und Größenrahmen-Stil mehr; über der Oberleiste ist
+  nichts, und Klicks gehen an das Fenster dahinter.
+- Maximieren ließ oben einen Streifen frei (die Seite begann 23 px unter dem
+  Bildschirmrand). Die Werkstatt maximiert jetzt selbst: Die Seite füllt genau
+  den Arbeitsbereich, die Taskleiste bleibt frei. Ziehen an der Oberleiste
+  stellt die alte Größe wieder her.
+
 ## 0.13.2 — 3. Dezember 2026
 
 ### Behoben
