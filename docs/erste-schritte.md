@@ -57,6 +57,11 @@ Ein Klick darauf öffnet die Wahl:
   ist. Angemeldet wird im Browser; Slidewright nimmt nie Zugangsdaten
   entgegen. *Hinweis:* Ob dieser Weg den Bedingungen von Anthropic
   entspricht, ist noch nicht geklärt — siehe README.
+- **Codex** mit deinem ChatGPT-Abo, wenn Codex installiert ist (die
+  Desktop-App aus dem Microsoft Store oder die Kommandozeile). Angemeldet
+  wird ebenso im Browser. Codex bekommt keine eigenen Werkzeuge — keine
+  Shell, keine Dateiänderung, keine Websuche —, nur die Lesewerkzeuge von
+  Slidewright. Für die Bedingungen von OpenAI gilt derselbe Hinweis.
 
 ## 5 · Einen Vortrag bauen und ändern
 

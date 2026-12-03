@@ -1,5 +1,23 @@
 # Änderungen
 
+## Noch ohne Fassung
+
+### Neu
+
+- **Codex als Weg zum Modell** — mit deinem ChatGPT-Abo, neben der
+  Anthropic-API und Claude Code. Wählbar oben in der Leiste und im Blatt
+  *Verbindung zum Modell* (Verwenden, im Browser anmelden, abmelden), beim
+  Start mit `--codex`. Gefunden wird Codex auch als Desktop-App aus dem
+  Microsoft Store.
+- Codex bekommt dieselben Grenzen wie Claude Code: keine Shell, keine
+  Dateiänderung, keine Websuche, keine eigenen Einstellungen, Erweiterungen
+  oder Unteragenten, ein leerer Arbeitsordner — gelesen wird nur über die
+  Lesewerkzeuge von Slidewright, sichtbar in der Leseliste, und
+  *ausprobieren* geht wie gewohnt. Versucht Codex trotzdem etwas anderes,
+  wird die Runde sofort beendet und die Antwort verworfen.
+- *Vorbehalt:* Ob OpenAI diese Nutzung des Abos erlaubt, ist wie beim
+  claude.ai-Abo noch nicht geklärt (README).
+
 ## 0.13.3 — 3. Dezember 2026
 
 ### Behoben

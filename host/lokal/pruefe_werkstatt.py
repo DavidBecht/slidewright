@@ -544,11 +544,31 @@ def main():
         KA._programm = os.path.join(profil, "gibt-es-nicht.exe")
         gemerkt_which = KA.shutil.which
         KA.programm = (lambda: None)
+        KC = W.KC
+        echtes_programm = KC.programm
+        KC.programm = (lambda: None)
         s = W.modellstand()
-        pruefe("ohne Claude Code: nur der API-Weg", [w["weg"] for w in s["wege"]], ["api"])
-        pruefe("ohne Claude Code: kein Anmeldestand", "abo" in s, False)
+        pruefe("ohne Claude Code und Codex: nur der API-Weg", [w["weg"] for w in s["wege"]], ["api"])
+        pruefe("ohne Claude Code: kein Anmeldestand", ("abo" in s, "codex" in s), (False, False))
         pruefe("der Weg heisst api", (s["weg"], W.weg_name()), ("api", "api"))
-        pruefe("weg_name fuer ki_abo", W.weg_name(KA), "abo")
+        pruefe("weg_name fuer ki_abo und ki_codex", (W.weg_name(KA), W.weg_name(KC)), ("abo", "codex"))
+        pruefe("ohne Programm ist kein Abo-Weg da", (W.weg_da("api"), W.weg_da("abo"), W.weg_da("codex"),
+                                                     W.weg_da("boese")), (True, False, False, False))
+        # Nur Codex da, Codex gewaehlt: Claude Code fehlt in der Liste, und die
+        # Anmeldung von Codex steht nicht als die von Claude Code da
+        KC.programm = (lambda: "codex.exe")
+        gemerkt_stand = KC.stand, KC.anmeldestand
+        KC.anmeldestand = (lambda: {"angemeldet": True, "art": "ChatGPT"})
+        KC.stand = (lambda: {"weg": "codex", "anmeldung": KC.anmeldestand(), "schluessel": True})
+        W.MODELLWEG = KC
+        s = W.modellstand()
+        pruefe("nur Codex: api und codex", [w["weg"] for w in s["wege"]], ["api", "codex"])
+        pruefe("nur Codex: der gewaehlte Weg heisst codex", s["weg"], "codex")
+        pruefe("nur Codex: Anmeldung unter codex, nicht unter abo", (s.get("codex", {}).get("art"), "abo" in s),
+               ("ChatGPT", False))
+        W.MODELLWEG = W.K
+        KC.stand, KC.anmeldestand = gemerkt_stand
+        KC.programm = echtes_programm
         del KA.programm
         KA._programm = alt_programm
         KA.shutil.which = gemerkt_which

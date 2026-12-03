@@ -212,8 +212,10 @@ button.klein:hover { background: var(--feld); color: var(--tinte); }
    farbig anders: Er traegt einen Punkt und aria-pressed. */
 #kiwege { display: inline-flex; }
 #kiwege.zwei .chip { border-radius: 0; }
-#kiwege.zwei .chip:first-child { border-radius: var(--rund) 0 0 var(--rund); }
-#kiwege.zwei .chip:last-child { border-radius: 0 var(--rund) var(--rund) 0; margin-left: -1px; }
+/* Zwei oder drei Wege: erstes und letztes sichtbares Segment setzt das Skript */
+#kiwege.zwei .chip + .chip { margin-left: -1px; }
+#kiwege.zwei .chip.erst { border-radius: var(--rund) 0 0 var(--rund); margin-left: 0; }
+#kiwege.zwei .chip.letzt { border-radius: 0 var(--rund) var(--rund) 0; }
 #kiwege.zwei .chip:not(.gewaehlt) { color: var(--leise); background: transparent; }
 #kiwege.zwei .chip:not(.gewaehlt) .sym { color: var(--leise); }
 #kiwege .chip.gewaehlt { background: var(--hebung); border-color: var(--primaer); position: relative; z-index: 1; }

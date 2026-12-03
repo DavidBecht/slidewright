@@ -57,12 +57,13 @@ Präsentation daneben ist:
   Quelle je Aufgabe, als HTML und PDF.
 
 Zum Modell geht es über die **Anthropic-API mit deinem eigenen Schlüssel**
-oder über **Claude Code mit deinem claude.ai-Abo**. Es gibt keinen Dienst
-von uns, kein Konto, keine Nutzungszahlen.
+über **Claude Code mit deinem claude.ai-Abo** oder über **Codex mit deinem
+ChatGPT-Abo**. Es gibt keinen Dienst von uns, kein Konto, keine
+Nutzungszahlen.
 
 ## Stand und Vorbehalt
 
-Slidewright ist früh, und zwei Fragen sind offen:
+Slidewright ist früh, und diese Fragen sind offen:
 
 - **Urheberrecht:** Wer es hält, ist noch nicht abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
 - **Der Weg über das claude.ai-Abo:** Anthropic erlaubt Drittprogrammen
@@ -71,6 +72,9 @@ Slidewright ist früh, und zwei Fragen sind offen:
   Ob das unveränderte Claude Code mit deiner eigenen Anmeldung darunter
   fällt, ist ungeklärt und wird mit Anthropic geklärt. Bis dahin ist der
   empfohlene Weg der eigene API-Schlüssel.
+- **Der Weg über das ChatGPT-Abo:** Ob OpenAI erlaubt, Codex mit deiner
+  eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
+  ebenso ungeklärt und wird mit OpenAI geklärt.
 
 ## Einen Vortrag halten
 

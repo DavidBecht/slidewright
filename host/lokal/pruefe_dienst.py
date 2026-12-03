@@ -623,6 +623,28 @@ def main():
             pruefe("Unsinn statt JSON wird abgelehnt (Anmeldung)", d.ruf("/api/abo", daten="[")[0], 400)
         else:
             print("     (Claude Code nicht installiert - Abo-Weg nicht geprueft)")
+        # Codex: dasselbe, nur umstellen und lesen - nie senden, nie anmelden
+        if "codex" in wege:
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "codex"}))
+            pruefe("auf Codex umstellen", (code, json.loads(roh).get("weg") if code == 200 else None),
+                   (200, "codex"))
+            stand_cx = json.loads(d.ruf("/api/ki", frist=40)[1])
+            pruefe("der Stand nennt danach Codex",
+                   (stand_cx.get("weg"), "Codex" in (stand_cx.get("ziel") or "")), ("codex", True))
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "api"}))
+            pruefe("zurueck auf den API-Weg (von Codex)", json.loads(roh).get("weg") if code == 200 else code, "api")
+            pruefe("Codex-Anmeldestand ohne Token", d.ruf("/api/codex", token=False)[0], 403)
+            code, roh = d.ruf("/api/codex")
+            cx = json.loads(roh) if code == 200 else {}
+            pruefe("Codex-Anmeldestand: nur die verabredeten Felder",
+                   (code, set(cx)), (200, {"angemeldet", "art", "ablauf", "laeuft", "lesbar"}))
+            pruefe("... und keine E-Mail-Adresse (Codex)", "@" in roh, False)
+            pruefe("Codex: unbekannte Handlung wird abgelehnt",
+                   d.ruf("/api/codex", daten=json.dumps({"tun": "passwort", "wert": "x"}))[0], 400)
+        else:
+            pruefe("ohne Codex: umstellen abgelehnt",
+                   d.ruf("/api/kiweg", daten=json.dumps({"weg": "codex"}))[0], 400)
+            pruefe("ohne Codex: kein Anmeldestand", d.ruf("/api/codex")[0], 404)
 
         probe_text = "/* probe */ " + vorher
         code, roh = d.ruf("/api/probe", daten=probe_text)

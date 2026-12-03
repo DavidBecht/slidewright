@@ -58,6 +58,7 @@ import css_regeln as CSS                                       # noqa: E402
 import protokoll as PR                                         # noqa: E402
 import fenster as FE                                           # noqa: E402
 import ki_abo as KA                                           # noqa: E402
+import ki_codex as KC                                         # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
@@ -141,13 +142,20 @@ PORT = None
 # (Claude Code mit dem claude.ai-Abo, nur fuer den eigenen Rechner). Gewaehlt
 # in der Oberflaeche, gemerkt im Benutzerordner neben dem Schluessel - nicht
 # im Vortrag, denn es ist eine Frage des Rechners, nicht des Vortrags.
-WEGE = {"api": K, "abo": KA}
+# Seit 0.14.0 dazu ki_codex (Codex mit dem ChatGPT-Abo), gleich gebaut.
+WEGE = {"api": K, "abo": KA, "codex": KC}
 MODELLWEG = K
 WEG_DATEI = "einstellungen.json"
 
 
 def weg_name(modul=None):
-    return "abo" if (modul or MODELLWEG) is KA else "api"
+    modul = modul or MODELLWEG
+    return next((n for n, m in WEGE.items() if m is modul), "api")
+
+
+def weg_da(name):
+    """Ob es den Weg auf diesem Rechner gibt (die Abo-Wege nur mit Programm)."""
+    return name == "api" or (name in WEGE and bool(WEGE[name].programm()))
 
 
 def weg_gemerkt():
@@ -208,14 +216,16 @@ def einstellung_setzen(neu):
 
 def modellstand():
     """Stand des gewaehlten Wegs, dazu welche Wege es auf diesem Rechner gibt.
-    Der Abo-Weg steht nur in der Liste, wenn Claude Code installiert ist."""
+    Ein Abo-Weg steht nur in der Liste, wenn sein Programm installiert ist."""
     s = dict(MODELLWEG.stand())
     s["weg"] = weg_name()
     s["wege"] = [{"weg": "api", "name": "API-Schlüssel"}]
-    if KA.programm():
-        s["wege"].append({"weg": "abo", "name": "claude.ai-Abo (Claude Code)"})
-        # Die Kopfleiste zeigt beide Wege, auch den nicht gewaehlten
-        s["abo"] = s.get("anmeldung") or KA.anmeldestand()
+    for name, modul, titel in (("abo", KA, "claude.ai-Abo (Claude Code)"),
+                               ("codex", KC, "ChatGPT-Abo (Codex)")):
+        if modul.programm():
+            s["wege"].append({"weg": name, "name": titel})
+            # Die Oberflaeche zeigt jeden Weg, auch den nicht gewaehlten
+            s[name] = (s.get("anmeldung") if MODELLWEG is modul else None) or modul.anmeldestand()
     return s
 
 # Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
@@ -525,7 +535,7 @@ def runde_protokollieren(weg, daten, bau, r, ergebnis, dauer):
         nutzung = (ergebnis or {}).get("nutzung") or {}
         antwort = (ergebnis or {}).get("antwort")
         PR.ereignis(
-            "runde", weg="abo" if weg is KA else "api", bau=bool(bau), lesen=bool(daten.get("lesen")),
+            "runde", weg=weg_name(weg), bau=bool(bau), lesen=bool(daten.get("lesen")),
             probieren=isinstance(daten.get("probe_rahmen"), str) or daten.get("probe_blatt") is True,
             blatt=daten.get("probe_blatt") is True,
             probier_s=round(r["messung"]["probier_s"], 1),
@@ -2254,6 +2264,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(modellstand())
             if pfad == "/api/einstellungen":
                 return self._json(einstellungen_antwort())
+            if pfad == "/api/codex":
+                if not KC.programm():
+                    self.send_error(404, "Codex ist nicht installiert")
+                    return
+                return self._json(KC.anmeldestand())
             if pfad == "/api/abo":
                 if not KA.programm():
                     self.send_error(404, "Claude Code ist nicht installiert")
@@ -3232,9 +3247,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
 
     # ------------------------------------------------------------- Modell
 
-    def _abo(self):
-        """Claude Code an- oder abmelden: {"tun": "anmelden"|"abmelden"}.
+    def _abo(self, modul=KA):
+        """Claude Code (oder Codex) an- oder abmelden: {"tun": "anmelden"|"abmelden"}.
         Nimmt nie Zugangsdaten entgegen - die Anmeldung laeuft im Browser."""
+        name = "Codex" if modul is KC else "Claude Code"
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
@@ -3244,11 +3260,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         if tun not in ("anmelden", "abmelden"):
             self.send_error(400, "Erwartet: tun = anmelden oder abmelden")
             return
-        if not KA.programm():
-            self.send_error(404, "Claude Code ist nicht installiert")
+        if not modul.programm():
+            self.send_error(404, name + " ist nicht installiert")
             return
         try:
-            return self._json(KA.anmelden() if tun == "anmelden" else KA.abmelden())
+            return self._json(modul.anmelden() if tun == "anmelden" else modul.abmelden())
         except K.KiFehler as e:
             self.send_error(500, str(e))
 
@@ -3296,7 +3312,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         return self._json(einstellungen_antwort())
 
     def _kiweg(self):
-        """Den Weg zum Modell umstellen: {"weg": "api"|"abo"}."""
+        """Den Weg zum Modell umstellen: {"weg": "api"|"abo"|"codex"}."""
         global MODELLWEG
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
@@ -3305,10 +3321,10 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             weg = None
         if weg not in WEGE:
-            self.send_error(400, "Erwartet: weg = api oder abo")
+            self.send_error(400, "Erwartet: weg = api, abo oder codex")
             return
-        if weg == "abo" and not KA.programm():
-            self.send_error(400, "Claude Code ist nicht installiert")
+        if not weg_da(weg):
+            self.send_error(400, ("Codex" if weg == "codex" else "Claude Code") + " ist nicht installiert")
             return
         MODELLWEG = WEGE[weg]
         weg_merken(weg)
@@ -3669,6 +3685,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._einstellungen_setzen()
         if pfad == "/api/abo":
             return self._abo()
+        if pfad == "/api/codex":
+            return self._abo(KC)
         if pfad == "/api/probe":
             return self._probe_ablegen()
         if pfad == "/api/chat":
@@ -3959,6 +3977,10 @@ def main():
                              "claude.ai-Abo starten statt ueber den API-Schluessel "
                              "- nur fuer den eigenen Rechner; umstellbar in der "
                              "Oberflaeche")
+    parser.add_argument("--codex", action="store_true",
+                        help="mit dem Weg ueber Codex und das eigene ChatGPT-Abo "
+                             "starten - nur fuer den eigenen Rechner; umstellbar "
+                             "in der Oberflaeche")
     parser.add_argument("--oeffnen", metavar="DATEI",
                         help="einen Vortrag ueber seine .slidewright oeffnen (Doppelklick) - "
                              "vertraut wird nie ueber die Datei")
@@ -4006,13 +4028,17 @@ def main():
         except (ValueError, PJ.ProjektFehler) as e:
             sys.exit("[werkstatt] " + str(e))
 
-    # --abo waehlt fuer diesen Start; sonst gilt, was zuletzt in der
-    # Oberflaeche gewaehlt wurde - wenn Claude Code noch da ist
+    # --abo/--codex waehlen fuer diesen Start; sonst gilt, was zuletzt in der
+    # Oberflaeche gewaehlt wurde - wenn das Programm noch da ist
     gemerkt = weg_gemerkt()
-    if a.abo or (gemerkt == "abo" and KA.programm()):
+    if a.abo:
         MODELLWEG = KA
+    elif a.codex:
+        MODELLWEG = KC
+    elif gemerkt in ("abo", "codex") and weg_da(gemerkt):
+        MODELLWEG = WEGE[gemerkt]
     PR.einrichten(S.ordner(), einstellungen_datei().get("protokoll", True) is not False)
-    PR.ereignis("start", version=VERSION, weg="abo" if MODELLWEG is KA else "api",
+    PR.ereignis("start", version=VERSION, weg=weg_name(),
                 portabel=os.path.isdir(os.path.join(WURZEL, "python")), fenster=not a.kein_fenster,
                 pruefmodus=bool(PRUEFMODUS), projekt=bool(PROJEKT), betriebssystem=sys.platform)
     PORT = freier_port()
@@ -4047,6 +4073,8 @@ def main():
                             else "Kein Projekt angegeben - die Werkstatt zeigt die Auswahl."))
     print("[werkstatt] " + adresse)
     print("[werkstatt] Reiter: " + huelle_adresse())
+    if MODELLWEG is KC:
+        print("[werkstatt] Modell ueber Codex (ChatGPT-Abo): " + (KC.programm() or "codex nicht gefunden"))
     if MODELLWEG is KA:
         print("[werkstatt] Modell ueber Claude Code (claude.ai-Abo): " +
               (KA.programm() or "claude nicht gefunden"))
