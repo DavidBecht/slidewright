@@ -65,6 +65,7 @@ import ablage as A                                            # noqa: E402
 import endung as EN                                           # noqa: E402
 import update as UP                                           # noqa: E402
 import lesen as LS                                            # noqa: E402
+import desktop as DT                                          # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 
@@ -1585,7 +1586,7 @@ def doppelklick_sicht():
 # Die laufende legt instanz.json in den Benutzerordner (Port, ein eigenes
 # Geheimnis - nie der Token); ein Doppelklick gibt dorthin nur den Dateipfad
 # weiter (/api/weiter) und endet. Die laufende prueft wie beim Start.
-INSTANZ = {"weiter": None}
+INSTANZ = {"weiter": None, "mcp": None}    # mcp: Geheimnis fuer das Relay von Claude Desktop (desktop.py)
 AUFGABEN = []                         # fuer die Huelle: {art: reiter|wechsel|meldung, ...}
 AUFGABE_NEU = threading.Condition()
 
@@ -1599,9 +1600,11 @@ def instanz_schreiben(port):
     Windows; dort schuetzt die ACL von %APPDATA%) - sicherheits-pruefer 0.12.0, N5."""
     import tempfile
     INSTANZ["weiter"] = secrets.token_urlsafe(32)
+    INSTANZ["mcp"] = secrets.token_urlsafe(32)
     os.makedirs(S.ordner(), exist_ok=True)               # ablage: kein Projekt (Benutzerordner)
     pfad = instanz_datei()
-    roh = json.dumps({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "version": VERSION})
+    roh = json.dumps({"pid": os.getpid(), "port": port, "weiter": INSTANZ["weiter"], "mcp": INSTANZ["mcp"],
+                      "version": VERSION})
     fd, neu = tempfile.mkstemp(dir=S.ordner(), prefix="instanz.", suffix=".neu")   # ablage: kein Projekt (Benutzerordner)
     with io.open(fd, "w", encoding="utf-8") as f:   # ablage: kein Projekt (Benutzerordner)
         f.write(roh)
@@ -2314,6 +2317,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._quellen_lesen()
             if pfad == "/api/schluessel":
                 return self._json(S.auskunft())
+            if pfad == "/api/desktop":
+                return self._desktop_stand()
             self.send_error(404)
             return
 
@@ -2347,6 +2352,80 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         datei = d.get("datei")
         weiter_bedienen(datei if isinstance(datei, str) and len(datei) < 2000 else None)
         return self._json({"ok": True})
+
+    def _mcp(self):
+        """Das Relay von Claude Desktop (desktop.py). Ohne Token, ohne Origin
+        (ein Browser schickt bei fremden Seiten einen). {zufall}: nur der
+        Beweis, dass hier die Werkstatt antwortet - ohne Geheimnis, damit das
+        Relay es erst nach dem Beweis sendet. {werkzeug, eingabe}: nur mit
+        dem Geheimnis aus instanz.json."""
+        geheim = INSTANZ.get("mcp")
+        if not geheim or self.headers.get("Origin"):
+            self.send_error(403, "Nein.")
+            return
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(laenge, 200_000)).decode("utf-8") or "{}")
+        except ValueError:
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        zufall = d.get("zufall")
+        if isinstance(zufall, str) and 16 <= len(zufall) <= 128:
+            return self._json({"beweis": beweis(geheim, zufall)})
+        if not secrets.compare_digest(self.headers.get("X-Slidewright-MCP") or "", geheim):
+            self.send_error(403, "Nein.")
+            return
+        name = d.get("werkzeug")
+        if not isinstance(name, str) or name not in DT.NAMEN:
+            self.send_error(400, "Unbekanntes Werkzeug")
+            return
+        text = DT.ausfuehren(name, d.get("eingabe"))
+        PR.ereignis("desktop", werkzeug=name, zeichen=len(text))
+        return self._json({"text": text})
+
+    def _desktop_stand(self):
+        """Fuer das Blatt Claude Desktop: Freigabe des offenen Projekts, die
+        Leseliste ab n, Stopp, ob die Erweiterung schon abgelegt ist."""
+        frage = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            ab = max(0, int((frage.get("ab") or ["0"])[0]))
+        except ValueError:
+            ab = 0
+        stand = DT.liste_ab(ab)
+        stand["freigegeben"] = bool(PROJEKT) and PJ.desktop_an(PROJEKT["ordner"])
+        stand["projekte"] = [p["name"] for p in PJ.desktop_freigegeben()]
+        stand["bereit"] = bool(INSTANZ.get("mcp"))
+        stand["abgelegt"] = os.path.isfile(os.path.join(S.ordner(), DT.MCPB_NAME))
+        return self._json(stand)
+
+    def _desktop_tun(self):
+        """{tun: freigeben | entziehen | anhalten | weiter | einrichten}."""
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            tun = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8")).get("tun")
+        except (ValueError, AttributeError):
+            tun = None
+        if tun in ("freigeben", "entziehen"):
+            if not PROJEKT or not PJ.desktop_setzen(PROJEKT["ordner"], tun == "freigeben"):
+                return self._json({"ok": False, "fehler": "Kein offenes Projekt."})
+            PR.ereignis("desktop", tun=tun)
+        elif tun in ("anhalten", "weiter"):
+            DT.anhalten(tun == "anhalten")
+            PR.ereignis("desktop", tun=tun)
+        elif tun == "einrichten":
+            try:
+                ziel = DT.mcpb_ablegen(VERSION)
+            except OSError as e:
+                return self._json({"ok": False, "fehler": "Konnte die Erweiterung nicht ablegen (%s)."
+                                   % type(e).__name__})
+            if not PRUEFMODUS and os.name == "nt":
+                explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
+                subprocess.Popen(explorer + ' /select,"' + ziel + '"')   # noqa: S603 - fester Pfad
+            PR.ereignis("desktop", tun=tun)
+        else:
+            self.send_error(400, "Erwartet: tun = freigeben, entziehen, anhalten, weiter oder einrichten")
+            return
+        return self._json(dict(ok=True))
 
     def _update(self):
         """{tun: nachsehen | laden | einspielen} - jedes nur auf Klick."""
@@ -3656,10 +3735,14 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return
         if pfad == "/api/weiter":
             return self._weiter()
+        if pfad == "/api/mcp":
+            return self._mcp()
         if not self._befugt() or not self._projekt_passt(pfad):
             return
         if pfad == "/api/projekt":
             return self._projekt()
+        if pfad == "/api/desktop":
+            return self._desktop_tun()
         if pfad == "/api/update":
             return self._update()
         if pfad == "/api/tschuess":

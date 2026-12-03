@@ -1,0 +1,20 @@
+{
+  "manifest_version": "0.3",
+  "name": "slidewright",
+  "display_name": "Slidewright",
+  "version": "0.0.0",
+  "description": "Liest Vortraege und Unterlagen aus Slidewright-Projekten, die du in der Werkstatt fuer Claude Desktop freigegeben hast. Slidewright muss dafuer laufen.",
+  "long_description": "Slidewright als Quelle fuer Claude Desktop. Gelesen wird nur in Projekten, die in der Werkstatt unter Einstellungen -> Claude Desktop freigegeben sind; jedes Lesen erscheint sofort in der Werkstatt und laesst sich dort anhalten. Geschrieben wird nichts.",
+  "author": { "name": "Slidewright" },
+  "homepage": "https://github.com/DavidBecht/slidewright",
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"]
+    }
+  },
+  "compatibility": { "platforms": ["win32"] }
+}

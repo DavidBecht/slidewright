@@ -697,7 +697,7 @@ def main():
 
         erlaubt = {"ablage.py",
                    # schreiben nur in eigene Wegwerf- oder Benutzerordner
-                   "schluessel.py", "ki_abo.py", "probelauf.py", "lesen_mcp.py", "dialog.py", "einzeldatei.py",
+                   "schluessel.py", "ki_abo.py", "ki_codex.py", "probelauf.py", "lesen_mcp.py", "dialog.py", "einzeldatei.py",
                    "projekte.py",
                    # das Update: nur LOCALAPPDATA\Slidewright\update, %TEMP% und <Programm>.neu/.alt
                    # neben dem Programmordner - nie in ein Projekt (0.13.0)

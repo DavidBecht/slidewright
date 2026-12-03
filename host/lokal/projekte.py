@@ -206,8 +206,46 @@ def vertrauen(pfad):
         eintrag["aktiv"] = alt["aktiv"]          # welcher Vortrag zuletzt offen war
     if isinstance(alt.get("reiter"), list):
         eintrag["reiter"] = alt["reiter"]        # welche als Reiter offen waren (6d)
+    if alt.get("desktop") is True:
+        eintrag["desktop"] = True                # fuer Claude Desktop freigegeben
     _schreiben([eintrag] + rest)
     return voll
+
+
+def desktop_freigegeben():
+    """Die Projekte, die Claude Desktop lesen darf, neueste zuerst - nur die,
+    deren Ordner noch da ist und die Pruefung eines Projekts bestehen."""
+    aus = []
+    for p in _lesen():
+        if p.get("desktop") is not True or not os.path.isdir(p["pfad"]):
+            continue
+        try:
+            _sperren(_grundpruefung(p["pfad"]))   # ohne Zaehlen - das liefe bei jedem Aufruf
+        except ProjektFehler:
+            continue
+        aus.append({"pfad": p["pfad"], "name": p.get("name") or os.path.basename(p["pfad"])})
+    return aus
+
+
+def desktop_setzen(pfad, an):
+    """Freigabe fuer Claude Desktop an oder aus - nur fuer ein Projekt, dem
+    schon vertraut wird. Gibt zurueck, ob es eines war."""
+    voll = _norm(pfad)
+    alle = _lesen()
+    for p in alle:
+        if _norm(p["pfad"]) == voll:
+            if an:
+                p["desktop"] = True
+            else:
+                p.pop("desktop", None)
+            _schreiben(alle)
+            return True
+    return False
+
+
+def desktop_an(pfad):
+    voll = _norm(pfad)
+    return any(_norm(p["pfad"]) == voll and p.get("desktop") is True for p in _lesen())
 
 
 def aktiv(pfad):
