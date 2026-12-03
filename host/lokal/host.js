@@ -310,6 +310,20 @@
       }).then(alsJson);
     },
 
+    /** Dasselbe fuer Codex (ChatGPT-Abo): Stand {angemeldet, art, laeuft},
+        'anmelden' startet `codex login` im Browser, 'abmelden' meldet ab. */
+    codexStand: function () {
+      return api('codex').then(alsJson);
+    },
+
+    codexTun: function (tun) {
+      return api('codex', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ tun: tun })
+      }).then(alsJson);
+    },
+
     /** Der Vortrag als eine Datei: {ok, name, html, bytes, eingebettet,
         entfernt} oder {ok: false, fehler}. Geschrieben wird nichts - die
         Oberflaeche bietet die Datei zum Herunterladen an. */

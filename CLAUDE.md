@@ -364,9 +364,9 @@ an der Kontoeinstellung. Telemetrie und Fehlerberichte von Claude Code sind
 
 **Anforderung vom 24. November 2026:** Neben dem API-Schlüssel von
 Anthropic und Claude Code sollen sich weitere Wege zum Modell anbinden
-lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. Gebaut ist
-davon noch keiner; alles, was ab jetzt entsteht, muss ihnen aber Platz
-lassen:
+lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. **Gebaut ist
+Codex** (3. Dezember 2026, siehe unten); alles, was ab jetzt entsteht, muss
+den übrigen Platz lassen:
 
 - **Ein Weg ist eine Datei im Gehäuse** mit derselben Schnittstelle wie
   `ki.py` und `ki_abo.py`: `stand()` (was die Kopfleiste zeigt: bereit?,
@@ -386,6 +386,46 @@ lassen:
   Antwortform und den eigenen Lesewerkzeugen bricht ab — und die Frage, ob
   das Abo so genutzt werden darf, klärt der Projektverantwortliche mit
   dem jeweiligen Anbieter, bevor es öffentlich wird.
+
+**Codex steht** (Nutzer, 3. Dezember 2026: „ich habe jetzt codex
+installiert. bau den codex adapter“): `host/lokal/ki_codex.py`, Weg
+`codex` in `WEGE`, `/api/codex` (Stand, an- und abmelden), `--codex`
+beim Start, ein dritter Knopf in der Kopfleiste und die Zeile im Blatt
+*Verbindung zum Modell*. Gefunden wird `codex` im PATH oder — die
+Desktop-App aus dem Store legt es nicht dorthin — über
+`PackageRootFolder` des Pakets `OpenAI.Codex_*` in der Registry des
+Benutzers. Gemessen an codex-cli 0.173:
+- `codex exec --json --ephemeral --ignore-user-config --ignore-rules`,
+  Sandbox `read-only`, `approval_policy=never`, `web_search=disabled`,
+  `project_doc_max_bytes=0` (kein `AGENTS.md`), eigene Anweisungen über
+  `model_instructions_file`, Antwort über `--output-schema` (unsere Schemata
+  sind schon streng genug). Abgeschaltet (`ki_codex.AUS`): Shell,
+  `unified_exec`, Apps, Plugins, Hooks, Bilder, Browser, Computer-Use,
+  Unteragenten, Skills, Erinnerungen.
+- **Alle Modelle von Codex rufen Werkzeuge nur über den Code Mode**
+  (`tool_mode: code_mode_only`): Das Modell schreibt JavaScript, ein Host
+  führt es aus. Ohne Host erreicht es auch unsere Lesewerkzeuge nicht.
+  Gemessen: Im Host gibt es weder `require` noch `Deno` noch `fetch` — ein
+  Versuch, `C:\Windows\win.ini` oder eine Webseite zu laden, scheiterte;
+  erreichbar sind nur die MCP-Werkzeuge. Deshalb bleibt er an.
+- MCP: nur `lesen_mcp.py`, `enabled_tools` genau die freigegebenen,
+  `default_tools_approval_mode=approve` (sonst lehnt `never` jeden Aufruf ab).
+- **Die Wache liest den Strom:** Jedes Item außer `agent_message`,
+  `reasoning`, `error` und `mcp_tool_call` an `slidewright` mit einem
+  freigegebenen Werkzeug beendet den Prozess (`command_execution`,
+  `file_change`, `web_search`, `collab_tool_call`, fremder Server …).
+  Danach liegt nichts im Arbeitsordner, sonst verworfen.
+  `OPENAI_API_KEY`/`CODEX_API_KEY` werden dem Prozess weggenommen.
+- Fehler mit Art (`codex_fehler`): Limit (mit „try again at …“),
+  Anmeldung, Drossel, Überlastung, Verbindung.
+- Geprüft in `pruefe_ki_codex.py` (nachgebautes Codex, das den MCP-Server
+  wirklich startet) und echt mit `pruefe_api_echt.py --wirklich --codex`:
+  Einleitung kürzen, Rückfrage über `<bisher>`, Folie einfügen — je
+  Antwort 13–30 s, etwa 75 000 Token hin.
+- Offen: die Frage an OpenAI (README, Vorbehalt); welches Modell Codex
+  nimmt, entscheidet Codex selbst (ohne Nutzerkonfiguration seine Vorgabe)
+  — die Karte sagt nur „Codex (Abo)“; Codex legt eigene Protokolle in
+  `%USERPROFILE%\.codex` ab, `--ephemeral` nur keine Sitzung.
 
 ### Das kostet die erste Abhängigkeit
 
@@ -996,6 +1036,7 @@ host/lokal/
   verlauf.py         Schnappschüsse vor jedem Schreiben, Unterschiede
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
+  ki_codex.py        wahlweise: dasselbe über Codex und das ChatGPT-Abo
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
@@ -1006,6 +1047,7 @@ host/lokal/
   pruefe_verlauf.py     ebenso
   pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
+  pruefe_ki_codex.py    ki_codex.py gegen ein nachgebautes Codex
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
   pruefe_lesen.py       lesen.py und lesen_mcp.py: Junctions, 8.3, .env, Grenzen
@@ -1258,7 +1300,7 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_ki_codex.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
   `pruefe_lesen.py`, `pruefe_ablage.py`, `pruefe_protokoll.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
@@ -2237,8 +2279,9 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Edge-Fenster; in der Prüfreihe `--still`) und `pruefe_reiter.py`.
   **Verbindung zum Modell:** ein Blatt mit jedem Weg — Claude Code
   (Verwenden, Anmelden, Neu anmelden, Abmelden), Anthropic-API
-  (Verwenden, Schlüssel eintragen/ändern) und ChatGPT, Codex, Gemini als
-  „kommt noch“ (siehe *Weitere Wege*; gebaut ist keiner).
+  (Verwenden, Schlüssel eintragen/ändern), Codex (Verwenden, Anmelden,
+  Abmelden; seit 3. Dezember 2026) und ChatGPT, Gemini als „kommt noch“
+  (siehe *Weitere Wege*).
   **Werkzeugkasten** am rechten Rand der Bühne wie im Zielbild: wählen,
   eine Stelle nach vorn/hinten, entfernen (gesperrt ohne Auswahl).
   **Eigenschaften** gehen nur mit einer Auswahl auf und mit dem Lösen

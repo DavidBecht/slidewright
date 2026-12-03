@@ -1922,7 +1922,8 @@
   function kiFehlerFolgen(r) {
     if (!r || !r.art || !ART_DAUERHAFT[r.art]) return;
     kiLaden();
-    if (r.art === 'anmeldung' && kannAbo()) abofeld(true);
+    if (r.art === 'anmeldung' && wegGewaehlt() === 'codex') verbindungsfeld(true);
+    else if (r.art === 'anmeldung' && kannAbo()) abofeld(true);
     else if (r.art === 'schluessel' || r.art === 'guthaben') schluesselfeld(true);
   }
 
@@ -1933,6 +1934,7 @@
     if (!kiStand.paket) return kiStand.hinweis || 'Das Paket anthropic fehlt.';
     if (!kiStand.schluessel) {
       if (kiStand.weg === 'abo') return kiStand.hinweis || 'Claude Code ist nicht angemeldet.';
+      if (kiStand.weg === 'codex') return kiStand.hinweis || 'Codex ist nicht angemeldet.';
       return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen' +
         ((kiStand.wege || []).length > 1 ? ' oder oben auf Claude Code umstellen.' : '.');
     }
@@ -2007,23 +2009,43 @@
               (kiStand.wege || []).some(function (w) { return w.weg === 'abo'; }));
   }
 
+  /** Codex (ChatGPT-Abo) - wie Claude Code, ein eigener Weg mit eigener Anmeldung. */
+  function kannCodex() {
+    return !!(HOST.kiWeg && HOST.codexStand && kiStand && kiStand.codex &&
+              (kiStand.wege || []).some(function (w) { return w.weg === 'codex'; }));
+  }
+
   function wegGewaehlt() { return (kiStand && kiStand.weg) || 'api'; }
 
   function kiWegSetzen() {
-    var zwei = kannAbo();
-    var abo = E('b-abo'), schl = E('b-schluessel');
+    var mitAbo = kannAbo(), mitCodex = kannCodex();
+    var zwei = mitAbo || mitCodex;
+    var abo = E('b-abo'), schl = E('b-schluessel'), cx = E('b-codex');
     E('kiwege').classList.toggle('zwei', zwei);
-    abo.hidden = !zwei;
+    abo.hidden = !mitAbo;
+    cx.hidden = !mitCodex;
     var weg = wegGewaehlt();
-    [[schl, 'api'], [abo, 'abo']].forEach(function (p) {
+    var sichtbar = [[schl, 'api'], [abo, 'abo'], [cx, 'codex']].filter(function (p) { return !p[0].hidden || p[1] === 'api'; });
+    sichtbar.forEach(function (p, i) {
       var an = zwei && weg === p[1];
       p[0].classList.toggle('gewaehlt', an);
+      p[0].classList.toggle('erst', i === 0);
+      p[0].classList.toggle('letzt', i === sichtbar.length - 1);
       p[0].setAttribute('aria-pressed', zwei ? String(an) : 'false');
       p[0].disabled = kiLaeuft && zwei && !an;
     });
     // Ein fehlender Schluessel ist nur eine Warnung, wenn er gebraucht wird
     schl.classList.toggle('fehlt', !schluesselDa && weg === 'api');
-    if (zwei) {
+    if (mitCodex) {
+      var c = kiStand.codex || {};
+      cx.textContent = 'Codex' + (c.laeuft ? ' · Anmeldung läuft' : c.angemeldet ? ' ✓' : ' · abgemeldet');
+      cx.classList.toggle('fehlt', !c.angemeldet && weg === 'codex');
+      cx.title = weg === 'codex'
+        ? 'Das Modell geht über Codex und dein ChatGPT-Abo — Verbindung verwalten'
+        : 'Auf Codex und dein ChatGPT-Abo umstellen';
+    }
+    if (zwei && weg !== 'api') schl.title = 'Auf den API-Schlüssel umstellen';
+    if (mitAbo) {
       var a = kiStand.abo || {};
       abo.textContent = 'Claude Code' +
         (a.laeuft ? ' · Anmeldung läuft' : a.angemeldet ? ' ✓' : ' · abgemeldet');
@@ -2046,8 +2068,10 @@
       kiWegSetzen();
       sendezeileSetzen();
       melden(weg === 'abo' ? 'Das Modell geht jetzt über Claude Code und dein claude.ai-Abo.'
-                           : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
+             : weg === 'codex' ? 'Das Modell geht jetzt über Codex und dein ChatGPT-Abo.'
+             : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
       if (weg === 'abo' && !(s.abo && s.abo.angemeldet)) abofeld(true);
+      if (weg === 'codex' && !(s.codex && s.codex.angemeldet)) verbindungsfeld(true);
       if (weg === 'api' && !schluesselDa) schluesselfeld(true);
     }).catch(function (e) {
       kiWegSetzen();
@@ -2113,12 +2137,15 @@
      zeigt nur den gewaehlten (kiStatus). */
   var WEITERE_WEGE = [
     { name: 'ChatGPT', unter: 'OpenAI-API' },
-    { name: 'Codex', unter: 'ChatGPT-Abo' },
     { name: 'Gemini', unter: 'Google-API oder Gemini CLI' }
   ];
 
   function kiStatus() {
     if (!kiStand) return { text: 'Kein Modell', ok: false };
+    if (wegGewaehlt() === 'codex') {
+      var c = kiStand.codex || {};
+      return { text: 'Codex · ChatGPT-Abo', ok: !!c.angemeldet, warum: c.angemeldet ? '' : 'nicht angemeldet' };
+    }
     if (wegGewaehlt() === 'abo') {
       var a = kiStand.abo || {};
       return { text: 'Claude Code · claude.ai-Abo', ok: !!a.angemeldet,
@@ -2188,9 +2215,26 @@
     } else {
       zeile('Claude Code', 'claude.ai-Abo', 'Claude Code ist auf diesem Rechner nicht installiert.', false, false, [], true);
     }
+    // Codex (ChatGPT-Abo)
+    if (kannCodex()) {
+      var c = (kiStand && kiStand.codex) || {};
+      var knc = [];
+      if (weg !== 'codex') knc.push(verbindungKnopf('Verwenden', function () { wegWechseln('codex'); }, 'speichern'));
+      if (c.angemeldet) {
+        knc.push(verbindungKnopf('Neu anmelden', function () { codexTun('anmelden'); }));
+        knc.push(verbindungKnopf('Abmelden', function () { codexTun('abmelden'); }));
+      } else {
+        knc.push(verbindungKnopf(c.laeuft ? 'Anmeldung läuft …' : 'Im Browser anmelden', function () { codexTun('anmelden'); }));
+      }
+      zeile('Codex', 'ChatGPT-Abo', c.angemeldet ? 'Angemeldet' + (c.art ? ' (' + c.art + ')' : '') + '.'
+            : c.laeuft ? 'Die Anmeldeseite ist im Browser offen — dort anmelden, die Werkstatt merkt es von selbst.'
+            : 'Nicht angemeldet.', !!c.angemeldet, weg === 'codex', knc);
+    } else {
+      zeile('Codex', 'ChatGPT-Abo', 'Codex ist auf diesem Rechner nicht installiert.', false, false, [], true);
+    }
     // Anthropic-API
     var kns = [];
-    if (weg !== 'api' && kannAbo()) kns.push(verbindungKnopf('Verwenden', function () { wegWechseln('api'); }, 'speichern'));
+    if (weg !== 'api' && (kannAbo() || kannCodex())) kns.push(verbindungKnopf('Verwenden', function () { wegWechseln('api'); }, 'speichern'));
     if (kannSchluessel()) {
       kns.push(verbindungKnopf(schluesselDa ? 'Schlüssel ändern …' : 'Schlüssel eintragen …', function () {
         verbindungsfeld(false);
@@ -2214,6 +2258,32 @@
     verbindungenZeichnen();
     var erster = E('verbindungsliste').querySelector('button:not([disabled])') || E('b-verbindung-zu');
     erster.focus();
+  }
+
+  /** Codex an- oder abmelden; waehrend die Anmeldung im Browser laeuft,
+      alle zwei Sekunden nachfragen, bis sie fertig ist. */
+  var codexUhr = null;
+  function codexTun(tun) {
+    if (!HOST.codexTun) return;
+    HOST.codexTun(tun).then(function (c) {
+      if (kiStand) kiStand.codex = c;
+      kiWegSetzen();
+      if (tun === 'abmelden') { melden('Codex ist abgemeldet.', 'gut'); kiLaden(); }
+      else codexNachfragen();
+    }).catch(function (e) { melden('Hat nicht geklappt: ' + e, 'schlecht'); });
+  }
+
+  function codexNachfragen() {
+    if (!HOST.codexStand) return;
+    clearTimeout(codexUhr);
+    HOST.codexStand().then(function (c) {
+      var vorher = kiStand && kiStand.codex;
+      if (kiStand) kiStand.codex = c;
+      kiWegSetzen();
+      if (c.laeuft) { codexUhr = setTimeout(codexNachfragen, 2000); return; }
+      if (!vorher || vorher.angemeldet !== c.angemeldet) kiLaden();
+      if (c.angemeldet && vorher && !vorher.angemeldet) melden('Codex ist angemeldet.', 'gut');
+    }).catch(function (e) { melden('Anmeldestand nicht lesbar: ' + e, 'schlecht'); });
   }
 
   function aboTun(tun) {
@@ -3368,8 +3438,12 @@
   });
 
   E('b-schluessel').addEventListener('click', function () {
-    if (kannAbo() && wegGewaehlt() !== 'api') wegWechseln('api');
+    if ((kannAbo() || kannCodex()) && wegGewaehlt() !== 'api') wegWechseln('api');
     else schluesselfeld(true);
+  });
+  E('b-codex').addEventListener('click', function () {
+    if (wegGewaehlt() !== 'codex') wegWechseln('codex');
+    else verbindungsfeld(true);
   });
   E('b-abo').addEventListener('click', function () {
     if (wegGewaehlt() !== 'abo') wegWechseln('abo');

@@ -29,6 +29,8 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
 from cdp import Browser                                       # noqa: E402
+sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+import ki_codex as KC                                         # noqa: E402
 
 fehler = 0
 
@@ -308,7 +310,12 @@ def main():
             b.ruhe(0.5)
             pruefe("der Weg zum Modell: das Blatt mit allen Verbindungen, die noch nicht angebundenen ausgegraut",
                    b.js(F + ".querySelectorAll('#verbindungsliste li').length") == 5 and
-                   b.js(F + ".querySelectorAll('#verbindungsliste li.aus').length") >= 3)
+                   {"ChatGPT", "Gemini"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
+                                                    "'#verbindungsliste li.aus b'), function (x) { return x.textContent; })")))
+            # Codex ist seit 0.14.0 angebunden: ausgegraut nur, wenn es hier fehlt
+            pruefe("Codex steht im Blatt, angebunden genau dann, wenn es installiert ist",
+                   b.js("Array.prototype.some.call(" + F + ".querySelectorAll('#verbindungsliste li.aus b'), "
+                        "function (x) { return x.textContent === 'Codex'; })") == (not KC.programm()))
             b.js(F + ".getElementById('b-verbindung-zu').click()")
             b.js("window.__huelle = 'vor dem Schliessen'")
             b.js("document.getElementById('m-datei').click()")
