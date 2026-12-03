@@ -433,6 +433,21 @@
     <p class="hinweis">Über welchen Weg Slidewright das Modell fragt. Gewählt ist immer genau einer;
       gelesen wird nur, was du im Projekt freigibst, und vor dem Senden steht da, was hinausgeht.</p>
     <ul id="verbindungsliste" class="verbindungen"></ul>
+    <div id="desktopteil" hidden>
+      <h3>Claude Desktop <span class="vb-unter">liest in Slidewright</span></h3>
+      <p class="hinweis">Kein Weg für den Chat, sondern die andere Richtung: Claude Desktop liest
+        über die Erweiterung <em>Slidewright</em> Vorträge und Unterlagen aus freigegebenen Projekten —
+        nur, solange Slidewright läuft. Geschrieben wird nichts. Jedes Lesen erscheint sofort oben und
+        hier; <em>Anhalten</em> sperrt alles. Den Chat hier mit deinem claude.ai-Abo führt
+        <em>Claude Code</em> (oben).</p>
+      <div class="grenzzeile">
+        <button id="b-desktop-freigabe">Dieses Projekt freigeben</button>
+        <button id="b-desktop-einrichten">Erweiterung ablegen …</button>
+        <button id="b-desktop-halt">Anhalten</button>
+      </div>
+      <p class="hinweis" id="desktophinweis"></p>
+      <ul id="desktopliste" class="desktopliste"></ul>
+    </div>
     <div class="knoepfe">
       <button id="b-verbindung-zu">Schließen</button>
     </div>
@@ -497,19 +512,6 @@
         öffnet Slidewright</label>
     </div>
     <p class="hinweis" id="endunghinweis" hidden></p>
-    <div id="desktopteil" hidden>
-      <h3>Claude Desktop</h3>
-      <p class="hinweis">Claude Desktop kann über die Erweiterung <em>Slidewright</em> Vorträge und
-        Unterlagen aus freigegebenen Projekten lesen — nur, solange Slidewright läuft. Geschrieben wird
-        nichts. Jedes Lesen erscheint hier und als Meldung; <em>Anhalten</em> sperrt sofort alles.</p>
-      <div class="grenzzeile">
-        <button id="b-desktop-freigabe">Dieses Projekt freigeben</button>
-        <button id="b-desktop-einrichten">Erweiterung ablegen …</button>
-        <button id="b-desktop-halt">Anhalten</button>
-      </div>
-      <p class="hinweis" id="desktophinweis"></p>
-      <ul id="desktopliste" class="desktopliste"></ul>
-    </div>
     <div class="knoepfe">
       <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
       <button id="b-einstellungen-zu">Abbrechen</button>

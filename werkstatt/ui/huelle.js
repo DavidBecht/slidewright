@@ -434,6 +434,38 @@
     k.addEventListener('click', function () { befehlSenden(k.dataset.befehl); });
   });
   E('ki-stand').addEventListener('click', function () { befehlSenden('verbindungen'); });
+
+  /* Claude Desktop liest in Slidewright (desktop.py): Keine Wahl wie der Weg
+     daneben, nur eine Anzeige - da, solange ein Projekt freigegeben ist,
+     Kupfer, solange gelesen wird, Bernstein, wenn angehalten (Regel 6). */
+  var desktopAb = 0, desktopLetztes = null, desktopUhr = null;
+  function desktopNachsehen() {
+    fetch('/api/desktop?t=' + encodeURIComponent(token) + '&ab=' + desktopAb).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (s) {
+      if (!s || !Array.isArray(s.projekte)) return;
+      var neu = (s.eintraege || []).filter(function (e) { return e.art !== 'stopp' && e.art !== 'weiter'; });
+      if (neu.length) desktopLetztes = neu[neu.length - 1];
+      desktopAb = s.ab;
+      var da = s.projekte.length > 0;
+      var liest = da && !s.halt && s.zuletzt && (Date.now() / 1000 - s.zuletzt) < 8 && !!desktopLetztes;
+      E('desktop-stand').hidden = !da;
+      E('desktop-punkt').className = 'ki-punkt' + (s.halt ? ' fehlt' : liest ? ' liest' : ' ok');
+      E('desktop-text').textContent = 'Claude Desktop' + (s.halt ? ' · angehalten' : liest ? ' · liest' : '');
+      var l = desktopLetztes;
+      E('desktop-stand').title = 'Claude Desktop liest in: ' + s.projekte.join(', ') +
+        (l ? '\nZuletzt: ' + (l.art === 'abgelehnt' ? 'nicht gelesen' : l.art) + ' ' +
+             [l.projekt, l.pfad].filter(Boolean).join(' / ') : '') +
+        '\nKlicken: Liste ansehen, anhalten, Freigabe ändern.';
+      clearTimeout(desktopUhr);
+      desktopUhr = setTimeout(desktopNachsehen, da ? 2000 : 10000);
+    }).catch(function () {
+      clearTimeout(desktopUhr);
+      desktopUhr = setTimeout(desktopNachsehen, 10000);
+    });
+  }
+  E('desktop-stand').addEventListener('click', function () { befehlSenden('desktop'); });
+  desktopNachsehen();
   document.addEventListener('click', function (ev) {
     if (!E('m-datei-liste').hidden && !E('m-datei-liste').contains(ev.target)) menueZu();
   });

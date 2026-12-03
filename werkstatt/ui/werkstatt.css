@@ -1461,7 +1461,7 @@ body.huelle {
 .menueliste button:disabled { color: var(--gedaempft); background: transparent; }
 .menueliste button[hidden] { display: none; }
 .menueliste hr { border: 0; border-top: 1px solid var(--linie); margin: 4px 2px; }
-#ki-stand {
+#ki-stand, #desktop-stand {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1473,7 +1473,9 @@ body.huelle {
   color: var(--tinte-weich);
   white-space: nowrap;
 }
-#ki-stand:hover { background: var(--hebung); border-color: var(--linie); color: var(--tinte); }
+#desktop-stand[hidden] { display: none; }
+.ki-punkt.liest { background: var(--primaer-kraeftig); box-shadow: 0 0 0 3px var(--primaer-weich); }
+#ki-stand:hover, #desktop-stand:hover { background: var(--hebung); border-color: var(--linie); color: var(--tinte); }
 .ki-punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--gedaempft); flex: none; }
 .ki-punkt.ok { background: var(--gut); box-shadow: 0 0 0 3px var(--gut-schein); }
 .ki-punkt.fehlt { background: var(--warn); }

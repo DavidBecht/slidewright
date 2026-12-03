@@ -1712,7 +1712,6 @@
         : 'Nur für deinen Benutzer, ohne Adminrechte. Der Doppelklick öffnet den Vortrag in seinem Projekt; ' +
           'einem Ordner, dem du noch nicht vertraust, wird erst nach deiner Frage vertraut.';
     }
-    if (HOST.desktopStand) { desktopAnzeigen(); desktopNachfragen(); }
     E('grenze-anfrage-an').focus();
   }
 
@@ -1806,9 +1805,9 @@
                'gut');      // nicht 'warn': das ginge mit Pfaden ins Protokoll
       }
       desktop.erstesMal = false;
-      if (!E('einstellfeld').hidden) desktopAnzeigen();
+      if (!E('verbindungsfeld').hidden) desktopAnzeigen();
       // Nachfragen nur, solange es etwas zu sehen gibt
-      var noetig = (s.projekte && s.projekte.length) || !E('einstellfeld').hidden;
+      var noetig = (s.projekte && s.projekte.length) || !E('verbindungsfeld').hidden;
       clearTimeout(desktop.takt);
       if (noetig) desktop.takt = setTimeout(desktopNachfragen, 3000);
     }).catch(function () { /* der Dienst meldet sich selbst, wenn er weg ist */ });
@@ -2333,6 +2332,7 @@
     E('verbindungsfeld').hidden = !auf;
     if (!auf) return;
     verbindungenZeichnen();
+    if (HOST.desktopStand) { desktopAnzeigen(); desktopNachfragen(); }
     var erster = E('verbindungsliste').querySelector('button:not([disabled])') || E('b-verbindung-zu');
     erster.focus();
   }
@@ -5949,6 +5949,10 @@
     else if (was === 'bauteile') klick('b-bauteile');
     else if (was === 'einstellungen') klick('b-einstellungen');
     else if (was === 'verbindungen') verbindungsfeld(true);
+    else if (was === 'desktop') {
+      verbindungsfeld(true);
+      if (HOST.desktopStand) E('desktopteil').scrollIntoView({ block: 'end' });
+    }
   }
 
   if (EINGEBETTET) {
