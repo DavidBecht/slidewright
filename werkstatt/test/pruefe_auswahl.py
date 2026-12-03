@@ -112,7 +112,7 @@ def main():
     try:
         with Browser() as b:
             b.oeffnen(adresse)
-            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 60)   # erster Aufruf: auf dem Laeufer von GitHub einmal ueber 20 s
             b.warte_rahmen("document.getElementById('z0')", 20)
             b.ruhe(0.8)
 
@@ -415,7 +415,7 @@ def ohne_fernsteuerung():
     try:
         with Browser() as b:
             b.oeffnen(adresse)
-            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 60)   # erster Aufruf: auf dem Laeufer von GitHub einmal ueber 20 s
             b.warte_rahmen("document.getElementById('eigentitel')", 20)
             b.warte("/ohne Fernsteuerung/.test(document.getElementById('schrittanzeige').textContent)", 15)
             pruefe("die Meldung sagt, warum", "kern/vortrag.js" in b.js("document.getElementById('meldung').textContent"))
