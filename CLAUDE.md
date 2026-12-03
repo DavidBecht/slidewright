@@ -427,6 +427,58 @@ Benutzers. Gemessen an codex-cli 0.173:
   — die Karte sagt nur „Codex (Abo)“; Codex legt eigene Protokolle in
   `%USERPROFILE%\.codex` ab, `--ephemeral` nur keine Sitzung.
 
+### Claude Desktop als Connector
+
+**Scheibe 1 steht** (Nutzer, 3. Dezember 2026: „ich habe jetzt noch claude
+desktop app installiert. mach hier auch einen connector“, dann „mach es mit
+.mcpb statt config schreiben“; entworfen vom `architekt`). Umgekehrte
+Richtung als die Wege oben: Nicht Slidewright ruft ein Modell, sondern
+Claude Desktop liest in Slidewright — **nur lesen**, nur solange die
+Werkstatt läuft.
+
+- **Gemessen** (Claude Desktop 18.19841 aus dem Store): Eine `.mcpb` mit
+  `server.type: node` läuft mit dem Node, das Claude Desktop mitbringt
+  (`Claude.exe` als Node, v24), sieht den echten `%APPDATA%` (kein
+  MSIX-Umleiten beim Lesen und Schreiben) und erreicht `127.0.0.1`. Sie
+  wird zweimal gestartet. `.mcpb` ist unter Windows keinem Programm
+  zugeordnet — installiert wird in Claude Desktop unter *Einstellungen →
+  Erweiterungen* (hineinziehen). Die Konfigurationsdatei von Claude Desktop
+  wird nie angefasst.
+- **Das Bundle** (`desktop.mcpb_bauen`, aus `host/lokal/desktop/`):
+  `manifest.json`, `server/index.js` (ein Relay ohne Abhängigkeiten) und
+  `server/werkzeuge.json` — die Werkzeugliste kommt beim Bau aus
+  `desktop.WERKZEUGE`, es gibt sie nur einmal. Reproduzierbar, Fassung der
+  Werkstatt im Manifest. *Erweiterung ablegen* schreibt
+  `%APPDATA%\Slidewright\Slidewright.mcpb` und markiert sie im Explorer.
+- **Der Weg:** Das Relay liest `instanz.json` (seit dieser Scheibe mit
+  einem eigenen Geheimnis `mcp`, nie der Token, nie `weiter`), prüft, dass
+  der Prozess lebt, lässt sich vom Dienst beweisen, dass er das Geheimnis
+  kennt (`POST /api/mcp` mit `{zufall}`, HMAC), und sendet erst dann das
+  Geheimnis (`X-Slidewright-MCP`, ohne Origin) mit dem Aufruf. Ein
+  falscher Dienst auf dem Port bekommt es nie.
+- **Freigabe je Projekt**, nicht Vertrauen allein: `"desktop": true` in
+  `projekte.json`, im Blatt *Einstellungen → Claude Desktop* mit zweitem
+  Klick und Warnsatz (Claude Desktop ist ein fremdes Programm mit eigenen
+  Werkzeugen, Erinnerungen und Konnektoren; was es liest, geht an das
+  Claude-Konto). Projekte heißen nach ihrem Namen, kein absoluter Pfad geht
+  hinaus.
+- **Werkzeuge:** `projekte`, `vortraege`, `liste`, `lesen`, `suchen` —
+  über `lesen.Leser`, also dieselbe Pfadprüfung und Sperrliste wie jeder
+  Weg zum Modell. Ergebnisse stehen in `<material projekt="…">`.
+- **Regel 6:** Jedes Lesen steht sofort als Meldung in der Werkstatt
+  (solange eine Freigabe besteht, fragt die Oberfläche alle 3 s nach) und
+  mit Pfad und Zeichen in der Liste des Blatts; *Anhalten* sperrt jeden
+  weiteren Aufruf. Das Protokoll zählt nur (`desktop`: Werkzeug, Zeichen).
+- Geprüft in `pruefe_desktop.py`: ohne Dienst (Freigabe, Pfade, Stopp, das
+  Bundle) und mit Dienst über das echte Relay — verwaiste `instanz.json`,
+  ein fremder Dienst auf dem Port, Zugang zu `/api/mcp`, Freigeben,
+  Entziehen, Anhalten, Protokoll.
+- **Offen:** Scheibe 2 (*ausprobieren* mit Bild), 3 (*vorschlagen* — als
+  Runde mit `roh`, dann *Neu prüfen* zur Karte, Regel 7), 4 (Reiter öffnen);
+  eine Anzeige „● Claude Desktop“ in der Oberleiste der Hülle; der
+  `sicherheits-pruefer` vor dem Release; ob Anthropic die Nutzung so
+  sieht, gehört zur offenen Abo-Frage.
+
 ### Das kostet die erste Abhängigkeit
 
 Bis hierher hat das Projekt **keine einzige** fremde Bibliothek: kein Node,
@@ -1037,6 +1089,7 @@ host/lokal/
   ki.py              der einzige Netzaufruf, die einzige Datei mit anthropic
   ki_abo.py          wahlweise: dasselbe über Claude Code und das Abo
   ki_codex.py        wahlweise: dasselbe über Codex und das ChatGPT-Abo
+  desktop.py         Claude Desktop liest freigegebene Projekte (Relay in desktop/)
   einzeldatei.py     ein Vortrag als eine .html-Datei (Veröffentlichen)
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
@@ -1048,6 +1101,7 @@ host/lokal/
   pruefe_ki.py          ki.py gegen ein nachgebautes SDK, ohne Netz
   pruefe_ki_abo.py      ki_abo.py gegen ein nachgebautes Claude Code
   pruefe_ki_codex.py    ki_codex.py gegen ein nachgebautes Codex
+  pruefe_desktop.py     desktop.py und das Relay, mit echtem Dienst
   pruefe_werkstatt.py   Hilfsfunktionen von werkstatt.py, ohne Dienst
   pruefe_projekte.py    projekte.py, mit eigenem Profil und Benutzerordner
   pruefe_lesen.py       lesen.py und lesen_mcp.py: Junctions, 8.3, .env, Grenzen
@@ -1300,7 +1354,7 @@ Bevor etwas als fertig gilt:
   kein Guthaben, kein Netz —, nicht „kaputt“. Mit `--abo` zusätzlich über
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
-  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_ki_codex.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
+  `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_ki_codex.py`, `pruefe_desktop.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
   `pruefe_lesen.py`, `pruefe_ablage.py`, `pruefe_protokoll.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.

@@ -324,6 +324,22 @@
       }).then(alsJson);
     },
 
+    /** Claude Desktop (desktop.py): {freigegeben, projekte, eintraege, ab,
+        halt, bereit, abgelegt} - die Leseliste ab n, nie Inhalt. */
+    desktopStand: function (ab) {
+      return api('desktop', '&ab=' + (ab || 0)).then(alsJson);
+    },
+
+    /** 'freigeben' | 'entziehen' (das offene Projekt), 'anhalten' | 'weiter',
+        'einrichten' (legt die .mcpb ab und zeigt sie im Explorer). */
+    desktopTun: function (tun) {
+      return api('desktop', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ tun: tun })
+      }).then(alsJson);
+    },
+
     /** Der Vortrag als eine Datei: {ok, name, html, bytes, eingebettet,
         entfernt} oder {ok: false, fehler}. Geschrieben wird nichts - die
         Oberflaeche bietet die Datei zum Herunterladen an. */

@@ -1712,6 +1712,7 @@
         : 'Nur für deinen Benutzer, ohne Adminrechte. Der Doppelklick öffnet den Vortrag in seinem Projekt; ' +
           'einem Ordner, dem du noch nicht vertraust, wird erst nach deiner Frage vertraut.';
     }
+    if (HOST.desktopStand) { desktopAnzeigen(); desktopNachfragen(); }
     E('grenze-anfrage-an').focus();
   }
 
@@ -1746,6 +1747,82 @@
       sendezeileSetzen();
       melden('Gespeichert.', 'gut');
     }).catch(function (e) { melden('Nicht gespeichert: ' + e, 'schlecht'); });
+  }
+
+  /* Claude Desktop (desktop.py, Scheibe 1): liest ueber eine Erweiterung in
+     freigegebenen Projekten. Regel 6: jedes Lesen sofort sichtbar - als
+     Meldung, solange eine Freigabe besteht, und als Liste im Blatt
+     Einstellungen, mit Anhalten. Die Freigabe braucht einen zweiten Klick. */
+  var desktop = { ab: 0, stand: null, liste: [], erstesMal: true, frage: 0, takt: null };
+  var DESKTOP_ART = { lesen: 'gelesen', liste: 'Ordner angesehen', suchen: 'gesucht', abgelehnt: 'nicht gelesen',
+                      projekte: 'Projekte angesehen', vortraege: 'Vorträge angesehen',
+                      stopp: 'angehalten', weiter: 'wieder erlaubt' };
+
+  function desktopZeile(e) {
+    var was = DESKTOP_ART[e.art] || e.art;
+    var wo = [e.projekt, e.pfad].filter(Boolean).join(' / ');
+    return was + (wo ? ' — ' + wo : '') + (e.zeichen ? ' · ' + zahl(e.zeichen) + ' Zeichen' : '') +
+           (e.grund ? ' (' + e.grund + ')' : '');
+  }
+
+  function desktopAnzeigen() {
+    var s = desktop.stand;
+    if (!s) return;
+    E('desktopteil').hidden = false;
+    var fb = E('b-desktop-freigabe');
+    if (!desktop.frage) fb.textContent = s.freigegeben ? 'Freigabe entziehen' : 'Dieses Projekt freigeben';
+    fb.disabled = !projektName && !s.freigegeben;
+    E('b-desktop-halt').textContent = s.halt ? 'Wieder erlauben' : 'Anhalten';
+    E('b-desktop-halt').setAttribute('aria-pressed', s.halt ? 'true' : 'false');
+    E('b-desktop-einrichten').textContent = s.abgelegt ? 'Erweiterung neu ablegen …' : 'Erweiterung ablegen …';
+    if (!desktop.frage) {
+      E('desktophinweis').textContent = !s.bereit
+        ? 'Nur in der Werkstatt mit eigenem Fenster — hier kann Claude Desktop sie nicht finden.'
+        : s.projekte.length ? 'Freigegeben: ' + s.projekte.join(', ') + (s.halt ? ' — gerade angehalten.' : '.')
+        : 'Noch kein Projekt freigegeben.';
+    }
+    var ol = E('desktopliste');
+    ol.textContent = '';
+    desktop.liste.slice(-20).reverse().forEach(function (e) {
+      var li = document.createElement('li');
+      li.textContent = desktopZeile(e);
+      if (e.art === 'abgelehnt' || e.art === 'stopp') li.className = 'abgelehnt';
+      ol.appendChild(li);
+    });
+  }
+
+  function desktopNachfragen() {
+    if (!HOST.desktopStand) return Promise.resolve();
+    return HOST.desktopStand(desktop.ab).then(function (s) {
+      var neu = s.eintraege || [];
+      desktop.stand = s;
+      desktop.ab = s.ab;
+      desktop.liste = desktop.liste.concat(neu).slice(-100);
+      // Beim ersten Mal nur merken - Altes ist keine Neuigkeit
+      var gelesen = neu.filter(function (e) { return e.art !== 'stopp' && e.art !== 'weiter'; });
+      if (!desktop.erstesMal && gelesen.length) {
+        var t = gelesen.slice(0, 3).map(desktopZeile).join('; ');
+        melden('Claude Desktop: ' + t + (gelesen.length > 3 ? ' (+' + (gelesen.length - 3) + ')' : ''),
+               'gut');      // nicht 'warn': das ginge mit Pfaden ins Protokoll
+      }
+      desktop.erstesMal = false;
+      if (!E('einstellfeld').hidden) desktopAnzeigen();
+      // Nachfragen nur, solange es etwas zu sehen gibt
+      var noetig = (s.projekte && s.projekte.length) || !E('einstellfeld').hidden;
+      clearTimeout(desktop.takt);
+      if (noetig) desktop.takt = setTimeout(desktopNachfragen, 3000);
+    }).catch(function () { /* der Dienst meldet sich selbst, wenn er weg ist */ });
+  }
+
+  function desktopTun(tun) {
+    return HOST.desktopTun(tun).then(function (a) {
+      if (a && a.ok === false) melden(a.fehler || 'Ging nicht.', 'schlecht');
+      else if (tun === 'einrichten') {
+        melden('Die Erweiterung liegt im Benutzerordner von Slidewright und ist im Explorer markiert. ' +
+               'In Claude Desktop unter Einstellungen → Erweiterungen hineinziehen.', 'gut');
+      }
+      return desktopNachfragen();
+    }).catch(function (e) { melden(String(e.message || e), 'schlecht'); });
   }
 
   function grenzeText(w) {
@@ -4985,6 +5062,30 @@
   E('b-einstellungen').addEventListener('click', function () { einstellfeld(true); });
   E('b-einstellungen-zu').addEventListener('click', function () { einstellfeld(false); });
   E('b-einstellungen-speichern').addEventListener('click', einstellungenSpeichern);
+  E('b-desktop-freigabe').addEventListener('click', function () {
+    var s = desktop.stand;
+    if (!s) return;
+    if (s.freigegeben) { desktop.frage = 0; desktopTun('entziehen'); return; }
+    if (!desktop.frage) {
+      // Zweiter Klick: Claude Desktop ist ein fremdes Programm mit eigenen
+      // Werkzeugen, Erinnerungen und Konnektoren - was es liest, verlaesst
+      // diesen Rechner ueber das Konto von Claude Desktop
+      desktop.frage = setTimeout(function () { desktop.frage = 0; desktopAnzeigen(); }, 8000);
+      E('b-desktop-freigabe').textContent = 'Wirklich freigeben';
+      E('desktophinweis').textContent = 'Claude Desktop darf dann alles in „' + projektName + '“ lesen, was ' +
+        'auch das Modell der Werkstatt lesen darf, und schickt es an dein Claude-Konto — mit dessen ' +
+        'Einstellungen, Erinnerungen und Konnektoren. Noch einmal klicken zum Freigeben.';
+      return;
+    }
+    clearTimeout(desktop.frage);
+    desktop.frage = 0;
+    desktopTun('freigeben');
+  });
+  E('b-desktop-einrichten').addEventListener('click', function () { desktopTun('einrichten'); });
+  E('b-desktop-halt').addEventListener('click', function () {
+    if (desktop.stand) desktopTun(desktop.stand.halt ? 'weiter' : 'anhalten');
+  });
+  if (HOST.desktopStand) desktopNachfragen();
   ['anfrage', 'bau'].forEach(function (n) {
     E('grenze-' + n + '-an').addEventListener('change', function () {
       E('grenze-' + n).disabled = !this.checked;
