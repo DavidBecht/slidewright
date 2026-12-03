@@ -1,5 +1,25 @@
 # Änderungen
 
+## 0.15.0 — 3. Dezember 2026
+
+### Neu
+
+- **Claude Desktop kann in Slidewright lesen.** Unter *Einstellungen →
+  Claude Desktop* gibst du ein Projekt frei (mit zweitem Klick) und legst
+  die Erweiterung ab; in Claude Desktop ziehst du `Slidewright.mcpb` unter
+  *Einstellungen → Erweiterungen* hinein. Claude Desktop sieht dann die
+  freigegebenen Projekte, ihre Vorträge und Unterlagen — nur lesend, nur
+  solange Slidewright läuft, mit derselben Sperrliste wie jeder Weg zum
+  Modell. Jedes Lesen erscheint sofort als Meldung und in der Liste im
+  Blatt; *Anhalten* sperrt alles Weitere.
+- *Vorbehalt:* Was Claude Desktop liest, geht an dein Claude-Konto, mit
+  dessen Einstellungen, Erinnerungen und Konnektoren.
+
+### Behoben
+
+- Lange Blätter (Einstellungen) scrollen jetzt, statt unter der
+  Fensterkante zu enden.
+
 ## 0.14.0 — 3. Dezember 2026
 
 ### Neu
