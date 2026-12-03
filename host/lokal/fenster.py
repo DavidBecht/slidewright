@@ -139,8 +139,25 @@ def bereich(innen_b, innen_h):
         return False
     links = p.x - r.left
     oben = p.y - r.top + (c.bottom - innen_h)
+    _ohne_hintergrund()
     rgn = _g.CreateRectRgn(links, oben, links + innen_b, oben + innen_h)
     return bool(_u.SetWindowRgn(_hwnd, rgn, True))
+
+
+def _ohne_hintergrund():
+    """Den Hintergrund, den Windows 11 hinter die Titelleiste von Edge legt
+    (Mica), abschalten: Er liegt ausserhalb des Fensterbereichs und bleibt
+    trotzdem stehen - ein heller Streifen mit runden Ecken ueber der Leiste
+    der Huelle (Nutzer, 3. Dezember 2026, gemessen: 90 % der Punkte darueber
+    anders als der Hintergrund, danach keiner). Bei jedem Setzen des Bereichs,
+    falls Edge ihn wieder einschaltet. DWMWA_NCRENDERING_POLICY hilft nicht,
+    es macht ihn wieder sichtbar. Unter Windows 10 gibt es das Attribut nicht
+    - dann ist der Aufruf wirkungslos."""
+    try:
+        keiner = ctypes.c_int(1)                       # DWMSBT_NONE
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(_hwnd, 38, ctypes.byref(keiner), 4)
+    except (AttributeError, OSError):
+        pass
 
 
 def minimieren():

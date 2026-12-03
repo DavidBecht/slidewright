@@ -2208,7 +2208,11 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Fensterbereich (`SetWindowRgn`) umfasst genau die Seite — die Hülle
   meldet `innerWidth/Height × devicePixelRatio`, der Prozess ist dafür
   DPI-bewusst (bei 125 % rechnete Windows sonst um, den Bereich aber
-  nicht). Gefunden wird das Fenster über eine zufällige Marke, die die
+  nicht). **Windows 11 legt dahinter Mica** (Nutzer, 3. Dezember 2026:
+  „weiße Leiste über der Oberleiste“): außerhalb des Bereichs und trotzdem
+  sichtbar — `fenster._ohne_hintergrund` setzt `DWMWA_SYSTEMBACKDROP_TYPE`
+  auf keinen; `pruefe_fenster.py` vergleicht die Punkte darüber mit dem
+  Hintergrund, nicht nur die Zahlen des Bereichs. Gefunden wird das Fenster über eine zufällige Marke, die die
   Hülle kurz als Titel setzt. Ziehen und Größe ändern: Eine gepostete
   `WM_NCLBUTTONDOWN` wirkt über Prozessgrenzen nicht (gemessen); die
   Hülle meldet den Druck samt Zeigerposition, ein Faden im Dienst folgt

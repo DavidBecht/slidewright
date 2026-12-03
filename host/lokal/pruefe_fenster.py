@@ -51,6 +51,21 @@ def still():
     FE._erlaubt = False
 
 
+def bildpunkte(punkte):
+    """Farben von Bildschirmpunkten (r, g, b), ohne fremde Bibliothek."""
+    import ctypes
+    u, g = ctypes.windll.user32, ctypes.windll.gdi32
+    dc = u.GetDC(0)
+    try:
+        aus = []
+        for x, y in punkte:
+            f = g.GetPixel(dc, x, y) & 0xFFFFFF
+            aus.append((f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF))
+        return aus
+    finally:
+        u.ReleaseDC(0, dc)
+
+
 def echt():
     import ctypes
     import ctypes.wintypes as W
@@ -69,7 +84,7 @@ def echt():
     p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=900,600"]
                          + FE.EDGE_SCHALTER)
     try:
-        FE.erlauben(True, p.pid)
+        FE.erlauben(True, p.pid, prozess=p)
         frist = time.time() + 20
         while time.time() < frist and not FE.finden(marke):
             pass
@@ -102,6 +117,25 @@ def echt():
         pruefe("der Bereich ist genau die Seite: unten in der Client-Flaeche, so breit wie sie",
                (art != 0, box.right - box.left, box.bottom - box.top, box.top, box.left),
                (True, innen_b, innen_h, pkt.y - r.top + 40, pkt.x - r.left))
+        # Was ausserhalb des Bereichs liegt, muss man wirklich nicht sehen: Die
+        # Zahlen oben stimmten, als Windows 11 dort einen hellen Streifen zeigte
+        # (Nutzer, 3. Dezember 2026). Punkte ueber der Seite gegen dieselben
+        # Punkte bei minimiertem Fenster.
+        u.SetForegroundWindow(FE._hwnd)
+        time.sleep(1.0)
+        punkte = [(r.left + 30 + i * (r.right - r.left - 60) // 23, r.top + j) for i in range(24)
+                  for j in (6, 16, 26) if r.top + j < r.top + box.top - 2]
+        mit = bildpunkte(punkte)
+        u.ShowWindow(FE._hwnd, 6)
+        time.sleep(1.2)
+        ohne = bildpunkte(punkte)
+        u.ShowWindow(FE._hwnd, 9)
+        time.sleep(1.0)
+        anders = sum(1 for a, b in zip(mit, ohne) if max(abs(a[k] - b[k]) for k in range(3)) > 24)
+        pruefe("ueber der Seite ist nichts zu sehen (kein Streifen von Edge oder Windows)",
+               (len(punkte) > 0, anders <= len(punkte) // 10), (True, True))
+        print("     %d von %d Punkten anders als der Hintergrund" % (anders, len(punkte)))
+        FE.bereich(innen_b, innen_h)
         pruefe("Unsinn als Masse: kein Bereich", (FE.bereich(10, 10), FE.bereich("x", 5), FE.bereich(99999, 600)),
                (False, False, False))
         FE.maximieren()
@@ -184,7 +218,7 @@ def schliessen_haengt():
         p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=700,500"]
                              + FE.EDGE_SCHALTER)
         try:
-            FE.erlauben(True, p.pid)
+            FE.erlauben(True, p.pid, prozess=p)   # wie werkstatt.py - ohne Popen beendet schliessen() nichts (0.12.0, N1)
             frist = time.time() + 20
             while time.time() < frist and not FE.finden(marke):
                 pass
