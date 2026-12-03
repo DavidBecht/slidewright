@@ -422,6 +422,29 @@ Benutzers. Gemessen an codex-cli 0.173:
   wirklich startet) und echt mit `pruefe_api_echt.py --wirklich --codex`:
   Einleitung kürzen, Rückfrage über `<bisher>`, Folie einfügen — je
   Antwort 13–30 s, etwa 75 000 Token hin.
+- **Regel 8 und die Denkstufe** (Nutzer, 3. Dezember 2026: „warum ist der
+  codex vortrag soviel schlechter als der claude code und ohne animationen
+  und nichts?“). Codex hatte den DQL-Vortrag aus neun starren Folien gebaut
+  (je etwa 1 200 Token zurück): Der Prompt verlangte Bewegung nie, Claude
+  baute sie aus Neigung ein. Jetzt Regel 8 im gemeinsamen Teil des Prompts
+  (neue Inhaltsfolien bauen sich mit `data-ab` auf oder nehmen ein Bauteil,
+  starr nur mit Grund in `antwort`); beim Bau fragt eine starre
+  Inhaltsfolie einmal mit Befund nach (`schritte` aus dem Prüfbefund, nicht
+  die erste Folie), *ausprobieren* nennt es als Hinweis; Codex läuft mit
+  `model_reasoning_effort=high` (`ki_codex.DENKSTUFE`; Codex reicht den
+  Wert an den Server, gültig: none … max). **Messlauf** (`messlauf_bau.py
+  --material` mit den drei DQL-Notebooks, 6 Folien, je ein Lauf):
+
+  | | Folien mit Schritten | Dauer | Token hin / zurück | KB |
+  | --- | --- | --- | --- | --- |
+  | Codex vorher (echter Bau, 9 Folien) | 0 von 9 (1 nachträglich) | ≈ 30 s je Folie | ≈ 1 200 zurück je Folie | 15 |
+  | Codex, Regel 8 + `high` | 5 von 6 | 393 s | 1,26 Mio. / 18 000 | 10 |
+  | Claude Code (Abo), Regel 8 | 5 von 6 | 369 s | 1,47 Mio. / 39 000 | 19 |
+
+  Im Bild gleich gebaut (Code und Ergebnis Schritt für Schritt); Claude
+  Code bringt mehr Unterrichtswissen (etwa „Alias im WHERE geht nicht“),
+  Codex bleibt schlichter. Keiner nahm ein Bauteil — für SQL gibt es keines
+  (Kandidat: Tabelle + Abfrage → Ergebniszeilen, gerechnet).
 - Offen: die Frage an OpenAI (README, Vorbehalt); welches Modell Codex
   nimmt, entscheidet Codex selbst (ohne Nutzerkonfiguration seine Vorgabe)
   — die Karte sagt nur „Codex (Abo)“; Codex legt eigene Protokolle in
