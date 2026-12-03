@@ -16,6 +16,7 @@
 <script src="css_faelle.js"></script>
 <script src="../../kern/helfer.js"></script>
 <script src="../../kern/bauteile.js"></script>
+<script src="../ui/markdown.js"></script>
 <script>
 (function () {
   'use strict';
@@ -478,6 +479,41 @@
     pruefe('verschieben an dieselbe Stelle aendert nichts', FQ.verschieben(drei, 1, 1) === drei);
     pruefe('verschieben ans Ende',
            FQ.lesen(FQ.verschieben(drei, 0, 2)).map(function (f) { return f.felder.titel.wert; }).join('') === 'BCA');
+  }
+
+  function mdFaelle() {
+    zeilen.push('');
+    zeilen.push('== MD.setzen (Dateibetrachter und Projektseite)');
+    function ist(name, ein, soll, basis, opt) {
+      var hat = MD.setzen(ein, basis || '', opt).replace(/ data-(von|bis)="\d+"/g, '');
+      pruefe(name, hat === soll, hat);
+    }
+    ist('fett um Code', '**`vorlage/` kopieren**', '<p><b><code>vorlage/</code> kopieren</b></p>');
+    ist('fett mit Code in der Mitte', '**Wer `x` liest.**', '<p><b>Wer <code>x</code> liest.</b></p>');
+    ist('im Code kein fett, kein kursiv', '`**a** *b*`', '<p><code>**a** *b*</code></p>');
+    ist('doppelte Backticks, Leerzeichen innen weg', '`` `code` ``', '<p><code>`code`</code></p>');
+    ist('Listenpunkt fett mit Code', '1. **`index.html`** anpassen',
+        '<ol><li style="margin-left:0em"><b><code>index.html</code></b> anpassen</li></ol>');
+    ist('untergeschobener Platzhalter', 'a\u00000\u0000b `c`', '<p>a0b <code>c</code></p>');
+    ist('HTML bleibt Text', '**<img src=x>**', '<p><b>&lt;img src=x&gt;</b></p>');
+    ist('Bild ohne Optionen: nur Text', '![Die Werkstatt](bilder/w.png)', '<p><span class="md-bild">[Bild: Die Werkstatt]</span></p>');
+    var gesehen = [];
+    ist('Bild mit Optionen: relativ zur Basis', '![Alt `x`](bilder/w.png)', '<p><img></p>', 'docs',
+        { bild: function (rel, alt) { gesehen.push(rel + '|' + alt); return '<img>'; } });
+    pruefe('bild() bekommt Pfad und alt ohne Platzhalter', gesehen.join() === 'docs/bilder/w.png|Alt `x`', gesehen.join());
+    ist('Optionen gelten nur fuer den einen Aufruf', '![a](b.png)', '<p><span class="md-bild">[Bild: a]</span></p>');
+    ist('link() bekommt Ziel und gesetzten Text', '[**Doku**](https://x.org/a)', '<p><a>https://x.org/a <b>Doku</b></a></p>', '',
+        { link: function (rel, ziel, innen) { return '<a>' + ziel + ' ' + innen + '</a>'; } });
+    ist('link() null: wie im Betrachter', '[CLAUDE](../CLAUDE.md)',
+        '<p><a href="#" class="md-datei" data-rel="CLAUDE.md" title="CLAUDE.md">CLAUDE</a></p>', 'docs',
+        { link: function () { return null; } });
+    ist('fett um einen Link', '**Erst [hier](a.md) lesen.**',
+        '<p><b>Erst <a href="#" class="md-datei" data-rel="a.md" title="a.md">hier</a> lesen.</b></p>');
+    ist('Stern im Link-Text wirkt nicht nach aussen', '[a*b](x.md) und *c*',
+        '<p><a href="#" class="md-datei" data-rel="x.md" title="x.md">a*b</a> und <i>c</i></p>');
+    ist('untergeschobener Link-Platzhalter', 'a\u00010\u0001b', '<p>a0b</p>');
+    ist('Link mit Code als Text', '[`../CLAUDE.md`](../CLAUDE.md)',
+        '<p><a href="#" class="md-datei" data-rel="CLAUDE.md" title="CLAUDE.md"><code>../CLAUDE.md</code></a></p>', 'docs');
   }
 
   function markdownFaelle() {
@@ -1576,6 +1612,7 @@
     textFaelle();
     umbruchFaelle();
     markdownFaelle();
+    mdFaelle();
     cssFaelle();
     mehrereFaelle();
     elementFaelle();

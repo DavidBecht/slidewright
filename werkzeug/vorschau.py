@@ -4,10 +4,10 @@ Das Werkzeug, das einer Claude-Instanz Augen gibt: headless Chrome auf die
 Datei, kein Server, kein Browser-Gefummel.
 
 Verwendung:
-    python werkzeug/vorschau.py 01-1_ISA --pruefen   # alle Folien pruefen
-    python werkzeug/vorschau.py 01-1_ISA 14          # Folie 14 als PNG
-    python werkzeug/vorschau.py 01-1_ISA 14 -s 3     # im Aufbauschritt 3
-    python werkzeug/vorschau.py 01-1_ISA             # alle Folien als PNG
+    python werkzeug/vorschau.py mein-vortrag --pruefen   # alle Folien pruefen
+    python werkzeug/vorschau.py mein-vortrag 14          # Folie 14 als PNG
+    python werkzeug/vorschau.py mein-vortrag 14 -s 3     # im Aufbauschritt 3
+    python werkzeug/vorschau.py mein-vortrag             # alle Folien als PNG
 
 Geprueft wird, was im Code unsichtbar ist und am Beamer auffaellt:
   * Folien, deren Inhalt unten aus der Buehne laeuft (haeufigster Fehler)
@@ -165,7 +165,7 @@ def bild(browser, vortrag, folie, schritt, ziel_dir):
 
 def main():
     parser = argparse.ArgumentParser(description="Folien rendern und pruefen.")
-    parser.add_argument("vortrag", help="Ordnername, z.B. 01-1_ISA")
+    parser.add_argument("vortrag", help="Ordnername, z.B. mein-vortrag")
     parser.add_argument("folie", nargs="?", type=int,
                         help="Foliennummer wie in der Anzeige. Ohne Angabe alle.")
     parser.add_argument("-s", "--schritt", type=int, default=None,

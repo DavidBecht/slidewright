@@ -1263,6 +1263,13 @@ Bevor etwas als fertig gilt:
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
+- **Die Bilder der Doku** (`docs/bilder/`) kommen aus
+  `python werkzeug/doku_bilder.py`: ein Beispielprojekt unter einem
+  neutralen Pfad, die echte Werkstatt, das nachgebaute Modell. Neu machen,
+  wenn sich die Oberfläche sichtbar ändert, und jedes Bild ansehen — kein
+  Pfad dieses Rechners, kein Name darf darin stehen. Die Doku ist neutral
+  (Nutzer, 3. Dezember 2026): keine Schule, keine eigenen Vorträge oder
+  Repositorys als Beispiel.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
   Dasselbe für die Werkstatt: `python werkzeug/werkstatt_bild.py`, wenn
   `werkstatt/ui/` berührt wurde.

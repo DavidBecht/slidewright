@@ -210,5 +210,121 @@
     material: 'RFC 9293, RFC 9846 (ersetzt RFC 8446), siehe README.md'
   });
 
+  /* ------------------------------------------------------------- Folie 7 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.netz · vorwärts, Regler',
+    titel: 'Ein Neuron rechnet, dann das nächste',
+    inhalt: function () {
+      return BAUTEIL.netz({
+        schichten: [2, 3, 1],
+        eingabe: [1, 0.5],
+        gewichte: [
+          [[0.8, -0.4], [-0.6, 0.4], [0.5, 0.5]],
+          [[1.0, -0.7, 0.6]]
+        ],
+        bias: [[0, 0.1, -0.2], [0.05]],
+        aktivierung: 'relu',
+        ziel: [1.5],
+        belege: [{ wert: 0.98 }]
+      });
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Klick für Klick eine Schicht. Das mittlere Neuron bleibt bei ReLU auf 0 - ' +
+      'auf tanh umstellen und zusehen, wie es mitrechnet.',
+    material: 'Gewichte frei gewählt; die Ausgabe 0,98 rechnet das Bauteil nach'
+  });
+
+  /* ------------------------------------------------------------- Folie 8 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.backprop · rückwärts, Epochen',
+    titel: 'Der Fehler läuft rückwärts',
+    inhalt: function () {
+      return BAUTEIL.backprop({
+        schichten: [2, 2, 2],
+        daten: [{ eingabe: [0.05, 0.1], ziel: [0.01, 0.99] }],
+        gewichte: [
+          [[0.15, 0.2], [0.25, 0.3]],
+          [[0.4, 0.45], [0.5, 0.55]]
+        ],
+        bias: [[0.35, 0.35], [0.6, 0.6]],
+        lernrate: 0.5,
+        epochen: 1000,
+        belege: [{ fehler: 0.298 }, { gewicht: [1, 0, 0], wert: 0.359 }]
+      });
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Erst vorwärts, dann der Fehler, dann rückwärts die δ - zuerst an der Ausgabe, dann eine ' +
+      'Schicht davor. Danach die neuen Gewichte; am Ende 1000 Epochen. Lernrate hochziehen und vergleichen.',
+    material: 'Das 2-2-2-Netz aus Matt Mazur, „A Step by Step Backpropagation Example“ (2015), siehe README.md'
+  });
+
+  /* ------------------------------------------------------------- Folie 9 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.gitterwelt · Wertiteration, γ',
+    titel: 'Wie weit schaut der Agent nach vorn?',
+    inhalt: function () {
+      return BAUTEIL.gitterwelt({
+        karte: [
+          'k...#',
+          '.#.#.',
+          'S#...',
+          '.#.#.',
+          '....G'
+        ],
+        felder: [
+          { zeichen: 'k', belohnung: 0.4, name: 'klein' },
+          { zeichen: 'G', belohnung: 1, name: 'groß' }
+        ],
+        gamma: 0.9,
+        belege: [{ endetIn: 'G' }, { endetIn: 'k', gamma: 0.6 }]
+      });
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Klick für Klick breitet sich der Wert von den Belohnungen aus. Am Ende: mit γ = 0,9 ' +
+      'lohnt sich der weite Weg zur großen Belohnung. Regler auf 0,6 ziehen - dann nimmt er die kleine.',
+    material: 'Karte frei gewählt; die Wege rechnet das Bauteil nach'
+  });
+
+  /* ------------------------------------------------------------- Folie 10 */
+
+  folien.push({
+    akt: AKT,
+    kicker: 'BAUTEIL.qlernen · Q-Learning, feste Saat',
+    titel: 'Lernen durch Ausprobieren',
+    inhalt: function () {
+      return BAUTEIL.qlernen({
+        karte: [
+          'S...',
+          '.#.F',
+          '...G'
+        ],
+        felder: [
+          { zeichen: 'G', belohnung: 1, name: 'Ziel' },
+          { zeichen: 'F', belohnung: -1, name: 'Falle' }
+        ],
+        schrittkosten: -0.04,
+        gamma: 0.9,
+        alpha: 0.5,
+        epsilon: 0.2,
+        zeigen: [1, 10, 50, 200],
+        belege: [{ endetIn: 'G' }]
+      });
+    },
+    start: BAUTEIL.start,
+    schritt: BAUTEIL.schritt,
+    notizen: 'Klick für Klick mehr Episoden: Erst irrt der Agent, dann kennt er den Weg zum Ziel. ' +
+      'ε auf 0 ziehen - dann erkundet er nicht mehr und bleibt beim ersten Weg, den er fand.',
+    material: 'Karte frei gewählt; Zufall nur aus fester Saat'
+  });
+
   window.FOLIEN = folien;
 })();

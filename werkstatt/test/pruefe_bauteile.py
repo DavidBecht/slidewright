@@ -232,12 +232,13 @@ def galerie(b):
     b.ruhe(0.5)
     pruefe("kein prueffehler", prueffehler(b) == "", prueffehler(b))
     befund = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
-    pruefe("sechs Folien, keine laeuft unten heraus",
-           len(befund) == 6 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
+    pruefe("zehn Folien, keine laeuft unten heraus",
+           len(befund) == 10 and all(x["ueberstand"] == 0 and not x["leer"] for x in befund), befund)
     pruefe("... und keine ragt in Titel oder Fusszeile",
            all(x.get("ueberKopf") == 0 and x.get("ueberFuss") == 0 for x in befund), befund)
-    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte, 6 Nachrichten)",
-           [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6, 6], [x["schritte"] for x in befund])
+    pruefe("Schritte zaehlt das Bauteil selbst (3 Zeichen, 5 Ereignisse, 4 und 6 Zeitpunkte, 6 Nachrichten, "
+           "netz 2 Schichten + Fehler, backprop 7, gitterwelt 7, qlernen 4 Staende)",
+           [x["schritte"] for x in befund[1:]] == [3, 5, 4, 6, 6, 3, 7, 7, 4], [x["schritte"] for x in befund])
     pruefe("keine Ausnahme", not b.ausnahmen, b.ausnahmen)
     fremd = [a for a in b.anfragen if not a.startswith(("file:", "data:"))
              and "fonts.googleapis.com" not in a and "fonts.gstatic.com" not in a]
@@ -245,7 +246,7 @@ def galerie(b):
 
     print("")
     print("== Schritte sind rein: frisch wie nach Vorlauf und zurueck")
-    for folie, n in ((2, 3), (3, 5), (4, 4), (5, 6), (6, 6)):
+    for folie, n in ((2, 3), (3, 5), (4, 4), (5, 6), (6, 6), (7, 3), (8, 7), (9, 7), (10, 4)):
         for k in range(n + 1):
             laden(b, url(os.path.join(GALERIE, "index.html"), "", "#%d.%d" % (folie, k)))
             b.ruhe(0.6)

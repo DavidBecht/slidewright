@@ -8,7 +8,7 @@ eine weisse Werkstatt ohne Meldung soll hier nicht durchrutschen.
 
 Verwendung:
     python werkzeug/werkstatt_bild.py                    # vorlage, 1600x950
-    python werkzeug/werkstatt_bild.py 01-1_ISA           # anderer Vortrag
+    python werkzeug/werkstatt_bild.py mein-vortrag           # anderer Vortrag
     python werkzeug/werkstatt_bild.py -g 1280x760        # andere Fenstergroesse
     python werkzeug/werkstatt_bild.py -g 1600x950 -g 1100x700   # mehrere
     python werkzeug/werkstatt_bild.py -o C:/tmp          # Zielordner

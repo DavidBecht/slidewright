@@ -1,5 +1,32 @@
 # Änderungen
 
+## Unveröffentlicht
+
+### Doku mit Bildern
+
+- *Erste Schritte* zeigt die Werkstatt in Bildern: Startseite, Werkstatt,
+  eine Antwort im Chat mit Diff, Bauteile, Menü *Datei*, Einstellungen.
+  Aufgenommen mit `werkzeug/doku_bilder.py` aus der echten Werkstatt, an
+  einem Beispielprojekt unter einem neutralen Pfad, mit nachgebautem Modell
+  (ohne Netz, ohne Kosten) — neu zu machen nach jeder Änderung der
+  Oberfläche.
+- *Einen Vortrag bauen* ist für Außenstehende neu gefasst: Aufbau eines
+  Vortrags, Werkstatt oder von Hand, Prüfen und PDF mit den heutigen
+  Werkzeugen.
+- Die Galerie (*Bauteile* auf der Projektseite) hat vier Folien mehr:
+  `netz`, `backprop`, `gitterwelt` und `qlernen`, jeweils mit ihrem
+  geprüften Beispiel.
+
+### Behoben
+
+- Markdown: Fett um Code (`` **`code` kopieren** ``) stand als `**` im Text — im
+  Dateibetrachter der Werkstatt und auf der Projektseite. Doppelte
+  Backticks verlieren die Leerzeichen innen, wie in CommonMark.
+- Auf der Projektseite zeigen Bilder und Links der Doku wirklich etwas: Links
+  zwischen den Dokumenten bleiben auf der Seite, andere Dateien führen zu
+  GitHub. Im Dateibetrachter der Werkstatt bleibt alles, wie es war (kein
+  Netz, Bilder nur als Text).
+
 ## 0.13.0 — 2. Dezember 2026
 
 ### Öffentlich
@@ -120,8 +147,8 @@ demselben OOP-Vortrag und Skriptum.
   „hinzunehmen“, die letzte Seite zählt nur unter 25 % Füllung.
 - **Vorbilder:** Die Arbeitsblätter anderer Vorträge im Projekt (und mit ◎
   markierte Blätter) gehen als Vorbild für Ton und Dichte mit — nur die
-  Pfade, gelesen wird sichtbar. Dazu Regel 3c, abgeleitet aus einem Blatt
-  der Lehrkraft: Ausgangslage, Tätigkeiten an einem Fall, Teile bauen
+  Pfade, gelesen wird sichtbar. Dazu Regel 3c, abgeleitet aus einem
+  bewährten Arbeitsblatt: Ausgangslage, Tätigkeiten an einem Fall, Teile bauen
   aufeinander auf, dicht.
 - **Prüfung gegen die Quellen:** Nach dem Entwurf prüft eine zweite, kurze
   Anfrage die Lösungen gegen die genannten Quellen, sucht zweite richtige
@@ -389,7 +416,7 @@ Knopf **Arbeitsblatt** (und *Datei → Arbeitsblatt …*): Über der Bühne
 steht das Blatt des Vortrags, umschaltbar zwischen **Blatt** und
 **Lösung**. Solange die Ansicht offen ist, fragt der Chat nach dem Blatt
 statt nach der Folie — „3 Aufgaben, 30 Minuten, mit Lückentext“.
-- Fünf Aufgabentypen nach dem Vorbild der MegaCard-Blätter: Tabelle zum
+- Fünf Aufgabentypen nach dem Vorbild bewährter Arbeitsblätter: Tabelle zum
   Ausfüllen, Reihenfolge, Lückentext (auch Code), Ankreuzen, Frage mit
   Schreiblinien. Kopf mit Name/Klasse/Datum, Lernziele, „Das Wichtigste“,
   „Zum Mitnehmen“, Sozialform und Minuten je Aufgabe.
@@ -434,7 +461,7 @@ die Folie geklickt hat.
 - **`bitfeld`** — ein Befehlswort oder Register als Bits, das Muster wie im
   Handbuch (`0000 11rd dddd rrrr`). Klick für Klick die Felder, am Ende Hex
   und Binär; Regler je Feld. `belege` rechnet Maschinenworte nach — alle
-  mit avr-gcc geprüften Worte aus dem ISA-Vortrag stimmen.
+  mit avr-gcc geprüften Maschinenworte eines Vortrags zur Befehlssatzarchitektur stimmen.
 - **`pipeline`** — Befehle in Stufen, Takt für Takt, mit und ohne
   Pipeline (k + n − 1 gegen n · k); wahlweise ein gemeinsamer Bus, dann
   wartet das Holen (Von Neumann gegen Harvard).
@@ -478,7 +505,7 @@ Kein hoher Befund. Behoben vor dem Release:
 
 ### Neu: Bauteile `gitterwelt` und `netz`
 
-Zwei Bauteile aus den Laboren des RL-Vortrags der 4HIF, allgemein gemacht:
+Zwei Bauteile aus den Laboren eines Vortrags über Reinforcement Learning, allgemein gemacht:
 - **`gitterwelt`** — ein Gitter mit Wänden und belohnten Feldern, als Text
   angegeben (`'S..#.'`). Klick für Klick die Wertiteration, am Ende die
   Politik und der Weg vom Start. Ein Regler für γ, ein Klick auf ein Feld
@@ -1168,7 +1195,7 @@ arbeiten können, und ein Weg zurück.
 ### Neu: Vorträge außerhalb des Projekts
 
 ```bash
-python host/lokal/werkstatt.py "…/MegaCard/script/vorträge/01-1_ISA"
+python host/lokal/werkstatt.py "…/anderes-repository/vortraege/mein-vortrag"
 ```
 
 Bisher sah die Werkstatt nur Ordner neben `kern/` — also genau einen
@@ -1308,7 +1335,7 @@ WinLibs mit MSVCRT-Laufzeit. 4,4 MB, Fenster steht, Dienst antwortet.
 
 Dabei kamen zwei Dinge heraus, die beide im Programm bleiben mussten:
 
-- **`windres` zerbricht an „OneDrive - HTL-Rankweil".** Der Pfad geht
+- **`windres` zerbricht an Ordnernamen wie „OneDrive - Firma".** Der Pfad geht
   unzitiert an gcc, das `-` wird zur Option. `bauen.py` baut deshalb in
   einen Ordner ohne Leerzeichen und sagt, wohin.
 - **Tauris Anwendungsmanifest fällt beim Binden weg**, MinGWs
@@ -1381,8 +1408,8 @@ darf.
 - Neuer Prüfstand `werkstatt/test/fern.html`: bewegt einen echten
   Mauszeiger über eine Folie im iframe und prüft das Nachrichtenprotokoll.
   **84 Prüfungen** insgesamt, vorher 49.
-- `script/vorträge/gemeinsam/` im MegaCard-Repository ist auf den Stand von
-  `kern/` gezogen. Der ISA-Vortrag lief vorher auf einer älteren Kopie ohne
+- Ein Vortrag in einem anderen Repository mit eigener Kopie von `kern/` ist
+  auf den neuen Stand gezogen; er lief vorher auf einer älteren Kopie ohne
   Fernsteuerung und ließ sich darum nicht in der Werkstatt öffnen.
 
 ## 0.1.0 — 5. November 2026

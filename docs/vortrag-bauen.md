@@ -1,45 +1,45 @@
 # Einen Vortrag bauen
 
-Anleitung für Claude-Instanzen und Menschen. **Wer eine Präsentation bauen
-soll, liest diese Datei zuerst und schaut dann in `vorlage/`.**
+Wie ein Slidewright-Vortrag aufgebaut ist — für alle, die Folien von Hand
+schreiben, verstehen wollen, was die Werkstatt erzeugt, oder einen Vortrag
+ohne Werkstatt weitergeben. **Wer nur loslegen will, liest zuerst
+[Erste Schritte](erste-schritte.md).**
 
-Die Produktsicht — woran wir hier arbeiten, mit welchen Agenten — steht in
-[`../CLAUDE.md`](../CLAUDE.md).
+Die Werkstatt liest den Abschnitt *Eine Folie* bis *Fallen* dieser Datei
+mit, wenn sie das Modell fragt — was hier steht, gilt also für Hand und
+Modell gleich.
 
 ## Was das ist
 
-Ein Gerüst für animierte Präsentationen, die **Webseiten** sind. Kein
-PowerPoint, kein Node, kein Build, keine Abhängigkeit außer zwei
-Google-Schriften. Doppelklick auf `index.html` genügt, offline läuft es auch
-(dann greifen Segoe UI und Consolas).
-
-Entstanden aus zwei Vorträgen, die beide produktiv gehalten werden:
-
-| Vortrag | Pfad | was man dort abschauen kann |
-| --- | --- | --- |
-| Reinforcement Learning, 58 Folien | `../../dsai-4hif-skriptum/rl/script/vortrag/` | gemessene Kurven, echtes Q-Learning im Browser, Videoeinbindung |
-| Instruction Set Architecture, 31 Folien | `../../../MegaCard/script/vorträge/01-1_ISA/` | Bitfelder, interaktiver Befehls-Dekoder, geprüfte Maschinenworte |
-
-Beide laufen noch auf ihrer eigenen Kopie des Gerüsts. **Neue Vorträge
-entstehen hier.**
+Ein Vortrag ist eine **Webseite**: kein PowerPoint, kein Node, kein Build.
+Er besteht aus vier kleinen Dateien und dem gemeinsamen `kern/`:
 
 ```
-Slidewright/
-  CLAUDE.md          diese Datei
-  README.md          dasselbe für Menschen, kürzer
-  kern/              wird NIE je Vortrag angepasst
-    stil.css         Design, Bühne, wiederkehrende Muster
-    vortrag.js       Navigation, Schritte, Übersicht, Sprechzettel, Uhr, Druck
-    helfer.js        window.H — Farben, Zeit, Diagramm, Bitreihe, Landkarte …
-  vorlage/           lauffähiger Beispielvortrag, 9 Folien
-    index.html  folien.js  bilder.js  eigen.css
-  pdf_erzeugen.py    druckt Vorträge als PDF, ohne Browserfenster
+mein-vortrag/
+  index.html     das Gerüst: lädt kern/ und die drei Dateien darunter
+  folien.js      die Folien - das ist die eigentliche Arbeit
+  bilder.js      Zeichnungen zum Thema (darf leer sein)
+  eigen.css      Klassen, die nur dieser Vortrag braucht (darf leer sein)
+  README.md      woher die Zahlen kommen
+  mein-vortrag.slidewright   Doppelklick öffnet ihn in Slidewright
+
+kern/            gehört zu Slidewright, wird nie je Vortrag angepasst
+  stil.css       Bühne 1280 × 720, Design, wiederkehrende Muster
+  vortrag.js     Navigation, Schritte, Übersicht, Sprechzettel, Uhr, Druck
+  helfer.js      window.H - Farben, Zeit, Diagramm, Bitreihe, Landkarte …
+  bauteile.js    window.BAUTEIL - geprüfte Bauteile zum Drehen
 ```
+
+**Weitergegeben** wird nicht dieser Ordner, sondern die Datei, die
+*Datei → Veröffentlichen* daneben schreibt: `<Vortrag>.html`, eine einzige
+Datei mit `kern/` und allem darin. Die läuft per Doppelklick und offline.
+Den Arbeitsordner öffnet man mit Slidewright; ohne zeigt die `index.html`
+nur einen Hinweis.
 
 ## Die eine harte Regel
 
 **An `kern/` wird nichts geändert, um einen einzelnen Vortrag zum Laufen zu
-bringen.** Was ein Vortrag braucht, kommt in seine eigenen vier Dateien. Wenn
+bringen.** Was ein Vortrag braucht, kommt in seine eigenen Dateien. Wenn
 dasselbe Muster zum dritten Mal in einer `eigen.css` auftaucht, darf es nach
 `kern/stil.css` hinauf — dann aber bewusst und für alle.
 
@@ -48,23 +48,24 @@ eine Folie" bricht später einen anderen.
 
 ## Einen neuen Vortrag anlegen
 
-1. **`vorlage/` kopieren**, als Schwesterordner von `kern/`:
-   `cp -r vorlage/ 03_zustandsautomaten/`
-   Die Pfade `../kern/…` in der `index.html` stimmen dann weiter.
-   Soll der Vortrag in einem anderen Repository liegen, wandert `kern/` mit —
-   ein Vortragsordner allein ist nicht lauffähig.
-2. **`index.html`** anpassen: `<title>`, `<meta name="description">`. Sonst
-   nichts; die Pfeilspitzen und das Gerüst bleiben, wie sie sind — besonders
-   der kleine Lader am Dateiende, der `location.search` an jede Skriptdatei
-   weiterreicht. Ohne ihn zeigt die Werkstatt nach dem Speichern die alte
-   `folien.js` aus dem Cache.
-3. **`folien.js`** neu schreiben. Das ist die eigentliche Arbeit.
-4. **`bilder.js`** für die Zeichnungen zum Thema, **`eigen.css`** für die
+**In der Werkstatt:** *Datei → Neuer Vortrag* (oder „+“ an einem Ordner im
+Projektbaum). Es entsteht `vortraege/<Name>` mit einer Titelfolie; den Rest
+baut der Chat, oder du schreibst `folien.js` selbst.
+
+**Von Hand**, im geklonten Repository: `vorlage/` neben `kern/` kopieren,
+etwa nach `mein-vortrag/`. Die Vorlage lädt `../kern/…`, das stimmt dann.
+
+1. **`index.html`** anpassen: `<title>`, `<meta name="description">`. Sonst
+   nichts — besonders der kleine Lader am Dateiende bleibt, der
+   `location.search` an jede Skriptdatei weiterreicht. Ohne ihn zeigt die
+   Werkstatt nach dem Speichern die alte `folien.js` aus dem Cache.
+2. **`folien.js`** neu schreiben. Das ist die eigentliche Arbeit.
+3. **`bilder.js`** für die Zeichnungen zum Thema, **`eigen.css`** für die
    Klassen, die nur dieser Vortrag braucht. Beide dürfen leer bleiben.
-5. **`README.md`** daneben: Aufbau, woher die Zahlen kommen, was gegenüber der
-   Quelle ergänzt wurde.
-6. **Im Browser durchklicken.** Siehe *Prüfen* weiter unten — das ist kein
-   optionaler Schritt.
+4. **`README.md`** daneben: Aufbau, woher die Zahlen kommen, was gegenüber
+   der Quelle ergänzt wurde.
+5. **Durchklicken.** Siehe *Prüfen* weiter unten — das ist kein optionaler
+   Schritt.
 
 ## Eine Folie
 
@@ -159,12 +160,13 @@ zu verschieben
 
 ## Bauteile (`kern/bauteile.js`)
 
-Geprüfte Erklärstücke, an denen das Publikum drehen kann:
+Geprüfte Erklärstücke, an denen das Publikum drehen kann — etwa
 `BAUTEIL.automat` (ein endlicher Automat, das Publikum tippt eigene
 Eingaben), `BAUTEIL.zeitstrahl` (Ereignisse auf einer Zeitachse; ein
 Klick auf zwei zeigt den Abstand) und `BAUTEIL.latenz` (wofür eine
 Wartezeit draufgeht: Nachrichten zwischen Beteiligten, ein Regler für die
-RTT, Phasen zum Abschalten). Bei `latenz` stehen Ablauf und Dauern auf
+RTT, Phasen zum Abschalten). Dazu `klassen` (UML aus PlantUML), `bitfeld`,
+`pipeline`, `speicherkarte`, `gitterwelt`, `qlernen`, `netz` und `backprop`. Bei `latenz` stehen Ablauf und Dauern auf
 der Folie, das Bauteil kennt kein Protokoll: eine Dauer, die von der RTT
 abhängt, ist `faktor`; eine feste `dauer` braucht `quelle`, sonst zeigt
 die Folie einen Befund. Ein Reglerwert ohne Quelle steht als „angenommen“
@@ -180,8 +182,8 @@ dem Beispiel eines Bauteils an — ohne Modell, zum Anpassen.
 
 ## Konventionen
 
-- **Deutsch**, auch in Bezeichnern und Kommentaren. Das passt zum übrigen
-  Code der HTL und liest sich im Unterricht besser.
+- **Deutsch**, auch in Bezeichnern und Kommentaren — so sprechen Code und
+  Folie dieselbe Sprache.
 - **Keine einzige Bilddatei.** Alles SVG im Code. Dann bleibt es am Beamer
   scharf, und ein Vortrag als eine Datei hat samt `kern/` rund 165 KB.
 - **Der Sprechzettel ist Teil der Arbeit**, nicht Beiwerk. Dort steht, was
@@ -195,7 +197,7 @@ dem Beispiel eines Bauteils an — ohne Modell, zum Anpassen.
 - **Zahlen nachprüfen, nicht ausrechnen.** Wo ein Vortrag Zahlen,
   Maschinenworte oder Messwerte zeigt, werden sie mit dem echten Werkzeug
   erzeugt (Compiler, Disassembler, Messskript) und die Prüfung im README
-  festgehalten. Der ISA-Vortrag macht das vor.
+  festgehalten.
 
 ## Fallen, die schon zugeschnappt sind
 
@@ -223,29 +225,28 @@ dem Beispiel eines Bauteils an — ohne Modell, zum Anpassen.
 
 ## Prüfen
 
-Durchklicken ist Pflicht, mindestens die komplexen Folien. **Claudes
-Chrome-Erweiterung öffnet keine `file://`-Adressen**, deshalb:
+Durchklicken ist Pflicht, mindestens die komplexen Folien. In der Werkstatt
+läuft jeder Vorschlag vorher im **Probelauf** (Chrome ohne Netz): Die Karte
+sagt, ob die Folie läuft und auf die Bühne passt. Von Hand:
 
 ```bash
-python -m http.server 8731 --bind 127.0.0.1     # im Ordner über dem Vortrag
-# dann http://127.0.0.1:8731/<vortrag>/index.html
+python werkzeug/vorschau.py mein-vortrag --pruefen   # misst jede Folie
+python werkzeug/vorschau.py mein-vortrag 4           # Folie 4 als PNG
+python werkzeug/js_pruefen.py                        # Syntax aller .js
 ```
 
-Ohne Pipe starten — ein `| head` bringt den Server beim ersten Puffer um.
+`--pruefen` findet, was im Code unsichtbar ist: Folien, die unten aus der
+Bühne laufen oder oben über den Titel, leere Folien, fehlende Sprechzettel.
+Ein fehlendes `}` lässt die Seite leer, ohne dass etwas in der Konsole steht —
+deshalb `js_pruefen.py`.
 
 Im Browser springt `window.VORTRAG.zeige(index, 'ende')` auf eine Folie im
-Endzustand (`index` ist nullbasiert, die Anzeige einsbasiert). Nach einer
-Dateiänderung mit `location.replace(url + '?v=' + Date.now())` neu laden,
-sonst liefert der Cache die alte Datei.
-
-Ohne Browser hilft wenigstens eine Klammerbilanz je `.js`-Datei — ein
-fehlendes `}` lässt die Seite leer, ohne dass etwas in der Konsole steht.
+Endzustand (`index` ist nullbasiert, die Anzeige einsbasiert).
 
 ## Als PDF
 
 ```bash
-python werkzeug/pdf_erzeugen.py              # alle Vorträge in diesem Ordner
-python werkzeug/pdf_erzeugen.py 01-1_ISA     # nur einer
+python werkzeug/pdf_erzeugen.py mein-vortrag
 ```
 
 Startet Chrome oder Edge ohne Fenster, eine Folie pro Seite, 1280 × 720.

@@ -11,7 +11,11 @@
    springt eine Quelle „k3.md (Zeilen 45-77)“ an die Stelle. Links auf
    Dateien im Projekt tragen data-rel (aufgeloest gegen basis, den Ordner
    der Datei); Links ins Netz sind nur Text mit Adresse im Tooltip - der
-   Betrachter oeffnet nichts im Netz. Bilder stehen als [Bild: alt]. */
+   Betrachter oeffnet nichts im Netz. Bilder stehen als [Bild: alt].
+
+   Die Projektseite (seite/doku.js) gibt ein drittes Argument mit:
+   {bild(rel, alt), link(rel, ziel, innenHtml)} - jede darf HTML liefern
+   oder null (dann wie oben). Ohne es bleibt alles, wie es war. */
 
 (function () {
   'use strict';
@@ -38,37 +42,63 @@
     return aus.join('/') || null;
   }
 
+  var BILD = null, LINK = null;  // nur waehrend setzen(..., optionen)
+  var CODE = [], CODE_ROH = [];  // die Code-Stellen der laufenden Zeile
+
   /** Inline: Code zuerst (darin nichts weiter), dann Links, fett, kursiv.
+      Code wird ein Platzhalter und erst am Ende wieder eingesetzt - so
+      umschliesst **fett** auch `code` (vorher stand dann ** im Text).
       Eingabe ist roher Text, Ausgabe HTML. */
   function inline(text, basis) {
-    var teile = String(text).split(/(`+)([\s\S]*?)\1/);
-    // split mit zwei Gruppen: [text, ticks, code, text, ticks, code, …]
-    var aus = '';
-    for (var i = 0; i < teile.length; i += 3) {
-      aus += inlineText(teile[i], basis);
-      if (i + 2 < teile.length) aus += '<code>' + maske(teile[i + 2]) + '</code>';
+    var codeVorher = CODE, rohVorher = CODE_ROH;
+    CODE = []; CODE_ROH = [];
+    try {
+      var t = String(text).replace(/[\u0000\u0001]/g, '').replace(/(`+)([\s\S]*?)\1/g, function (ganz, z, c) {
+        // wie CommonMark: je ein Leerzeichen innen weg (`` `x` ``)
+        if (/^ [\s\S]*\S[\s\S]* $/.test(c)) c = c.slice(1, -1);
+        CODE.push('<code>' + maske(c) + '</code>');
+        CODE_ROH.push(ganz);
+        return '\u0000' + (CODE.length - 1) + '\u0000';
+      });
+      return inlineText(t, basis).replace(/\u0000(\d+)\u0000/g, function (_, n) { return CODE[+n] || ''; });
+    } finally {
+      CODE = codeVorher; CODE_ROH = rohVorher;
     }
-    return aus;
   }
 
+  /** Platzhalter zurueck zu dem, was dastand - fuer Adressen und alt-Texte. */
+  function roh(t) {
+    return String(t).replace(/\u0000(\d+)\u0000/g, function (_, n) { return CODE_ROH[+n] || ''; });
+  }
+
+  /** Links und Bilder werden wie Code zu Platzhaltern (\u0001n\u0001), dann
+      fett und kursiv ueber die ganze Zeile - so umschliesst **fett** auch
+      einen Link. */
   function inlineText(t, basis) {
     if (!t) return '';
-    var aus = '';
+    var links = [];
     var re = /(!?)\[([^\]\n]{0,300})\]\(([^)\s]{0,500})(?:\s+"[^"\n]{0,200}")?\)/g;
-    var letzt = 0, m;
-    while ((m = re.exec(t))) {
-      aus += betont(t.slice(letzt, m.index));
-      if (m[1]) {
-        aus += '<span class="md-bild">[Bild: ' + maske(m[2] || m[3]) + ']</span>';
-      } else {
-        var rel = aufloesen(basis, m[3]);
-        aus += rel
-          ? '<a href="#" class="md-datei" data-rel="' + maske(rel) + '" title="' + maske(rel) + '">' + betont(m[2]) + '</a>'
-          : '<span class="md-link" title="' + maske(m[3]) + '">' + betont(m[2]) + '</span>';
-      }
-      letzt = m.index + m[0].length;
+    var ohne = t.replace(re, function () {
+      links.push(link(arguments, basis));
+      return '\u0001' + (links.length - 1) + '\u0001';
+    });
+    return betont(ohne).replace(/\u0001(\d+)\u0001/g, function (_, n) { return links[+n] || ''; });
+  }
+
+  /** Ein Link oder Bild als HTML. m: die Gruppen des Ausdrucks oben. */
+  function link(m, basis) {
+    var ziel = roh(m[3]);
+    var rel = aufloesen(basis, ziel);
+    var eigen = null;
+    if (m[1]) {
+      if (BILD) eigen = BILD(rel, roh(m[2]));
+      return eigen != null ? eigen
+        : '<span class="md-bild">[Bild: ' + maske(roh(m[2]) || ziel) + ']</span>';
     }
-    return aus + betont(t.slice(letzt));
+    if (LINK) eigen = LINK(rel, ziel, betont(m[2]));
+    return eigen != null ? eigen : rel
+      ? '<a href="#" class="md-datei" data-rel="' + maske(rel) + '" title="' + maske(rel) + '">' + betont(m[2]) + '</a>'
+      : '<span class="md-link" title="' + maske(ziel) + '">' + betont(m[2]) + '</span>';
   }
 
   function betont(t) {
@@ -87,6 +117,11 @@
   var TIEFE_MAX = 20;          // Zitat in Zitat … - sonst Rekursion ohne Grenze
 
   function setzen(text, basis, tiefe) {
+    if (tiefe && typeof tiefe === 'object') {  // setzen(text, basis, {bild, link}) von aussen
+      BILD = typeof tiefe.bild === 'function' ? tiefe.bild : null;
+      LINK = typeof tiefe.link === 'function' ? tiefe.link : null;
+      try { return setzen(text, basis, 0); } finally { BILD = LINK = null; }
+    }
     tiefe = tiefe || 0;
     var zeilen = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     var aus = [];

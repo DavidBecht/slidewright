@@ -62,11 +62,9 @@ von uns, kein Konto, keine Nutzungszahlen.
 
 ## Stand und Vorbehalt
 
-Slidewright entsteht an der HTL Rankweil für den eigenen Unterricht. Es ist
-früh, und zwei Fragen sind offen:
+Slidewright ist früh, und zwei Fragen sind offen:
 
-- **Urheberrecht:** Wer es hält (Person oder Schule), ist noch nicht
-  abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
+- **Urheberrecht:** Wer es hält, ist noch nicht abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
 - **Der Weg über das claude.ai-Abo:** Anthropic erlaubt Drittprogrammen
   nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
