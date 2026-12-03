@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.13.1 — 3. Dezember 2026
 
 ### Doku mit Bildern
 
