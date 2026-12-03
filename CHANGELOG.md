@@ -1,6 +1,6 @@
 # Änderungen
 
-## Noch ohne Fassung
+## 0.14.0 — 3. Dezember 2026
 
 ### Neu
 
