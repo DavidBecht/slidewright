@@ -6,10 +6,10 @@ Aufbauschritte eingeblendet, ohne Bedienknoepfe und Sprechzettel.
 
 Verwendung:
     python werkzeug/pdf_erzeugen.py                 # alle Vortraege
-    python werkzeug/pdf_erzeugen.py 01-1_ISA        # nur diesen
-    python werkzeug/pdf_erzeugen.py 01-1_ISA -o ..  # PDF woanders ablegen
+    python werkzeug/pdf_erzeugen.py mein-vortrag        # nur diesen
+    python werkzeug/pdf_erzeugen.py mein-vortrag -o ..  # PDF woanders ablegen
 
-Das PDF landet standardmaessig im Ordner des Vortrags: 01-1_ISA/01-1_ISA.pdf
+Das PDF landet standardmaessig im Ordner des Vortrags: mein-vortrag/mein-vortrag.pdf
 
 Der Anhang ?druck an der Adresse laesst vortrag.js jede Folie einmal
 vollstaendig aufbauen. Ohne ihn waeren die Folien leer, die ihren Inhalt erst
@@ -104,7 +104,7 @@ def drucken(browser, name, ziel_dir):
 def main():
     parser = argparse.ArgumentParser(description="Vortraege als PDF drucken.")
     parser.add_argument("vortrag", nargs="*",
-                        help="Ordnername, z.B. 01-1_ISA. Ohne Angabe alle.")
+                        help="Ordnername, z.B. mein-vortrag. Ohne Angabe alle.")
     parser.add_argument("-o", "--ziel", default=None,
                         help="Ordner fuer die PDFs (Standard: der des Vortrags)")
     argumente = parser.parse_args()

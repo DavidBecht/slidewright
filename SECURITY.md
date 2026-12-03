@@ -25,8 +25,8 @@ Bitte **nicht** als öffentliches Issue. Stattdessen über
 (GitHub Private Vulnerability Reporting). Hilfreich: Fassung, Weg zum
 Modell, Schritte zum Nachstellen, was erreichbar wird.
 
-Es antwortet ein Mensch, meist innerhalb einer Woche. Slidewright wird
-neben dem Unterricht gepflegt; einen festen Zeitplan für Behebungen gibt es
+Es antwortet ein Mensch, meist innerhalb einer Woche. Slidewright ist ein
+freies Projekt ohne bezahlte Betreuung; einen festen Zeitplan für Behebungen gibt es
 nicht, aber Lücken gehen allem anderen vor.
 
 ## Unterstützte Fassungen

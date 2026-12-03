@@ -4,7 +4,7 @@
     python werkzeug/kern_verteilen.py --pruefen <ziel> …
 
 Manche Vortraege liegen ausserhalb dieses Projekts und tragen ihre eigene
-Kopie der Engine - der ISA-Vortrag zum Beispiel in einem Ordner
+Kopie der Engine - etwa in einem Ordner
 `gemeinsam` neben sich. Das ist in Ordnung: So bleibt ein Vortrag fuer
 sich lauffaehig, auch ohne Slidewright daneben.
 

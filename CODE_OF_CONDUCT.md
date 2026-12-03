@@ -6,7 +6,7 @@ Dieses Projekt folgt dem
 Kurz: Wir gehen freundlich und respektvoll miteinander um, unabhängig von
 Herkunft, Alter, Geschlecht, Erfahrung oder Meinung. Belästigung,
 herabsetzende Kommentare und persönliche Angriffe haben hier keinen Platz.
-Viele, die hier mitlesen, sind Schülerinnen und Schüler — schreib so, dass
+Hier lesen auch Einsteigerinnen und Einsteiger mit — schreib so, dass
 das passt.
 
 Wer ein Verhalten melden will, das gegen diesen Kodex verstößt, schreibt
