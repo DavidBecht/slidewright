@@ -160,7 +160,8 @@ def main():
         with Browser() as b:
             def laden(url):
                 b.oeffnen(url)
-                b.warte("document.readyState === 'complete' && window.HOST", 20)
+                # 60 s: auf einem GitHub-Laeufer mit drei Chrome zugleich reichten 20 nicht
+                b.warte("document.readyState === 'complete' && window.HOST", 60)
                 b.ruhe(0.6)
 
             def kennung():
