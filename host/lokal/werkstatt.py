@@ -908,6 +908,10 @@ def probe_befund(erg, folie):
             teile.append("Inhalt ragt %d px in die Fusszeile" % _zahl(b.get("ueberFuss")))
         if b.get("leer") is True:
             teile.append("die Folie zeigt nichts an")
+        elif b.get("schritte") == 0 and folie > 1:
+            # Ein Hinweis, keine Sperre - starr darf sie mit Grund sein (Regel 8)
+            teile.append("zeigt alles auf einmal (keine Schritte) - eine Inhaltsfolie baut sich "
+                         "auf (data-ab) oder nimmt ein Bauteil; starr nur mit Grund")
     if not teile:
         return "Probelauf: laeuft, passt auf die Buehne, ragt nirgends hinein. Das Bild zeigt alle Schritte."
     return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."

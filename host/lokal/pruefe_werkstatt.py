@@ -510,6 +510,17 @@ def main():
             pruefe("alles gut: passt",
                    W.probe_befund({"befunde": [{"ueberstand": 0, "ueberKopf": 0, "ueberFuss": 0}]}, 1).startswith(
                        "Probelauf: laeuft, passt"), True)
+            # Regel 8: starr ist ein Hinweis - nicht bei der ersten Folie (Titel),
+            # nicht ohne Angabe (ein altes kern/ zaehlt keine Schritte)
+            starr = [{"ueberstand": 0, "schritte": 0}, {"ueberstand": 0, "schritte": 0}]
+            pruefe("starre Folie 2: Hinweis auf Schritte",
+                   "keine Schritte" in W.probe_befund({"befunde": starr}, 2), True)
+            pruefe("starre Folie 1 (Titel): kein Hinweis",
+                   W.probe_befund({"befunde": starr}, 1).startswith("Probelauf: laeuft, passt"), True)
+            pruefe("ohne Angabe zu Schritten: kein Hinweis",
+                   W.probe_befund({"befunde": [{}, {"ueberstand": 0}]}, 2).startswith("Probelauf: laeuft, passt"), True)
+            pruefe("mit Schritten: kein Hinweis",
+                   W.probe_befund({"befunde": [{}, {"schritte": 3}]}, 2).startswith("Probelauf: laeuft, passt"), True)
         finally:
             W.P.laufen = alt_laufen
 

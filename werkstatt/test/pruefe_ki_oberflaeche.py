@@ -679,8 +679,13 @@ def main():
 
             print("== Ein ganzer Vortrag (6b)")
             vorher_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
-            f = lambda t, extra="": ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>',\n"
-                                     "    notizen: 'Sprechzettel %s'%s\n  }" % (t, t, t, extra))
+            # Mit einem Schritt - eine starre Inhaltsfolie loest seit Regel 8 einen
+            # zweiten Versuch aus (starr: dieselbe ohne Schritt)
+            f = lambda t, extra="": ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>"
+                                     "<p data-ab=\"1\">%s, Schritt</p>',\n"
+                                     "    notizen: 'Sprechzettel %s'%s\n  }" % (t, t, t, t, extra))
+            starr = lambda t: ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>',\n"
+                               "    notizen: 'Sprechzettel %s'\n  }" % (t, t, t))
             # Eine Folie, die unten (und mittig gesetzt auch oben) aus der Buehne laeuft
             hoch = lambda t: ("{\n    titel: '%s',\n    inhalt: '%s',\n    notizen: 'Sprechzettel %s'\n  }"
                               % (t, "".join("<p class=\"lead\">%s, Zeile %d</p>" % (t, k) for k in range(30)), t))
@@ -938,6 +943,11 @@ def main():
             # Guthaben ist wieder da - aber Folie 3 trifft einmal auf Ueberlastung
             plan = json.load(io.open(welt.bau, encoding="utf-8"))
             plan["folien"]["3"].update(wirft="ueberlastet", einmal=True)
+            # ... und ist danach starr: Regel 8 fragt sie mit dem Befund noch einmal.
+            # (Im ersten Teil haelt das fehlende Guthaben den Bau an - dann nimmt
+            # eine starre Folie ihren ersten Versuch, statt neu zu fragen.)
+            plan["folien"]["3"]["folie"] = starr("Drei")
+            plan["folien"]["3+"] = {"antwort": "3.", "folie": f("Drei"), "quellen": []}
             os.remove(os.path.join(welt.ordner, "mitschrift.json.geworfen.3"))
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps(plan))
             b.js(knopf % "/^Weiter bauen/" + ".click()")
@@ -948,6 +958,12 @@ def main():
                          "function (l) { return l.className.split(' ')[0]; })")
             pruefe("... und dann sind alle vier fertig", stati == ["bau-fertig"] * 4, stati)
             auftrag3 = io.open(os.path.join(welt.ordner, "mitschrift.json.3"), encoding="utf-8").read()
+            # Der zweite Versuch steht in .3+ (der Nachbau nimmt dann "3+")
+            auftrag3r = io.open(os.path.join(welt.ordner, "mitschrift.json.3+"), encoding="utf-8").read()
+            pruefe("Regel 8: eine starre Inhaltsfolie wird mit dem Befund noch einmal gefragt",
+                   "kein einziger Schritt" in auftrag3r, auftrag3r[-300:])
+            mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
+            pruefe("Regel 8 steht im System-Prompt", "8. Eine Folie erklärt in Schritten" in str(mit.get("system")))
             pruefe("... der neue Versuch schiebt dem Modell keinen Fehler als <bisher> unter",
                    "<bisher-" not in auftrag3 and "berlastet" not in auftrag3)
             b.js(knopf % "/^Verwerfen/" + ".click()")
