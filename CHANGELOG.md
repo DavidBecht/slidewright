@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.15.3 — 4. Dezember 2026
+
+### Behoben
+
+- **Folien, die im Code entstehen, werden richtig gezählt.** Ein
+  `folien.push(uebergang(…))` zählte bisher nicht als Folie — ab dort zeigte
+  jede Nummer auf die falsche Folie, und eine Änderung über den Chat landete
+  daneben (oder das Modell lehnte nach langem Suchen ab). Jetzt zählt jeder
+  solche Aufruf; die Folie heißt in der Liste nach ihrem Aufruf, und das
+  Modell kann sie ändern.
+- Entstehen Folien so, dass sich nicht sicher zählen lässt (etwa in einer
+  Schleife), sagt die Werkstatt das über der Folienliste und ändert keine
+  einzelne Folie, statt die falsche zu treffen.
+
 ## 0.15.2 — 4. Dezember 2026
 
 ### Behoben
