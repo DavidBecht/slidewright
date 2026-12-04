@@ -44,6 +44,7 @@ PRUEFUNGEN = [
     ("blatt", "werkstatt/test/pruefe_blatt.py"),
     ("auswahl", "werkstatt/test/pruefe_auswahl.py"),
     ("dateiansicht", "werkstatt/test/pruefe_dateiansicht.py"),
+    ("sprache", "werkstatt/test/pruefe_sprache.py"),
     ("kern_kompat", "werkstatt/test/pruefe_kern_kompat.py"),
     ("endung", "werkstatt/test/pruefe_endung.py"),
     ("leiste", "werkstatt/test/pruefe_leiste.py"),

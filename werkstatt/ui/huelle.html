@@ -23,47 +23,47 @@
 
 <header id="oberleiste">
   <div class="ol-links">
-    <span class="marke">Slidewright</span>
-    <nav id="menue" aria-label="Menü">
+    <span class="marke" data-t="h.oberleiste.span">Slidewright</span>
+    <nav id="menue" aria-label="Menü" data-t-aria-label="h.menue.aria-label">
       <div class="menue">
-        <button id="m-datei" class="menueknopf" aria-haspopup="menu" aria-expanded="false" aria-controls="m-datei-liste">Datei</button>
+        <button id="m-datei" class="menueknopf" aria-haspopup="menu" aria-expanded="false" aria-controls="m-datei-liste" data-t="h.m-datei">Datei</button>
         <div id="m-datei-liste" class="menueliste" role="menu" hidden>
-          <button role="menuitem" data-befehl="projekt-oeffnen">Projekt öffnen oder anlegen …</button>
-          <button role="menuitem" data-befehl="vortrag-neu" data-braucht="vortrag">Neuer Vortrag …</button>
-          <button role="menuitem" data-befehl="ordner-neu" data-braucht="vortrag">Neuer Ordner …</button>
+          <button role="menuitem" data-befehl="projekt-oeffnen" data-t="h.m-datei-liste.button">Projekt öffnen oder anlegen …</button>
+          <button role="menuitem" data-befehl="vortrag-neu" data-braucht="vortrag" data-t="h.m-datei-liste.button.2">Neuer Vortrag …</button>
+          <button role="menuitem" data-befehl="ordner-neu" data-braucht="vortrag" data-t="h.m-datei-liste.button.3">Neuer Ordner …</button>
           <hr>
-          <button role="menuitem" data-befehl="praesentieren" data-braucht="praesentieren">Präsentieren (F5)</button>
-          <button role="menuitem" data-befehl="arbeitsblatt" data-braucht="arbeitsblatt">Arbeitsblatt …</button>
-          <button role="menuitem" data-befehl="veroeffentlichen" data-braucht="veroeffentlichen">Veröffentlichen …</button>
-          <button role="menuitem" data-befehl="verlauf" data-braucht="verlauf">Verlauf …</button>
-          <button role="menuitem" data-befehl="neu-laden" data-braucht="neuladen">Vorschau neu laden</button>
+          <button role="menuitem" data-befehl="praesentieren" data-braucht="praesentieren" data-t="h.m-datei-liste.button.4">Präsentieren (F5)</button>
+          <button role="menuitem" data-befehl="arbeitsblatt" data-braucht="arbeitsblatt" data-t="h.m-datei-liste.button.5">Arbeitsblatt …</button>
+          <button role="menuitem" data-befehl="veroeffentlichen" data-braucht="veroeffentlichen" data-t="h.m-datei-liste.button.6">Veröffentlichen …</button>
+          <button role="menuitem" data-befehl="verlauf" data-braucht="verlauf" data-t="h.m-datei-liste.button.7">Verlauf …</button>
+          <button role="menuitem" data-befehl="neu-laden" data-braucht="neuladen" data-t="h.m-datei-liste.button.8">Vorschau neu laden</button>
           <hr>
-          <button role="menuitem" data-befehl="projekt-schliessen" data-braucht="schliessen">Projekt schließen</button>
-          <button role="menuitem" id="m-beenden" data-befehl="beenden" hidden>Beenden</button>
+          <button role="menuitem" data-befehl="projekt-schliessen" data-braucht="schliessen" data-t="h.m-datei-liste.button.9">Projekt schließen</button>
+          <button role="menuitem" id="m-beenden" data-befehl="beenden" hidden data-t="h.m-beenden">Beenden</button>
         </div>
       </div>
-      <button id="m-bauteile" class="menueknopf" data-befehl="bauteile" data-braucht="bauteile">Bauteile</button>
-      <button id="m-einstellungen" class="menueknopf" data-befehl="einstellungen" data-braucht="einstellungen">Einstellungen</button>
+      <button id="m-bauteile" class="menueknopf" data-befehl="bauteile" data-braucht="bauteile" data-t="h.m-bauteile">Bauteile</button>
+      <button id="m-einstellungen" class="menueknopf" data-befehl="einstellungen" data-braucht="einstellungen" data-t="h.m-einstellungen">Einstellungen</button>
     </nav>
-    <nav id="reiterleiste" role="tablist" aria-label="Offene Vorträge"></nav>
+    <nav id="reiterleiste" role="tablist" aria-label="Offene Vorträge" data-t-aria-label="h.reiterleiste.aria-label"></nav>
   </div>
   <div class="ol-mitte">
-    <button id="ki-stand" title="Verbindung zum Modell — ansehen, wechseln, anmelden">
+    <button id="ki-stand" title="Verbindung zum Modell — ansehen, wechseln, anmelden" data-t-title="h.ki-stand.title">
       <i id="ki-punkt" class="ki-punkt"></i><span id="ki-text">…</span>
     </button>
-    <button id="desktop-stand" hidden title="Claude Desktop liest in Slidewright — ansehen, anhalten">
-      <i id="desktop-punkt" class="ki-punkt"></i><span id="desktop-text">Claude Desktop</span>
+    <button id="desktop-stand" hidden title="Claude Desktop liest in Slidewright — ansehen, anhalten" data-t-title="h.desktop-stand.title">
+      <i id="desktop-punkt" class="ki-punkt"></i><span id="desktop-text" data-t="h.desktop-text">Claude Desktop</span>
     </button>
   </div>
   <div class="ol-rechts">
     <span id="aufgabenhinweis" class="schliessenhinweis aufgabenhinweis" role="status" hidden></span>
     <span id="schliessenhinweis" class="schliessenhinweis" role="status" hidden></span>
     <span id="fensterknoepfe" hidden>
-      <button id="f-min" class="fensterknopf" title="Minimieren" aria-label="Minimieren">
+      <button id="f-min" class="fensterknopf" title="Minimieren" aria-label="Minimieren" data-t-aria-label="h.f-min.aria-label" data-t-title="h.f-min.title">
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg></button>
-      <button id="f-max" class="fensterknopf" title="Maximieren" aria-label="Maximieren">
+      <button id="f-max" class="fensterknopf" title="Maximieren" aria-label="Maximieren" data-t-aria-label="h.f-max.aria-label" data-t-title="h.f-max.title">
         <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" /></svg></button>
-      <button id="f-zu" class="fensterknopf zu" title="Schließen" aria-label="Schließen">
+      <button id="f-zu" class="fensterknopf zu" title="Schließen" aria-label="Schließen" data-t-aria-label="h.f-zu.aria-label" data-t-title="h.f-zu.title">
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg></button>
     </span>
   </div>
@@ -78,6 +78,9 @@
   <i class="kante ecke" data-kante="lo"></i><i class="kante ecke" data-kante="ro"></i>
 </div>
 
+<script src="texte.js"></script>
+<script src="../texte/de.js"></script>
+<script src="../texte/en.js"></script>
 <script src="huelle.js"></script>
 <script src="protokoll.js"></script>
 </body>

@@ -41,10 +41,7 @@
      Dann aendert die Werkstatt keine einzelne Folie, mit diesem Satz. */
   function zaehlungHindernis() {
     if (vorschauAnzahl === null || !folien.length || vorschauAnzahl === folien.length) return null;
-    return 'Die Vorschau zeigt ' + vorschauAnzahl + ' Folien, im Quelltext stehen ' + folien.length +
-      ' folien.push(…) - ein Teil entsteht im Code (etwa in einer Schleife). Welche Nummer zu welchem ' +
-      'Block gehört, lässt sich so nicht sicher sagen; deshalb ändert die Werkstatt hier keine einzelne ' +
-      'Folie. Abhilfe: jede Folie als eigenes folien.push(…) in folien.js.';
+    return T('w.js.zaehlung', { vorschau: vorschauAnzahl, quelle: folien.length });
   }
   function zaehlungMelden() {
     var h = zaehlungHindernis();
@@ -556,8 +553,8 @@
       jetzt = d.folie - 1;
       schritt = d.schritt;
       E('schrittanzeige').textContent =
-        'Folie ' + d.folie + ' / ' + d.anzahl +
-        (d.schritte ? '   ·   Schritt ' + d.schritt + ' / ' + d.schritte : '');
+        T('w.js.schrittanzeige', { folie: d.folie, anzahl: d.anzahl }) +
+        (d.schritte ? T('w.js.schrittanzeige.schritt', { schritt: d.schritt, schritte: d.schritte }) : '');
       zeichneListe();
       if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
       sendezeileSetzen();
@@ -738,7 +735,7 @@
 
   var stueckUhr = null, stueckOffen = null;
   function stueckGeaendert(i) {
-    speicherstand('ungespeichert', 'offen');
+    speicherstand(T('w.js.ungespeichert'), 'offen');
     // Wer schnell ins naechste Feld wechselt, verliert das vorige nicht
     if (stueckOffen !== null && stueckOffen !== i) stueckSchreiben(stueckOffen);
     clearTimeout(stueckUhr);
@@ -871,8 +868,8 @@
     });
     var zh = zaehlungHindernis();
     E('listehinweis').textContent = zh || (folien.length
-      ? 'Pfeile verschieben die Folie, ✕ löscht sie.'
-      : 'Keine Folien gefunden.');
+      ? T('w.js.liste.hinweis')
+      : T('w.js.liste.leer'));
     E('listehinweis').classList.toggle('warnung', !!zh);
   }
 
@@ -902,11 +899,9 @@
     felderGruppe(E('feldliste'), KOPF, f);
     felderGruppe(E('feldliste-rest'), REST, f);
     E('felderhinweis').textContent = f && f.ausCode
-      ? 'Diese Folie entsteht im Code (ein Aufruf statt eines Objekts) - ändern über den Chat. ' +
-        'Das Modell ersetzt den Aufruf dann durch ein eigenes Objekt für diese Folie.'
+      ? T('w.js.felder.auscode')
       : f
-      ? 'Änderungen wirken nach kurzer Pause, vorher entsteht ein Schnappschuss. ' +
-        'Was hier nicht steht — Inhalt, Animation, Schritte — geht über den Chat.'
+      ? T('w.js.felder.hinweis')
       : '';
   }
 
@@ -965,7 +960,7 @@
   var speicherUhr = null;
 
   function spaeterSpeichern() {
-    speicherstand('ungespeichert', 'offen');
+    speicherstand(T('w.js.ungespeichert'), 'offen');
     clearTimeout(speicherUhr);
     speicherUhr = setTimeout(jetztSpeichern, 800);
   }
@@ -981,7 +976,7 @@
         neu = FQ.feldSetzen(neu, jetzt, name, offen[name]);
       });
     } catch (e) {
-      speicherstand('Fehler', 'offen');
+      speicherstand(T('w.js.fehler'), 'offen');
       melden(String(e.message || e), 'schlecht');
       return;
     }
@@ -1056,7 +1051,7 @@
   function anwenden(neuerText, grund, was, erwartet) {
     var p = FQ.pruefen(neuerText, erwartet === undefined ? folien.length : erwartet);
     if (!p.gut) {
-      speicherstand('Fehler', 'offen');
+      speicherstand(T('w.js.fehler'), 'offen');
       melden('Nicht gespeichert: ' + p.grund, 'schlecht');
       return Promise.resolve(false);
     }
@@ -1065,11 +1060,11 @@
       folien = FQ.lesen(quelltext);
       zeichneListe();
       vorschauLaden();
-      speicherstand('gespeichert', 'gut');
+      speicherstand(T('w.js.gespeichert'), 'gut');
       if (was) melden(was, 'gut');
       return true;
     }).catch(function (e) {
-      speicherstand('Fehler', 'offen');
+      speicherstand(T('w.js.fehler'), 'offen');
       melden('Schreiben fehlgeschlagen: ' + e, 'schlecht');
       return false;
     });
@@ -1503,6 +1498,14 @@
       (d.beschreibung || '').slice(0, 60);
   }
 
+  /** Das Ergebnis einer Runde steht deutsch in chat.json (und wird so
+      gelesen) - angezeigt wird sein erstes Wort in der Sprache der Oberflaeche. */
+  function ergebnisText(e) {
+    if (!e) return e;
+    var m = /^(übernommen|verworfen|abgelehnt|offen)/.exec(e);
+    return m ? T('w.js.ergebnis.' + m[1]) + e.slice(m[1].length) : e;
+  }
+
   function chatSagen(wer, text) {
     var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
     if (leer) leer.remove();
@@ -1510,7 +1513,7 @@
     n.className = 'nachricht' + (wer === 'ich' ? ' ich' : '');
     var w = document.createElement('div');
     w.className = 'wer';
-    w.textContent = wer === 'ich' ? 'du' : 'Slidewright';
+    w.textContent = wer === 'ich' ? T('w.js.chat.du') : 'Slidewright';
     var t = document.createElement('div');
     t.className = 'text';
     t.textContent = text;
@@ -1619,7 +1622,7 @@
         ich.classList.add('alt');
         es.classList.add('alt');
         es.querySelector('.wer').textContent = 'Slidewright · ' +
-          [r.ergebnis, r.zeit].filter(Boolean).join(' · ');
+          [ergebnisText(r.ergebnis), r.zeit].filter(Boolean).join(' · ');
         // Eine abgelehnte Antwort laesst sich auch nach einem Neustart neu pruefen
         // Beim Blatt auch „Korrigieren lassen“ - dort fehlt sonst jeder Weg zurueck zur Antwort
         if (r.roh && /^abgelehnt/.test(r.ergebnis)) nachpruefKnoepfe(es, r, null, r.art === 'blatt');
@@ -1728,6 +1731,9 @@
       E('protokoll-an').checked = lesenGrenzen.protokoll;
       E('protokollort').textContent = lesenGrenzen.protokoll_ordner ? ' Ort: ' + lesenGrenzen.protokoll_ordner : '';
     }
+    var mitSprache = typeof lesenGrenzen.sprache === 'string';
+    E('sprachzeile').hidden = !mitSprache;
+    if (mitSprache) E('sprache').value = lesenGrenzen.sprache;
     var mitUpdate = typeof lesenGrenzen.update === 'boolean';
     E('updatezeile').hidden = E('updatehinweis').hidden = !mitUpdate;
     if (mitUpdate) E('update-an').checked = lesenGrenzen.update;
@@ -1760,6 +1766,10 @@
     if (fehler) { melden(fehler, 'schlecht'); return; }
     if (typeof lesenGrenzen.protokoll === 'boolean') neu.protokoll = E('protokoll-an').checked;
     if (typeof lesenGrenzen.update === 'boolean') neu.update = E('update-an').checked;
+    var spracheVorher = lesenGrenzen.sprache_jetzt;
+    if (typeof lesenGrenzen.sprache === 'string' && E('sprache').value !== lesenGrenzen.sprache) {
+      neu.sprache = E('sprache').value;
+    }
     var en = lesenGrenzen.endung;
     if (en && en.stand !== 'fremd' && E('endung-an').checked !== (en.stand === 'an')) neu.endung = E('endung-an').checked;
     if (typeof lesenGrenzen.ausprobieren === 'number') {
@@ -1775,8 +1785,27 @@
       lesenGrenzen = g;
       einstellfeld(false);
       sendezeileSetzen();
+      if (g.sprache_jetzt && g.sprache_jetzt !== spracheVorher && g.sprache_jetzt !== window.SPRACHE) {
+        spracheWechseln(g.sprache_jetzt);
+        return;
+      }
       melden('Gespeichert.', 'gut');
     }).catch(function (e) { melden('Nicht gespeichert: ' + e, 'schlecht'); });
+  }
+
+  /** Die Oberflaeche in der neuen Sprache neu laden - die Huelle (sie
+      bekommt die Adressen der Reiter vom Dienst, schon mit der neuen
+      Sprache) oder diese Seite allein. Mit Ungespeichertem nicht: dann gilt
+      sie ab dem naechsten Start. */
+  function spracheWechseln(sprache) {
+    var ziel = window;
+    try { if (EINGEBETTET && window.top !== window && window.top.location.origin === location.origin) ziel = window.top; }
+    catch (e) { ziel = window; }
+    if (E('speicherstand').classList.contains('offen') || kiLaeuft) { melden(T('w.js.sprache.spaeter'), 'gut'); return; }
+    melden(T('w.js.sprache.gewechselt'), 'gut');
+    var u = new URL(ziel.location.href);
+    u.searchParams.set('sprache', sprache);
+    setTimeout(function () { ziel.location.replace(u.toString()); }, 400);
   }
 
   /* Claude Desktop (desktop.py, Scheibe 1): liest ueber eine Erweiterung in
@@ -1784,9 +1813,10 @@
      Meldung, solange eine Freigabe besteht, und als Liste im Blatt
      Einstellungen, mit Anhalten. Die Freigabe braucht einen zweiten Klick. */
   var desktop = { ab: 0, stand: null, liste: [], erstesMal: true, frage: 0, takt: null };
-  var DESKTOP_ART = { lesen: 'gelesen', liste: 'Ordner angesehen', suchen: 'gesucht', abgelehnt: 'nicht gelesen',
-                      projekte: 'Projekte angesehen', vortraege: 'Vorträge angesehen',
-                      stopp: 'angehalten', weiter: 'wieder erlaubt' };
+  var DESKTOP_ART = {};
+  ['lesen', 'liste', 'suchen', 'abgelehnt', 'projekte', 'vortraege', 'stopp', 'weiter'].forEach(function (k) {
+    DESKTOP_ART[k] = T('w.js.desktop.art.' + k);
+  });
 
   function desktopZeile(e) {
     var was = DESKTOP_ART[e.art] || e.art;
@@ -1800,26 +1830,26 @@
     if (!s) return;
     E('desktopteil').hidden = false;
     var fb = E('b-desktop-freigabe');
-    if (!desktop.frage) fb.textContent = s.freigegeben ? 'Freigabe entziehen' : 'Dieses Projekt freigeben';
+    if (!desktop.frage) fb.textContent = s.freigegeben ? T('w.js.desktop.entziehen') : T('w.js.desktop.freigeben');
     fb.disabled = !projektName && !s.freigegeben;
     // Wie „Verwenden“ bei den Wegen: der naechste Schritt ist der gefuellte Knopf
     fb.className = s.freigegeben ? '' : 'speichern';
     var halt = E('b-desktop-halt');
-    halt.textContent = s.halt ? 'Wieder erlauben' : 'Anhalten';
+    halt.textContent = s.halt ? T('w.js.desktop.erlauben') : T('w.js.desktop.anhalten');
     halt.setAttribute('aria-pressed', s.halt ? 'true' : 'false');
     halt.hidden = !s.halt && !s.projekte.length;
-    E('b-desktop-einrichten').textContent = s.abgelegt ? 'Erweiterung neu ablegen …' : 'Erweiterung ablegen …';
+    E('b-desktop-einrichten').textContent = s.abgelegt ? T('w.js.desktop.neuablegen') : T('w.js.desktop.ablegen');
     var liest = s.bereit && s.projekte.length && !s.halt;
     E('desktoppunkt').className = 'vb-punkt' + (liest ? ' ok' : s.halt ? ' halt' : '');
     E('desktopkarte').className = liest ? 'aktiv' : (!s.bereit ? 'aus' : '');
     E('desktopmarke').hidden = !(s.projekte.length && s.bereit);
-    E('desktopmarke').textContent = s.halt ? 'angehalten' : 'darf lesen';
+    E('desktopmarke').textContent = s.halt ? T('w.js.desktop.marke.halt') : T('w.js.desktop.marke.liest');
     if (!desktop.frage) {
       E('desktophinweis').textContent = !s.bereit
-        ? 'Nur in der Werkstatt mit eigenem Fenster — hier kann Claude Desktop sie nicht finden.'
-        : s.projekte.length ? 'Freigegeben: ' + s.projekte.join(', ') +
-          (s.halt ? ' — gerade angehalten.' : '. Nur lesen, nur solange Slidewright läuft.')
-        : 'Nur lesen, nur solange Slidewright läuft. Noch kein Projekt freigegeben.';
+        ? T('w.js.desktop.ohnefenster')
+        : s.projekte.length ? T('w.js.desktop.freigegeben', { projekte: s.projekte.join(', ') }) +
+          (s.halt ? T('w.js.desktop.gerade.halt') : T('w.js.desktop.nurlesen'))
+        : T('w.js.desktop.keins');
     }
     var ol = E('desktopliste');
     ol.textContent = '';
@@ -2050,12 +2080,11 @@
     if (!kiStand) return 'Prüfe, ob ein Modell erreichbar ist …';
     if (!kiStand.paket) return kiStand.hinweis || 'Das Paket anthropic fehlt.';
     if (!kiStand.schluessel) {
-      if (kiStand.weg === 'abo') return kiStand.hinweis || 'Claude Code ist nicht angemeldet.';
-      if (kiStand.weg === 'codex') return kiStand.hinweis || 'Codex ist nicht angemeldet.';
-      return 'Kein Schlüssel hinterlegt — oben in der Leiste eintragen' +
-        ((kiStand.wege || []).length > 1 ? ' oder oben auf Claude Code umstellen.' : '.');
+      if (kiStand.weg === 'abo') return kiStand.hinweis || T('w.js.ki.abo.nicht');
+      if (kiStand.weg === 'codex') return kiStand.hinweis || T('w.js.ki.codex.nicht');
+      return (kiStand.wege || []).length > 1 ? T('w.js.ki.schluessel.fehlt.wege') : T('w.js.ki.schluessel.fehlt');
     }
-    if (!folien.length) return 'Die Folien sind noch nicht gelesen.';
+    if (!folien.length) return T('w.js.ki.ungelesen');
     // Bevor lage() da ist, kennt die Werkstatt weder Projekt noch Ablage -
     // eine Runde ginge still ohne Lesen und ohne ausprobieren hinaus
     // (Messlauf Arbeitsblatt, 29. November 2026)
@@ -2302,7 +2331,7 @@
       if (aktiv) {
         var g = document.createElement('span');
         g.className = 'vb-gewaehlt';
-        g.textContent = 'gewählt';
+        g.textContent = T('w.js.vb.gewaehlt');
         kopf.appendChild(g);
       }
       var st = document.createElement('div');
@@ -2320,52 +2349,52 @@
     if (kannAbo()) {
       var a = (kiStand && kiStand.abo) || {};
       var kn = [];
-      if (weg !== 'abo') kn.push(verbindungKnopf('Verwenden', function () { wegWechseln('abo'); }, 'speichern'));
+      if (weg !== 'abo') kn.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('abo'); }, 'speichern'));
       if (a.angemeldet) {
-        kn.push(verbindungKnopf('Neu anmelden', function () { aboTun('anmelden'); }));
-        kn.push(verbindungKnopf('Abmelden', function () { aboTun('abmelden'); }));
+        kn.push(verbindungKnopf(T('w.js.vb.neuanmelden'), function () { aboTun('anmelden'); }));
+        kn.push(verbindungKnopf(T('w.js.vb.abmelden'), function () { aboTun('abmelden'); }));
       } else {
-        kn.push(verbindungKnopf(a.laeuft ? 'Anmeldung läuft …' : 'Im Browser anmelden', function () { aboTun('anmelden'); }));
+        kn.push(verbindungKnopf(a.laeuft ? T('w.js.vb.laeuft') : T('w.js.vb.anmelden'), function () { aboTun('anmelden'); }));
       }
-      zeile('Claude Code', 'claude.ai-Abo', a.angemeldet ? 'Angemeldet' + (a.art ? ' (' + a.art + ')' : '') + '.'
-            : a.laeuft ? 'Die Anmeldung läuft im Browser.' : 'Nicht angemeldet.', !!a.angemeldet, weg === 'abo', kn);
+      zeile('Claude Code', T('w.js.vb.abo.unter'), a.angemeldet ? T('w.js.vb.angemeldet', { art: a.art ? ' (' + a.art + ')' : '' })
+            : a.laeuft ? T('w.js.vb.abo.laeuft') : T('w.js.vb.nichtangemeldet'), !!a.angemeldet, weg === 'abo', kn);
     } else {
-      zeile('Claude Code', 'claude.ai-Abo', 'Claude Code ist auf diesem Rechner nicht installiert.', false, false, [], true);
+      zeile('Claude Code', T('w.js.vb.abo.unter'), T('w.js.vb.abo.fehlt'), false, false, [], true);
     }
     // Codex (ChatGPT-Abo)
     if (kannCodex()) {
       var c = (kiStand && kiStand.codex) || {};
       var knc = [];
-      if (weg !== 'codex') knc.push(verbindungKnopf('Verwenden', function () { wegWechseln('codex'); }, 'speichern'));
+      if (weg !== 'codex') knc.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('codex'); }, 'speichern'));
       if (c.angemeldet) {
-        knc.push(verbindungKnopf('Neu anmelden', function () { codexTun('anmelden'); }));
-        knc.push(verbindungKnopf('Abmelden', function () { codexTun('abmelden'); }));
+        knc.push(verbindungKnopf(T('w.js.vb.neuanmelden'), function () { codexTun('anmelden'); }));
+        knc.push(verbindungKnopf(T('w.js.vb.abmelden'), function () { codexTun('abmelden'); }));
       } else {
-        knc.push(verbindungKnopf(c.laeuft ? 'Anmeldung läuft …' : 'Im Browser anmelden', function () { codexTun('anmelden'); }));
+        knc.push(verbindungKnopf(c.laeuft ? T('w.js.vb.laeuft') : T('w.js.vb.anmelden'), function () { codexTun('anmelden'); }));
       }
-      zeile('Codex', 'ChatGPT-Abo', c.angemeldet ? 'Angemeldet' + (c.art ? ' (' + c.art + ')' : '') + '.'
-            : c.laeuft ? 'Die Anmeldeseite ist im Browser offen — dort anmelden, die Werkstatt merkt es von selbst.'
-            : 'Nicht angemeldet.', !!c.angemeldet, weg === 'codex', knc);
+      zeile('Codex', T('w.js.vb.codex.unter'), c.angemeldet ? T('w.js.vb.angemeldet', { art: c.art ? ' (' + c.art + ')' : '' })
+            : c.laeuft ? T('w.js.vb.codex.laeuft')
+            : T('w.js.vb.nichtangemeldet'), !!c.angemeldet, weg === 'codex', knc);
     } else {
-      zeile('Codex', 'ChatGPT-Abo', 'Codex ist auf diesem Rechner nicht installiert.', false, false, [], true);
+      zeile('Codex', T('w.js.vb.codex.unter'), T('w.js.vb.codex.fehlt'), false, false, [], true);
     }
     // Anthropic-API
     var kns = [];
-    if (weg !== 'api' && (kannAbo() || kannCodex())) kns.push(verbindungKnopf('Verwenden', function () { wegWechseln('api'); }, 'speichern'));
+    if (weg !== 'api' && (kannAbo() || kannCodex())) kns.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('api'); }, 'speichern'));
     if (kannSchluessel()) {
-      kns.push(verbindungKnopf(schluesselDa ? 'Schlüssel ändern …' : 'Schlüssel eintragen …', function () {
+      kns.push(verbindungKnopf(schluesselDa ? T('w.js.vb.schluessel.aendern') : T('w.js.vb.schluessel.eintragen'), function () {
         verbindungsfeld(false);
         schluesselfeld(true);
       }));
     }
-    zeile('Anthropic-API', 'eigener API-Schlüssel', schluesselDa ? 'Schlüssel hinterlegt (••••' + schluesselEndung + ').'
-          : 'Kein Schlüssel hinterlegt.', schluesselDa, weg === 'api', kns);
+    zeile('Anthropic-API', T('w.js.vb.api.unter'), schluesselDa ? T('w.js.vb.schluessel.da', { ende: schluesselEndung })
+          : T('w.js.vb.schluessel.fehlt'), schluesselDa, weg === 'api', kns);
     // Was es noch nicht gibt
     WEITERE_WEGE.forEach(function (w) {
-      var k = verbindungKnopf('Kommt noch', function () {});
+      var k = verbindungKnopf(T('w.js.vb.kommtnoch'), function () {});
       k.disabled = true;
-      k.title = 'Noch nicht angebunden - geplant als eigener Weg, wie Claude Code und die API.';
-      zeile(w.name, w.unter, 'Noch nicht angebunden.', false, false, [k], true);
+      k.title = T('w.js.vb.kommtnoch.title');
+      zeile(w.name, w.unter, T('w.js.vb.nichtangebunden'), false, false, [k], true);
     });
   }
 
@@ -2451,8 +2480,7 @@
 
     // Was galt, als gefragt wurde - geprueft und geschrieben wird dagegen
     var lage = lageJetzt(jetzt, text);
-    var warte = chatSagen('es', kiStand.modell + ' denkt nach … (' + zahl(anfrage.zeichen) +
-                          ' Zeichen gesendet)');
+    var warte = chatSagen('es', T('w.js.chat.denkt', { modell: kiStand.modell, zeichen: zahl(anfrage.zeichen) }));
     warte.classList.add('wartet');
     eingabeMerken(text);
     laeuftSetzen(true);
@@ -3016,10 +3044,10 @@
     // Nur die letzten vier Zeichen - mehr bekommt die Oberflaeche nie
     knopf.innerHTML = symbol('schluessel') + '<span></span>';
     knopf.querySelector('span').textContent =
-      stand.da ? '••••' + (stand.endung || '') : 'Schlüssel fehlt';
+      stand.da ? '••••' + (stand.endung || '') : T('w.js.chip.schluessel.fehlt');
     knopf.title = stand.da
-      ? 'API-Schlüssel' + (stand.quelle === 'umgebung' ? ' aus der Umgebungsvariablen' : '') + ' — ändern'
-      : 'Ohne Schlüssel geht alles außer dem Chat — eintragen';
+      ? (stand.quelle === 'umgebung' ? T('w.js.chip.schluessel.umgebung') : T('w.js.chip.schluessel.da'))
+      : T('w.js.chip.schluessel.ohne');
     kiWegSetzen();
     var text;
     if (stand.quelle === 'umgebung') {
@@ -3250,10 +3278,9 @@
   function leerHinweis() {
     var leer = vortragIstLeer() && kannBauen();
     E('chateingabe').placeholder = leer
-      ? 'Was soll dieser Vortrag zeigen? Thema, Publikum, Dauer — etwa „Pipelining für die 3AHIF, ' +
-        '20 Minuten, aus skripten/“. Die Werkstatt baut ihn ganz.'
-      : 'Was soll geändert werden?';
-    E('b-chat').textContent = leer ? 'Vortrag bauen' : 'Senden';
+      ? T('w.js.chat.leer.platzhalter')
+      : T('w.js.chat.platzhalter');
+    E('b-chat').textContent = leer ? T('w.js.chat.bauen') : T('w.js.chat.senden');
     // Einen eigenen Knopf „Ganzer Vortrag“ gibt es nicht mehr (Nutzer, 28.
     // November 2026: „verwirrend“): Ein neuer Vortrag entsteht ueber „+“ und
     // ist leer - dann baut Senden ihn ganz; sonst aendert Senden die Folie.
@@ -3451,7 +3478,7 @@
   });
 
   E('auswahltextfeld').addEventListener('input', function () {
-    speicherstand('ungespeichert', 'offen');
+    speicherstand(T('w.js.ungespeichert'), 'offen');
     clearTimeout(speicherUhr);
     speicherUhr = setTimeout(auswahlSchreiben, 800);
   });
@@ -4071,8 +4098,8 @@
     document.body.classList.toggle('mitansichten', zeigen);
     leiste.innerHTML = '';
     if (!zeigen) return;
-    var eintraege = [{ id: 'folien', name: 'Folien', fest: true }];
-    if (kannBlatt()) eintraege.push({ id: 'blatt', name: 'Arbeitsblatt', fest: true });
+    var eintraege = [{ id: 'folien', name: T('w.js.ansicht.folien'), fest: true }];
+    if (kannBlatt()) eintraege.push({ id: 'blatt', name: T('w.js.ansicht.blatt'), fest: true });
     dateiReiter.forEach(function (r) { eintraege.push({ id: 'datei:' + r.rel, name: r.name, rel: r.rel }); });
     eintraege.forEach(function (a) {
       var k = leiste.appendChild(el('button', 'ansicht' + (a.fest ? ' fest' : '')));
@@ -4792,12 +4819,10 @@
     var n = quellen.length;
     E(baumZiel + 'hinweis').title = n ? 'Quellen: ' + quellen.join(', ') : '';
     E(baumZiel + 'hinweis').textContent = !mitVortrag()
-      ? '„Neuer Vortrag“ legt ihn in vortraege/ an — oder am Ordner auf „+“ zeigen und klicken, ' +
-        'dann entsteht er dort. Ein Vortrag im Baum öffnet sich mit einem Klick.'
+      ? T('w.js.baum.leer')
       : n
-      ? n + (n === 1 ? ' Quelle' : ' Quellen') + ' markiert — das Modell liest sie für diesen Vortrag zuerst.'
-      : 'Eine Datei mit ◎ markieren: Das Modell liest sie für diesen Vortrag zuerst. ' +
-        'Den Rest des Projekts darf es auch lesen.';
+      ? T('w.js.baum.quellen', { n: n })
+      : T('w.js.baum.hinweis');
   }
 
   function baumHinweis(ul, text, tiefe) {
@@ -5805,7 +5830,7 @@
       folien = FQ.lesen(quelltext);
       zeichneListe();
       vorschauLaden();
-      speicherstand('gespeichert', 'gut');
+      speicherstand(T('w.js.gespeichert'), 'gut');
       return HOST.readmeLesen().then(function (alt) {
         var abschnitt = BAU.readmeAbschnitt(jetztText().slice(0, 10), gewaehlt);
         return HOST.readmeSchreiben(BAU.readmeEinsetzen(alt, bau.titel, abschnitt));

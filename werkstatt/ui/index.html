@@ -17,7 +17,7 @@
      Bedienende sitzt an den Rändern. -->
 
 <div id="leiste">
-  <span class="marke">Slidewright</span>
+  <span class="marke" data-t="w.leiste.span">Slidewright</span>
   <span id="vortragname">—</span>
   <span class="luecke"></span>
   <!-- Was ein Modell bekaeme: der Schluessel (nur die letzten vier
@@ -26,29 +26,29 @@
     <!-- Der Weg zum Modell, an genau einer Stelle: Schluessel oder Claude
          Code. Ein Klick auf den anderen Weg stellt um, ein Klick auf den
          gewaehlten oeffnet sein Blatt. -->
-    <span id="kiwege" role="group" aria-label="Weg zum Modell">
-      <button id="b-schluessel" class="chip" hidden>Schlüssel</button>
-      <button id="b-abo" class="chip" hidden>Claude Code</button>
-      <button id="b-codex" class="chip" hidden>Codex</button>
+    <span id="kiwege" role="group" aria-label="Weg zum Modell" data-t-aria-label="w.kiwege.aria-label">
+      <button id="b-schluessel" class="chip" hidden data-t="w.b-schluessel">Schlüssel</button>
+      <button id="b-abo" class="chip" hidden data-t="w.b-abo">Claude Code</button>
+      <button id="b-codex" class="chip" hidden data-t="w.b-codex">Codex</button>
     </span>
     <button id="k-unterlagen" class="chip" data-sym="unterlagen" hidden
-            title="Unterlagen mit Haken — das ginge an ein Modell"><span id="k-unterlagen-text"></span></button>
+            title="Unterlagen mit Haken — das ginge an ein Modell" data-t-title="w.k-unterlagen.title"><span id="k-unterlagen-text"></span></button>
   </span>
   <span class="luecke"></span>
   <span id="speicherstand"></span>
-  <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden>+ Vortrag</button>
+  <button id="b-neuervortrag" title="Einen neuen Vortrag anlegen" hidden data-t="w.b-neuervortrag" data-t-title="w.b-neuervortrag.title">+ Vortrag</button>
   <button id="b-bauteile" data-sym="bauteil" hidden aria-expanded="false" aria-controls="schaufenster"
-          title="Alle Bauteile ansehen, ausprobieren und als Folie einfügen">Bauteile</button>
+          title="Alle Bauteile ansehen, ausprobieren und als Folie einfügen" data-t="w.b-bauteile" data-t-title="w.b-bauteile.title">Bauteile</button>
   <button id="b-blatt" data-sym="datei" hidden aria-expanded="false" aria-controls="blattansicht"
-          title="Ein Arbeitsblatt zu diesem Vortrag: ansehen (Blatt und Lösung), erzeugen und ändern über den Chat, veröffentlichen">Arbeitsblatt</button>
+          title="Ein Arbeitsblatt zu diesem Vortrag: ansehen (Blatt und Lösung), erzeugen und ändern über den Chat, veröffentlichen" data-t="w.b-blatt" data-t-title="w.b-blatt.title">Arbeitsblatt</button>
   <button id="b-praesentieren" data-sym="vortrag" aria-pressed="false"
-          title="Vortragen: die Bühne allein, Vollbild (F5). Strg+K: unten der Chat für eine Kleinigkeit — gefragt wird nur auf Grundlage der Präsentation. Esc beendet.">Präsentieren</button>
+          title="Vortragen: die Bühne allein, Vollbild (F5). Strg+K: unten der Chat für eine Kleinigkeit — gefragt wird nur auf Grundlage der Präsentation. Esc beendet." data-t="w.b-praesentieren" data-t-title="w.b-praesentieren.title">Präsentieren</button>
   <button id="b-export" data-sym="export" hidden
-          title="Den Vortrag als eine .html-Datei neben die index.html legen — läuft per Doppelklick und offline">Veröffentlichen</button>
-  <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden>Verlauf</button>
-  <button id="b-neu" class="nur-symbol" data-sym="neu" title="Vorschau neu laden" aria-label="Vorschau neu laden"></button>
+          title="Den Vortrag als eine .html-Datei neben die index.html legen — läuft per Doppelklick und offline" data-t="w.b-export" data-t-title="w.b-export.title">Veröffentlichen</button>
+  <button id="b-verlauf" data-sym="verlauf" title="Frühere Stände dieser folien.js" hidden data-t="w.b-verlauf" data-t-title="w.b-verlauf.title">Verlauf</button>
+  <button id="b-neu" class="nur-symbol" data-sym="neu" title="Vorschau neu laden" aria-label="Vorschau neu laden" data-t-aria-label="w.b-neu.aria-label" data-t-title="w.b-neu.title"></button>
   <button id="b-einstellungen" class="nur-symbol" data-sym="einstellungen" hidden
-          title="Einstellungen" aria-label="Einstellungen"></button>
+          title="Einstellungen" aria-label="Einstellungen" data-t-aria-label="w.b-einstellungen.aria-label" data-t-title="w.b-einstellungen.title"></button>
 </div>
 
 <div id="raum">
@@ -58,20 +58,20 @@
          letzten Projekte. Nur da, wenn das Gehaeuse Projekte kennt. -->
     <div id="projektkopf" hidden>
       <button id="b-projekt" aria-haspopup="true" aria-expanded="false"
-              title="Projekt wechseln"><span id="projektname">—</span><span class="pfeil">▾</span></button>
+              title="Projekt wechseln" data-t-title="w.b-projekt.title"><span id="projektname">—</span><span class="pfeil">▾</span></button>
       <div id="projektwahl" hidden>
         <button id="b-projekt-oeffnen" data-sym="ordner"
-                title="Öffnet den Ordnerdialog: einen Ordner mit Unterlagen wählen oder dort mit „Neuer Ordner“ einen anlegen">Projekt öffnen oder anlegen …</button>
-        <p class="zwischen">Letzte Projekte</p>
+                title="Öffnet den Ordnerdialog: einen Ordner mit Unterlagen wählen oder dort mit „Neuer Ordner“ einen anlegen" data-t="w.b-projekt-oeffnen" data-t-title="w.b-projekt-oeffnen.title">Projekt öffnen oder anlegen …</button>
+        <p class="zwischen" data-t="w.projektwahl.p">Letzte Projekte</p>
         <ul id="projektliste" class="projektliste"></ul>
       </div>
     </div>
     <!-- Die Vortraege im Projekt (6a): ein Klick oeffnet einen anderen -->
     <section id="vortraege" hidden>
       <div class="spaltenkopf">
-        <h2>Vorträge <span id="vortragzahl" class="zahl"></span></h2>
+        <h2><span data-t="w.vortraege.h2">Vorträge</span> <span id="vortragzahl" class="zahl"></span></h2>
         <button id="b-vortrag-neu" class="nur-symbol klein" data-sym="plus"
-                title="Neuer Vortrag in diesem Projekt" aria-label="Neuer Vortrag"></button>
+                title="Neuer Vortrag in diesem Projekt" aria-label="Neuer Vortrag" data-t-aria-label="w.b-vortrag-neu.aria-label" data-t-title="w.b-vortrag-neu.title"></button>
       </div>
       <ul id="vortragliste" class="projektliste"></ul>
     </section>
@@ -81,25 +81,25 @@
     <section id="explorer" hidden>
       <div class="spaltenkopf">
         <h2><button id="b-baum-klapp" class="klapp" aria-expanded="true" aria-controls="baum"
-                    title="Projektbaum ein- oder ausklappen">Projekt</button></h2>
+                    title="Projektbaum ein- oder ausklappen" data-t="w.b-baum-klapp" data-t-title="w.b-baum-klapp.title">Projekt</button></h2>
         <button id="b-baum-vortrag" class="nur-symbol klein" data-sym="plus"
-                title="Neuer Vortrag im gewählten Ordner" aria-label="Neuer Vortrag"></button>
+                title="Neuer Vortrag im gewählten Ordner" aria-label="Neuer Vortrag" data-t-aria-label="w.b-baum-vortrag.aria-label" data-t-title="w.b-baum-vortrag.title"></button>
         <button id="b-baum-neu" class="nur-symbol klein" data-sym="neu"
-                title="Dateien neu einlesen" aria-label="Dateien neu einlesen"></button>
+                title="Dateien neu einlesen" aria-label="Dateien neu einlesen" data-t-aria-label="w.b-baum-neu.aria-label" data-t-title="w.b-baum-neu.title"></button>
       </div>
-      <ul id="baum" class="baum" role="tree" aria-label="Dateien im Projekt"></ul>
+      <ul id="baum" class="baum" role="tree" aria-label="Dateien im Projekt" data-t-aria-label="w.baum.aria-label"></ul>
       <p class="hinweis" id="baumhinweis"></p>
     </section>
     <div class="spaltenkopf" id="folienkopf">
       <h2><button id="b-folien-klapp" class="klapp" aria-expanded="true" aria-controls="folienliste"
-                  title="Folienliste ein- oder ausklappen">Folien</button> <span id="folienzahl" class="zahl"></span></h2>
+                  title="Folienliste ein- oder ausklappen" data-t="w.b-folien-klapp" data-t-title="w.b-folien-klapp.title">Folien</button> <span id="folienzahl" class="zahl"></span></h2>
       <button id="b-folie-neu" class="nur-symbol klein" data-sym="plus"
-              title="Neue Folie nach der aktuellen" aria-label="Neue Folie"></button>
+              title="Neue Folie nach der aktuellen" aria-label="Neue Folie" data-t-aria-label="w.b-folie-neu.aria-label" data-t-title="w.b-folie-neu.title"></button>
       <button id="b-folie-bauteil" class="nur-symbol klein" data-sym="bauteil" hidden
               title="Neue Folie mit Bauteil …" aria-label="Neue Folie mit Bauteil"
-              aria-expanded="false" aria-controls="schaufenster"></button>
+              aria-expanded="false" aria-controls="schaufenster" data-t-aria-label="w.b-folie-bauteil.aria-label" data-t-title="w.b-folie-bauteil.title"></button>
       <button id="b-links-zu" class="nur-symbol klein" data-sym="links"
-              title="Folien einklappen (Strg+B)" aria-label="Folien einklappen"></button>
+              title="Folien einklappen (Strg+B)" aria-label="Folien einklappen" data-t-aria-label="w.b-links-zu.aria-label" data-t-title="w.b-links-zu.title"></button>
     </div>
     <div id="kernhinweis" hidden></div>
     <ol id="folienliste"></ol>
@@ -109,18 +109,18 @@
          neue Fähigkeiten sind freiwillig, ein Gehäuse ohne sie blendet
          aus statt abzustürzen. -->
     <section id="material" hidden>
-      <h2>Unterlagen <span id="materialsumme" class="zahl"></span></h2>
+      <h2><span data-t="w.material.h2">Unterlagen</span> <span id="materialsumme" class="zahl"></span></h2>
       <ul id="unterlagenliste" class="stoffliste"></ul>
       <div class="stoffknoepfe">
-        <button id="b-ordner" title="Einen Ordner mit Material anhängen">+ Ordner</button>
-        <button id="b-datei" title="Eine einzelne Datei anhängen">+ Datei</button>
+        <button id="b-ordner" title="Einen Ordner mit Material anhängen" data-t="w.b-ordner" data-t-title="w.b-ordner.title">+ Ordner</button>
+        <button id="b-datei" title="Eine einzelne Datei anhängen" data-t="w.b-datei" data-t-title="w.b-datei.title">+ Datei</button>
       </div>
       <p class="hinweis" id="materialhinweis"></p>
 
-      <h2>Vorlagen</h2>
+      <h2 data-t="w.material.h2.2">Vorlagen</h2>
       <ul id="vorlagenliste" class="stoffliste"></ul>
       <div class="stoffknoepfe">
-        <button id="b-vorlage" title="Einen anderen Vortrag als Vorbild verlinken">+ Vortrag</button>
+        <button id="b-vorlage" title="Einen anderen Vortrag als Vorbild verlinken" data-t="w.b-vorlage" data-t-title="w.b-vorlage.title">+ Vortrag</button>
       </div>
     </section>
   </aside>
@@ -129,9 +129,9 @@
     <!-- Eingeklappte Seitenleisten kommen ueber diese zwei Knoepfe zurueck.
          Sie sitzen am Rand der Buehne, nicht auf der Folie. -->
     <button id="b-links-auf" class="aufklapper links" data-sym="links" hidden
-            title="Folien einblenden (Strg+B)">Folien</button>
+            title="Folien einblenden (Strg+B)" data-t="w.b-links-auf" data-t-title="w.b-links-auf.title">Folien</button>
     <button id="b-rechts-auf" class="aufklapper rechts" data-sym="rechts" hidden
-            title="Eigenschaften einblenden (Strg+Alt+B)">Eigenschaften</button>
+            title="Eigenschaften einblenden (Strg+Alt+B)" data-t="w.b-rechts-auf" data-t-title="w.b-rechts-auf.title">Eigenschaften</button>
     <div id="rahmen">
       <iframe id="vorschau" title="Vorschau" referrerpolicy="no-referrer"
               sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
@@ -141,10 +141,10 @@
       <div id="wahlrahmen" hidden><span id="wahletikett"></span></div>
       <!-- Ziehen in der Vorschau fragt hier nach - im Fenster der Werkstatt,
            in das keine Folie klicken kann (sicherheits-pruefer, 0.6.7, M2) -->
-      <div id="ziehfrage" hidden role="dialog" aria-label="Verschieben bestätigen">
+      <div id="ziehfrage" hidden role="dialog" aria-label="Verschieben bestätigen" data-t-aria-label="w.ziehfrage.aria-label">
         <span id="ziehtext"></span>
-        <button id="b-zieh-ja" class="speichern">Verschieben</button>
-        <button id="b-zieh-nein">Abbrechen</button>
+        <button id="b-zieh-ja" class="speichern" data-t="w.b-zieh-ja">Verschieben</button>
+        <button id="b-zieh-nein" data-t="w.b-zieh-nein">Abbrechen</button>
       </div>
       <!-- Der Sprechzettel der Folie, unten auf der Buehne - dort, wo ihn die
            Praesentation zeigt (Nutzer, 29. November 2026). Das Feld gehoert
@@ -152,47 +152,47 @@
            Weg wie jede Aenderung von Hand. -->
       <section id="zettelfeld" hidden aria-labelledby="zettelkopf">
         <div class="zf-kopf">
-          <span id="zettelkopf">Sprechzettel</span>
+          <span id="zettelkopf" data-t="w.zettelkopf">Sprechzettel</span>
           <span class="zahl" id="zettelstand"></span>
           <span class="luecke"></span>
           <button id="b-zettel-zu" class="nur-symbol klein" data-sym="zu"
-                  title="Sprechzettel schließen (N)" aria-label="Sprechzettel schließen"></button>
+                  title="Sprechzettel schließen (N)" aria-label="Sprechzettel schließen" data-t-aria-label="w.b-zettel-zu.aria-label" data-t-title="w.b-zettel-zu.title"></button>
         </div>
         <div class="zf-rumpf">
           <textarea id="zetteleingabe" spellcheck="false" aria-label="Sprechzettel dieser Folie"
-                    placeholder="Was gesagt wird. Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz."></textarea>
+                    placeholder="Was gesagt wird. Markdown: **fett**, *kursiv*, `code`, - Liste, Leerzeile = Absatz." data-t-aria-label="w.zetteleingabe.aria-label" data-t-placeholder="w.zetteleingabe.placeholder"></textarea>
           <div id="zettelvorschau"></div>
         </div>
       </section>
       <div id="wahlleiste" hidden>
-        <button id="b-wahl-text" data-sym="text">Text bearbeiten</button>
-        <button id="b-wahl-ki" class="speichern" data-sym="ki">Mit KI anpassen</button>
+        <button id="b-wahl-text" data-sym="text" data-t="w.b-wahl-text">Text bearbeiten</button>
+        <button id="b-wahl-ki" class="speichern" data-sym="ki" data-t="w.b-wahl-ki">Mit KI anpassen</button>
         <button id="b-wahl-los" class="nur-symbol klein" data-sym="zu"
-                title="Auswahl lösen (Esc)" aria-label="Auswahl lösen"></button>
+                title="Auswahl lösen (Esc)" aria-label="Auswahl lösen" data-t-aria-label="w.b-wahl-los.aria-label" data-t-title="w.b-wahl-los.title"></button>
       </div>
     </div>
     <!-- Der Werkzeugkasten am rechten Rand der Buehne (Nutzer, 28. November
          2026, wie im Zielbild): waehlen, eine Stelle nach vorn/hinten,
          entfernen. Struktur, keine Pixel (Regel 4) - Ziehen am Rand des
          gewaehlten Elements geht denselben Weg. -->
-    <div id="werkzeugkasten" role="toolbar" aria-orientation="vertical" aria-label="Werkzeuge für die Folie">
+    <div id="werkzeugkasten" role="toolbar" aria-orientation="vertical" aria-label="Werkzeuge für die Folie" data-t-aria-label="w.werkzeugkasten.aria-label">
       <button id="b-wahl" class="kasten" data-sym="zeiger"
-              title="Element wählen: auf der Folie zeigen und anklicken (Esc löst)"><span class="kasten-text">Element wählen</span></button>
+              title="Element wählen: auf der Folie zeigen und anklicken (Esc löst)" data-t-title="w.b-wahl.title"><span class="kasten-text" data-t="w.b-wahl.span">Element wählen</span></button>
       <button id="b-wahl-hoch" class="kasten" data-sym="hoch" disabled
               title="Eine Stelle nach vorn: vor das Element davor, in der Reihenfolge der Folie. Frei verschieben: den leuchtenden Rand des gewählten Elements ziehen."
-              aria-label="Eine Stelle nach vorn"></button>
+              aria-label="Eine Stelle nach vorn" data-t-aria-label="w.b-wahl-hoch.aria-label" data-t-title="w.b-wahl-hoch.title"></button>
       <button id="b-wahl-runter" class="kasten" data-sym="runter" disabled
               title="Eine Stelle nach hinten: hinter das Element danach, in der Reihenfolge der Folie. Frei verschieben: den leuchtenden Rand des gewählten Elements ziehen."
-              aria-label="Eine Stelle nach hinten"></button>
+              aria-label="Eine Stelle nach hinten" data-t-aria-label="w.b-wahl-runter.aria-label" data-t-title="w.b-wahl-runter.title"></button>
       <button id="b-wahl-weg" class="kasten gefahr" data-sym="weg" disabled
-              title="Das gewählte Element aus der Folie entfernen (zweimal klicken)"><span class="kasten-text">Entfernen</span></button>
+              title="Das gewählte Element aus der Folie entfernen (zweimal klicken)" data-t-title="w.b-wahl-weg.title"><span class="kasten-text" data-t="w.b-wahl-weg.span">Entfernen</span></button>
       <button id="b-zettel" class="kasten" data-sym="zettel" aria-pressed="false" aria-controls="zettelfeld"
-              title="Sprechzettel dieser Folie bearbeiten (N)"><span class="kasten-text">Sprechzettel</span></button>
+              title="Sprechzettel dieser Folie bearbeiten (N)" data-t-title="w.b-zettel.title"><span class="kasten-text" data-t="w.b-zettel.span">Sprechzettel</span></button>
     </div>
     <div id="schrittleiste">
-      <button id="b-zurueck" title="Schritt zurück (←)">‹</button>
+      <button id="b-zurueck" title="Schritt zurück (←)" data-t-title="w.b-zurueck.title">‹</button>
       <span id="schrittanzeige">—</span>
-      <button id="b-weiter" title="Schritt weiter (→)">›</button>
+      <button id="b-weiter" title="Schritt weiter (→)" data-t-title="w.b-weiter.title">›</button>
     </div>
   </main>
 
@@ -200,7 +200,7 @@
        dem Arbeitsblatt nicht wieder zurueck zum Vortrag“, „es nervt, dass
        man Dateien nicht anklicken und oeffnen kann“): Folien ist immer da,
        Arbeitsblatt, wo das Gehaeuse es kann, dazu jede geoeffnete Datei. -->
-  <div id="ansichten" role="tablist" aria-label="Ansicht" hidden></div>
+  <div id="ansichten" role="tablist" aria-label="Ansicht" hidden data-t-aria-label="w.ansichten.aria-label"></div>
   <!-- Eine Datei des Projekts ansehen: Markdown gesetzt, Text mit
        Zeilennummern, Bild, PDF (pdf.js), eine HTML-Datei von Slidewright.
        Ansehen ist kein Lesen des Modells. -->
@@ -209,12 +209,12 @@
       <h2 id="da-titel"></h2>
       <span id="da-stand" class="sf-zahl"></span>
       <span class="luecke"></span>
-      <div id="da-umschalter" class="bl-umschalter" role="group" aria-label="Darstellung" hidden>
-        <button id="b-da-gesetzt" class="klein" aria-pressed="true">Gesetzt</button>
-        <button id="b-da-quelltext" class="klein" aria-pressed="false">Quelltext</button>
+      <div id="da-umschalter" class="bl-umschalter" role="group" aria-label="Darstellung" hidden data-t-aria-label="w.da-umschalter.aria-label">
+        <button id="b-da-gesetzt" class="klein" aria-pressed="true" data-t="w.b-da-gesetzt">Gesetzt</button>
+        <button id="b-da-quelltext" class="klein" aria-pressed="false" data-t="w.b-da-quelltext">Quelltext</button>
       </div>
       <button id="b-da-extern" class="klein" hidden
-              title="Mit dem Programm öffnen, das Windows für diese Art von Datei eingestellt hat">Extern öffnen</button>
+              title="Mit dem Programm öffnen, das Windows für diese Art von Datei eingestellt hat" data-t="w.b-da-extern" data-t-title="w.b-da-extern.title">Extern öffnen</button>
     </div>
     <div id="da-rumpf" class="da-rumpf"></div>
   </section>
@@ -224,48 +224,48 @@
        genau die Folie, die „Als neue Folie einfuegen“ schreibt. -->
   <section id="blattansicht" hidden aria-labelledby="bl-titel">
     <div class="sf-kopf">
-      <h2 id="bl-titel">Arbeitsblatt</h2>
+      <h2 id="bl-titel" data-t="w.bl-titel">Arbeitsblatt</h2>
       <span id="bl-stand" class="sf-zahl"></span>
       <span class="luecke"></span>
-      <div class="bl-umschalter" role="group" aria-label="Fassung">
-        <button id="b-bl-blatt" class="klein" aria-pressed="true">Blatt</button>
-        <button id="b-bl-loesung" class="klein" aria-pressed="false">Lösung</button>
+      <div class="bl-umschalter" role="group" aria-label="Fassung" data-t-aria-label="w.blattansicht.div.aria-label">
+        <button id="b-bl-blatt" class="klein" aria-pressed="true" data-t="w.b-bl-blatt">Blatt</button>
+        <button id="b-bl-loesung" class="klein" aria-pressed="false" data-t="w.b-bl-loesung">Lösung</button>
       </div>
       <button id="b-bl-veroeffentlichen" class="klein" disabled
-              title="Blatt und Lösung neben die index.html legen — je als .html und als .pdf">Veröffentlichen</button>
+              title="Blatt und Lösung neben die index.html legen — je als .html und als .pdf" data-t="w.b-bl-veroeffentlichen" data-t-title="w.b-bl-veroeffentlichen.title">Veröffentlichen</button>
       <button id="b-bl-zu" class="nur-symbol klein" data-sym="zu"
-              title="Schließen (Esc)" aria-label="Arbeitsblatt schließen"></button>
+              title="Schließen (Esc)" aria-label="Arbeitsblatt schließen" data-t-aria-label="w.b-bl-zu.aria-label" data-t-title="w.b-bl-zu.title"></button>
     </div>
     <div class="bl-rumpf">
       <div id="bl-leer" class="bl-leer" hidden>
-        <p>Zu diesem Vortrag gibt es noch kein Arbeitsblatt.</p>
-        <button id="b-bl-erzeugen" class="speichern">Arbeitsblatt aus diesem Vortrag erzeugen …</button>
-        <p class="hinweis">Oder unten im Chat sagen, was darauf soll — etwa „3 Aufgaben, 30 Minuten, mit Lückentext“.
+        <p data-t="w.bl-leer.p">Zu diesem Vortrag gibt es noch kein Arbeitsblatt.</p>
+        <button id="b-bl-erzeugen" class="speichern" data-t="w.b-bl-erzeugen">Arbeitsblatt aus diesem Vortrag erzeugen …</button>
+        <p class="hinweis" data-t="w.bl-leer.p.2">Oder unten im Chat sagen, was darauf soll — etwa „3 Aufgaben, 30 Minuten, mit Lückentext“.
           Solange diese Ansicht offen ist, fragt der Chat nach dem Blatt, nicht nach der Folie.</p>
       </div>
       <div id="bl-vorschlagzeile" class="bl-vorschlagzeile" hidden>
-        Vorschlag — noch nicht übernommen. <button id="b-bl-jetzt" class="klein">Das jetzige zeigen</button>
+        <span data-t="w.bl-vorschlagzeile">Vorschlag — noch nicht übernommen.</span> <button id="b-bl-jetzt" class="klein" data-t="w.b-bl-jetzt">Das jetzige zeigen</button>
       </div>
       <iframe id="bl-rahmen" sandbox="allow-same-origin" title="Arbeitsblatt" hidden></iframe>
     </div>
   </section>
   <section id="schaufenster" hidden aria-labelledby="sf-titel">
     <div class="sf-kopf">
-      <h2 id="sf-titel">Bauteile</h2>
+      <h2 id="sf-titel" data-t="w.sf-titel">Bauteile</h2>
       <span id="sf-zahl" class="sf-zahl"></span>
       <span class="luecke"></span>
       <button id="b-sf-zu" class="nur-symbol klein" data-sym="zu"
-              title="Schließen (Esc)" aria-label="Bauteile schließen"></button>
+              title="Schließen (Esc)" aria-label="Bauteile schließen" data-t-aria-label="w.b-sf-zu.aria-label" data-t-title="w.b-sf-zu.title"></button>
     </div>
     <div class="sf-rumpf">
-      <div id="sf-liste" role="listbox" aria-label="Bauteile"></div>
+      <div id="sf-liste" role="listbox" aria-label="Bauteile" data-t-aria-label="w.sf-liste.aria-label"></div>
       <div class="sf-mitte">
         <div class="sf-buehne">
           <iframe id="sf-rahmen" sandbox="allow-scripts" title="Bauteil zum Ausprobieren"></iframe>
         </div>
-        <p class="sf-tipp">Ausprobieren: auf die Folie klicken, mit <kbd>→</kbd> und <kbd>←</kbd> durch die Schritte.</p>
+        <p class="sf-tipp" data-t-html="w.schaufenster.p">Ausprobieren: auf die Folie klicken, mit <kbd>→</kbd> und <kbd>←</kbd> durch die Schritte.</p>
         <div class="sf-aktion">
-          <button id="b-sf-einfuegen" class="speichern">Als neue Folie einfügen</button>
+          <button id="b-sf-einfuegen" class="speichern" data-t="w.b-sf-einfuegen">Als neue Folie einfügen</button>
           <span id="sf-hinweis" class="hinweis"></span>
         </div>
         <dl id="sf-text"></dl>
@@ -276,16 +276,16 @@
   <!-- Die Innenkanten der Seitenleisten: ziehen, Pfeiltasten, Doppelklick zurueck -->
   <div id="linksgriff" class="seitengriff" role="separator" aria-orientation="vertical" tabindex="0"
        aria-label="Breite der linken Leiste"
-       title="Ziehen ändert die Breite · Pfeiltasten · Doppelklick: zurück"></div>
+       title="Ziehen ändert die Breite · Pfeiltasten · Doppelklick: zurück" data-t-aria-label="w.linksgriff.aria-label" data-t-title="w.linksgriff.title"></div>
   <div id="rechtsgriff" class="seitengriff" role="separator" aria-orientation="vertical" tabindex="0"
        aria-label="Breite der rechten Leiste"
-       title="Ziehen ändert die Breite · Pfeiltasten · Doppelklick: zurück"></div>
+       title="Ziehen ändert die Breite · Pfeiltasten · Doppelklick: zurück" data-t-aria-label="w.rechtsgriff.aria-label" data-t-title="w.rechtsgriff.title"></div>
 
   <aside id="felder">
     <div class="spaltenkopf">
-      <h2>Eigenschaften</h2>
+      <h2 data-t="w.felder.h2">Eigenschaften</h2>
       <button id="b-rechts-zu" class="nur-symbol klein" data-sym="rechts"
-              title="Eigenschaften einklappen (Strg+Alt+B)" aria-label="Eigenschaften einklappen"></button>
+              title="Eigenschaften einklappen (Strg+Alt+B)" aria-label="Eigenschaften einklappen" data-t-aria-label="w.b-rechts-zu.aria-label" data-t-title="w.b-rechts-zu.title"></button>
     </div>
 
     <!-- Was gerade bearbeitet wird: die Auswahl, sonst die Folie -->
@@ -297,29 +297,29 @@
 
 
     <details id="a-auswahl" hidden open>
-      <summary>Auswahl</summary>
+      <summary data-t="w.a-auswahl.summary">Auswahl</summary>
       <div class="falte">
         <p id="auswahlart"></p>
         <p id="auswahltext" class="hinweis"></p>
         <div id="auswahlfeld" hidden>
-          <label for="auswahltextfeld">Text</label>
+          <label for="auswahltextfeld" data-t="w.auswahlfeld.label">Text</label>
           <textarea id="auswahltextfeld" rows="3" spellcheck="false"></textarea>
         </div>
         <!-- Steht das Element nicht als Ganzes im Quelltext (eine
              Tabellenzeile aus einem Array), ein Feld je Textstueck -->
         <div id="auswahlstuecke" hidden></div>
         <p class="hinweis" id="auswahlgrund" hidden></p>
-        <button id="b-auswahl-ki" data-sym="ki">Mit KI anpassen</button>
+        <button id="b-auswahl-ki" data-sym="ki" data-t="w.b-auswahl-ki">Mit KI anpassen</button>
       </div>
     </details>
 
     <details id="a-kopf" open>
-      <summary>Folie <span id="feldernr" class="zahl">—</span></summary>
+      <summary><span data-t="w.a-kopf.summary">Folie</span> <span id="feldernr" class="zahl">—</span></summary>
       <div class="falte" id="feldliste"></div>
     </details>
 
     <details id="a-rest">
-      <summary>Zuordnung</summary>
+      <summary data-t="w.a-rest.summary">Zuordnung</summary>
       <div class="falte" id="feldliste-rest"></div>
     </details>
 
@@ -334,12 +334,12 @@
   <!-- Die Trennlinie zur Buehne: ziehen, Pfeiltasten, Doppelklick zurueck -->
   <div id="untengriff" role="separator" aria-orientation="horizontal" tabindex="0"
        aria-label="Höhe des Chats"
-       title="Ziehen ändert die Höhe · Pfeiltasten · Doppelklick: zurück"></div>
+       title="Ziehen ändert die Höhe · Pfeiltasten · Doppelklick: zurück" data-t-aria-label="w.untengriff.aria-label" data-t-title="w.untengriff.title"></div>
   <div id="untenreiter">
-    <button class="reiter an" data-seite="chat">Chat</button>
+    <button class="reiter an" data-seite="chat" data-t="w.untenreiter.button">Chat</button>
     <span class="luecke"></span>
     <span id="untenstand" class="zahl"></span>
-    <button id="b-unten" title="Chat ein- und ausklappen">▾</button>
+    <button id="b-unten" title="Chat ein- und ausklappen" data-t-title="w.b-unten.title">▾</button>
   </div>
 
   <div id="untenraum">
@@ -348,12 +348,12 @@
       <div id="chatfuss">
         <div id="chatauswahl" hidden>
           <span id="chatauswahltext"></span>
-          <button id="b-chatauswahl-weg" title="Auswahl lösen">✕</button>
+          <button id="b-chatauswahl-weg" title="Auswahl lösen" data-t-title="w.b-chatauswahl-weg.title">✕</button>
         </div>
         <div id="chatzeile">
           <textarea id="chateingabe" rows="2" spellcheck="false"
-                    placeholder="Was soll geändert werden?"></textarea>
-          <button id="b-chat" class="speichern">Senden</button>
+                    placeholder="Was soll geändert werden?" data-t-placeholder="w.chateingabe.placeholder"></textarea>
+          <button id="b-chat" class="speichern" data-t="w.b-chat">Senden</button>
         </div>
         <!-- Regel 6: bevor etwas hinausgeht, steht hier, was und wohin -->
         <div id="sendezeile"></div>
@@ -365,40 +365,40 @@
 <!-- Ohne offenes Projekt: die Auswahl, wie die Startseite eines Clients -->
 <section id="startseite" hidden>
   <div class="startkarte">
-    <h1>Slidewright</h1>
+    <h1 data-t="w.startseite.h1">Slidewright</h1>
     <!-- Doppelklick auf eine .slidewright, deren Ordner noch nicht vertraut ist
          (2. Dezember 2026): Der Klick hier ist die Zustimmung (Regel 6) -->
     <div id="oeffnenkarte" class="oeffnenkarte" hidden>
       <h2 id="oeffnentitel"></h2>
       <p class="hinweis" id="oeffnentext"></p>
-      <p class="warnung" id="oeffneninternet" hidden>Diese Datei wurde aus dem Internet heruntergeladen.
+      <p class="warnung" id="oeffneninternet" hidden data-t="w.oeffneninternet">Diese Datei wurde aus dem Internet heruntergeladen.
         Vertraue dem Ordner nur, wenn du weißt, woher er kommt.</p>
       <p class="warnung" id="oeffnenrueckfrage" hidden></p>
       <div class="startknoepfe" id="oeffnenknoepfe"></div>
     </div>
-    <p class="hinweis">Ein Projekt ist ein Ordner mit Unterlagen — Skripten, Übungen,
+    <p class="hinweis" data-t="w.startseite.p">Ein Projekt ist ein Ordner mit Unterlagen — Skripten, Übungen,
       anderen Vorträgen. Ihn zu öffnen heißt, ihm zu vertrauen: Das Modell darf darin lesen.
       Geschrieben wird nur in die Vorträge darin.</p>
     <div id="startprojekt" hidden>
       <h2 id="startprojektname"></h2>
-      <p class="hinweis" id="startprojekthinweis">In diesem Projekt gibt es noch keinen Vortrag.</p>
+      <p class="hinweis" id="startprojekthinweis" data-t="w.startprojekthinweis">In diesem Projekt gibt es noch keinen Vortrag.</p>
       <div class="startknoepfe">
-        <button id="b-start-vortrag" class="speichern" data-sym="plus">Neuer Vortrag</button>
+        <button id="b-start-vortrag" class="speichern" data-sym="plus" data-t="w.b-start-vortrag">Neuer Vortrag</button>
       </div>
       <div id="startbaumfeld" hidden>
-        <ul id="startbaum" class="baum" role="tree" aria-label="Dateien im Projekt"></ul>
+        <ul id="startbaum" class="baum" role="tree" aria-label="Dateien im Projekt" data-t-aria-label="w.startbaum.aria-label"></ul>
         <p class="hinweis" id="startbaumhinweis"></p>
       </div>
     </div>
     <div class="startknoepfe">
       <button id="b-start-oeffnen" class="speichern" data-sym="ordner"
-              title="Öffnet den Ordnerdialog: einen Ordner mit Unterlagen wählen oder dort mit „Neuer Ordner“ einen anlegen">Projekt öffnen oder anlegen …</button>
+              title="Öffnet den Ordnerdialog: einen Ordner mit Unterlagen wählen oder dort mit „Neuer Ordner“ einen anlegen" data-t="w.b-start-oeffnen" data-t-title="w.b-start-oeffnen.title">Projekt öffnen oder anlegen …</button>
     </div>
-    <p class="hinweis">Im Dialog einen Ordner wählen, in dem deine Unterlagen schon liegen —
+    <p class="hinweis" data-t="w.startseite.p.2">Im Dialog einen Ordner wählen, in dem deine Unterlagen schon liegen —
       oder dort mit „Neuer Ordner“ einen anlegen.</p>
-    <h2>Letzte Projekte</h2>
+    <h2 data-t="w.startseite.h2">Letzte Projekte</h2>
     <ul id="startliste" class="projektliste"></ul>
-    <p class="hinweis" id="startleer" hidden>Noch keines. Wähl einen Ordner mit Unterlagen oder leg im Dialog einen neuen an.</p>
+    <p class="hinweis" id="startleer" hidden data-t="w.startleer">Noch keines. Wähl einen Ordner mit Unterlagen oder leg im Dialog einen neuen an.</p>
   </div>
 </section>
 
@@ -407,18 +407,18 @@
 <!-- Neues Projekt: ein Name, dann der Ort im Dialog des Betriebssystems -->
 <div id="vortragfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Neuer Vortrag <span id="vortragfeldort" class="zahl"></span></h2>
-    <label for="vortragneuname" class="feldname">Name</label>
-    <input id="vortragneuname" type="text" spellcheck="false" autocomplete="off" placeholder="z. B. Pipelining">
-    <label for="vortragneuort" class="feldname">Ordner im Projekt</label>
-    <input id="vortragneuort" type="text" spellcheck="false" autocomplete="off" placeholder="vortraege/Pipelining">
-    <p class="hinweis">Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer
-      Titelfolie und eine Kopie von <code>kern/</code>; fehlende Ordner auf dem Weg entstehen mit.
+    <h2><span data-t="w.vortragfeld.h2">Neuer Vortrag</span> <span id="vortragfeldort" class="zahl"></span></h2>
+    <label for="vortragneuname" class="feldname" data-t="w.vortragfeld.label">Name</label>
+    <input id="vortragneuname" type="text" spellcheck="false" autocomplete="off" placeholder="z. B. Pipelining" data-t-placeholder="w.vortragneuname.placeholder">
+    <label for="vortragneuort" class="feldname" data-t="w.vortragfeld.label.2">Ordner im Projekt</label>
+    <input id="vortragneuort" type="text" spellcheck="false" autocomplete="off" placeholder="vortraege/Pipelining" data-t-placeholder="w.vortragneuort.placeholder">
+    <p class="hinweis" data-t-html="w.vortragfeld.p">Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer
+      Titelfolie und eine <code>.slidewright</code>-Datei; fehlende Ordner auf dem Weg entstehen mit.
       Danach im Chat sagen, was der Vortrag zeigen soll — die Werkstatt baut ihn ganz, aus den
       Quellen, die du im Baum mit ◎ markierst, und aus dem übrigen Projekt.</p>
     <div class="knoepfe">
-      <button class="speichern" id="b-vortrag-anlegen">Anlegen</button>
-      <button id="b-vortrag-zu">Abbrechen</button>
+      <button class="speichern" id="b-vortrag-anlegen" data-t="w.b-vortrag-anlegen">Anlegen</button>
+      <button id="b-vortrag-zu" data-t="w.b-vortrag-zu">Abbrechen</button>
     </div>
   </div>
 </div>
@@ -429,31 +429,31 @@
      bereit ist. -->
 <div id="verbindungsfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Verbindung zum Modell</h2>
-    <p class="hinweis">Über welchen Weg Slidewright das Modell fragt. Gewählt ist immer genau einer;
+    <h2 data-t="w.verbindungsfeld.h2">Verbindung zum Modell</h2>
+    <p class="hinweis" data-t="w.verbindungsfeld.p">Über welchen Weg Slidewright das Modell fragt. Gewählt ist immer genau einer;
       gelesen wird nur, was du im Projekt freigibst, und vor dem Senden steht da, was hinausgeht.</p>
     <ul id="verbindungsliste" class="verbindungen"></ul>
     <!-- Claude Desktop: die andere Richtung - eine Karte wie die Wege, aber
          keine Wahl fuer den Chat (Nutzer, 4. Dezember 2026: „gleich vom look“) -->
     <ul id="desktopteil" class="verbindungen" hidden>
-      <li id="desktopkarte" title="Claude Desktop liest über die Erweiterung Slidewright Vorträge und Unterlagen aus freigegebenen Projekten - nur, solange Slidewright läuft. Geschrieben wird nichts. Jedes Lesen erscheint sofort oben und hier; Anhalten sperrt alles.">
+      <li id="desktopkarte" title="Claude Desktop liest über die Erweiterung Slidewright Vorträge und Unterlagen aus freigegebenen Projekten - nur, solange Slidewright läuft. Geschrieben wird nichts. Jedes Lesen erscheint sofort oben und hier; Anhalten sperrt alles." data-t-title="w.desktopkarte.title">
         <div class="vb-kopf">
           <i id="desktoppunkt" class="vb-punkt"></i>
-          <b>Claude Desktop</b>
-          <span class="vb-unter">liest in Slidewright</span>
+          <b data-t="w.desktopkarte.b">Claude Desktop</b>
+          <span class="vb-unter" data-t="w.desktopkarte.span">liest in Slidewright</span>
           <span id="desktopmarke" class="vb-gewaehlt" hidden></span>
         </div>
         <div class="vb-stand" id="desktophinweis"></div>
         <div class="vb-knoepfe">
-          <button id="b-desktop-freigabe">Dieses Projekt freigeben</button>
-          <button id="b-desktop-einrichten">Erweiterung ablegen …</button>
-          <button id="b-desktop-halt">Anhalten</button>
+          <button id="b-desktop-freigabe" data-t="w.b-desktop-freigabe">Dieses Projekt freigeben</button>
+          <button id="b-desktop-einrichten" data-t="w.b-desktop-einrichten">Erweiterung ablegen …</button>
+          <button id="b-desktop-halt" data-t="w.b-desktop-halt">Anhalten</button>
         </div>
         <ul id="desktopliste" class="desktopliste"></ul>
       </li>
     </ul>
     <div class="knoepfe">
-      <button id="b-verbindung-zu">Schließen</button>
+      <button id="b-verbindung-zu" data-t="w.b-verbindung-zu">Schließen</button>
     </div>
   </div>
 </div>
@@ -461,14 +461,14 @@
 <!-- Ein neuer Ordner im Projekt - nur ein leerer Ordner, sonst nichts -->
 <div id="ordnerfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Neuer Ordner</h2>
-    <label for="ordnerneuort">Ordner im Projekt</label>
-    <input id="ordnerneuort" type="text" spellcheck="false" placeholder="etwa skript/kapitel4">
-    <p class="hinweis">Ein leerer Ordner, relativ zum Projekt. Fehlende Ordner davor entstehen mit.
+    <h2 data-t="w.ordnerfeld.h2">Neuer Ordner</h2>
+    <label for="ordnerneuort" data-t="w.ordnerfeld.label">Ordner im Projekt</label>
+    <input id="ordnerneuort" type="text" spellcheck="false" placeholder="etwa skript/kapitel4" data-t-placeholder="w.ordnerneuort.placeholder">
+    <p class="hinweis" data-t="w.ordnerfeld.p">Ein leerer Ordner, relativ zum Projekt. Fehlende Ordner davor entstehen mit.
       In einem Vortragsordner legt die Werkstatt keine Ordner an.</p>
     <div class="knoepfe">
-      <button class="speichern" id="b-ordner-anlegen">Anlegen</button>
-      <button id="b-ordner-zu">Abbrechen</button>
+      <button class="speichern" id="b-ordner-anlegen" data-t="w.b-ordner-anlegen">Anlegen</button>
+      <button id="b-ordner-zu" data-t="w.b-ordner-zu">Abbrechen</button>
     </div>
   </div>
 </div>
@@ -476,49 +476,59 @@
 <!-- Einstellungen: im Benutzerordner, fuer alle Projekte auf diesem Rechner -->
 <div id="einstellfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Einstellungen</h2>
-    <p class="hinweis">Wie viel das Modell aus dem Projekt lesen darf. Von Haus aus gibt es
+    <h2 data-t="w.einstellfeld.h2">Einstellungen</h2>
+    <p class="hinweis" data-t-html="w.einstellfeld.p">Wie viel das Modell aus dem Projekt lesen darf. Von Haus aus gibt es
       keine Obergrenze: Jedes Lesen erscheint sofort im Chat, und <em>Stopp</em> hält die Runde an.</p>
     <div class="grenzzeile">
-      <label><input type="checkbox" id="grenze-anfrage-an"> Je Anfrage höchstens</label>
-      <input id="grenze-anfrage" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+      <label><input type="checkbox" id="grenze-anfrage-an"> <span data-t="w.einstellfeld.label">Je Anfrage höchstens</span></label>
+      <input id="grenze-anfrage" type="number" min="1000" step="1000" inputmode="numeric"> <span data-t="w.einstellfeld.span">Zeichen</span>
     </div>
     <div class="grenzzeile">
-      <label><input type="checkbox" id="grenze-bau-an"> Je ganzem Vortrag höchstens</label>
-      <input id="grenze-bau" type="number" min="1000" step="1000" inputmode="numeric"> <span>Zeichen</span>
+      <label><input type="checkbox" id="grenze-bau-an"> <span data-t="w.einstellfeld.label.2">Je ganzem Vortrag höchstens</span></label>
+      <input id="grenze-bau" type="number" min="1000" step="1000" inputmode="numeric"> <span data-t="w.einstellfeld.span.2">Zeichen</span>
     </div>
-    <p class="hinweis">Richtwert aus einem Messlauf: Ein Vortrag mit 5 Folien aus einem kurzen
+    <p class="hinweis" data-t="w.einstellfeld.p.2">Richtwert aus einem Messlauf: Ein Vortrag mit 5 Folien aus einem kurzen
       Skript las rund 53 000 Zeichen, also etwa 10 000 je Folie — das Modell liest pro Folie
       neu nach, auch andere Vorträge im Projekt als Vorbild.</p>
-    <p class="hinweis">Gilt für alle Projekte auf diesem Rechner und steht nie in einem Vortrag.</p>
+    <p class="hinweis" data-t="w.einstellfeld.p.3">Gilt für alle Projekte auf diesem Rechner und steht nie in einem Vortrag.</p>
     <div class="grenzzeile" id="ausprobierzeile" hidden>
-      <label for="ausprobieren">Ausprobieren je Anfrage höchstens</label>
-      <input id="ausprobieren" type="number" min="1" max="30" step="1" inputmode="numeric"> <span>Mal</span>
+      <label for="ausprobieren" data-t="w.ausprobierzeile.label">Ausprobieren je Anfrage höchstens</label>
+      <input id="ausprobieren" type="number" min="1" max="30" step="1" inputmode="numeric"> <span data-t="w.ausprobierzeile.span">Mal</span>
     </div>
-    <p class="hinweis" id="ausprobierhinweis" hidden>Wie oft das Modell einen Entwurf auf der Bühne
+    <p class="hinweis" id="ausprobierhinweis" hidden data-t="w.ausprobierhinweis">Wie oft das Modell einen Entwurf auf der Bühne
       ansehen darf, bevor es antwortet. Mehr heißt gründlicher, aber jede Runde dauert etwas länger.
       Vorgabe 10.</p>
     <div class="grenzzeile" id="protokollzeile" hidden>
-      <label><input type="checkbox" id="protokoll-an"> Protokoll führen</label>
+      <label><input type="checkbox" id="protokoll-an"> <span data-t="w.protokollzeile.label">Protokoll führen</span></label>
     </div>
-    <p class="hinweis" id="protokollhinweis" hidden>Nur auf diesem Rechner, je Tag eine Datei, nach
+    <p class="hinweis" id="protokollhinweis" hidden><span data-t="w.protokollhinweis">Nur auf diesem Rechner, je Tag eine Datei, nach
       30 Tagen gelöscht — damit sich Fehler finden lassen und sich zeigt, was in der Werkstatt
       benutzt wird. Darin stehen Knöpfe, Dauern, Zahlen und Fehlermeldungen, nie Folientext,
-      Prompt, Antwort, Dateinamen oder Pfade aus dem Projekt. Es wird nirgends hingeschickt.
+      Prompt, Antwort, Dateinamen oder Pfade aus dem Projekt. Es wird nirgends hingeschickt.</span>
       <span class="zahl" id="protokollort"></span></p>
-    <div class="grenzzeile" id="updatezeile" hidden>
-      <label><input type="checkbox" id="update-an"> Beim Start nach einer neuen Fassung sehen</label>
+    <!-- Die Sprache der Oberflaeche (4. Dezember 2026): werkstatt/texte/de.js und en.js.
+         Die Namen der Sprachen stehen in ihrer eigenen Sprache. -->
+    <div class="grenzzeile" id="sprachzeile" hidden>
+      <label for="sprache"><span data-t="w.sprachzeile.label">Sprache der Oberfläche</span></label>
+      <select id="sprache">
+        <option value="auto" data-t="w.sprache.auto">wie Windows</option>
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
     </div>
-    <p class="hinweis" id="updatehinweis" hidden>Eine Anfrage an GitHub nach dem neuesten Release —
+    <div class="grenzzeile" id="updatezeile" hidden>
+      <label><input type="checkbox" id="update-an"> <span data-t="w.updatezeile.label">Beim Start nach einer neuen Fassung sehen</span></label>
+    </div>
+    <p class="hinweis" id="updatehinweis" hidden data-t="w.updatehinweis">Eine Anfrage an GitHub nach dem neuesten Release —
       ohne Kennung, ohne Zähler. Geladen wird nur auf Klick, und nur ein Zip mit gültiger Signatur.</p>
     <div class="grenzzeile" id="endungzeile" hidden>
-      <label><input type="checkbox" id="endung-an"> Doppelklick auf eine <span class="zahl">.slidewright</span>
-        öffnet Slidewright</label>
+      <label><input type="checkbox" id="endung-an"> <span data-t="w.endungzeile.label">Doppelklick auf eine</span> <span class="zahl" data-t="w.endungzeile.span">.slidewright</span>
+        <span data-t="w.endungzeile.label.2">öffnet Slidewright</span></label>
     </div>
     <p class="hinweis" id="endunghinweis" hidden></p>
     <div class="knoepfe">
-      <button class="speichern" id="b-einstellungen-speichern">Speichern</button>
-      <button id="b-einstellungen-zu">Abbrechen</button>
+      <button class="speichern" id="b-einstellungen-speichern" data-t="w.b-einstellungen-speichern">Speichern</button>
+      <button id="b-einstellungen-zu" data-t="w.b-einstellungen-zu">Abbrechen</button>
     </div>
   </div>
 </div>
@@ -526,26 +536,26 @@
 <!-- Eine Rueckfrage, bevor ein Sammelordner Projekt wird -->
 <div id="rueckfeld" class="blattgrund" hidden>
   <div class="blatt">
-    <h2>Wirklich diesen Ordner?</h2>
+    <h2 data-t="w.rueckfeld.h2">Wirklich diesen Ordner?</h2>
     <p id="rueckfrage" class="hinweis"></p>
     <div class="knoepfe">
-      <button class="speichern" id="b-rueck-ja">Trotzdem öffnen</button>
-      <button id="b-rueck-nein">Abbrechen</button>
+      <button class="speichern" id="b-rueck-ja" data-t="w.b-rueck-ja">Trotzdem öffnen</button>
+      <button id="b-rueck-nein" data-t="w.b-rueck-nein">Abbrechen</button>
     </div>
   </div>
 </div>
 
 <div id="verlauffeld" hidden>
   <div class="blatt gross">
-    <h2>Verlauf</h2>
+    <h2 data-t="w.verlauffeld.h2">Verlauf</h2>
     <div id="verlaufraum">
       <ul id="verlaufliste"></ul>
       <pre id="verlaufdiff"></pre>
     </div>
     <p class="hinweis" id="verlaufhinweis"></p>
     <div class="knoepfe">
-      <button class="speichern" id="b-verlauf-zurueck" disabled>Diesen Stand wiederherstellen</button>
-      <button id="b-verlauf-zu">Schließen</button>
+      <button class="speichern" id="b-verlauf-zurueck" disabled data-t="w.b-verlauf-zurueck">Diesen Stand wiederherstellen</button>
+      <button id="b-verlauf-zu" data-t="w.b-verlauf-zu">Schließen</button>
     </div>
   </div>
 </div>
@@ -555,19 +565,19 @@
      nie der Wert, nur ob einer da ist und die letzten vier Zeichen. -->
 <div id="schluesselfeld" hidden>
   <div class="blatt">
-    <h2>API-Schlüssel</h2>
+    <h2 data-t="w.schluesselfeld.h2">API-Schlüssel</h2>
     <p id="schluesselstand" class="hinweis"></p>
     <input id="schluesseleingabe" type="password" spellcheck="false"
-           autocomplete="off" placeholder="sk-ant-…">
+           autocomplete="off" placeholder="sk-ant-…" data-t-placeholder="w.schluesseleingabe.placeholder">
     <p class="hinweis">
-      Er gehört dir und bleibt auf diesem Rechner: abgelegt unter
-      <code id="schluesselablage"></code>, nie im Projekt und nie in einem
-      Vortrag. Die Werkstatt zeigt ihn danach nicht mehr an.
+      <span data-t="w.schluesselfeld.p">Er gehört dir und bleibt auf diesem Rechner: abgelegt unter</span>
+      <code id="schluesselablage"></code><span data-t="w.schluesselfeld.p.2">, nie im Projekt und nie in einem
+      Vortrag. Die Werkstatt zeigt ihn danach nicht mehr an.</span>
     </p>
     <div class="knoepfe">
-      <button class="speichern" id="b-schluessel-setzen">Eintragen</button>
-      <button id="b-schluessel-weg">Entfernen</button>
-      <button id="b-schluessel-zu">Schließen</button>
+      <button class="speichern" id="b-schluessel-setzen" data-t="w.b-schluessel-setzen">Eintragen</button>
+      <button id="b-schluessel-weg" data-t="w.b-schluessel-weg">Entfernen</button>
+      <button id="b-schluessel-zu" data-t="w.b-schluessel-zu">Schließen</button>
     </div>
   </div>
 </div>
@@ -577,22 +587,26 @@
      die Werkstatt nie. -->
 <div id="abofeld" hidden>
   <div class="blatt">
-    <h2>Claude Code</h2>
+    <h2 data-t="w.abofeld.h2">Claude Code</h2>
     <p id="abostand" class="hinweis"></p>
-    <p class="hinweis">
+    <p class="hinweis" data-t="w.abofeld.p">
       Angemeldet wird im Browser, auf der Seite von Anthropic — die Werkstatt
       sieht weder E-Mail-Adresse noch Passwort. Über Claude Code gelten die
       Bedingungen deines claude.ai-Kontos; ob Anfragen zum Training verwendet
       werden, hängt an der Einstellung in deinem Konto.
     </p>
     <div class="knoepfe">
-      <button class="speichern" id="b-abo-anmelden">Im Browser anmelden</button>
-      <button id="b-abo-abmelden">Abmelden</button>
-      <button id="b-abo-zu">Schließen</button>
+      <button class="speichern" id="b-abo-anmelden" data-t="w.b-abo-anmelden">Im Browser anmelden</button>
+      <button id="b-abo-abmelden" data-t="w.b-abo-abmelden">Abmelden</button>
+      <button id="b-abo-zu" data-t="w.b-abo-zu">Schließen</button>
     </div>
   </div>
 </div>
 
+<!-- Zuerst die Sprache: texte.js, dann die beiden Dateien mit den Texten -->
+<script src="texte.js"></script>
+<script src="../texte/de.js"></script>
+<script src="../texte/en.js"></script>
 <script src="../kern/folien_quelle.js"></script>
 <script src="../ki/ki.js"></script>
 <script src="../ki/bau.js"></script>

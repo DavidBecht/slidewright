@@ -313,9 +313,15 @@ def main():
                    {"ChatGPT", "Gemini"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
                                                     "'#verbindungsliste li.aus b'), function (x) { return x.textContent; })")))
             # Codex ist seit 0.14.0 angebunden: ausgegraut nur, wenn es hier fehlt
+            # Auf den Stand warten, nicht auf die Uhr: Unter Last kommt der Stand
+            # von Codex erst nach dem Oeffnen des Blatts (4. Dezember 2026)
+            codex_aus = "Array.prototype.some.call(" + F + ".querySelectorAll('#verbindungsliste li.aus b'), "                         "function (x) { return x.textContent === 'Codex'; })"
+            try:
+                b.warte("(%s) === %s" % (codex_aus, "false" if KC.programm() else "true"), 15)
+            except TimeoutError:
+                pass
             pruefe("Codex steht im Blatt, angebunden genau dann, wenn es installiert ist",
-                   b.js("Array.prototype.some.call(" + F + ".querySelectorAll('#verbindungsliste li.aus b'), "
-                        "function (x) { return x.textContent === 'Codex'; })") == (not KC.programm()))
+                   b.js(codex_aus) == (not KC.programm()))
             b.js(F + ".getElementById('b-verbindung-zu').click()")
             b.js("window.__huelle = 'vor dem Schliessen'")
             b.js("document.getElementById('m-datei').click()")

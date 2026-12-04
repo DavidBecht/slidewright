@@ -82,7 +82,7 @@
     var weg = document.createElement('button');
     weg.className = 'klein nur-symbol';
     weg.textContent = '×';
-    weg.title = 'Schließen';
+    weg.title = T('h.js.schliessen');
     weg.addEventListener('click', function () { h.hidden = true; });
     h.appendChild(weg);
     h.hidden = false;
@@ -202,7 +202,7 @@
     });
     if (!reiter.length && !start) start = rahmenBauen(daten.start, 'Startseite');
     if (reiter.length && start) { start.remove(); start = null; }
-    document.title = (daten.projekt ? daten.projekt + ' · ' : '') + 'Slidewright Werkstatt';
+    document.title = (daten.projekt ? daten.projekt + ' · ' : '') + T('h.js.titel');
   }
 
   function laden(zeigeDen) {
@@ -253,7 +253,7 @@
         var u = document.createElement('span');
         u.className = 'reiter-marke ungespeichert';
         u.textContent = '●';
-        u.title = 'ungespeichert';
+        u.title = T('h.js.ungespeichert');
         wahl.appendChild(u);
       }
       wahl.addEventListener('click', function () { zeigen(r.kennung); });
@@ -451,7 +451,7 @@
       var liest = da && !s.halt && s.zuletzt && (Date.now() / 1000 - s.zuletzt) < 8 && !!desktopLetztes;
       E('desktop-stand').hidden = !da;
       E('desktop-punkt').className = 'ki-punkt' + (s.halt ? ' fehlt' : liest ? ' liest' : ' ok');
-      E('desktop-text').textContent = 'Claude Desktop' + (s.halt ? ' · angehalten' : liest ? ' · liest' : '');
+      E('desktop-text').textContent = 'Claude Desktop' + (s.halt ? T('h.js.desktop.angehalten') : liest ? T('h.js.desktop.liest') : '');
       var l = desktopLetztes;
       E('desktop-stand').title = 'Claude Desktop liest in: ' + s.projekte.join(', ') +
         (l ? '\nZuletzt: ' + (l.art === 'abgelehnt' ? 'nicht gelesen' : l.art) + ' ' +
@@ -515,7 +515,7 @@
       schliessenUhr = setTimeout(function () {
         schliessenFragt = false;
         knopf.classList.remove('fragt');
-        knopf.title = 'Schließen';
+        knopf.title = T('h.js.schliessen');
         E('schliessenhinweis').hidden = true;
       }, 4000);
       return;
@@ -527,7 +527,7 @@
       // nicht schliessen - dann wenigstens sagen, was zu tun ist
       window.close();
       setTimeout(function () {
-        E('schliessenhinweis').textContent = 'Dieses Fenster schließt der Browser - Strg+W oder Alt+F4.';
+        E('schliessenhinweis').textContent = T('h.js.zu.browser');
         E('schliessenhinweis').hidden = false;
       }, 400);
       return;
@@ -540,12 +540,12 @@
         // bitten; der Browser darf es vielleicht selbst
         window.close();
         setTimeout(function () {
-          E('schliessenhinweis').textContent = 'Slidewright läuft nicht mehr - Alt+F4 schließt dieses Fenster.';
+          E('schliessenhinweis').textContent = T('h.js.zu.dienstweg');
           E('schliessenhinweis').hidden = false;
         }, 400);
         return;
       }
-      E('schliessenhinweis').textContent = 'Das Fenster ließ sich nicht schließen - Alt+F4 schließt es.';
+      E('schliessenhinweis').textContent = T('h.js.zu.ging.nicht');
       E('schliessenhinweis').hidden = false;
       verlassenErlaubt = false;
     });

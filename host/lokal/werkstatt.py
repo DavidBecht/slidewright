@@ -749,7 +749,9 @@ def einstellungen_antwort():
     return dict(grenzen(), min=LESEN_MIN, max=LESEN_MAX, protokoll=PR.ist_an(), protokoll_tage=PR.TAGE,
                 protokoll_ordner=PR.ordner(), ausprobieren=ausprobieren_grenze(),
                 ausprobieren_min=AUSPROBIEREN_MIN, ausprobieren_max=AUSPROBIEREN_MAX,
-                endung=endung_stand(), update=einstellungen_datei().get("update", True) is not False)
+                endung=endung_stand(), update=einstellungen_datei().get("update", True) is not False,
+                sprache=einstellungen_datei().get("sprache") if einstellungen_datei().get("sprache") in SPRACHEN
+                else "auto", sprache_jetzt=sprache_jetzt())
 
 
 # Neue Fassungen (Schritt 3, 2. Dezember 2026): beim Start einmal nachsehen
@@ -1400,10 +1402,36 @@ def vorschau_adresse(kennung=None):
     return "http://127.0.0.1:%d/%s%sindex.html" % (v["port"], v["geheim"], PROJEKT_PRAEFIX)
 
 
+SPRACHEN = ("de", "en")
+
+
+def sprache_windows():
+    """Die Sprache der Windows-Oberflaeche, wenn es Deutsch oder Englisch ist
+    (sonst Englisch); ausserhalb von Windows die des Gebietsschemas."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            primaer = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+            return "de" if primaer == 0x07 else "en"
+        import locale
+        return "de" if (locale.getlocale()[0] or "").lower().startswith("de") else "en"
+    except Exception:             # noqa: BLE001 - dann Deutsch, wie bisher
+        return "de"
+
+
+def sprache_jetzt():
+    """Die Sprache der Oberflaeche (4. Dezember 2026): die Einstellung, sonst
+    die von Windows. In Pruefungen immer Deutsch - sie lesen deutsche Texte."""
+    gewaehlt = einstellungen_datei().get("sprache")
+    if gewaehlt in SPRACHEN:
+        return gewaehlt
+    return "de" if PRUEFMODUS else sprache_windows()
+
+
 def werkstatt_adresse(kennung=None, eingebettet=False):
     """Die Adresse der Oberflaeche - fuer einen Vortrag (ohne Angabe: den,
     mit dem das Projekt geoeffnet wurde) oder fuer die Startseite."""
-    a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s" % (PORT or 0, TOKEN)
+    a = "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s&sprache=%s" % (PORT or 0, TOKEN, sprache_jetzt())
     k = kennung or (PROJEKT["kennung"] if PROJEKT and PROJEKT.get("ablage") else None)
     if k and k in OFFEN:
         a += "&vortrag=%s" % urllib.parse.quote(k)
@@ -1417,7 +1445,7 @@ def werkstatt_adresse(kennung=None, eingebettet=False):
 
 def huelle_adresse():
     """Das Fenster mit Reitern (6d): eine Huelle, darin ein Rahmen je Vortrag."""
-    return "http://127.0.0.1:%d/werkstatt/ui/huelle.html?t=%s" % (PORT or 0, TOKEN)
+    return "http://127.0.0.1:%d/werkstatt/ui/huelle.html?t=%s&sprache=%s" % (PORT or 0, TOKEN, sprache_jetzt())
 
 
 def vorschau_starten():
@@ -2541,7 +2569,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             "reiter": reiter,
             "aktiv": next((r["kennung"] for r in reiter if r["rel"] == aktiv),
                           reiter[0]["kennung"] if reiter else None),
-            "start": "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s&eingebettet=1" % (PORT or 0, TOKEN),
+            "start": "http://127.0.0.1:%d/werkstatt/ui/index.html?t=%s&eingebettet=1&sprache=%s" % (
+                PORT or 0, TOKEN, sprache_jetzt()),
         })
 
     def _reiter_tun(self):
@@ -3358,7 +3387,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
             if not isinstance(daten, dict) or not daten or \
-                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung", "update") for k in daten):
+                    any(k not in GRENZEN + ("protokoll", "ausprobieren", "endung", "update", "sprache") for k in daten):
+                raise ValueError
+            if "sprache" in daten and daten["sprache"] not in SPRACHEN + ("auto",):
                 raise ValueError
             for schalter in ("protokoll", "endung", "update"):
                 if schalter in daten and not isinstance(daten[schalter], bool):
@@ -3373,6 +3404,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             einstellung_setzen({"ausprobieren": daten.pop("ausprobieren")})
         if "update" in daten:
             einstellung_setzen({"update": daten.pop("update")})
+        if "sprache" in daten:
+            w = daten.pop("sprache")
+            einstellung_setzen({"sprache": None if w == "auto" else w})
         if "endung" in daten:
             try:
                 endung_schalten(daten.pop("endung"))

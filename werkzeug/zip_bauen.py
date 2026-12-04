@@ -51,7 +51,7 @@ PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 sa
 DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
 
 # Was aus dem Repository mitgeht - und was nie
-MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "werkstatt/fremd/",
+MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "werkstatt/texte/", "werkstatt/fremd/",
        "kern/", "vorlage/",
        "galerie/", "docs/vortrag-bauen.md", "LICENSE", "README.md")
 NIE = re.compile(r"(^|/)(pruefe_[^/]*|\.[^/]*|werkstatt\.json|__pycache__)(/|$)")
@@ -339,6 +339,13 @@ def pruefen(zipdatei):
             melden("Oberflaeche: %s" % code)
             if code != 200:
                 fehler.append("die Oberflaeche kommt nicht (%s)" % code)
+            # Die Texte der Oberflaeche (4. Dezember 2026): fehlen sie im Zip,
+            # stehen ueberall Namen statt Texte
+            for sp in ("de", "en"):
+                code, roh = holen_("/werkstatt/texte/%s.js" % sp)
+                if code != 200 or b"TEXTE_SETZEN('" + sp.encode() not in roh:
+                    fehler.append("die Texte %s.js kommen nicht (%s)" % (sp, code))
+            melden("Texte der Oberflaeche: de und en")
             code, roh = holen_("/api/ki?t=" + token)
             ki = json.loads(roh) if code == 200 else {}
             melden("anthropic im Paket: %s (%s)" % (ki.get("paket"), ki.get("paketversion")))
