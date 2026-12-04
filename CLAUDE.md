@@ -1260,6 +1260,33 @@ Fonts aus dem Netz und zeigt Dinge, die wir bewusst nicht bauen (unten).
 - **Nur dunkel.** Eine helle Fassung gibt es vorerst nicht; `body.dunkel`
   aus dem VS-Code-Gehäuse bleibt wirkungslos stehen.
 
+**Sprache der Oberfläche: Deutsch oder Englisch** (Nutzer, 4. Dezember
+2026: „zwei files machen, eines mit deutschen Texten und eines mit
+englischen“). `werkstatt/texte/de.js` und `en.js`, je
+`TEXTE_SETZEN('<sprache>', { … })` mit reinem JSON; ein **Name** je Text,
+nie eine Zeilennummer (verschiebt sich still). Im Code `T('name', {werte})`
+(Platzhalter `{x}`, Mehrzahl `{eins, mehr}` mit `n`), im HTML `data-t`,
+`data-t-html`, `data-t-title` / `-placeholder` / `-aria-label`
+(`werkstatt/ui/texte.js`). Das HTML behält den deutschen Text — die
+eingefrorenen Gehäuse lesen es —, ersetzt wird nur bei einer anderen
+Sprache; fehlt ein Name in `en.js`, gilt Deutsch. Welche Sprache: `?sprache=`
+in der Adresse, gesetzt vom Dienst (`sprache_jetzt`: Einstellung `sprache`
+in `einstellungen.json`, sonst die Windows-Sprache, im Prüfmodus immer
+Deutsch); umgestellt in den Einstellungen, danach lädt die Werkstatt neu.
+**Wer einen Text in die Oberfläche schreibt, schreibt ihn in beide
+Dateien** und ruft ihn über `T()`; `werkzeug/texte_pruefen.py` (in
+`pruefe_sprache.py`) prüft HTML gegen `de.js`, jedes `T()` gegen `de.js`,
+Platzhalter und Marken in beiden Sprachen, und zählt, was noch fest im Code
+steht. **Stand:** alle Texte von `index.html` und `huelle.html`, `huelle.js`
+und die sichtbarsten Stellen in `werkstatt.js` (rund 310 Namen); noch fest
+deutsch sind etwa 500 Meldungen in `werkstatt.js` und die Fehlersätze des
+Dienstes (`host/lokal/*.py`) — sie kommen schrittweise dazu. Getrennt davon:
+**die Sprache der Folien** folgt dem Vortrag (Regel 7 im Prompt: die der
+übrigen Folien, bei einem neuen die des Wunsches und Materials), `antwort`
+der des Wunsches — vorher stand dort fest „Deutsch“. Beschriftungen, die
+Bauteile und Arbeitsblatt in die Folien zeichnen, sind noch deutsch (eine
+Änderung an `kern/`, vorher zum `architekt`).
+
 **Eine Antwort des Modells ist kein Fließtext, sondern eine Karte**: was es
 ändern will, als Diff, mit *Übernehmen* und *Verwerfen*. Wer nur erzählt
 bekommt, was man tun könnte, hat ein Chatfenster, keinen Editor. Die
@@ -1368,6 +1395,8 @@ Bevor etwas als fertig gilt:
   Bild, frisch gegen hin und zurück), Druck, zwei Bauteile auf einer
   Folie, Bedienung mit echten Mausereignissen, Befunde, null Anfragen, die
   Galerie als eine Datei.
+- `python werkstatt/test/pruefe_sprache.py` läuft durch, wenn ein Text der
+  Oberfläche, `werkstatt/texte/` oder `texte.js` berührt wurde.
 - `python werkstatt/test/pruefe_blatt.py` läuft durch, wenn
   `kern/arbeitsblatt.*`, `werkstatt/ki/blatt.js`, `/api/blatt` oder der
   Export eines Blatts berührt wurde: die Form von `blatt.js` (nur JSON),
