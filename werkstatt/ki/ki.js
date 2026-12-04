@@ -26,7 +26,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis vier Sätze in der Sprache des Wunsches: was geändert wurde, ' +
+        description: 'Ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben): was geändert wurde, ' +
           'oder warum nicht.'
       },
       art: {
@@ -315,7 +315,7 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis vier Sätze in der Sprache des Wunsches, was du getan hast ' +
+      '- `antwort`: ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben), was du getan hast ' +
       'oder warum du nichts tust.',
       '- `art`: `aendern` (diese Folie ersetzen), `einfuegen` (eine neue ' +
       'Folie direkt nach dieser), `loeschen` (diese Folie entfernen - nur, ' +
