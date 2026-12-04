@@ -185,6 +185,59 @@
     pruefe('ignoriert Kommentare', FQ.bloecke(text2).length === 1,
            FQ.bloecke(text2).length + ' Bloecke');
 
+    // Folien aus Code (4. Dezember 2026, GPIO-Vortrag: 27 im Quelltext, 31 in der Vorschau)
+    var tc = '(function () {\n  var folien = [];\n' +
+             '  function ueb(n, name) { return { titel: name, inhalt: "<p>" + n + "</p>" }; }\n' +
+             '  function hilf(o) { folien.push(o); }\n' +
+             '  folien.push({ titel: \'A\' });\n' +
+             '  folien.push(ueb(1, \'Prinzip\'));\n' +
+             '  folien.push(ueberleitung({ akt: \'x\', titel: \'Pipe\' }));\n' +
+             '  var v = { titel: \'V\' };\n' +
+             '  folien.push(v);\n' +
+             '  folien.push({ titel: \'B\' }, { titel: \'C\' });\n' +
+             '  folien.push(...mehr);\n' +
+             '  meinefolien.push(v);\n' +
+             '  folien.push( /* leer */ );\n' +
+             '  folien.push({ titel: \'Z\' });\n' +
+             '  window.FOLIEN = folien;\n})();\n';
+    var bc = FQ.bloecke(tc), lc = FQ.lesen(tc);
+    pruefe('Aufruf, Objekt im Aufruf und Variable zaehlen als Folie; Hilfsfunktion, zwei Argumente, ' +
+           'Spread, fremdes Array und leer nicht',
+           bc.length === 5 && lc.map(function (f) { return f.ausCode ? 'c' : 'o'; }).join('') === 'occco',
+           bc.length + ' ' + lc.map(function (f) { return f.ausCode ? 'c' : 'o'; }).join(''));
+    pruefe('ein Aufruf: das Argument ist der ganze Aufruf',
+           tc.slice(bc[1].objStart, bc[1].objEnde + 1) === "ueb(1, 'Prinzip')",
+           tc.slice(bc[1].objStart, bc[1].objEnde + 1));
+    pruefe('Titel aus dem Aufruf (erste Zeichenkette), nicht aenderbar',
+           lc[1].felder.titel.wert === 'Prinzip' && lc[1].felder.titel.aenderbar === false &&
+           Object.keys(lc[1].felder).length === 1, JSON.stringify(lc[1].felder));
+    pruefe('Titel aus einem Objekt im Aufruf', lc[2].felder.titel.wert === 'Pipe', JSON.stringify(lc[2].felder));
+    pruefe('eine Variable hat keinen Titel', !lc[3].felder.titel, JSON.stringify(lc[3].felder));
+    var wirftC = false;
+    try { FQ.feldSetzen(tc, 1, 'titel', 'Neu'); } catch (e) { wirftC = /entsteht im Code/.test(e.message); }
+    pruefe('ein Feld einer Folie aus Code setzen: abgelehnt, mit Satz', wirftC);
+    pruefe('Text in einer Zeichenkette des Aufrufs ist auffindbar', !!FQ.textFinden(tc, 1, 'Prinzip'));
+    var tcNeu = FQ.textErsetzen(tc, 1, 'Prinzip', 'Grundsatz');
+    pruefe('... und ersetzbar, sonst byte-gleich',
+           tcNeu === tc.replace("'Prinzip'", "'Grundsatz'") && FQ.bloecke(tcNeu).length === 5);
+    pruefe('verschieben mit Aufrufen: dieselben Bloecke, andere Reihenfolge',
+           FQ.lesen(FQ.verschieben(tc, 1, 3)).map(function (f) { return f.ausCode ? 'c' : 'o'; }).join('') === 'occco');
+    var tcEin = FQ.einfuegen(tc, 1, "{ titel: 'Neu' }");
+    pruefe('einfuegen nach einem Aufruf', FQ.bloecke(tcEin).length === 6 && FQ.lesen(tcEin)[2].felder.titel.wert === 'Neu');
+    pruefe('loeschen eines Aufrufs', FQ.bloecke(FQ.loeschen(tc, 1)).length === 4 &&
+           FQ.loeschen(tc, 1).indexOf("ueb(1, 'Prinzip')") < 0 && FQ.loeschen(tc, 1).indexOf('function ueb') > 0);
+    pruefe('pruefen zaehlt mit', FQ.pruefen(tc, 5).gut, JSON.stringify(FQ.pruefen(tc, 5)));
+    // Nur Aufrufe, keine Objekt-Folien: die flachste Ebene zaehlt
+    var tnur = 'function h(o) { folien.push(o); }\nfolien.push(a());\nfolien.push(b());\n';
+    pruefe('nur Aufrufe: die flachste Ebene zaehlt, die Hilfsfunktion nicht', FQ.bloecke(tnur).length === 2,
+           FQ.bloecke(tnur).length);
+    // In einer Zeichenkette oder einem Kommentar zaehlt auch ein Aufruf nicht
+    pruefe('Aufruf in Kommentar und Zeichenkette zaehlt nicht',
+           FQ.bloecke('// folien.push(x());\nvar s = "folien.push(y())";\nfolien.push({ titel: 1 });\n').length === 1);
+    // Ein Objekt mit Code dahinter ist kein Objekt mehr - sondern ein Ausdruck
+    var tdahinter = 'folien.push({ titel: \'a\' }.x);\nfolien.push({ titel: \'b\' });\n';
+    pruefe('{ … }.x ist ein Ausdruck, kein Objekt', FQ.lesen(tdahinter)[0].ausCode === true);
+
     // Verschachtelte Objekte und Funktionen im Block
     var text3 = 'folien.push({\n' +
                 '  titel: \'A\',\n' +
@@ -892,6 +945,24 @@
            KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zweite\">' });").length === 0);
     pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
     pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
+
+    // Eine Folie aus Code aendern (4. Dezember 2026): das Objekt ersetzt den Aufruf
+    var qc = "(function () {\n  var folien = [];\n  function ueb(n) { return { titel: n }; }\n" +
+      "  folien.push({\n    titel: 'Eins'\n  });\n  folien.push(ueb('Prinzip'));\n  folien.push({\n    titel: 'Drei'\n  });\n" +
+      "  window.FOLIEN = folien;\n})();\n";
+    var lc2 = { quelltext: qc, folieNr: 1, wunsch: 'x', helfer: [], bilder: [], cssKlassen: [] };
+    var gc = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: "{\n    titel: 'Prinzip',\n    inhalt: '<p data-ab=\"1\">x</p>'\n  }",
+                                 css: '' }, lc2);
+    pruefe('Folie aus Code aendern: das Objekt ersetzt nur den Aufruf, die Funktion bleibt',
+           !gc.fehler && gc.neuText.indexOf("folien.push(ueb('Prinzip'))") < 0 &&
+           gc.neuText.indexOf("function ueb(n)") > 0 && FQ.bloecke(gc.neuText).length === 3 &&
+           !FQ.lesen(gc.neuText)[1].ausCode && FQ.lesen(gc.neuText)[2].felder.titel.wert === 'Drei', gc.fehler);
+    var ac = KI.anfrageBauen({ quelltext: qc, folieNr: 1, wunsch: 'w', anleitung: '', helfer: [], bilder: [] });
+    pruefe('die Anfrage sagt, dass die Folie im Code entsteht, und zeigt den Aufruf',
+           /entsteht im Code/.test(ac.nachricht) && ac.nachricht.indexOf("folien.push(ueb('Prinzip'))") > 0 &&
+           /2\. Prinzip   <- diese/.test(ac.nachricht), ac.nachricht.slice(0, 400));
+    var ao = KI.anfrageBauen({ quelltext: qc, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [] });
+    pruefe('... eine normale Folie nicht', !/entsteht im Code/.test(ao.nachricht));
 
     // Durch die Antwortpruefung: Folie und CSS zusammen
     var quelle = "(function () {\n  var folien = [];\n  folien.push({\n    titel: 'Eins',\n" +

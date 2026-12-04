@@ -2082,6 +2082,7 @@ body.praesentieren #buehne { margin-top: 0; }
                 border-radius: var(--rund-gross, 12px); background: var(--feld); }
 .oeffnenkarte[hidden] { display: none; }
 .oeffnenkarte h2 { margin-top: 0; }
+#listehinweis.warnung { color: var(--warn); }
 .oeffnenkarte .warnung { color: var(--tinte); border-left: 3px solid var(--warn); padding-left: 8px; font-size: 13px; }
 .oeffnenkarte .warnung[hidden] { display: none; }
 

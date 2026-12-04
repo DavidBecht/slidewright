@@ -2638,6 +2638,17 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   derselben Zeile und ein `if`/`else`/`=>`/Komma davor ab, prüft sich
   selbst (ein Block weniger, alle anderen byte-gleich), und der Diff
   zeigt, was wirklich wegfällt.
+- **Eine Folie kann ein Aufruf sein** (Nutzer, 4. Dezember 2026: im
+  GPIO-Vortrag entstanden vier Übergänge als `folien.push(uebergang(…))` —
+  `FQ` zählte 27, die Vorschau 31, ab dem ersten Übergang zeigte jede Nummer
+  auf die falsche Folie, und das Modell verbrauchte 363 000 Token, ohne
+  seine Folie je zu sehen). Jetzt zählt jeder `folien.push(x)` mit genau
+  einem Argument auf der Ebene der übrigen Folien (`ausCode`; nicht in einer
+  Hilfsfunktion, nicht mit `...` oder zwei Argumenten). Felder sind dort
+  nicht änderbar, der Titel kommt aus dem Aufruf; das Modell ersetzt den
+  Aufruf durch ein ganzes Objekt (die Anfrage sagt es dazu). Zählen Quelltext
+  und Vorschau trotzdem verschieden (Schleife), ändert die Werkstatt keine
+  einzelne Folie (`zaehlungHindernis`), mit Satz über der Liste.
 - **Die Zählung im Quelltext ist nicht die zur Laufzeit.** Ein Objekt
   `{ titel: (folien.push({…}), 'Neu') }` ist für `FQ` eine Folie, im
   Browser zwei — die Nummern von Baum und Vorschau liefen danach

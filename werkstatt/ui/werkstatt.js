@@ -32,6 +32,25 @@
   var quelltext = '';     // folien.js, wie es auf der Platte steht
   var folien = [];        // FQ.lesen(quelltext)
   var jetzt = 0;          // nullbasiert
+  var vorschauAnzahl = null;  // so viele Folien zaehlt die Vorschau
+
+  /* Zaehlen Quelltext und Vorschau verschieden (eine Folie entsteht in
+     einer Schleife o. ae.), zeigt jede Nummer ab dort auf einen anderen
+     Block - eine Aenderung traefe die falsche Folie (Nutzer, 4. Dezember
+     2026: 363 000 Token fuer eine Folie, die das Modell nie zu sehen bekam).
+     Dann aendert die Werkstatt keine einzelne Folie, mit diesem Satz. */
+  function zaehlungHindernis() {
+    if (vorschauAnzahl === null || !folien.length || vorschauAnzahl === folien.length) return null;
+    return 'Die Vorschau zeigt ' + vorschauAnzahl + ' Folien, im Quelltext stehen ' + folien.length +
+      ' folien.push(…) - ein Teil entsteht im Code (etwa in einer Schleife). Welche Nummer zu welchem ' +
+      'Block gehört, lässt sich so nicht sicher sagen; deshalb ändert die Werkstatt hier keine einzelne ' +
+      'Folie. Abhilfe: jede Folie als eigenes folien.push(…) in folien.js.';
+  }
+  function zaehlungMelden() {
+    var h = zaehlungHindernis();
+    if (h) melden(h, 'schlecht');
+    return !!h;
+  }
   var schritt = 0;
   var wahlAn = false;
   var gewaehlt = null;    // zuletzt angeklicktes Element der Folie
@@ -429,6 +448,7 @@
     }
     entfernenZurueck();
     var m = gewaehlt.merkmal, nr = gewaehlt.folie - 1, text;
+    if (zaehlungMelden()) return;
     try { text = m.feld ? FQ.feldSetzen(quelltext, nr, m.feld, '') : FQ.elementEntfernen(quelltext, nr, m); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     auswahlLoesen();
@@ -452,6 +472,7 @@
 
   function elementVerschieben(von, nach, wo, nr) {
     var text;
+    if (zaehlungMelden()) return;
     try { text = FQ.elementVerschieben(quelltext, nr, von, nach, wo); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     auswahlLoesen();
@@ -518,6 +539,7 @@
 
     } else if (d.sw === 'bereit') {
       vorschauLaedt = false;
+      if (typeof d.anzahl === 'number') { vorschauAnzahl = d.anzahl; zeichneListe(); }
       clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
@@ -580,6 +602,7 @@
   });
 
   function vorschauLaden() {
+    vorschauAnzahl = null;              // gilt erst wieder, wenn die neue Seite sich meldet
     // Der Zeitstempel gilt der ganzen Vorschau, nicht nur der index.html:
     // Die index.html des Vortrags haengt ihn an ihre eigenen Dateien weiter.
     // Ohne das laedt der Browser die alte folien.js aus dem Cache.
@@ -739,6 +762,7 @@
       return;
     }
     var text;
+    if (zaehlungMelden()) return;
     try { text = FQ.textErsetzen(quelltext, jetzt, t.alt, neu); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     t.alt = neu;
@@ -810,6 +834,7 @@
       return;
     }
     var text;
+    if (zaehlungMelden()) return;
     try { text = FQ.textErsetzen(quelltext, jetzt, auswahlText, neu); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
     auswahlText = neu;
@@ -844,9 +869,11 @@
       });
       ol.appendChild(li);
     });
-    E('listehinweis').textContent = folien.length
+    var zh = zaehlungHindernis();
+    E('listehinweis').textContent = zh || (folien.length
       ? 'Pfeile verschieben die Folie, ✕ löscht sie.'
-      : 'Keine Folien gefunden.';
+      : 'Keine Folien gefunden.');
+    E('listehinweis').classList.toggle('warnung', !!zh);
   }
 
   /* ---------------------------------------------------------------- Felder */
@@ -874,7 +901,10 @@
     offen = {};
     felderGruppe(E('feldliste'), KOPF, f);
     felderGruppe(E('feldliste-rest'), REST, f);
-    E('felderhinweis').textContent = f
+    E('felderhinweis').textContent = f && f.ausCode
+      ? 'Diese Folie entsteht im Code (ein Aufruf statt eines Objekts) - ändern über den Chat. ' +
+        'Das Modell ersetzt den Aufruf dann durch ein eigenes Objekt für diese Folie.'
+      : f
       ? 'Änderungen wirken nach kurzer Pause, vorher entsteht ein Schnappschuss. ' +
         'Was hier nicht steht — Inhalt, Animation, Schritte — geht über den Chat.'
       : '';
@@ -945,6 +975,7 @@
     var namen = Object.keys(offen);
     if (!namen.length) return;
     var neu = quelltext;
+    if (zaehlungMelden()) return;
     try {
       namen.forEach(function (name) {
         neu = FQ.feldSetzen(neu, jetzt, name, offen[name]);
@@ -2029,7 +2060,7 @@
     // eine Runde ginge still ohne Lesen und ohne ausprobieren hinaus
     // (Messlauf Arbeitsblatt, 29. November 2026)
     if (lageErwartet && !lageGeladen) return 'Der Vortrag wird noch geladen …';
-    return null;
+    return zaehlungHindernis();
   }
 
   var sendeUhr = null;

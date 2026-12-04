@@ -480,7 +480,12 @@
       dazu('Genannte Folien (' + wnrs.join(', ') + ')', abschnitt('weitere', wtext.join('\n\n') +
         (wnrs.length < genannt.length ? '\n// … weitere genannte Folien stehen in folien.js' : '')));
     }
-    dazu('Folie ' + (o.folieNr + 1), abschnitt('folie', block, ' nr="' + (o.folieNr + 1) + '"'));
+    dazu('Folie ' + (o.folieNr + 1), abschnitt('folie',
+      (b.ausCode ? '// Diese Folie entsteht im Code: Der Aufruf unten liefert ihr Objekt erst beim Laufen ' +
+        '(die Funktion steht im Dateikopf oder in folien.js). Deine Antwort ist trotzdem ein ganzes ' +
+        'Folienobjekt { … } - es ersetzt den Aufruf nur für diese Folie; übernimm, was die Funktion ' +
+        'liefert (Klasse, Kicker, Schritte), und ändere, was der Wunsch sagt.\n' : '') +
+      block, ' nr="' + (o.folieNr + 1) + '"'));
 
     if (o.auswahl) {
       var html = String(o.auswahl.html || '').slice(0, GRENZE_AUSWAHL);
