@@ -534,6 +534,17 @@
     }
     fenster('zu').then(function (st) {
       if (st && st.ok) return;
+      if (!st) {
+        // Keine Antwort: Der Dienst ist schon beendet (4. Dezember 2026 - nach
+        // dem Schlaf des Rechners). Dann kann ihn niemand um das Schliessen
+        // bitten; der Browser darf es vielleicht selbst
+        window.close();
+        setTimeout(function () {
+          E('schliessenhinweis').textContent = 'Slidewright läuft nicht mehr - Alt+F4 schließt dieses Fenster.';
+          E('schliessenhinweis').hidden = false;
+        }, 400);
+        return;
+      }
       E('schliessenhinweis').textContent = 'Das Fenster ließ sich nicht schließen - Alt+F4 schließt es.';
       E('schliessenhinweis').hidden = false;
       verlassenErlaubt = false;

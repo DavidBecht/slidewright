@@ -316,6 +316,28 @@ def schliessen(frist=None):
     return True
 
 
+def zum_ende(frist=2.0):
+    """Der Dienst endet aus Stille (Nutzer, 4. Dezember 2026): das eigene
+    Fenster mitnehmen. WM_CLOSE, und steht der eigene Edge-Prozess nach
+    `frist` Sekunden noch, wird er beendet. Nur das Edge, das die Werkstatt
+    selbst gestartet hat und das nachweislich noch laeuft. Wartet (anders
+    als schliessen), weil der Dienst gleich danach endet."""
+    if not (_erlaubt and AN):
+        return False
+    pid, proc = _pid, _proc
+    if not (proc is not None and pid and getattr(proc, "pid", None) == pid and proc.poll() is None):
+        return False
+    ziele = [_hwnd] if gefunden() else eigene_fenster()
+    for h in ziele:
+        _u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE
+    ende = time.time() + frist
+    while time.time() < ende:
+        if proc.poll() is not None:
+            return True
+        time.sleep(0.1)
+    return _prozess_beenden(pid) if proc.poll() is None else True
+
+
 # Ein frisches Edge-Profil meldet sich auf einem Rechner mit Schul- oder
 # Firmenkonto von selbst an und legt einen Sync-Dialog ueber die Werkstatt
 # (gesehen am 28. November 2026). Diese Schalter verhindern das - das Profil

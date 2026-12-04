@@ -698,6 +698,16 @@ def main():
            E(108, 90, 100, 0, arbeit=105), "Fenster geschlossen")
     pruefe("nie ein Zeichen, 600 s: endet", E(600, None, None, 0), "das Fenster hat sich nie gemeldet")
     pruefe("nie ein Zeichen, 599 s: bleibt", E(599, None, None, 0), None)
+    S = W.nach_schlaf
+    pruefe("Schlaf: 2 s zwischen zwei Runden ist keiner", S(102, 100), False)
+    pruefe("Schlaf: 59 s ist keiner (Rand)", S(159, 100), False)
+    pruefe("Schlaf: 60 s ist einer (Rand)", S(160, 100), True)
+    pruefe("Schlaf: zehn Stunden Standby", S(100 + 36000, 100), True)
+    pruefe("Schlaf: ohne vorige Runde keiner", S(100, None), False)
+    pruefe("nach dem Aufwachen zaehlt es als Arbeit: bleibt (4. Dezember 2026, Standby ueber Nacht)",
+           E(100 + 36000, 100, None, 0, arbeit=100 + 36000), None)
+    pruefe("... und 30 min danach ohne Fenster endet er doch",
+           E(100 + 36000 + 1800, 100, None, 0, arbeit=100 + 36000), "kein Lebenszeichen mehr")
     pruefe("... ausser die Oberflaeche hat schon gearbeitet", E(700, None, None, 0, arbeit=650), None)
     W.ende_protokollieren("Probe")
     logdatei = os.path.join(W.S.ordner(), "werkstatt.log")

@@ -45,6 +45,7 @@ def still():
                                                   FE.schliessen(), FE.ziehen("bewegen")), (False,) * 5)
     pruefe("unbekannte Kante: abgelehnt", FE.ziehen("quer"), False)
     pruefe("Start als Unsinn: kein Absturz ohne Fenster", FE.ziehen("bewegen", ["a", True]), False)
+    pruefe("zum_ende ohne Erlaubnis/Prozess: tut nichts", FE.zum_ende(frist=0.1), False)
     pruefe("Stand ohne Fenster", FE.stand(), {"verfuegbar": os.name == "nt", "gefunden": False, "maximiert": False})
     FE.erlauben(True, "123")
     pruefe("eine PID als Text gilt nicht", FE._pid, None)
@@ -232,9 +233,9 @@ def schliessen_haengt():
         print("     (kein Edge - uebersprungen)")
         return
     print("== Schliessen, wenn die Seite fragt oder das Handle fehlt")
-    for fall in ("fragt", "ohne Handle"):
+    for fall in ("fragt", "ohne Handle", "Dienst endet"):
         profil = tempfile.mkdtemp(prefix="sw-fenster-zu-")
-        marke = "swzu" + str(os.getpid()) + ("abcdefgh" if fall == "fragt" else "ijklmnop")
+        marke = "swzu" + str(os.getpid()) + {"fragt": "abcdefgh", "ohne Handle": "ijklmnop"}.get(fall, "qrstuvwx")
         seite = ("data:text/html,<title>%s</title><p>x</p><script>addEventListener('beforeunload',"
                  "function(e){e.preventDefault();e.returnValue='';});</script>" % marke)
         p = subprocess.Popen([edge[0], "--app=" + seite, "--user-data-dir=" + profil, "--window-size=700,500"]
@@ -259,7 +260,13 @@ def schliessen_haengt():
             h = FE._hwnd
             if fall == "ohne Handle":
                 FE._hwnd = None                    # wie nach einem verlorenen Handle
-            pruefe("%s: schliessen nimmt den Auftrag an" % fall, FE.schliessen(frist=1.5), True)
+            if fall == "Dienst endet":
+                # 4. Dezember 2026: Der Dienst endete nach dem Standby aus
+                # Stille, Edge blieb offen - jetzt nimmt er es mit, auch wenn
+                # die Seite fragt
+                pruefe("%s: zum_ende nimmt das eigene Fenster mit" % fall, FE.zum_ende(frist=1.5), True)
+            else:
+                pruefe("%s: schliessen nimmt den Auftrag an" % fall, FE.schliessen(frist=1.5), True)
             ende = time.time() + 8
             while time.time() < ende and (u.IsWindow(h) or p.poll() is None):
                 time.sleep(0.2)
