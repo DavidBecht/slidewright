@@ -1771,14 +1771,24 @@
     var fb = E('b-desktop-freigabe');
     if (!desktop.frage) fb.textContent = s.freigegeben ? 'Freigabe entziehen' : 'Dieses Projekt freigeben';
     fb.disabled = !projektName && !s.freigegeben;
-    E('b-desktop-halt').textContent = s.halt ? 'Wieder erlauben' : 'Anhalten';
-    E('b-desktop-halt').setAttribute('aria-pressed', s.halt ? 'true' : 'false');
+    // Wie „Verwenden“ bei den Wegen: der naechste Schritt ist der gefuellte Knopf
+    fb.className = s.freigegeben ? '' : 'speichern';
+    var halt = E('b-desktop-halt');
+    halt.textContent = s.halt ? 'Wieder erlauben' : 'Anhalten';
+    halt.setAttribute('aria-pressed', s.halt ? 'true' : 'false');
+    halt.hidden = !s.halt && !s.projekte.length;
     E('b-desktop-einrichten').textContent = s.abgelegt ? 'Erweiterung neu ablegen …' : 'Erweiterung ablegen …';
+    var liest = s.bereit && s.projekte.length && !s.halt;
+    E('desktoppunkt').className = 'vb-punkt' + (liest ? ' ok' : s.halt ? ' halt' : '');
+    E('desktopkarte').className = liest ? 'aktiv' : (!s.bereit ? 'aus' : '');
+    E('desktopmarke').hidden = !(s.projekte.length && s.bereit);
+    E('desktopmarke').textContent = s.halt ? 'angehalten' : 'darf lesen';
     if (!desktop.frage) {
       E('desktophinweis').textContent = !s.bereit
         ? 'Nur in der Werkstatt mit eigenem Fenster — hier kann Claude Desktop sie nicht finden.'
-        : s.projekte.length ? 'Freigegeben: ' + s.projekte.join(', ') + (s.halt ? ' — gerade angehalten.' : '.')
-        : 'Noch kein Projekt freigegeben.';
+        : s.projekte.length ? 'Freigegeben: ' + s.projekte.join(', ') +
+          (s.halt ? ' — gerade angehalten.' : '. Nur lesen, nur solange Slidewright läuft.')
+        : 'Nur lesen, nur solange Slidewright läuft. Noch kein Projekt freigegeben.';
     }
     var ol = E('desktopliste');
     ol.textContent = '';
