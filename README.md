@@ -1,10 +1,24 @@
-# Slidewright
+# Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen
 
 [![Prüfen](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml/badge.svg)](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml)
 [![Release](https://img.shields.io/github/v/release/DavidBecht/slidewright?label=Release)](https://github.com/DavidBecht/slidewright/releases/latest)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Seite](https://img.shields.io/badge/Seite-Doku%20%26%20Bauteile-e06c3a)](https://davidbecht.github.io/slidewright/)
 [![Windows](https://img.shields.io/badge/Windows-portabel-0078d4)](https://github.com/DavidBecht/slidewright/releases/latest)
+
+**Slidewright ist ein freies Open-Source-Werkzeug (MIT) für interaktive
+Präsentationen:** Aus deinen Skripten, deinem Quelltext und deinen Messdaten
+baut es mit KI (Claude oder Codex) Vorträge mit Simulationen, die man im
+Unterricht oder auf der Bühne bedienen kann — veröffentlicht als eine einzige
+HTML-Datei, offline lauffähig, ohne Konto. Für Lehre, Developer Education und
+technische Vorträge.
+
+*In English:* Slidewright is a free, open-source workbench for **interactive
+HTML presentations built from your own material** — lecture notes, source
+code, measurements — with AI (Claude or Codex). The result is a talk with
+live, explorable simulations, published as one HTML file that runs offline.
+The app and docs are in German for now; see the
+[English overview](https://davidbecht.github.io/slidewright/en/).
 
 **Erklärungen, an denen man drehen kann.** Slidewright baut aus deinen
 Unterlagen — Skripten, Quelltext, Messdaten — Vorträge, die laufen: der
@@ -16,8 +30,9 @@ aufgeht. Ein Vortrag ist eine Webseite; veröffentlicht ist er **eine**
 → **[Bauteile im Browser ausprobieren](https://davidbecht.github.io/slidewright/galerie.html)**
 · [Beispielvortrag](https://davidbecht.github.io/slidewright/beispiel.html)
 · [Doku](https://davidbecht.github.io/slidewright/doku.html)
+· [English](https://davidbecht.github.io/slidewright/en/)
 
-## Laden
+## Laden und starten (Windows, portabel)
 
 **Windows:** [neuestes Release](https://github.com/DavidBecht/slidewright/releases/latest)
 → `Slidewright-<Version>-win64.zip` auspacken (auch auf einen USB-Stick) →
@@ -35,7 +50,7 @@ python host/lokal/werkstatt.py
 
 Weiter mit [Erste Schritte](docs/erste-schritte.md).
 
-## Was es ist — und was nicht
+## Was es ist: ein KI-Arbeitsplatz für Vorträge, die laufen
 
 Ein Arbeitsplatz wie ein KI-Client, nur dass das Werkstück eine laufende
 Präsentation daneben ist:
@@ -76,7 +91,7 @@ Slidewright ist früh, und diese Fragen sind offen:
   eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
   ebenso ungeklärt und wird mit OpenAI geklärt.
 
-## Einen Vortrag halten
+## Einen Vortrag halten (Tastatur, PDF)
 
 | Taste | Wirkung |
 | --- | --- |
@@ -93,7 +108,7 @@ Slidewright ist früh, und diese Fragen sind offen:
 im Browser <kbd>Strg</kbd>+<kbd>P</kbd> (Querformat, Hintergrundgrafiken an)
 oder `python werkzeug/pdf_erzeugen.py <vortrag>`.
 
-## Aufbau
+## Aufbau des Repositorys
 
 ```
 kern/        das Format: Bühne, Navigation, Helfer, Bauteile, Arbeitsblatt —
