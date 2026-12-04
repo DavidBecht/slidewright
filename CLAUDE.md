@@ -480,8 +480,8 @@ Werkstatt läuft.
   Geheimnis (`X-Slidewright-MCP`, ohne Origin) mit dem Aufruf. Ein
   falscher Dienst auf dem Port bekommt es nie.
 - **Freigabe je Projekt**, nicht Vertrauen allein: `"desktop": true` in
-  `projekte.json`, im Blatt *Verbindung zum Modell* (eigener Abschnitt unter
-  den Wegen, „liest in Slidewright“ — kein Weg für den Chat) mit zweitem
+  `projekte.json`, im Blatt *Verbindung zum Modell* (eine Karte wie die Wege,
+  unter ihnen, „liest in Slidewright“ — kein Weg für den Chat, keine Wahl) mit zweitem
   Klick und Warnsatz (Claude Desktop ist ein fremdes Programm mit eigenen
   Werkzeugen, Erinnerungen und Konnektoren; was es liest, geht an das
   Claude-Konto). Projekte heißen nach ihrem Namen, kein absoluter Pfad geht
@@ -563,7 +563,13 @@ danach fragt; ebenso eine Einzeldatei.
   sofort wieder. Der Dienst endet 8 s nach dem Abschied ohne neues Zeichen,
   nach 30 min ohne jedes Zeichen und ohne jede Anfrage der Oberfläche, oder
   wenn sich nach 10 min nie ein Fenster gemeldet hat — **nie aus Stille,
-  solange eine Runde läuft**. Der Grund steht in `werkstatt.log` im
+  solange eine Runde läuft**. **Nach einem Schlaf des Rechners** (Nutzer, 4. Dezember
+  2026: nach einer Nacht im Standby endete der Dienst beim Aufwachen, Edge
+  blieb offen, ✕ meldete „ließ sich nicht schließen“): Eine Lücke von
+  mindestens 60 s zwischen zwei Runden des Wächters zählt als Lebenszeichen
+  (`nach_schlaf`); endet er doch aus Stille, nimmt er sein eigenes Edge mit
+  (`fenster.zum_ende`), und ✕ ohne Antwort sagt „Slidewright läuft nicht
+  mehr“. Der Grund steht in `werkstatt.log` im
   Benutzerordner. (0.6.2 hatte 5 min und zählte nur die Hülle: Ein Bau
   brach mittendrin ab, „Zwischenstand nicht gesichert: failed to fetch“ —
   vermutlich fror Edge das Fenster im Hintergrund ein. Ist der Dienst weg,

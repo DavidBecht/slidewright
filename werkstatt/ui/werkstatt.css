@@ -1086,10 +1086,13 @@ body.chatoffen { --unten: clamp(170px, 30vh, 320px); }
 .grenzzeile label { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; }
 .grenzzeile input[type="number"] { width: 130px; font-family: var(--fest); }
 .grenzzeile input[type="number"]:disabled { opacity: 0.5; }
-#desktopteil h3 { margin: 18px 0 4px; font-size: 13px; }
-.desktopliste { margin: 6px 0 0; padding: 0; list-style: none; max-height: 160px; overflow: auto;
+#desktopteil { margin-top: 8px; }
+#desktopteil[hidden] { display: none; }
+.vb-punkt.halt { background: var(--warn); }
+.desktopliste { margin: 8px 0 0 16px; padding: 0; list-style: none; max-height: 160px; overflow: auto;
                 font-family: var(--fest); font-size: 12px; color: var(--tinte-weich); }
 .desktopliste li.abgelehnt { color: var(--warn); }
+.verbindungen .desktopliste li { padding: 1px 0; border: 0; border-radius: 0; background: none; }
 
 .blatt {
   width: 470px;

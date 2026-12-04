@@ -3931,6 +3931,16 @@ LEBEN_SPERRE = threading.Lock()
 NACH_ABSCHIED = 8          # s: so lange darf ein Neuladen dauern
 OHNE_ZEICHEN = 1800        # s: weder Fenster noch Arbeit - abgestuerzt oder eingefroren
 ERSTES_ZEICHEN = 600       # s: das Fenster ging nie auf
+SCHLAF = 60                # s: so lange schlaeft der Waechter nie - sonst schlief der Rechner
+
+
+def nach_schlaf(jetzt, vorher, schlaf=SCHLAF):
+    """Rein, zum Pruefen: Lag zwischen zwei Runden des Waechters ein Schlaf
+    des Rechners? (Nutzer, 4. Dezember 2026: Nach einer Nacht im Standby sah
+    der Dienst beim Aufwachen zehn Stunden Stille und endete, bevor sich das
+    Fenster melden konnte - Edge blieb offen, ✕ ging ins Leere.) Dann zaehlt
+    das Aufwachen als Lebenszeichen."""
+    return vorher is not None and jetzt - vorher >= schlaf
 
 
 def lebenszeichen(abschied=False, arbeit=False):
@@ -4010,17 +4020,30 @@ def mit_fenster_enden():
     fristen = dict(zip(("nach_abschied", "ohne", "erstes"), grenzen))
     LEBEN["start"] = time.time()
 
+    schlaf = grenzen[1] / 2 if grenzen else SCHLAF
+
     def wachen():
+        vorher = time.time()
         while True:
             time.sleep(0.5 if grenzen else 2)
             arbeitet = runde_laeuft()
+            jetzt = time.time()
             with LEBEN_SPERRE:
-                grund = sollte_enden(time.time(), LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
+                if nach_schlaf(jetzt, vorher, schlaf):
+                    LEBEN["arbeit"] = jetzt
+                    if LEBEN["letztes"] is None and LEBEN["abschied"] is None:
+                        LEBEN["start"] = jetzt
+                grund = sollte_enden(jetzt, LEBEN["letztes"], LEBEN["abschied"], LEBEN["start"],
                                      arbeit=LEBEN["arbeit"], arbeitet=arbeitet, **fristen)
+            vorher = jetzt
             if grund:
                 instanz_loeschen()
                 ende_protokollieren(grund)
                 print("[werkstatt] beendet: %s." % grund, flush=True)
+                if grund != "Fenster geschlossen":
+                    # Endet der Dienst aus Stille, nimmt er sein eigenes Fenster
+                    # mit - sonst bliebe ein Edge ohne Dienst dahinter stehen
+                    FE.zum_ende()
                 os._exit(0)
     threading.Thread(target=wachen, daemon=True).start()
 

@@ -433,21 +433,25 @@
     <p class="hinweis">Über welchen Weg Slidewright das Modell fragt. Gewählt ist immer genau einer;
       gelesen wird nur, was du im Projekt freigibst, und vor dem Senden steht da, was hinausgeht.</p>
     <ul id="verbindungsliste" class="verbindungen"></ul>
-    <div id="desktopteil" hidden>
-      <h3>Claude Desktop <span class="vb-unter">liest in Slidewright</span></h3>
-      <p class="hinweis">Kein Weg für den Chat, sondern die andere Richtung: Claude Desktop liest
-        über die Erweiterung <em>Slidewright</em> Vorträge und Unterlagen aus freigegebenen Projekten —
-        nur, solange Slidewright läuft. Geschrieben wird nichts. Jedes Lesen erscheint sofort oben und
-        hier; <em>Anhalten</em> sperrt alles. Den Chat hier mit deinem claude.ai-Abo führt
-        <em>Claude Code</em> (oben).</p>
-      <div class="grenzzeile">
-        <button id="b-desktop-freigabe">Dieses Projekt freigeben</button>
-        <button id="b-desktop-einrichten">Erweiterung ablegen …</button>
-        <button id="b-desktop-halt">Anhalten</button>
-      </div>
-      <p class="hinweis" id="desktophinweis"></p>
-      <ul id="desktopliste" class="desktopliste"></ul>
-    </div>
+    <!-- Claude Desktop: die andere Richtung - eine Karte wie die Wege, aber
+         keine Wahl fuer den Chat (Nutzer, 4. Dezember 2026: „gleich vom look“) -->
+    <ul id="desktopteil" class="verbindungen" hidden>
+      <li id="desktopkarte" title="Claude Desktop liest über die Erweiterung Slidewright Vorträge und Unterlagen aus freigegebenen Projekten - nur, solange Slidewright läuft. Geschrieben wird nichts. Jedes Lesen erscheint sofort oben und hier; Anhalten sperrt alles.">
+        <div class="vb-kopf">
+          <i id="desktoppunkt" class="vb-punkt"></i>
+          <b>Claude Desktop</b>
+          <span class="vb-unter">liest in Slidewright</span>
+          <span id="desktopmarke" class="vb-gewaehlt" hidden></span>
+        </div>
+        <div class="vb-stand" id="desktophinweis"></div>
+        <div class="vb-knoepfe">
+          <button id="b-desktop-freigabe">Dieses Projekt freigeben</button>
+          <button id="b-desktop-einrichten">Erweiterung ablegen …</button>
+          <button id="b-desktop-halt">Anhalten</button>
+        </div>
+        <ul id="desktopliste" class="desktopliste"></ul>
+      </li>
+    </ul>
     <div class="knoepfe">
       <button id="b-verbindung-zu">Schließen</button>
     </div>
