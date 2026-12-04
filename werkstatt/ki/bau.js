@@ -40,7 +40,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis vier Sätze auf Deutsch: wie der Vortrag aufgebaut ist, ' +
+        description: 'Ein bis vier Sätze in der Sprache des Wunsches: wie der Vortrag aufgebaut ist, ' +
           'oder warum es keine Gliederung gibt.'
       },
       titel: { type: 'string', description: 'Der Titel des ganzen Vortrags.' },
@@ -74,7 +74,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis zwei Sätze auf Deutsch: was auf der Folie steht, oder ' +
+        description: 'Ein bis zwei Sätze in der Sprache des Wunsches: was auf der Folie steht, oder ' +
           'warum es keine gibt.'
       },
       folie: {
@@ -203,8 +203,9 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis vier Sätze auf Deutsch.',
-      '- `titel`: der Titel des Vortrags.',
+      '- `antwort`: ein bis vier Sätze in der Sprache des Wunsches.',
+      '- `titel`: der Titel des Vortrags. Titel und Kernaussagen in der Sprache, in der ' +
+      'der Vortrag gehalten wird: der des Wunsches und des Materials.',
       '- `folien`: ' + FOLIEN_MIN + ' bis ' + FOLIEN_MAX + ' Einträge in ihrer ' +
       'Reihenfolge, jeder mit `titel` (kurz), `kernaussage` (ein Satz: was das ' +
       'Publikum mitnimmt) und `quellen` (Pfade relativ zum Projekt, aus denen der ' +
@@ -300,7 +301,7 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis zwei Sätze auf Deutsch.',
+      '- `antwort`: ein bis zwei Sätze in der Sprache des Wunsches.',
       '- `folie`: das vollständige Objekt dieser Folie, beginnend mit `{` und endend ' +
       'mit `}` - ohne `folien.push(` davor und ohne `);` danach. Mit `notizen` ' +
       '(Sprechzettel, Markdown) und `material` (woher der Inhalt kommt).',

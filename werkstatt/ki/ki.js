@@ -26,7 +26,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis vier Sätze auf Deutsch: was geändert wurde, ' +
+        description: 'Ein bis vier Sätze in der Sprache des Wunsches: was geändert wurde, ' +
           'oder warum nicht.'
       },
       art: {
@@ -262,7 +262,11 @@
       'zurück. Was nur ein Timer herstellt, steht zusätzlich in schritt().',
       '6. Für den Inhalt unter dem Kopf bleiben rund 450 Pixel. Was nicht ' +
       'passt, wird abgeschnitten - lieber kürzen als quetschen.',
-      '7. Text auf der Folie ist Deutsch mit echten Umlauten.',
+      // Bis 4. Dezember 2026 stand hier „Deutsch“ - eine englische Lehrkraft bekam
+      // deutsche Folien, egal in welcher Sprache Material und Wunsch waren
+      '7. Text auf der Folie steht in der Sprache des Vortrags: der seiner übrigen Folien; ' +
+      'ist der Vortrag neu oder noch leer, die Sprache des Wunsches und des Materials. ' +
+      'Echte Sonderzeichen (Umlaute, ß, Akzente), keine Umschreibung.',
       // Ohne diese Regel baute Codex (3. Dezember 2026) neun starre Folien:
       // Bewegung hing bisher an der Neigung eines Modells, nicht am Auftrag
       '8. Eine Folie erklärt in Schritten. Entsteht eine Inhaltsfolie neu oder wird sie ' +
@@ -311,7 +315,7 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis vier Sätze auf Deutsch, was du getan hast ' +
+      '- `antwort`: ein bis vier Sätze in der Sprache des Wunsches, was du getan hast ' +
       'oder warum du nichts tust.',
       '- `art`: `aendern` (diese Folie ersetzen), `einfuegen` (eine neue ' +
       'Folie direkt nach dieser), `loeschen` (diese Folie entfernen - nur, ' +

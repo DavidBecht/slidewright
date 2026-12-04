@@ -946,6 +946,12 @@
     pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
     pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
 
+    // Sprache des Vortrags statt „Deutsch“ (4. Dezember 2026)
+    var asp = KI.anfrageBauen({ quelltext: "folien.push({ titel: 'A' });", folieNr: 0, wunsch: 'make it shorter', anleitung: '', helfer: [], bilder: [] });
+    pruefe('Sprache: die Folie in der Sprache des Vortrags, die Antwort in der des Wunsches - nirgends fest Deutsch',
+           /Sprache des Vortrags/.test(asp.system) && /Sprache des Wunsches/.test(asp.system) &&
+           !/auf Deutsch|ist Deutsch/.test(asp.system) && !/auf Deutsch/.test(JSON.stringify(asp.schema)), asp.system.slice(0, 200));
+
     // Eine Folie aus Code aendern (4. Dezember 2026): das Objekt ersetzt den Aufruf
     var qc = "(function () {\n  var folien = [];\n  function ueb(n) { return { titel: n }; }\n" +
       "  folien.push({\n    titel: 'Eins'\n  });\n  folien.push(ueb('Prinzip'));\n  folien.push({\n    titel: 'Drei'\n  });\n" +
