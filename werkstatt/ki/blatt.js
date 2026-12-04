@@ -28,7 +28,7 @@
   var SCHEMA = {
     type: 'object',
     properties: {
-      antwort: { type: 'string', description: 'Ein bis drei Sätze in der Sprache des Wunsches: was das Blatt enthält oder was geändert wurde.' },
+      antwort: { type: 'string', description: 'Ein bis drei Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben): was das Blatt enthält oder was geändert wurde.' },
       art: { type: 'string', enum: ['blatt', 'nichts'],
              description: 'blatt: das vollständige Arbeitsblatt steht in blatt. nichts: keine Änderung (Frage, unklarer Wunsch).' },
       blatt: { type: 'string', description: 'Das ganze Arbeitsblatt als JSON-Text nach dem Format - leer bei nichts.' }

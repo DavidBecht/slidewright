@@ -40,7 +40,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis vier Sätze in der Sprache des Wunsches: wie der Vortrag aufgebaut ist, ' +
+        description: 'Ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben): wie der Vortrag aufgebaut ist, ' +
           'oder warum es keine Gliederung gibt.'
       },
       titel: { type: 'string', description: 'Der Titel des ganzen Vortrags.' },
@@ -74,7 +74,7 @@
     properties: {
       antwort: {
         type: 'string',
-        description: 'Ein bis zwei Sätze in der Sprache des Wunsches: was auf der Folie steht, oder ' +
+        description: 'Ein bis zwei Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben): was auf der Folie steht, oder ' +
           'warum es keine gibt.'
       },
       folie: {
@@ -203,7 +203,7 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis vier Sätze in der Sprache des Wunsches.',
+      '- `antwort`: ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben).',
       '- `titel`: der Titel des Vortrags. Titel und Kernaussagen in der Sprache, in der ' +
       'der Vortrag gehalten wird: der des Wunsches und des Materials.',
       '- `folien`: ' + FOLIEN_MIN + ' bis ' + FOLIEN_MAX + ' Einträge in ihrer ' +
@@ -301,7 +301,7 @@
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
-      '- `antwort`: ein bis zwei Sätze in der Sprache des Wunsches.',
+      '- `antwort`: ein bis zwei Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben).',
       '- `folie`: das vollständige Objekt dieser Folie, beginnend mit `{` und endend ' +
       'mit `}` - ohne `folien.push(` davor und ohne `);` danach. Mit `notizen` ' +
       '(Sprechzettel, Markdown) und `material` (woher der Inhalt kommt).',
