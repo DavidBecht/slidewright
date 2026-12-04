@@ -244,7 +244,13 @@ getroffen.
 Badges“): `github.com/DavidBecht/slidewright`, Seite unter
 `davidbecht.github.io/slidewright` (`seite/`, gebaut von
 `werkzeug/seite_bauen.py`: Startseite, Doku, Galerie und Beispiel als je
-eine Datei). Workflows: *Prüfen* (alle Prüfungen auf Windows), *Seite*,
+eine Datei). **Gefunden werden** (Nutzer, 4. Dezember 2026): Titel mit
+Suchwörtern, Beschreibung, `canonical`, Open Graph, `hreflang` je Seite,
+`SoftwareApplication` als JSON-LD, `sitemap.xml` und `robots.txt`, eine
+englische Startseite `seite/en/`; die Doku wird beim Bauen mit
+`werkstatt/ui/markdown.js` (über `werkzeug/doku_setzen.js` und Node) zu
+eigenen Seiten gesetzt, statt erst im Browser — sonst sah Google eine
+leere Seite. Eine Bestätigungsdatei der Search Console gehört nach `seite/`. Workflows: *Prüfen* (alle Prüfungen auf Windows), *Seite*,
 *Release* (Tag `v<VERSION>` → Zip genau nach Sperre, `--nach-sperre`,
 ausgepackt geprüft, als **Entwurf** mit `SHA256SUMS.txt`). Die Autoren der
 Historie wurden vorher auf die noreply-Adresse umgeschrieben. **Bewusst

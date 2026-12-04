@@ -3,8 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slidewright</title>
-<meta name="description" content="Erklärungen, an denen man drehen kann: laufende, parametrisierte Vorträge aus deinen eigenen Unterlagen. Frei, MIT, ohne Konto.">
+<title>Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen, mit KI</title>
+<meta name="description" content="Slidewright ist ein freies Open-Source-Werkzeug für interaktive Präsentationen: aus Skripten, Quelltext und Messdaten entstehen mit KI (Claude, Codex) Vorträge mit Simulationen zum Bedienen – veröffentlicht als eine HTML-Datei, offline lauffähig. Für Unterricht, Lehre und technische Vorträge.">
+<link rel="canonical" href="https://davidbecht.github.io/slidewright/">
+<link rel="alternate" hreflang="de" href="https://davidbecht.github.io/slidewright/">
+<link rel="alternate" hreflang="en" href="https://davidbecht.github.io/slidewright/en/">
+<link rel="alternate" hreflang="x-default" href="https://davidbecht.github.io/slidewright/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slidewright">
+<meta property="og:title" content="Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen">
+<meta property="og:description" content="Vorträge mit Simulationen zum Bedienen, gebaut mit KI aus deinen eigenen Unterlagen. Frei, MIT, offline, eine HTML-Datei.">
+<meta property="og:url" content="https://davidbecht.github.io/slidewright/">
+<meta property="og:image" content="https://davidbecht.github.io/slidewright/docs/bilder/werkstatt.png">
+<meta property="og:locale" content="de_AT">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Slidewright",
+  "alternateName": "Slidewright – interaktive Präsentationen",
+  "description": "Freies Werkzeug für interaktive HTML-Präsentationen aus eigenen Unterlagen, mit KI und geprüften, bedienbaren Bauteilen.",
+  "applicationCategory": "EducationalApplication",
+  "applicationSubCategory": "Presentation software",
+  "operatingSystem": "Windows 10, Windows 11",
+  "softwareVersion": "%VERSION%",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "downloadUrl": "https://github.com/DavidBecht/slidewright/releases/latest",
+  "codeRepository": "https://github.com/DavidBecht/slidewright",
+  "url": "https://davidbecht.github.io/slidewright/",
+  "screenshot": "https://davidbecht.github.io/slidewright/docs/bilder/werkstatt.png",
+  "inLanguage": ["de", "en"]
+}
+</script>
 <link rel="stylesheet" href="seite.css">
 </head>
 <body>
@@ -20,8 +53,10 @@
 
 <main>
   <section class="held">
-    <p class="kicker">frei · MIT · ohne Konto · offline</p>
+    <p class="kicker">frei · Open Source (MIT) · ohne Konto · offline</p>
     <h1>Erklärungen, an denen man drehen kann.</h1>
+    <p class="unterzeile">Interaktive HTML-Präsentationen aus deinen eigenen Unterlagen – gebaut mit KI,
+      bedienbar im Unterricht.</p>
     <p class="lead">Slidewright baut aus deinen Unterlagen — Skripten, Quelltext, Messdaten —
       Vorträge, die laufen: der Automat, in den das Publikum eigene Wörter tippt; die
       Wertiteration, deren Diskontfaktor man verstellt; das UML-Diagramm, das Klasse für
@@ -62,8 +97,8 @@
       während der Antwort mit Pfad und Zeichenzahl da; geschrieben wird nur über Prüfung, Diff
       und Klick.</p>
     <ul class="punkte">
-      <li><strong>Dein Schlüssel oder dein Abo.</strong> Die Anthropic-API mit eigenem Schlüssel, oder Claude Code
-        mit dem claude.ai-Abo. Kein Dienst von uns dazwischen.</li>
+      <li><strong>Dein Schlüssel oder dein Abo.</strong> Die Anthropic-API mit eigenem Schlüssel, Claude Code
+        mit dem claude.ai-Abo oder Codex mit dem ChatGPT-Abo. Kein Dienst von uns dazwischen.</li>
       <li><strong>Arbeitsblätter</strong> aus dem Vortrag — mit neuen Fällen, Lösungsblatt und Quelle je Aufgabe, als HTML und PDF.</li>
       <li><strong>Nichts wird gezählt.</strong> Kein Konto, keine Nutzungszahlen, kein Update-Dienst von uns.</li>
     </ul>
@@ -79,6 +114,8 @@
 
 <footer class="fuss">
   <span>MIT-Lizenz</span>
+  <a href="en/" hreflang="en">English</a>
+  <a href="doku.html">Doku</a>
   <a href="https://github.com/DavidBecht/slidewright/blob/main/CHANGELOG.md">Änderungen</a>
   <a href="https://github.com/DavidBecht/slidewright/blob/main/SECURITY.md">Sicherheit</a>
 </footer>

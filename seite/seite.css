@@ -51,6 +51,9 @@ h2 { color: var(--tinte); font-size: 20px; margin: 0 0 8px; }
 .doku nav button { text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 4px;
                    color: var(--tinte2); font: inherit; cursor: pointer; }
 .doku nav button[aria-current="true"] { background: var(--feld); color: var(--kupfer); }
+.doku nav a { padding: 6px 8px; border-radius: 4px; color: var(--tinte2); text-decoration: none; }
+.doku nav a[aria-current="page"] { background: var(--feld); color: var(--kupfer); }
+.unterzeile { font-size: 20px; color: var(--tinte); margin: -8px 0 0; }
 .inhalt { min-width: 0; }
 .inhalt h1 { font-size: 32px; }
 .inhalt h2 { font-size: 24px; margin-top: 32px; }
