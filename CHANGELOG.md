@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.15.1 — 4. Dezember 2026
+
+### Verbessert
+
+- **Folien bauen sich auf.** Eine neue Inhaltsfolie erklärt jetzt Schritt
+  für Schritt (Klick für Klick) oder nimmt ein passendes Bauteil — starr
+  bleibt sie nur mit Grund, etwa eine Titel- oder Zusammenfassungsfolie.
+  Kommt beim Bau eines ganzen Vortrags eine Inhaltsfolie ganz ohne Schritte
+  zurück, wird sie einmal nachgefragt. Gilt für alle Wege zum Modell.
+- **Codex denkt gründlicher** (hohe Denkstufe). Im Messlauf baute Codex
+  danach 5 von 6 Folien mit Schritten statt keiner; eine Folie dauert dafür
+  etwa 50 statt 30 Sekunden.
+- **Claude Desktop** steht jetzt in der Mitte der Oberleiste als Anzeige
+  (liest / angehalten, Klick öffnet die Liste) und im Blatt *Verbindung zum
+  Modell* als eigener Abschnitt statt in den Einstellungen.
+
 ## 0.15.0 — 3. Dezember 2026
 
 ### Neu
