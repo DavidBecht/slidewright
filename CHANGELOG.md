@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.15.2 — 4. Dezember 2026
+
+### Behoben
+
+- **Nach dem Standby läuft Slidewright weiter.** Schlief der Rechner über
+  Nacht, beendete sich Slidewright beim Aufwachen, das Fenster blieb leer
+  offen und ✕ meldete „Das Fenster ließ sich nicht schließen“. Jetzt zählt
+  das Aufwachen als Lebenszeichen. Endet Slidewright doch einmal von selbst,
+  geht sein Fenster mit; und antwortet beim ✕ niemand mehr, steht da
+  „Slidewright läuft nicht mehr“.
+
+### Verbessert
+
+- **Claude Desktop** steht im Blatt *Verbindung zum Modell* jetzt als Karte
+  wie die anderen Wege — mit Punkt, Stand und denselben Knöpfen.
+
 ## 0.15.1 — 4. Dezember 2026
 
 ### Verbessert
