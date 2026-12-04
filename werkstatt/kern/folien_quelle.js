@@ -125,50 +125,96 @@
   var PUSH = 'folien.push(';
 
   /**
-   * Alle folien.push({...}) der Datei, in Reihenfolge.
-   * Je Block: {nr, start, ende, objStart, objEnde}
+   * Alle folien.push(...) der Datei, in Reihenfolge.
+   * Je Block: {nr, start, ende, objStart, objEnde, ausCode}
    *   start..ende   schliesst "folien.push(" bis ");" ein
-   *   objStart..objEnde  nur das { ... } dazwischen
+   *   objStart..objEnde  nur das Argument dazwischen - meist { ... }
+   *   ausCode       das Argument ist kein Objekt, sondern Code
+   *                 (uebergang(…), eine Variable): die Folie entsteht erst
+   *                 beim Laufen. Felder sind dann nicht lesbar.
    * Alle Angaben sind Zeichenpositionen, ende und objEnde einschliesslich.
+   *
+   * Seit 4. Dezember 2026 zaehlt auch folien.push(aufruf(…)) (Nutzer: im
+   * GPIO-Vortrag entstanden vier Uebergaenge so - der Quelltext hatte 27
+   * Folien, die Vorschau 31, und ab dem ersten Uebergang zeigte jede Nummer
+   * auf die falsche Folie). Ein solcher Aufruf zaehlt nur auf der Ebene der
+   * uebrigen Folien - ein folien.push(o) in einer Hilfsfunktion ist keine
+   * Folie - und nur mit genau einem Argument ohne `...`. Was sich so nicht
+   * zaehlen laesst (Schleifen), faellt beim Abgleich mit der Vorschau auf.
    */
   function bloecke(text) {
     var maske = codeMaske(text);
-    var liste = [];
+    var kandidaten = [];
+    var tiefe = 0, bis = 0;                  // Tiefe der { an Stelle bis
     var von = 0;
     while (true) {
       var p = text.indexOf(PUSH, von);
       if (p < 0) break;
       von = p + PUSH.length;
       if (!maske[p]) continue;                 // steht in einer Zeichenkette
-
-      // Erste geschweifte Klammer nach dem Aufruf
-      var objStart = -1;
-      for (var i = p + PUSH.length; i < text.length; i++) {
-        if (!maske[i]) continue;
-        if (text[i] === '{') { objStart = i; break; }
-        if (!/\s/.test(text[i])) break;        // etwas anderes - kein Objekt
+      for (; bis < p; bis++) {
+        if (!maske[bis]) continue;
+        if (text[bis] === '{') tiefe++;
+        else if (text[bis] === '}') tiefe--;
       }
-      if (objStart < 0) continue;
-
-      var objEnde = klammerEnde(text, maske, objStart, '}');
-      if (objEnde < 0) continue;
 
       var klammerZu = klammerEnde(text, maske, p + PUSH.length - 1, ')');
       if (klammerZu < 0) continue;
 
-      // Semikolon und Zeilenende mitnehmen, damit Verschieben sauber bleibt
+      // Erstes Zeichen des Arguments
+      var a = -1;
+      for (var i = p + PUSH.length; i < klammerZu; i++) {
+        if (!maske[i] || /\s/.test(text[i])) continue;
+        a = i; break;
+      }
+      if (a < 0) continue;                     // folien.push()
+      var objStart = a, objEnde, ausCode = text[a] !== '{';
+      if (!ausCode) {
+        objEnde = klammerEnde(text, maske, a, '}');
+        if (objEnde < 0) continue;
+        // { … } muss das ganze Argument sein - sonst ist es Code
+        for (var r = objEnde + 1; r < klammerZu; r++) {
+          if (maske[r] && !/\s/.test(text[r])) { ausCode = true; break; }
+        }
+      }
+      if (ausCode) {
+        objEnde = klammerZu - 1;
+        while (objEnde > a && (!maske[objEnde] ? false : /\s/.test(text[objEnde]))) objEnde--;
+        if (text.substr(a, 3) === '...') continue;
+        // meinefolien.push(x) ist nicht unser Array (bei { … } bleibt es, wie es war)
+        if (p > 0 && /[A-Za-z0-9_$]/.test(text[p - 1])) continue;
+        // Genau ein Argument: kein Komma auf oberster Ebene
+        var t = 0, komma = false;
+        for (var k = a; k <= objEnde; k++) {
+          if (!maske[k]) continue;
+          var c = text[k];
+          if (c === '(' || c === '[' || c === '{') t++;
+          else if (c === ')' || c === ']' || c === '}') t--;
+          else if (c === ',' && t === 0) { komma = true; break; }
+        }
+        if (komma) continue;
+      }
+
+      // Semikolon mitnehmen, damit Verschieben sauber bleibt
       var ende = klammerZu;
       if (text[ende + 1] === ';') ende++;
 
-      liste.push({
-        nr: liste.length,
-        start: p,
-        ende: ende,
-        objStart: objStart,
-        objEnde: objEnde
-      });
+      kandidaten.push({ start: p, ende: ende, objStart: objStart, objEnde: objEnde,
+                        ausCode: ausCode, tiefe: tiefe });
       von = ende;
     }
+    // Ein Aufruf zaehlt nur auf der Ebene der Objekt-Folien (oder, gibt es
+    // keine, auf der flachsten)
+    var ebene = Infinity;
+    kandidaten.forEach(function (x) { if (!x.ausCode) ebene = Math.min(ebene, x.tiefe); });
+    if (ebene === Infinity) kandidaten.forEach(function (x) { ebene = Math.min(ebene, x.tiefe); });
+    var liste = [];
+    kandidaten.forEach(function (x) {
+      if (x.ausCode && x.tiefe !== ebene) return;
+      var blk = { nr: liste.length, start: x.start, ende: x.ende, objStart: x.objStart, objEnde: x.objEnde };
+      if (x.ausCode) blk.ausCode = true;
+      liste.push(blk);
+    });
     return liste;
   }
 
@@ -324,7 +370,7 @@
     var maske = codeMaske(text);
     return bloecke(text).map(function (b) {
       var felder = {};
-      TEXTFELDER.forEach(function (name) {
+      if (!b.ausCode) TEXTFELDER.forEach(function (name) {
         var st = feldStelle(text, maske, b.objStart, b.objEnde, name);
         if (!st) return;
         var roh = text.slice(st.wertStart, st.wertEnde);
@@ -334,14 +380,45 @@
           aenderbar: wert !== null
         };
       });
+      if (b.ausCode) {
+        // Nur zum Anzeigen (Folienliste, Gliederung): ein Titel aus dem
+        // Aufruf - aus einem Objekt darin (ueberleitung({titel: …})) oder
+        // die erste Zeichenkette (uebergang(T1, k, 1, 'Prinzip', …)).
+        // Nie aenderbar: was die Funktion daraus macht, steht woanders.
+        var t = codeTitel(text, maske, b);
+        if (t) felder.titel = { wert: t, aenderbar: false };
+      }
       return {
         nr: b.nr,
         start: b.start,
         ende: b.ende,
         quelltext: text.slice(b.start, b.ende + 1),
-        felder: felder
+        felder: felder,
+        ausCode: !!b.ausCode
       };
     });
+  }
+
+  function codeTitel(text, maske, b) {
+    for (var i = b.objStart; i <= b.objEnde; i++) {
+      if (!maske[i] || text[i] !== '{') continue;
+      var zu = klammerEnde(text, maske, i, '}');
+      if (zu < 0 || zu > b.objEnde) break;
+      var namen = ['titel', 'kurz', 'kicker'];
+      for (var n = 0; n < namen.length; n++) {
+        var st = feldStelle(text, maske, i, zu, namen[n]);
+        var w = st && textWert(text.slice(st.wertStart, st.wertEnde));
+        if (w) return w;
+      }
+      break;
+    }
+    var lits = literaleIn(text, b.objStart, b.objEnde);
+    for (var k = 0; k < lits.length; k++) {
+      if (lits[k].schablone) continue;
+      var wert = textWert(text.slice(lits[k].s, lits[k].e + 1));
+      if (wert && wert.trim()) return wert;
+    }
+    return null;
   }
 
   /**
@@ -354,6 +431,10 @@
     var liste = bloecke(text);
     var b = liste[folieNr];
     if (!b) throw new Error('Folie ' + (folieNr + 1) + ' gibt es nicht.');
+    if (b.ausCode) {
+      throw new Error('Folie ' + (folieNr + 1) + ' entsteht im Code (' +
+        text.slice(b.objStart, Math.min(b.objEnde + 1, b.objStart + 40)) + ') - ändern über den Chat.');
+    }
 
     var st = feldStelle(text, maske, b.objStart, b.objEnde, name);
     if (st) {
