@@ -1288,8 +1288,10 @@ nie eine Zeilennummer (verschiebt sich still). Im Code `T('name', {werte})`
 eingefrorenen Gehäuse lesen es —, ersetzt wird nur bei einer anderen
 Sprache; fehlt ein Name in `en.js`, gilt Deutsch. Welche Sprache: `?sprache=`
 in der Adresse, gesetzt vom Dienst (`sprache_jetzt`: Einstellung `sprache`
-in `einstellungen.json`, sonst die Windows-Sprache, im Prüfmodus immer
-Deutsch); umgestellt in den Einstellungen, danach lädt die Werkstatt neu.
+in `einstellungen.json`, sonst die Windows-Sprache — aber nur mit eigenem
+Fenster; mit `--kein-fenster` (alle Prüfungen, eingefrorene Gehäuse) und im
+Prüfmodus Deutsch: Die GitHub-Läufer haben ein englisches Windows, und vor
+0.16.0 las dort jede Prüfung „Slides“ statt „Folien“); umgestellt in den Einstellungen, danach lädt die Werkstatt neu.
 **Wer einen Text in die Oberfläche schreibt, schreibt ihn in beide
 Dateien** und ruft ihn über `T()`; `werkzeug/texte_pruefen.py` (in
 `pruefe_sprache.py`) prüft HTML gegen `de.js`, jedes `T()` gegen `de.js`,
