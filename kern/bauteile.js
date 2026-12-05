@@ -5781,7 +5781,9 @@ window.BAUTEIL = (function () {
       zweck: 'Eine oder mehrere SELECT-Abfragen auf einer kleinen Tabelle, gerechnet vom Bauteil: ' +
         'Klick für Klick FROM (alle Zeilen), WHERE (je Zeile wahr/falsch/unbekannt, was herausfällt, ' +
         'wird grau), GROUP BY (Gruppen in Farben), dann das Ergebnis mit „n von m Zeilen“. NULL nach ' +
-        'der dreiwertigen Logik von SQL. Das Ergebnis steht nie im Folientext - es kommt aus der Tabelle.',
+        'der dreiwertigen Logik von SQL. Das Ergebnis steht nie im Folientext - es kommt aus der Tabelle. ' +
+        'Die Tabelle braucht auch Zeilen, die herausfallen (bei NULL: Zeilen mit und ohne NULL) - ' +
+        'nur die Trefferzeilen zu nehmen, zeigt „1 von 1“ und erklärt nichts.',
       passt: 'SELECT, WHERE mit =, <>, <, >, LIKE, IN, BETWEEN, IS NULL, AND/OR/NOT, Aggregatfunktionen ' +
         '(COUNT, SUM, AVG, MIN, MAX), GROUP BY, HAVING, ORDER BY, LIMIT, DISTINCT - DQL im Unterricht, ' +
         'Fallen mit NULL, der Unterschied WHERE/HAVING.',
