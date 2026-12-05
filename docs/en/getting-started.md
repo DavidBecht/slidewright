@@ -107,7 +107,8 @@ component, not by the model.
 everything inside that runs with a double-click and offline. Send it by
 mail, Moodle or USB stick. *Present* (F5) shows the talk full screen straight
 from the workbench. A *worksheet* for the talk is published the same way, as
-HTML and PDF, in a version without and a version with answers.
+HTML and PDF, in a version without and a version with answers — more in
+[Worksheets](worksheets.md).
 
 ## 8 · Settings
 
