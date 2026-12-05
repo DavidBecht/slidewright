@@ -451,6 +451,23 @@ Benutzers. Gemessen an codex-cli 0.173:
   Code bringt mehr Unterrichtswissen (etwa „Alias im WHERE geht nicht“),
   Codex bleibt schlichter. Keiner nahm ein Bauteil — für SQL gibt es keines
   (Kandidat: Tabelle + Abfrage → Ergebniszeilen, gerechnet).
+- **Regel 8 ist seit 5. Dezember 2026 Bedienung, nicht mehr Schritte**
+  (Nutzer: „die codex folien sind immernoch sehr schlecht und ohne
+  animationen, wie slider“, dann „mach die regel 8 weg“). Steckt in einer
+  Inhaltsfolie eine veränderliche Größe (Formel, Parameter, Bedingung,
+  Zustand), bekommt sie etwas zum Bedienen — ein Bauteil oder selbst gebaut
+  (Regler mit `input`-Ereignis in `start`, Beispiel im Prompt); was man
+  anklickt, trägt `data-bedienbar` (kern-fassung 3: ein Klick darauf blättert
+  nicht weiter). Der Prüfbefund zählt `bedienbar` (Eingaben, Knöpfe,
+  `data-bedienbar`, `.bauteil`); *ausprobieren* nennt „nichts zum
+  Bedienen“, beim Bau fragt eine Inhaltsfolie ohne Bedienung einmal nach —
+  außer `antwort` nennt den Grund („ohne Bedienung, weil …“). Schritte
+  allein sind kein Befund mehr. **Gemessen: Codex sieht seine Folien.** Die
+  Vermutung, der Code Mode reiche das Bild aus *ausprobieren* nicht weiter
+  ([openai/codex#59982](https://github.com/openai/codex/issues/59982)),
+  stimmt hier nicht: Eine Folie zeigte ein Wort aus der Schriftbreite des
+  Browsers (nur im Bild erkennbar, nicht aus dem Code rechenbar), Codex las
+  es richtig.
 - Offen: die Frage an OpenAI (README, Vorbehalt); welches Modell Codex
   nimmt, entscheidet Codex selbst (ohne Nutzerkonfiguration seine Vorgabe)
   — die Karte sagt nur „Codex (Abo)“; Codex legt eigene Protokolle in
