@@ -292,6 +292,11 @@ def main():
     bewegt = sum(1 for b in bloecke if re.search(r"data-ab|schritte\s*:|BAUTEIL\.\w+\(", b))
     print("[mess] Folien mit Schritten oder Bauteil: %d von %d; %d KB" % (bewegt, len(bloecke),
                                                                        len(geschrieben.encode("utf-8")) // 1024))
+    # Regel 8 seit 5. Dezember 2026: Bedienung - ein Regler, Eingabe, Knopf,
+    # etwas mit data-bedienbar oder ein Bauteil
+    bedient = sum(1 for b in bloecke if re.search(
+        r"<input|<select|<button|data-bedienbar|BAUTEIL\.\w+\(|addEventListener\(\s*['\"](input|click|change)", b))
+    print("[mess] Folien mit Bedienung (Regler, Knopf, data-bedienbar, Bauteil): %d von %d" % (bedient, len(bloecke)))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import messen as MS
     MS.zeigen(MS.runden(profil))

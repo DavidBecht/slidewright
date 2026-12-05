@@ -267,14 +267,23 @@
       '7. Text auf der Folie steht in der Sprache des Vortrags: der seiner übrigen Folien; ' +
       'ist der Vortrag neu oder noch leer, die Sprache des Wunsches und des Materials. ' +
       'Echte Sonderzeichen (Umlaute, ß, Akzente), keine Umschreibung.',
-      // Ohne diese Regel baute Codex (3. Dezember 2026) neun starre Folien:
-      // Bewegung hing bisher an der Neigung eines Modells, nicht am Auftrag
-      '8. Eine Folie erklärt in Schritten. Entsteht eine Inhaltsfolie neu oder wird sie ' +
-      'neu gestaltet, baut sie sich Klick für Klick auf (data-ab, in der Reihenfolge der ' +
-      'Erklärung) oder nimmt ein passendes Bauteil, an dem das Publikum drehen kann. Wo ' +
-      'eine Zeichnung, ein Ablauf oder ein Vergleich etwas zeigt, wird es gezeigt, nicht ' +
-      'nur aufgezählt. Starr nur mit Grund (Titelfolie, Zitat, Zusammenfassung) - nenne ' +
-      'ihn dann in `antwort`. Vorhandene Schritte nimmst du nur weg, wenn der Wunsch es sagt.'
+      // Bis 5. Dezember 2026 verlangte Regel 8 Schritte (data-ab) - Codex baute
+      // daraufhin Klick-Aufbau, aber nichts zum Drehen (Nutzer: „sehr schlecht und
+      // ohne Animationen, wie Slider“). Jetzt: Bedienung, wo der Stoff eine Groesse hat
+      '8. Eine Erklärung, an der man drehen kann. Steckt in einer Inhaltsfolie eine Größe, ' +
+      'die sich ändern lässt - eine Formel, ein Parameter, eine Bedingung, ein Zustand, ' +
+      'eine Eingabe -, bekommt sie etwas zum Bedienen: ein passendes Bauteil aus der Liste, ' +
+      'oder selbst gebaut, etwa ein Regler, dessen Wert in start(el) die Rechnung oder ' +
+      'Zeichnung neu setzt: inhalt `<input type="range" min="0.5" max="1" step="0.01" ' +
+      'value="0.9"> <output></output>`, start `function (el) { var r = el.querySelector(' +
+      '"input"), o = el.querySelector("output"); function neu() { o.textContent = ' +
+      '/* aus r.value gerechnet */; } r.addEventListener("input", neu); neu(); }`. ' +
+      'Knöpfe, Auswahl, anklickbare Teile einer Zeichnung gehen ebenso; was man anklickt ' +
+      'und kein input/button ist, trägt `data-bedienbar` (dann blättert der Klick nicht ' +
+      'weiter). Gerechnet wird mit Zahlen aus dem Material, nichts erfunden; der ' +
+      'Ausgangszustand steht so da, dass auch das PDF stimmt. Ohne Bedienung nur mit ' +
+      'Grund (Titelfolie, Zitat, Zusammenfassung, Text ohne veränderliche Größe) - nenne ' +
+      'ihn dann in `antwort`. Vorhandene Bedienung nimmst du nur weg, wenn der Wunsch es sagt.'
     ].join('\n');
   }
 
