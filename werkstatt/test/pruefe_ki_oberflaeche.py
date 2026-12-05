@@ -1072,7 +1072,7 @@ def main():
             b.warte("!document.getElementById('schaufenster').hidden", 5)
             wahl = b.js("Array.prototype.map.call(document.querySelectorAll('#sf-liste button'),"
                         "function (k) { return k.dataset.bauteil; })")
-            pruefe("die Bibliothek nennt jedes Bauteil", wahl == ["automat", "backprop", "bitfeld", "gitterwelt", "klassen", "latenz", "netz", "pipeline", "qlernen", "speicherkarte", "zeitstrahl"], wahl)
+            pruefe("die Bibliothek nennt jedes Bauteil", wahl == ["automat", "backprop", "bitfeld", "gitterwelt", "klassen", "latenz", "netz", "pipeline", "qlernen", "speicherkarte", "sql", "zeitstrahl"], wahl)
             pruefe("... mit Zweck, das erste gewaehlt und im Fokus",
                    "Zustandsautomat" in b.js("document.querySelector('#sf-liste .bt-zweck').textContent") and
                    b.js("document.activeElement === document.querySelector('#sf-liste button') && "

@@ -214,6 +214,23 @@
     "skala",
     "stellen"
    ],
+   "sql": [
+    "ab",
+    "abfragen",
+    "abfragen.sql",
+    "abfragen.text",
+    "abfragen.titel",
+    "bedienung",
+    "belege",
+    "belege.abfrage",
+    "belege.ergebnis",
+    "belege.zeilen",
+    "dialekt",
+    "tabellen",
+    "tabellen.name",
+    "tabellen.spalten",
+    "tabellen.zeilen"
+   ],
    "zeitstrahl": [
     "ab",
     "bedienung",

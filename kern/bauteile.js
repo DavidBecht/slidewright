@@ -104,6 +104,29 @@ window.BAUTEIL = (function () {
     '.bt-kl-schlecht { color: var(--schlecht); font-weight: 600; }',
     '.bt-kl-fest-text { font-family: var(--fest); }',
     '.bauteil svg.bt-kurve { width: 260px; height: 72px; flex: none; }',
+    '.bt-sql-code { font-family: var(--fest); font-size: 17px; background: var(--nacht); color: var(--nacht-tinte);',
+    '  border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; line-height: 1.45; white-space: pre-wrap; }',
+    '.bt-sql-titel { display: inline-block; font-size: 13px; color: var(--nacht-leise); margin-right: 10px; }',
+    '.bt-sql-hier { background: var(--nacht-akzent); color: var(--nacht); border-radius: 4px; padding: 0 3px; }',
+    '.bt-sql-flaeche { display: flex; gap: 14px; align-items: flex-start; }',
+    '.bt-sql-seite { flex: 1 1 0; min-width: 0; overflow: hidden; }',
+    '.bt-sql-pfeil { align-self: center; font-size: 26px; color: var(--leise); }',
+    '.bt-sql-kopf { font-family: var(--fest); font-size: 13px; color: var(--leise); margin-bottom: 4px; }',
+    '.bt-sql-tabelle { border-collapse: collapse; font-family: var(--fest); font-size: 14px; width: 100%; }',
+    '.bt-sql-tabelle th { text-align: left; font-weight: 600; border-bottom: 2px solid var(--linie); padding: 2px 8px; }',
+    '.bt-sql-tabelle td { padding: 2px 8px; border-bottom: 1px solid var(--linie); white-space: nowrap; }',
+    '.bt-sql-tabelle tr.bt-sql-raus td { color: var(--leise); opacity: .55; }',
+    '.bt-sql-tabelle tr.bt-sql-drin td { background: var(--gut-weich); }',
+    '.bt-sql-tabelle tr.bt-sql-g0 td { background: var(--primaer-weich); }',
+    '.bt-sql-tabelle tr.bt-sql-g1 td { background: var(--gut-weich); }',
+    '.bt-sql-tabelle tr.bt-sql-g2 td { background: var(--warn-weich); }',
+    '.bt-sql-tabelle tr.bt-sql-g3 td { background: var(--schlecht-weich); }',
+    '.bt-sql-ergebnis tr:not([class]) td { background: var(--gut-weich); }',
+    '.bt-sql-wo { font-size: 13px; } .bt-sql-ja { color: var(--gut); } .bt-sql-nein { color: var(--leise); }',
+    '.bt-sql-unb { color: var(--warn); font-weight: 600; }',
+    '.bt-sql-null { color: var(--leise); font-style: italic; }',
+    '.bt-sql-leer { font-size: 15px; color: var(--leise); padding: 18px 8px; border: 1px dashed var(--linie); border-radius: 8px; }',
+    '.bt-sql-wahl button[aria-pressed="true"] { border-color: var(--primaer); color: var(--primaer); font-weight: 600; }',
     '@media print { .bt-bedienung { visibility: hidden; } }'
   ].join('\n');
 
@@ -5236,6 +5259,667 @@ window.BAUTEIL = (function () {
   });
 
   /* /bauteil:speicherkarte */
+
+  /* bauteil:sql */
+
+  /* Eine SELECT-Abfrage auf kleinen Tabellen, Klausel fuer Klausel
+     gerechnet (Nutzer, 5. Dezember 2026: „bau ein sql bauteil“ - im
+     DQL-Messlauf baute Codex Knoepfe mit fest hinterlegten Ergebnissen,
+     Claude Code rechnete selbst). Das Ergebnis kommt immer aus der Tabelle,
+     nie vom Modell; NULL nach der dreiwertigen Logik von SQL. Nur SELECT
+     auf einer Tabelle - kein JOIN, keine Unterabfrage, nichts, was aendert. */
+
+  var SQL_WORT = ['SELECT', 'DISTINCT', 'FROM', 'WHERE', 'GROUP', 'BY', 'HAVING', 'ORDER', 'ASC', 'DESC',
+                  'LIMIT', 'AND', 'OR', 'NOT', 'LIKE', 'IN', 'BETWEEN', 'IS', 'NULL', 'AS', 'JOIN',
+                  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX'];
+  var SQL_AGG = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX'];
+
+  function sqlFehler(text) { var e = new Error(text); e.sql = true; return e; }
+
+  function sqlZerlegen(text) {
+    var t = [], i = 0, s = String(text);
+    if (s.length > 600) throw sqlFehler('die Abfrage ist länger als 600 Zeichen');
+    while (i < s.length) {
+      var c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '-' && s[i + 1] === '-') throw sqlFehler('Kommentare (--) gehen nicht');
+      if (c === "'") {
+        var j = i + 1, w = '';
+        while (j < s.length) {
+          if (s[j] === "'" && s[j + 1] === "'") { w += "'"; j += 2; continue; }
+          if (s[j] === "'") break;
+          w += s[j]; j++;
+        }
+        if (j >= s.length) throw sqlFehler('eine Zeichenkette ist nicht geschlossen');
+        t.push({ art: 'text', w: w }); i = j + 1; continue;
+      }
+      var m = /^\d+(\.\d+)?/.exec(s.slice(i, i + 40));
+      if (m) { t.push({ art: 'zahl', w: parseFloat(m[0]) }); i += m[0].length; continue; }
+      m = /^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*/.exec(s.slice(i, i + 80));
+      if (m) {
+        var gross = m[0].toUpperCase();
+        t.push(SQL_WORT.indexOf(gross) >= 0 ? { art: 'wort', w: gross } : { art: 'name', w: m[0] });
+        i += m[0].length; continue;
+      }
+      if (c === '"') {
+        var k = s.indexOf('"', i + 1);
+        if (k < 0) throw sqlFehler('ein Name in "…" ist nicht geschlossen');
+        t.push({ art: 'name', w: s.slice(i + 1, k) }); i = k + 1; continue;
+      }
+      m = /^(<=|>=|<>|!=|=|<|>|\(|\)|,|\*|;|-)/.exec(s.slice(i, i + 2));
+      if (m) { t.push({ art: 'zeichen', w: m[0] }); i += m[0].length; continue; }
+      throw sqlFehler('unbekanntes Zeichen „' + c + '“');
+    }
+    return t;
+  }
+
+  /** Die Teilmenge: SELECT [DISTINCT] … FROM t [WHERE] [GROUP BY] [HAVING]
+      [ORDER BY] [LIMIT]. Liefert einen Baum oder wirft mit einem Satz. */
+  function sqlLesen(text) {
+    var t = sqlZerlegen(text), p = 0, tiefe = 0;
+    function sieh(w) { return t[p] && (t[p].art === 'wort' || t[p].art === 'zeichen') && t[p].w === w; }
+    function nimm(w) { if (sieh(w)) { p++; return true; } return false; }
+    function muss(w, was) {
+      if (!nimm(w)) throw sqlFehler('erwartet ' + (was || w) + (t[p] ? ' vor „' + t[p].w + '“' : ' am Ende'));
+    }
+    function name() {
+      if (!t[p] || t[p].art !== 'name') throw sqlFehler('erwartet einen Namen' + (t[p] ? ' statt „' + t[p].w + '“' : ''));
+      return t[p++].w;
+    }
+    function wert() {
+      var x = t[p];
+      if (!x) throw sqlFehler('die Abfrage endet zu früh');
+      if (x.art === 'zahl' || x.art === 'text') { p++; return { art: 'wert', w: x.w }; }
+      if (x.art === 'zeichen' && x.w === '-' && t[p + 1] && t[p + 1].art === 'zahl') { p += 2; return { art: 'wert', w: -t[p - 1].w }; }
+      if (sieh('NULL')) { p++; return { art: 'wert', w: null }; }
+      if (x.art === 'wort' && SQL_AGG.indexOf(x.w) >= 0) {
+        p++; muss('(');
+        var a = { art: 'agg', f: x.w, spalte: null, distinct: false };
+        if (nimm('*')) { if (x.w !== 'COUNT') throw sqlFehler(x.w + '(*) gibt es nicht - nur COUNT(*)'); }
+        else { a.distinct = nimm('DISTINCT'); a.spalte = name(); }
+        muss(')');
+        return a;
+      }
+      if (x.art === 'name') { p++; return { art: 'spalte', name: x.w }; }
+      throw sqlFehler('unerwartet: „' + x.w + '“');
+    }
+    function praedikat() {
+      if (nimm('(')) {
+        if (++tiefe > 20) throw sqlFehler('zu tief geklammert');
+        var e = oder(); muss(')'); tiefe--; return e;
+      }
+      var l = wert();
+      var nicht = false;
+      if (nimm('IS')) { var n = nimm('NOT'); muss('NULL'); return { art: 'istnull', w: l, nicht: n }; }
+      if (nimm('NOT')) nicht = true;
+      if (nimm('LIKE')) {
+        var m = wert();
+        if (m.art !== 'wert' || typeof m.w !== 'string') throw sqlFehler('nach LIKE steht ein Muster in \'…\'');
+        return { art: 'like', w: l, muster: m.w, nicht: nicht };
+      }
+      if (nimm('IN')) {
+        muss('(');
+        var liste = [wert()];
+        while (nimm(',')) liste.push(wert());
+        muss(')');
+        liste.forEach(function (x) { if (x.art !== 'wert') throw sqlFehler('in IN (…) stehen nur Werte'); });
+        return { art: 'in', w: l, liste: liste.map(function (x) { return x.w; }), nicht: nicht };
+      }
+      if (nimm('BETWEEN')) {
+        var a = wert(); muss('AND', 'AND in BETWEEN'); var b = wert();
+        return { art: 'zwischen', w: l, a: a, b: b, nicht: nicht };
+      }
+      if (nicht) throw sqlFehler('nach NOT erwartet LIKE, IN oder BETWEEN');
+      var op = t[p] && t[p].art === 'zeichen' && ['=', '<>', '!=', '<', '<=', '>', '>='].indexOf(t[p].w) >= 0 ? t[p++].w : null;
+      if (!op) throw sqlFehler('erwartet einen Vergleich (=, <>, <, >, LIKE, IN, BETWEEN, IS NULL)' + (t[p] ? ' vor „' + t[p].w + '“' : ''));
+      return { art: 'vergleich', op: op === '!=' ? '<>' : op, l: l, r: wert() };
+    }
+    function nicht() {
+      if (!nimm('NOT')) return praedikat();
+      if (++tiefe > 20) throw sqlFehler('zu viele NOT');
+      var e = { art: 'nicht', e: nicht() };
+      tiefe--;
+      return e;
+    }
+    function und() { var e = nicht(); while (nimm('AND')) e = { art: 'und', l: e, r: nicht() }; return e; }
+    function oder() { var e = und(); while (nimm('OR')) e = { art: 'oder', l: e, r: und() }; return e; }
+
+    var q = { distinct: false, auswahl: [], tabelle: null, wo: null, gruppe: [], haben: null, ordnung: [], grenze: null };
+    muss('SELECT');
+    q.distinct = nimm('DISTINCT');
+    do {
+      if (nimm('*')) { q.auswahl.push({ stern: true }); continue; }
+      var a0 = p, w = wert();
+      var titel = t.slice(a0, p).map(function (x) {
+        return x.art === 'text' ? "'" + x.w + "'" : String(x.w);
+      }).join('');
+      var alias = null;
+      if (nimm('AS')) alias = name();
+      else if (t[p] && t[p].art === 'name') alias = name();
+      q.auswahl.push({ w: w, titel: alias || titel });
+    } while (nimm(','));
+    muss('FROM');
+    q.tabelle = name();
+    if (sieh('JOIN') || sieh(',')) throw sqlFehler('nur eine Tabelle - kein JOIN');
+    if (nimm('WHERE')) q.wo = oder();
+    if (nimm('GROUP')) { muss('BY', 'BY nach GROUP'); do { q.gruppe.push(name()); } while (nimm(',')); }
+    if (nimm('HAVING')) { if (!q.gruppe.length) throw sqlFehler('HAVING nur mit GROUP BY'); q.haben = oder(); }
+    if (nimm('ORDER')) {
+      muss('BY', 'BY nach ORDER');
+      do {
+        var o = wert();
+        var ab = false;
+        if (nimm('DESC')) ab = true; else nimm('ASC');
+        q.ordnung.push({ w: o, ab: ab });
+      } while (nimm(','));
+    }
+    if (nimm('LIMIT')) {
+      if (!t[p] || t[p].art !== 'zahl' || t[p].w % 1) throw sqlFehler('nach LIMIT eine ganze Zahl');
+      q.grenze = t[p++].w;
+    }
+    nimm(';');
+    if (p < t.length) {
+      throw sqlFehler('das kann das Bauteil nicht: „' + t[p].w + '“ (nur SELECT … FROM … WHERE … GROUP BY … ' +
+                      'HAVING … ORDER BY … LIMIT)');
+    }
+    return q;
+  }
+
+  function sqlIstZahl(v) { return typeof v === 'number' && isFinite(v); }
+
+  function sqlVergleich(a, b) {
+    if (sqlIstZahl(a) && sqlIstZahl(b)) return a < b ? -1 : a > b ? 1 : 0;
+    a = String(a); b = String(b);
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function sqlNicht(x) { return x === null ? null : !x; }
+  function sqlUnd(a, b) { return a === false || b === false ? false : (a === null || b === null ? null : true); }
+  function sqlOder(a, b) { return a === true || b === true ? true : (a === null || b === null ? null : false); }
+
+  /** Die Spalte einer Tabelle zu einem Namen - Gross/Klein egal. */
+  function sqlSpalte(tab, name) {
+    var n = String(name).toLowerCase();
+    for (var i = 0; i < tab.spalten.length; i++) if (tab.spalten[i].toLowerCase() === n) return i;
+    return -1;
+  }
+
+  function sqlAggregat(a, tab, zeilen) {
+    var i = a.spalte === null ? -1 : sqlSpalte(tab, a.spalte);
+    if (a.spalte !== null && i < 0) throw sqlFehler('Spalte „' + a.spalte + '“ gibt es nicht');
+    if (a.f === 'COUNT' && a.spalte === null) return zeilen.length;
+    var w = zeilen.map(function (z) { return z[i]; }).filter(function (v) { return v !== null; });
+    if (a.distinct) {
+      var gesehen = {};
+      w = w.filter(function (v) { var k = typeof v + ':' + v; if (gesehen[k]) return false; gesehen[k] = true; return true; });
+    }
+    if (a.f === 'COUNT') return w.length;
+    if (!w.length) return null;
+    if (a.f === 'MIN' || a.f === 'MAX') {
+      return w.reduce(function (m, v) { var c = sqlVergleich(v, m); return (a.f === 'MIN' ? c < 0 : c > 0) ? v : m; });
+    }
+    var zahlen = w.map(function (v) { return typeof v === 'number' ? v : parseFloat(v); }).filter(isFinite);
+    var s = zahlen.reduce(function (x, y) { return x + y; }, 0);
+    if (!zahlen.length) return null;
+    return a.f === 'SUM' ? s : s / zahlen.length;
+  }
+
+  /** Ein Ausdruck fuer eine Zeile (oder eine Gruppe: gruppe gesetzt). */
+  function sqlWert(x, tab, zeile, gruppe) {
+    if (x.art === 'wert') return x.w;
+    if (x.art === 'agg') {
+      if (!gruppe) throw sqlFehler(x.f + '(…) geht nicht in WHERE - dafür HAVING');
+      return sqlAggregat(x, tab, gruppe);
+    }
+    var i = sqlSpalte(tab, x.name);
+    if (i < 0) throw sqlFehler('Spalte „' + x.name + '“ gibt es nicht in ' + tab.name);
+    return zeile[i];
+  }
+
+  function sqlLikeRegex(muster, grossKlein) {
+    var r = '^' + muster.split('').map(function (c) {
+      return c === '%' ? '[\\s\\S]*' : c === '_' ? '[\\s\\S]' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }).join('') + '$';
+    return new RegExp(r, grossKlein ? '' : 'i');
+  }
+
+  /** Wahr, falsch oder null (unbekannt) - die dreiwertige Logik von SQL. */
+  function sqlBedingung(e, tab, zeile, gruppe, dialekt) {
+    var W = function (x) { return sqlWert(x, tab, zeile, gruppe); };
+    var B = function (x) { return sqlBedingung(x, tab, zeile, gruppe, dialekt); };
+    var r;
+    switch (e.art) {
+      case 'und': return sqlUnd(B(e.l), B(e.r));
+      case 'oder': return sqlOder(B(e.l), B(e.r));
+      case 'nicht': return sqlNicht(B(e.e));
+      case 'istnull': r = W(e.w) === null; return e.nicht ? !r : r;
+      case 'vergleich':
+        var a = W(e.l), b = W(e.r);
+        if (a === null || b === null) return null;
+        var c = sqlVergleich(a, b);
+        return { '=': c === 0, '<>': c !== 0, '<': c < 0, '<=': c <= 0, '>': c > 0, '>=': c >= 0 }[e.op];
+      case 'like':
+        var v = W(e.w);
+        if (v === null) return null;
+        r = sqlLikeRegex(e.muster, dialekt === 'postgres').test(String(v));
+        return e.nicht ? !r : r;
+      case 'in':
+        var x = W(e.w);
+        if (x === null) return null;
+        r = e.liste.some(function (y) { return y !== null && sqlVergleich(x, y) === 0; }) ? true
+          : (e.liste.indexOf(null) >= 0 ? null : false);
+        return e.nicht ? sqlNicht(r) : r;
+      case 'zwischen':
+        var u = W(e.w), lo = W(e.a), hi = W(e.b);
+        r = sqlUnd(u === null || lo === null ? null : sqlVergleich(u, lo) >= 0,
+                   u === null || hi === null ? null : sqlVergleich(u, hi) <= 0);
+        return e.nicht ? sqlNicht(r) : r;
+    }
+    throw sqlFehler('unbekannte Bedingung');
+  }
+
+  /** Die ganze Abfrage, Phase fuer Phase: wo[i] je Zeile (true/false/null),
+      gruppen (Zeilennummern je Gruppe), ergebnis {spalten, zeilen}. */
+  function sqlRechnen(o, text) {
+    var q = sqlLesen(text);
+    var tab = null;
+    o.tabellen.forEach(function (t) { if (t.name.toLowerCase() === q.tabelle.toLowerCase()) tab = t; });
+    if (!tab) throw sqlFehler('Tabelle „' + q.tabelle + '“ gibt es nicht');
+    var alle = tab.zeilen;
+    var wo = alle.map(function (z) { return q.wo ? sqlBedingung(q.wo, tab, z, null, o.dialekt) : true; });
+    var behalten = [];
+    wo.forEach(function (w, i) { if (w === true) behalten.push(i); });
+    var mitAgg = q.auswahl.some(function (s) { return s.w && s.w.art === 'agg'; }) ||
+      q.ordnung.some(function (s) { return s.w.art === 'agg'; });
+    var gruppen = null;
+    if (q.gruppe.length || mitAgg) {
+      var idx = q.gruppe.map(function (g) {
+        var i = sqlSpalte(tab, g);
+        if (i < 0) throw sqlFehler('GROUP BY: Spalte „' + g + '“ gibt es nicht');
+        return i;
+      });
+      var schl = {};
+      gruppen = [];
+      behalten.forEach(function (zi) {
+        var k = JSON.stringify(idx.map(function (i) { return alle[zi][i]; }));
+        if (!Object.prototype.hasOwnProperty.call(schl, k)) { schl[k] = gruppen.length; gruppen.push([]); }
+        gruppen[schl[k]].push(zi);
+      });
+      if (!q.gruppe.length && !gruppen.length) gruppen.push([]);    // COUNT(*) ohne Zeilen ist 0
+      q.auswahl.forEach(function (s) {
+        if (s.stern) throw sqlFehler('* zusammen mit GROUP BY oder einer Aggregatfunktion geht nicht');
+        if (s.w.art === 'spalte' && idx.indexOf(sqlSpalte(tab, s.w.name)) < 0) {
+          throw sqlFehler('„' + s.w.name + '“ steht weder in GROUP BY noch in einer Aggregatfunktion');
+        }
+      });
+    }
+    var leer = tab.spalten.map(function () { return null; });
+    var einheiten = gruppen ? gruppen.map(function (g) {
+      return { zeile: g.length ? alle[g[0]] : leer, gruppe: g.map(function (i) { return alle[i]; }), quelle: g };
+    }) : behalten.map(function (i) { return { zeile: alle[i], gruppe: null, quelle: [i] }; });
+    if (q.haben) {
+      einheiten = einheiten.filter(function (e) { return sqlBedingung(q.haben, tab, e.zeile, e.gruppe, o.dialekt) === true; });
+    }
+    var spalten = [];
+    q.auswahl.forEach(function (s) {
+      if (s.stern) tab.spalten.forEach(function (n) { spalten.push(n); });
+      else spalten.push(s.titel);
+    });
+    var zeilen = einheiten.map(function (e, i) {
+      var z = [];
+      q.auswahl.forEach(function (s) {
+        if (s.stern) e.zeile.forEach(function (v) { z.push(v); });
+        else z.push(sqlWert(s.w, tab, e.zeile, e.gruppe));
+      });
+      return { werte: z, e: e, i: i };
+    });
+    if (q.ordnung.length) {
+      var nullUnten = o.dialekt === 'postgres';
+      var schluessel = q.ordnung.map(function (s) {
+        // Eine Zahl oder ein Alias meint eine Spalte des Ergebnisses
+        if (s.w.art === 'wert' && typeof s.w.w === 'number') {
+          if (s.w.w < 1 || s.w.w > spalten.length || s.w.w % 1) throw sqlFehler('ORDER BY ' + s.w.w + ': so eine Spalte hat das Ergebnis nicht');
+          return { nr: s.w.w - 1, ab: s.ab };
+        }
+        if (s.w.art === 'spalte') {
+          var a = -1;
+          spalten.forEach(function (n, i) { if (a < 0 && n.toLowerCase() === s.w.name.toLowerCase()) a = i; });
+          if (a >= 0) return { nr: a, ab: s.ab };
+        }
+        return { w: s.w, ab: s.ab };
+      });
+      zeilen.sort(function (x, y) {
+        for (var k = 0; k < schluessel.length; k++) {
+          var s = schluessel[k];
+          var a = s.nr !== undefined ? x.werte[s.nr] : sqlWert(s.w, tab, x.e.zeile, x.e.gruppe);
+          var b = s.nr !== undefined ? y.werte[s.nr] : sqlWert(s.w, tab, y.e.zeile, y.e.gruppe);
+          if (a === null && b === null) continue;
+          // SQLite: NULL zuerst bei aufsteigend; PostgreSQL: zuletzt
+          if (a === null || b === null) return ((a === null) === nullUnten ? 1 : -1) * (s.ab ? -1 : 1);
+          var c = sqlVergleich(a, b);
+          if (c) return s.ab ? -c : c;
+        }
+        return x.i - y.i;
+      });
+    }
+    var werte = zeilen.map(function (z) { return z.werte; });
+    var quellen = zeilen.map(function (z) { return z.e.quelle; });
+    if (q.distinct) {
+      var gesehen = {};
+      var w2 = [], q2 = [];
+      werte.forEach(function (z, i) {
+        var k = JSON.stringify(z);
+        if (Object.prototype.hasOwnProperty.call(gesehen, k)) { q2[gesehen[k]] = q2[gesehen[k]].concat(quellen[i]); return; }
+        gesehen[k] = w2.length; w2.push(z); q2.push(quellen[i]);
+      });
+      werte = w2; quellen = q2;
+    }
+    if (q.grenze !== null) { werte = werte.slice(0, q.grenze); quellen = quellen.slice(0, q.grenze); }
+    var imErgebnis = {};
+    quellen.forEach(function (qs) { qs.forEach(function (i) { imErgebnis[i] = true; }); });
+    return { q: q, tab: tab, wo: wo, gruppen: q.gruppe.length ? gruppen : null, spalten: spalten,
+             zeilen: werte, quellen: quellen, imErgebnis: imErgebnis };
+  }
+
+  /** Die Phasen einer Abfrage - so viele Schritte zeigt sie. */
+  function sqlPhasen(q) {
+    var p = [];
+    if (q.wo) p.push('wo');
+    if (q.gruppe.length) p.push('gruppe');
+    p.push('ergebnis');
+    return p;
+  }
+
+  function sqlZelle(v) {
+    if (v === null) return '<i class="bt-sql-null">NULL</i>';
+    if (typeof v === 'number' && v % 1) return esc(String(Math.round(v * 100) / 100));
+    return esc(String(v));
+  }
+
+  function sqlCode(text, phase) {
+    // Die Klausel der Phase leuchtet; der Text bleibt, wie er im Material steht
+    var marke = { wo: /\bWHERE\b[\s\S]*?(?=\bGROUP\b|\bHAVING\b|\bORDER\b|\bLIMIT\b|;|$)/i,
+                  gruppe: /\bGROUP\s+BY\b[\s\S]*?(?=\bHAVING\b|\bORDER\b|\bLIMIT\b|;|$)/i }[phase];
+    var s = String(text).trim();
+    if (!marke) return esc(s);
+    var m = marke.exec(s);
+    if (!m) return esc(s);
+    return esc(s.slice(0, m.index)) + '<mark class="bt-sql-hier">' + esc(m[0]) + '</mark>' +
+      esc(s.slice(m.index + m[0].length));
+  }
+
+  function sqlZeichnen(o) {
+    var t = ['<div class="bt-sql-code" data-bt-teil="code"></div>',
+             '<div class="bt-sql-flaeche">',
+             '<div class="bt-sql-seite"><div class="bt-sql-kopf" data-bt-teil="quellkopf"></div>',
+             '<div data-bt-teil="quelle"></div></div>',
+             '<div class="bt-sql-pfeil" aria-hidden="true">→</div>',
+             '<div class="bt-sql-seite"><div class="bt-sql-kopf" data-bt-teil="ergebniskopf"></div>',
+             '<div data-bt-teil="ergebnis"></div></div>',
+             '</div>',
+             '<div class="bt-unten"><div class="bt-zs-text" data-bt-teil="text"></div>',
+             '<div class="bt-urteil" data-bt-teil="zahl"></div></div>'];
+    if (o.bedienung && o.abfragen.length > 1) {
+      t.push('<div class="bt-bedienung bt-sql-wahl kein-klick" data-bt-teil="bedienung"></div>');
+    }
+    return t.join('');
+  }
+
+  function sqlStand(w, o, n, spiel) {
+    var frei = spiel.wahl !== undefined && spiel.wahl !== null;
+    var ai = frei ? spiel.wahl : 0;
+    var a = o.abfragen[ai];
+    var r = sqlRechnen(o, a.sql);
+    var phasen = sqlPhasen(r.q);
+    // Ohne Wahl zeigt Schritt n die ersten n Phasen; gewaehlt: alles
+    var k = frei ? phasen.length : Math.min(n, phasen.length);
+    var jetzt = k ? phasen[k - 1] : 'von';
+    var zeigeWo = phasen.indexOf('wo') >= 0 && phasen.indexOf('wo') < k;
+    var zeigeGruppe = phasen.indexOf('gruppe') >= 0 && phasen.indexOf('gruppe') < k;
+    var fertig = k === phasen.length;
+    teil(w, 'code').innerHTML = (a.titel ? '<span class="bt-sql-titel">' + esc(a.titel) + '</span>' : '') +
+      '<code>' + sqlCode(a.sql, jetzt) + '</code>';
+
+    // Die Quelltabelle - je Zeile, was WHERE sagt, und die Gruppe
+    var gruppeVon = {};
+    if (zeigeGruppe && r.gruppen) r.gruppen.forEach(function (g, gi) { g.forEach(function (zi) { gruppeVon[zi] = gi; }); });
+    var tab = r.tab;
+    var h = ['<table class="bt-sql-tabelle"><thead><tr>'];
+    tab.spalten.forEach(function (s) { h.push('<th>' + esc(s) + '</th>'); });
+    if (zeigeWo) h.push('<th class="bt-sql-wo">WHERE</th>');
+    h.push('</tr></thead><tbody>');
+    tab.zeilen.forEach(function (z, i) {
+      var cls = [];
+      if (zeigeWo && r.wo[i] !== true) cls.push('bt-sql-raus');
+      if (gruppeVon[i] !== undefined) cls.push('bt-sql-g' + (gruppeVon[i] % 4));
+      else if (fertig && r.imErgebnis[i]) cls.push('bt-sql-drin');
+      h.push('<tr' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>');
+      z.forEach(function (v) { h.push('<td>' + sqlZelle(v) + '</td>'); });
+      if (zeigeWo) {
+        h.push('<td class="bt-sql-wo">' + (r.wo[i] === true ? '<b class="bt-sql-ja">wahr</b>'
+          : r.wo[i] === false ? '<span class="bt-sql-nein">falsch</span>' : '<span class="bt-sql-unb">unbekannt</span>') + '</td>');
+      }
+      h.push('</tr>');
+    });
+    h.push('</tbody></table>');
+    teil(w, 'quelle').innerHTML = h.join('');
+    teil(w, 'quellkopf').textContent = tab.name + ' · ' + tab.zeilen.length + (tab.zeilen.length === 1 ? ' Zeile' : ' Zeilen');
+
+    // Das Ergebnis - erst, wenn die letzte Phase dran ist
+    var e = teil(w, 'ergebnis');
+    var ek = teil(w, 'ergebniskopf');
+    if (!fertig) {
+      e.innerHTML = '<div class="bt-sql-leer">' + (jetzt === 'von' ? 'FROM ' + esc(tab.name) + ': alle Zeilen'
+        : jetzt === 'wo' ? 'WHERE behält nur, was wahr ist' : 'GROUP BY fasst gleiche Werte zusammen') + '</div>';
+      ek.textContent = 'Ergebnis';
+    } else {
+      var g = ['<table class="bt-sql-tabelle bt-sql-ergebnis"><thead><tr>'];
+      r.spalten.forEach(function (s) { g.push('<th>' + esc(s) + '</th>'); });
+      g.push('</tr></thead><tbody>');
+      r.zeilen.forEach(function (z, zi) {
+        // Gruppiert: die Ergebniszeile in der Farbe ihrer Gruppe - so sieht man, woher sie kommt
+        var gi = r.gruppen && r.quellen[zi].length ? gruppeVon[r.quellen[zi][0]] : undefined;
+        g.push(gi !== undefined ? '<tr class="bt-sql-g' + (gi % 4) + '">' : '<tr>');
+        z.forEach(function (v) { g.push('<td>' + sqlZelle(v) + '</td>'); });
+        g.push('</tr>');
+      });
+      if (!r.zeilen.length) g.push('<tr><td colspan="' + r.spalten.length + '" class="bt-sql-null">keine Zeile</td></tr>');
+      g.push('</tbody></table>');
+      e.innerHTML = g.join('');
+      ek.textContent = 'Ergebnis · ' + r.zeilen.length + (r.zeilen.length === 1 ? ' Zeile' : ' Zeilen');
+    }
+    var unb = r.wo.filter(function (x) { return x === null; }).length;
+    teil(w, 'text').innerHTML = !k ? 'FROM ' + esc(tab.name) + ' - die Abfrage beginnt mit allen Zeilen.'
+      : jetzt === 'wo' ? 'WHERE prüft jede Zeile einzeln. Nur „wahr“ kommt weiter' +
+        (unb ? ' - „unbekannt“ (ein Vergleich mit NULL) fällt heraus wie „falsch“.' : '.')
+      : jetzt === 'gruppe' ? 'GROUP BY: gleiche Farbe, gleiche Gruppe - je Gruppe eine Ergebniszeile.'
+      : (a.text ? esc(a.text) : '');
+    var zahl = teil(w, 'zahl');
+    zahl.className = 'bt-urteil';
+    var nachWo = r.wo.filter(function (x) { return x === true; }).length;
+    zahl.textContent = !fertig ? '' : r.gruppen
+      ? nachWo + (nachWo === 1 ? ' Zeile → ' : ' Zeilen → ') + r.gruppen.length + (r.gruppen.length === 1 ? ' Gruppe' : ' Gruppen') +
+        (r.zeilen.length !== r.gruppen.length ? ' → ' + r.zeilen.length + ' im Ergebnis' : '')
+      : r.zeilen.length + ' von ' + tab.zeilen.length + ' Zeilen';
+    var box = teil(w, 'bedienung');
+    if (box) Array.prototype.forEach.call(box.querySelectorAll('button[data-bt-abfrage]'), function (b) {
+      b.setAttribute('aria-pressed', String(frei && +b.getAttribute('data-bt-abfrage') === ai));
+    });
+  }
+
+  function sqlBedienen(w, o, spiel, neu) {
+    var box = teil(w, 'bedienung');
+    if (!box) return null;
+    box.innerHTML = '';
+    var t = document.createElement('span');
+    t.className = 'bt-bandtext';
+    t.textContent = 'Abfrage:';
+    box.appendChild(t);
+    o.abfragen.forEach(function (a, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-bt-abfrage', String(i));
+      b.textContent = a.titel || ('#' + (i + 1));
+      b.title = a.sql;
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); spiel.wahl = i; neu(); });
+      box.appendChild(b);
+    });
+    var z = document.createElement('button');
+    z.type = 'button';
+    z.textContent = '↺';
+    z.title = 'zurück zum Schritt der Folie';
+    z.addEventListener('click', function (ev) { ev.stopPropagation(); spiel.wahl = null; neu(); });
+    box.appendChild(z);
+    return function () { box.innerHTML = ''; };
+  }
+
+  var SQL_WERT = { type: ['string', 'number', 'null'], description: 'Text, Zahl oder null für NULL' };
+
+  definiere('sql', {
+    fassung: 1,
+    beschreibung: {
+      zweck: 'Eine oder mehrere SELECT-Abfragen auf einer kleinen Tabelle, gerechnet vom Bauteil: ' +
+        'Klick für Klick FROM (alle Zeilen), WHERE (je Zeile wahr/falsch/unbekannt, was herausfällt, ' +
+        'wird grau), GROUP BY (Gruppen in Farben), dann das Ergebnis mit „n von m Zeilen“. NULL nach ' +
+        'der dreiwertigen Logik von SQL. Das Ergebnis steht nie im Folientext - es kommt aus der Tabelle.',
+      passt: 'SELECT, WHERE mit =, <>, <, >, LIKE, IN, BETWEEN, IS NULL, AND/OR/NOT, Aggregatfunktionen ' +
+        '(COUNT, SUM, AVG, MIN, MAX), GROUP BY, HAVING, ORDER BY, LIMIT, DISTINCT - DQL im Unterricht, ' +
+        'Fallen mit NULL, der Unterschied WHERE/HAVING.',
+      passtNicht: 'JOIN und mehrere Tabellen in einer Abfrage, Unterabfragen, INSERT/UPDATE/DELETE, ' +
+        'Rechnungen im SELECT (a + b), Tabellen über 12 Zeilen oder 8 Spalten - dann einen Ausschnitt ' +
+        'aus dem Material nehmen und es sagen.',
+      schritte: 'ein Klick je Klausel der ersten Abfrage (WHERE, GROUP BY, dann das Ergebnis); ' +
+        'die Engine zählt sie selbst - setze kein `schritte:`.',
+      bedienung: 'mit mehreren `abfragen` wählt das Publikum eine per Knopf und sieht sofort, welche ' +
+        'Zeilen bleiben und was herauskommt - ideal für „was ändert sich, wenn …“: dieselbe Tabelle, ' +
+        'Bedingungen nebeneinander (= NULL gegen IS NULL, AND gegen OR, WHERE gegen HAVING).'
+    },
+    optionen: {
+      required: ['tabellen', 'abfragen'],
+      properties: {
+        tabellen: { type: 'array', minItems: 1, maxItems: 3,
+          description: 'aus dem Material; Werte so, wie sie in der Datenbank stehen',
+          items: { type: 'object', required: ['name', 'spalten', 'zeilen'], additionalProperties: false, properties: {
+            name: { type: 'string', minLength: 1, maxLength: 30 },
+            spalten: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string', minLength: 1, maxLength: 24 } },
+            zeilen: { type: 'array', minItems: 0, maxItems: 12, items: { type: 'array', maxItems: 8, items: SQL_WERT } }
+          } } },
+        abfragen: { type: 'array', minItems: 1, maxItems: 6,
+          description: 'die erste zeigt die Folie Klick für Klick; die übrigen wählt das Publikum',
+          items: { type: 'object', required: ['sql'], additionalProperties: false, properties: {
+            sql: { type: 'string', minLength: 8, maxLength: 600 },
+            titel: { type: 'string', maxLength: 24, description: 'kurz, auf dem Knopf - etwa "= NULL" oder "IS NULL"' },
+            text: { type: 'string', maxLength: 160, description: 'ein Satz unter dem Ergebnis' }
+          } } },
+        dialekt: { type: 'string', enum: ['sqlite', 'postgres'], 'default': 'sqlite',
+          description: 'sqlite: LIKE ohne Groß/Klein, NULL zuerst beim Sortieren; postgres: LIKE mit Groß/Klein, NULL zuletzt' },
+        bedienung: { type: 'boolean', 'default': true },
+        belege: { type: 'array', maxItems: 6,
+          description: 'Ergebnisse aus dem Material: das Bauteil rechnet nach und meldet, wenn eines nicht stimmt',
+          items: { type: 'object', required: ['abfrage'], additionalProperties: false, properties: {
+            abfrage: { type: 'integer', minimum: 1, maximum: 6, description: 'Nummer in abfragen, ab 1' },
+            zeilen: { type: 'integer', minimum: 0, maximum: 12, description: 'so viele Zeilen hat das Ergebnis' },
+            ergebnis: { type: 'array', maxItems: 12, description: 'das ganze Ergebnis, Zeile für Zeile',
+              items: { type: 'array', maxItems: 8, items: SQL_WERT } }
+          } } },
+        ab: AB_SCHEMA
+      }
+    },
+    pruefe: function (o) {
+      var f = [];
+      var namen = Object.create(null);
+      o.tabellen.forEach(function (t) {
+        if (namen[t.name.toLowerCase()]) f.push('Tabelle „' + t.name + '“ steht doppelt');
+        namen[t.name.toLowerCase()] = true;
+        var sp = Object.create(null);
+        t.spalten.forEach(function (s) {
+          if (!/^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*$/.test(s)) {
+            f.push('Tabelle „' + t.name + '“: Spalte „' + s + '“ - nur Buchstaben, Ziffern, _');
+          }
+          if (sp[s.toLowerCase()]) f.push('Tabelle „' + t.name + '“: Spalte „' + s + '“ steht doppelt');
+          sp[s.toLowerCase()] = true;
+        });
+        t.zeilen.forEach(function (z, zi) {
+          if (z.length !== t.spalten.length) {
+            f.push('Tabelle „' + t.name + '“, Zeile ' + (zi + 1) + ': ' + z.length + ' Werte für ' +
+                   t.spalten.length + ' Spalten');
+          }
+          z.forEach(function (v) {
+            if (typeof v === 'number' && !isFinite(v)) f.push('Tabelle „' + t.name + '“, Zeile ' + (zi + 1) + ': keine endliche Zahl');
+            if (typeof v === 'string' && v.length > 40) f.push('Tabelle „' + t.name + '“, Zeile ' + (zi + 1) + ': ein Wert ist länger als 40 Zeichen');
+          });
+        });
+      });
+      if (f.length) return f;
+      var ergebnisse = o.abfragen.map(function (a, i) {
+        try { return sqlRechnen(o, a.sql); }
+        catch (e) { f.push('Abfrage ' + (i + 1) + ': ' + (e.sql ? e.message : 'nicht gerechnet (' + e.message + ')')); return null; }
+      });
+      (o.belege || []).forEach(function (b) {
+        if (b.abfrage > o.abfragen.length) { f.push('Beleg: Abfrage ' + b.abfrage + ' gibt es nicht'); return; }
+        var r = ergebnisse[b.abfrage - 1];
+        if (!r) return;
+        if (b.zeilen !== undefined && b.zeilen !== r.zeilen.length) {
+          f.push('Beleg Abfrage ' + b.abfrage + ': erwartet ' + b.zeilen + ' Zeilen, gerechnet sind es ' + r.zeilen.length);
+        }
+        if (b.ergebnis) {
+          var gleich = b.ergebnis.length === r.zeilen.length && b.ergebnis.every(function (z, i) {
+            return z.length === r.zeilen[i].length && z.every(function (v, j) {
+              var x = r.zeilen[i][j];
+              if (v === null || x === null) return v === x;
+              if (typeof v === 'number' && typeof x === 'number') return Math.abs(v - x) <= 0.005 * Math.max(1, Math.abs(x));
+              return String(v) === String(x);
+            });
+          });
+          if (!gleich) {
+            f.push('Beleg Abfrage ' + b.abfrage + ': das Ergebnis im Material weicht ab - gerechnet: ' +
+                   JSON.stringify(r.zeilen).slice(0, 160));
+          }
+        }
+      });
+      return f;
+    },
+    stufen: function (o) { return sqlPhasen(sqlLesen(o.abfragen[0].sql)).length; },
+    zeichne: sqlZeichnen,
+    spielNeu: function () { return { wahl: null }; },
+    stand: sqlStand,
+    bedienen: sqlBedienen,
+    beispiel: [
+      '{',
+      '  titel: \'WHERE und NULL\',',
+      '  inhalt: function () {',
+      '    return BAUTEIL.sql({',
+      '      tabellen: [{',
+      '        name: \'Mitarbeiter\',',
+      '        spalten: [\'id\', \'name\', \'abteilung\', \'gehalt\', \'stadt\'],',
+      '        zeilen: [',
+      '          [1, \'Max Mustermann\', \'Vertrieb\', 60000, \'Berlin\'],',
+      '          [2, \'Anna Schmidt\', \'IT\', 75000, \'München\'],',
+      '          [3, \'Peter Huber\', \'Vertrieb\', 62000, \'Berlin\'],',
+      '          [4, \'Lena Müller\', \'IT\', 78000, \'Hamburg\'],',
+      '          [5, \'Kai Neumann\', \'Logistik\', 52000, null]',
+      '        ]',
+      '      }],',
+      '      abfragen: [',
+      '        { titel: \'<> Berlin\', sql: "SELECT name, stadt FROM Mitarbeiter WHERE stadt <> \'Berlin\'",',
+      '          text: \'Kai fehlt: stadt ist NULL, der Vergleich ist unbekannt.\' },',
+      '        { titel: \'IS NULL\', sql: \'SELECT name FROM Mitarbeiter WHERE stadt IS NULL\' },',
+      '        { titel: \'GROUP BY\', sql: \'SELECT abteilung, COUNT(*) AS anzahl, AVG(gehalt) AS schnitt \' +',
+      '          \'FROM Mitarbeiter GROUP BY abteilung ORDER BY anzahl DESC\' }',
+      '      ],',
+      '      belege: [{ abfrage: 1, zeilen: 2 }]',
+      '    });',
+      '  },',
+      '  start: BAUTEIL.start,',
+      '  schritt: BAUTEIL.schritt,',
+      '  notizen: \'Erst Klick für Klick: FROM, WHERE (Kai ist „unbekannt“), Ergebnis 2 von 5. Dann IS NULL \' +',
+      '    \'zeigen: genau Kai. Zum Schluss GROUP BY: drei Gruppen, je eine Zeile.\'',
+      '}'
+    ].join('\n')
+  });
+
+  /* /bauteil:sql */
+
 
   return api;
 })();

@@ -110,7 +110,7 @@ def statisch():
     text = open(BAUTEILE, encoding="utf-8").read()
     pruefe("Lizenzzeile im Kopf", "MIT-Lizenz" in text.split("*/", 1)[0])
     teile = re.findall(r"/\* bauteil:(\w+) \*/(.*?)/\* /bauteil:\1 \*/", text, re.S)
-    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz", "qlernen", "backprop", "bitfeld", "pipeline", "speicherkarte"],
+    pruefe("jedes Bauteil steht zwischen seinen Markern", [n for n, _ in teile] == ["automat", "zeitstrahl", "latenz", "klassen", "gitterwelt", "netz", "qlernen", "backprop", "bitfeld", "pipeline", "speicherkarte", "sql"],
            [n for n, _ in teile])
     for name, code in teile:
         pruefe(name + ": vergibt keine id",
@@ -496,7 +496,9 @@ def export_je_bauteil(b, tmp):
         laden(b, url(datei, "?pruefen"))
         b.warte("document.getElementById('pruefbefund')", 10)
         pruefe(name + ": laeuft allein ohne Befund und Ausnahme", prueffehler(b) == "" and not b.ausnahmen and
-               b.js("!!document.querySelector('.bauteil-%s svg')" % name), (prueffehler(b), b.ausnahmen))
+               # gezeichnet: ein SVG - oder, bei sql, eine Tabelle
+               b.js("!!document.querySelector('.bauteil-%s svg, .bauteil-%s table')" % (name, name)),
+               (prueffehler(b), b.ausnahmen))
         schritte = json.loads(b.js("document.getElementById('pruefbefund').textContent"))[0]["schritte"]
         gehe(b, 1, schritte)
         knoepfe = b.js("document.querySelectorAll('.bauteil-%s .bt-bedienung button').length" % name)

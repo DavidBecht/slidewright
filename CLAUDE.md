@@ -1956,6 +1956,24 @@ in der Vorlage, Abnahme durch einen Messlauf mit und ohne Bauteile.
   AVR-CPU als Blockschaltbild (`cpu.js`, `minicpu.js`) bleibt bewusst im
   Vortrag. Indexvergleich steht weiter aus.
 
+- **`sql`** (Nutzer, 5. Dezember 2026: „bau ein sql bauteil“) — **gebaut**.
+  Anlass: im DQL-Messlauf baute Codex Knöpfe mit fest hinterlegten
+  Ergebnissen, Claude Code rechnete selbst. `BAUTEIL.sql({tabellen,
+  abfragen, dialekt, belege})`: eine kleine Tabelle (≤ 12 Zeilen, ≤ 8
+  Spalten), bis zu 6 Abfragen der Teilmenge SELECT [DISTINCT] … FROM eine
+  Tabelle [WHERE] [GROUP BY] [HAVING] [ORDER BY] [LIMIT], mit =, <>, <, >,
+  LIKE, IN, BETWEEN, IS NULL, AND/OR/NOT, COUNT/SUM/AVG/MIN/MAX (auch
+  DISTINCT). Gerechnet nach der dreiwertigen Logik (NULL → unbekannt, fällt
+  im WHERE heraus); `dialekt` sqlite (Vorgabe: LIKE ohne Groß/Klein, NULL
+  zuerst beim Sortieren) oder postgres. Klick für Klick FROM → WHERE (je
+  Zeile wahr/falsch/unbekannt, die Klausel leuchtet) → GROUP BY (Farben) →
+  Ergebnis (gruppiert in derselben Farbe); die übrigen Abfragen per Knopf.
+  Zeichnet HTML-Tabellen, kein SVG. Kein JOIN, keine Unterabfrage, nichts,
+  was ändert — abgelehnt mit Satz. **Geprüft gegen echtes SQLite**
+  (`werkstatt/test/pruefe_sql.py`: 30 Abfragen, das Ergebnis aus SQLite geht
+  als Beleg ins Bauteil; dazu 10, die es ablehnen muss). Keine Demofolie in
+  `galerie/` (dort liegt eine fremde, ungespeicherte Änderung).
+
 **8 · Arbeitsblätter** (Nutzer, 29. November 2026; entworfen vom
 `architekt`, Entscheidungen vom Nutzer: zweite Ausnahme zu Regel 1, Quelle
 je Aufgabe auf dem Lösungsblatt) — **erste Scheibe gebaut**: ein Blatt je
