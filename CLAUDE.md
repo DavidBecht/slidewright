@@ -250,7 +250,19 @@ Suchwörtern, Beschreibung, `canonical`, Open Graph, `hreflang` je Seite,
 englische Startseite `seite/en/`; die Doku wird beim Bauen mit
 `werkstatt/ui/markdown.js` (über `werkzeug/doku_setzen.js` und Node) zu
 eigenen Seiten gesetzt, statt erst im Browser — sonst sah Google eine
-leere Seite. Eine Bestätigungsdatei der Search Console gehört nach `seite/`. Workflows: *Prüfen* (alle Prüfungen auf Windows), *Seite*,
+leere Seite. Eine Bestätigungsdatei der Search Console gehört nach `seite/`.
+**Englisch ist seit 5. Dezember 2026 die Hauptsprache nach außen** (Nutzer:
+„die hauptsprache soll nun auf englisch sein, stell das readme und github io
+komplett auf englisch“): `README.md` englisch, `README.de.md` deutsch; die
+Seite englisch unter `/`, deutsch unter `/de/`, oben rechts ein Umschalter
+zur selben Seite in der anderen Sprache (`seite_bauen.gegenstueck`), dazu
+`hreflang`. Die Doku englisch in `docs/en/` (`getting-started.md`,
+`building-a-talk.md`) und `CHANGELOG.en.md` (ab 0.13.0); die deutschen
+Fassungen bleiben — `docs/vortrag-bauen.md` geht ins Prompt und ist die
+Quelle. Wer die Doku ändert, ändert beide Sprachen. Alte Adressen
+(`erste-schritte.html`, `doku.html#…`, `en/`) leiten weiter. Code,
+Bezeichner und CLAUDE.md bleiben deutsch; Galerie und Beispielvortrag haben
+deutschen Inhalt. Workflows: *Prüfen* (alle Prüfungen auf Windows), *Seite*,
 *Release* (Tag `v<VERSION>` → Zip genau nach Sperre, `--nach-sperre`,
 ausgepackt geprüft, als **Entwurf** mit `SHA256SUMS.txt`). Die Autoren der
 Historie wurden vorher auf die noreply-Adresse umgeschrieben. **Bewusst

@@ -1,0 +1,198 @@
+# Changelog
+
+English since the project went public (0.13.0). Older versions are only in
+German: [CHANGELOG.md](CHANGELOG.md).
+
+## 0.16.0 — 5 December 2026
+
+### New
+
+- **SQL as a component.** `BAUTEIL.sql` shows a small table and a SELECT
+  query click by click: FROM, WHERE (true, false or *unknown* for each row),
+  GROUP BY, result. The audience picks further queries with buttons, for
+  example `= NULL` versus `IS NULL`. The component computes the result itself
+  — with SQL's logic for NULL, checked against real SQLite.
+- **Slides you can turn.** When a slide contains a quantity that can change —
+  a formula, a parameter, a condition — the model now builds in something to
+  operate: a slider, buttons or a component. When a whole talk is built, a
+  slide without anything to operate is asked for once more. This applies to
+  Claude and Codex; in the measurement run both then had something to operate
+  on 5 of 6 slides (Codex had none before).
+- **The interface in English.** *Settings* now has *Language of the
+  interface*: same as Windows, German or English. Buttons, menu, sheets and
+  the most common messages are translated; what is still missing appears in
+  German.
+- **Slides in the language of the talk.** English material gives an English
+  talk; a German talk stays German even if you ask in English. The answer to
+  you comes in the language of your question.
+
+## 0.15.3 — 4 December 2026
+
+### Fixed
+
+- **Slides created in code are counted correctly.** A
+  `folien.push(uebergang(…))` did not count as a slide — from there on every
+  number pointed to the wrong slide, and a change through the chat landed next
+  to it (or the model gave up after a long search). Now every such call
+  counts; the slide is named after its call in the list, and the model can
+  change it.
+- If slides are created in a way that cannot be counted reliably (for example
+  in a loop), the workbench says so above the slide list and does not change
+  single slides, instead of hitting the wrong one.
+
+## 0.15.2 — 4 December 2026
+
+### Fixed
+
+- **Slidewright keeps running after standby.** When the computer slept
+  overnight, Slidewright quit on waking up, the window stayed open and empty,
+  and ✕ said "The window could not be closed". Now waking up counts as a sign
+  of life. If Slidewright does end by itself, its window goes too; and if
+  nothing answers on ✕, it says "Slidewright is no longer running".
+
+### Improved
+
+- **Claude Desktop** now appears in the *Connection to the model* sheet as a
+  card like the other routes — with status dot, state and the same buttons.
+
+## 0.15.1 — 4 December 2026
+
+### Improved
+
+- **Slides build up.** A new content slide now explains step by step (click
+  by click) or takes a suitable component. *(Replaced in 0.16.0 by "slides
+  you can turn".)*
+- **Codex thinks more thoroughly** (high reasoning effort). In the measurement
+  run Codex then built 5 of 6 slides with steps instead of none; a slide takes
+  about 50 instead of 30 seconds.
+- **Claude Desktop** now shows in the middle of the top bar (reading / paused,
+  click opens the list) and as its own section in the *Connection to the
+  model* sheet instead of the settings.
+
+## 0.15.0 — 3 December 2026
+
+### New
+
+- **Claude Desktop can read in Slidewright.** You share a project (with a
+  second click) and save the extension; in Claude Desktop you drag
+  `Slidewright.mcpb` into *Settings → Extensions*. Claude Desktop then sees
+  the shared projects, their talks and material — read only, only while
+  Slidewright is running, with the same block list as every route to the
+  model. Every read appears right away as a message and in the list; *Pause*
+  blocks everything further.
+- *Caveat:* what Claude Desktop reads goes to your Claude account, with its
+  settings, memory and connectors.
+
+### Fixed
+
+- Long sheets (settings) now scroll instead of ending below the window edge.
+
+## 0.14.0 — 3 December 2026
+
+### New
+
+- **Codex as a route to the model** — with your ChatGPT subscription, next to
+  the Anthropic API and Claude Code. Selectable in the top bar and in the
+  *Connection to the model* sheet (use, sign in in the browser, sign out), at
+  start with `--codex`. Codex is also found as the desktop app from the
+  Microsoft Store.
+- Codex gets the same limits as Claude Code: no shell, no file changes, no web
+  search, no settings, extensions or sub-agents of its own, an empty working
+  folder — it reads only through Slidewright's read tools, visible in the read
+  list, and *try out* works as usual. If Codex tries anything else, the round
+  is ended at once and the answer discarded.
+- *Caveat:* whether OpenAI allows this use of the subscription is, as with the
+  claude.ai subscription, not settled yet (README).
+
+## 0.13.3 — 3 December 2026
+
+### Fixed
+
+- After 0.13.2 a transparent area with a border sat above the top bar instead
+  of the light stripe: Windows 11 draws border and shadow around the whole
+  window, including Edge's cut-off bar. The window no longer has a title or
+  resize frame style; there is nothing above the top bar, and clicks go to the
+  window behind.
+- Maximising left a stripe free at the top (the page started 23 px below the
+  screen edge). The workbench now maximises itself: the page fills exactly the
+  work area, the taskbar stays free. Dragging the top bar restores the old
+  size.
+
+## 0.13.2 — 3 December 2026
+
+### Fixed
+
+- Under Windows 11 a light stripe with round corners appeared above the
+  workbench's top bar: the backdrop (Mica) Windows puts behind Edge's title
+  bar. It lay outside the window region and was still visible. The workbench
+  now switches it off for its window. `pruefe_fenster.py` compares the pixels
+  above the page with the background (without the fix: 55 of 72 different,
+  with it: none).
+- Since 0.12.0 `pruefe_fenster.py` checked "close when the page asks" without
+  its own `Popen` object and so could never reach ending Edge. The workbench
+  itself was not affected.
+
+## 0.13.1 — 3 December 2026
+
+### Docs with pictures
+
+- *Getting started* shows the workbench in pictures: start page, workbench,
+  an answer in the chat with diff, components, the *File* menu, settings.
+  Recorded with `werkzeug/doku_bilder.py` from the real workbench, on an
+  example project under a neutral path, with a simulated model (no network, no
+  cost) — to be redone after every change to the interface.
+- *Building a talk* is rewritten for outsiders: how a talk is structured,
+  workbench or by hand, checking and PDF with today's tools.
+- The gallery (*Components* on the website) has four more slides: `netz`,
+  `backprop`, `gitterwelt` and `qlernen`, each with its tested example.
+
+### Fixed
+
+- A click on a talk's `index.html` or on `<talk>.slidewright` in the project
+  tree now opens the talk as a tab. Before, the file viewer tried to show it
+  and reported "not from Slidewright" or "Slidewright doesn't display this".
+  If the file belongs to the open talk, the click leads to the slides.
+- Markdown: bold around code (`` **`copy code`** ``) showed as `**` in the text
+  — in the workbench's file viewer and on the website. Double backticks lose
+  their inner spaces, as in CommonMark.
+- On the website, pictures and links in the docs really show something: links
+  between the documents stay on the site, other files lead to GitHub. In the
+  workbench's file viewer everything stays as it was (no network, pictures
+  only as text).
+
+## 0.13.0 — 2 December 2026
+
+### Public
+
+Slidewright is now at
+[github.com/DavidBecht/slidewright](https://github.com/DavidBecht/slidewright),
+with a website (docs, all components to try in the browser, an example talk),
+automatic checks on Windows, releases from a workflow, `SECURITY.md`,
+`CONTRIBUTING.md` and issue templates. The README states the caveat: who
+holds the copyright and whether the claude.ai subscription route is allowed is
+still open.
+
+### New versions from the workbench
+
+- At start, the workbench asks GitHub once for the latest release (can be
+  switched off in the settings; no identifier, no counter). If there is a
+  newer one, the top bar says *Slidewright X is here · Update*.
+- One click downloads the zip and checks it: **Ed25519 signature** (the
+  private key is kept offline by the maintainer, never in CI), checksum,
+  structure. Then Slidewright closes, a helper swaps the program folder — if
+  anything fails, the old version stays complete — and starts the new one. The
+  old folder is cleaned up afterwards.
+- Only for the portable Windows version in a writable folder; otherwise the
+  button leads to the release page.
+- Edge no longer starts with the program folder as its working folder (it
+  kept it locked).
+
+### Fixed
+
+- The service serves `.js`, `.mjs`, `.css`, `.html` and images with fixed
+  types instead of asking the Windows registry. If something else was
+  registered there for `.mjs` or `.js` (seen on GitHub's machines), the PDF
+  viewer didn't load and a trial run reported "no slides".
+- Claude Code signed out: if it ended immediately, the workbench sometimes
+  said "no answer" instead of "please sign in" — stderr hadn't been read
+  completely.

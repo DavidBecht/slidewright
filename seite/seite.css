@@ -70,3 +70,9 @@ h2 { color: var(--tinte); font-size: 20px; margin: 0 0 8px; }
   .doku { grid-template-columns: 1fr; }
   .doku nav { position: static; flex-direction: row; flex-wrap: wrap; }
 }
+
+/* Sprachwahl oben rechts (5. Dezember 2026): die eigene Sprache markiert */
+.sprachwahl { margin-left: 8px; padding-left: 14px; border-left: 1px solid var(--linie); color: var(--tinte3);
+              font-size: 14px; white-space: nowrap; }
+.sprachwahl [aria-current] { color: var(--kupfer); font-weight: 600; }
+.sprachwahl a { color: var(--tinte2); }

@@ -1,45 +1,41 @@
-# Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen
+# Slidewright – interactive HTML presentations from your own material
 
-[![Prüfen](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml/badge.svg)](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml)
+[![Checks](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml/badge.svg)](https://github.com/DavidBecht/slidewright/actions/workflows/pruefen.yml)
 [![Release](https://img.shields.io/github/v/release/DavidBecht/slidewright?label=Release)](https://github.com/DavidBecht/slidewright/releases/latest)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
-[![Seite](https://img.shields.io/badge/Seite-Doku%20%26%20Bauteile-e06c3a)](https://davidbecht.github.io/slidewright/)
-[![Windows](https://img.shields.io/badge/Windows-portabel-0078d4)](https://github.com/DavidBecht/slidewright/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-Docs%20%26%20components-e06c3a)](https://davidbecht.github.io/slidewright/)
+[![Windows](https://img.shields.io/badge/Windows-portable-0078d4)](https://github.com/DavidBecht/slidewright/releases/latest)
 
-**Slidewright ist ein freies Open-Source-Werkzeug (MIT) für interaktive
-Präsentationen:** Aus deinen Skripten, deinem Quelltext und deinen Messdaten
-baut es mit KI (Claude oder Codex) Vorträge mit Simulationen, die man im
-Unterricht oder auf der Bühne bedienen kann — veröffentlicht als eine einzige
-HTML-Datei, offline lauffähig, ohne Konto. Für Lehre, Developer Education und
-technische Vorträge.
+**Slidewright is a free, open-source (MIT) workbench for interactive
+presentations.** From your lecture notes, source code and measurements it
+builds talks with AI (Claude or Codex) that contain simulations your audience
+can actually operate — published as a single HTML file that runs offline, no
+account needed. Made for teaching, developer education and technical talks.
 
-*In English:* Slidewright is a free, open-source workbench for **interactive
-HTML presentations built from your own material** — lecture notes, source
-code, measurements — with AI (Claude or Codex). The result is a talk with
-live, explorable simulations, published as one HTML file that runs offline.
-The app and docs are in German for now; see the
-[English overview](https://davidbecht.github.io/slidewright/en/).
+*Deutsch: [README.de.md](README.de.md) · Website: [davidbecht.github.io/slidewright/de/](https://davidbecht.github.io/slidewright/de/)*
 
-**Erklärungen, an denen man drehen kann.** Slidewright baut aus deinen
-Unterlagen — Skripten, Quelltext, Messdaten — Vorträge, die laufen: der
-Automat, in den das Publikum eigene Wörter tippt; die Wertiteration, deren
-Diskontfaktor man verstellt; das UML-Diagramm, das Klasse für Klasse
-aufgeht. Ein Vortrag ist eine Webseite; veröffentlicht ist er **eine**
-`.html`-Datei, die per Doppelklick und offline läuft.
+**Explanations you can turn the knobs on.** Slidewright turns your material
+into talks that run: the automaton your audience types their own words into;
+the value iteration whose discount factor you drag; the SQL query whose
+`WHERE` you switch and watch which rows survive; the UML diagram that opens
+class by class. A talk is a web page; published, it is **one** `.html` file
+that runs with a double-click, offline.
 
-→ **[Bauteile im Browser ausprobieren](https://davidbecht.github.io/slidewright/galerie.html)**
-· [Beispielvortrag](https://davidbecht.github.io/slidewright/beispiel.html)
-· [Doku](https://davidbecht.github.io/slidewright/doku.html)
-· [English](https://davidbecht.github.io/slidewright/en/)
+→ **[Try the components in your browser](https://davidbecht.github.io/slidewright/galerie.html)**
+· [Example talk](https://davidbecht.github.io/slidewright/beispiel.html)
+· [Docs](https://davidbecht.github.io/slidewright/docs.html)
 
-## Laden und starten (Windows, portabel)
+## Download and run (Windows, portable)
 
-**Windows:** [neuestes Release](https://github.com/DavidBecht/slidewright/releases/latest)
-→ `Slidewright-<Version>-win64.zip` auspacken (auch auf einen USB-Stick) →
-`Slidewright.cmd` doppelklicken. Keine Installation, kein Python nötig,
-keine Adminrechte. Neue Fassungen bietet die Werkstatt beim Start an.
+**Windows:** [latest release](https://github.com/DavidBecht/slidewright/releases/latest)
+→ unzip `Slidewright-<version>-win64.zip` (a USB stick works too) →
+double-click `Slidewright.cmd`. No installer, no Python, no admin rights.
+The workbench offers new versions when it starts.
 
-**macOS, Linux, Entwicklung:**
+The interface is available in **English and German** (*Settings → Language
+of the interface*; by default it follows Windows).
+
+**macOS, Linux, development:**
 
 ```
 git clone https://github.com/DavidBecht/slidewright
@@ -48,88 +44,90 @@ python -m pip install anthropic pypdf
 python host/lokal/werkstatt.py
 ```
 
-Weiter mit [Erste Schritte](docs/erste-schritte.md).
+Continue with [Getting started](docs/en/getting-started.md).
 
-## Was es ist: ein KI-Arbeitsplatz für Vorträge, die laufen
+## What it is: an AI workbench for talks that run
 
-Ein Arbeitsplatz wie ein KI-Client, nur dass das Werkstück eine laufende
-Präsentation daneben ist:
+A workspace like an AI chat client — except that the result is a running
+presentation right next to the chat:
 
-- **Unterlagen statt Prompt.** Ein Projekt ist ein Ordner mit deinem
-  Material. Das Modell liest darin — jedes Lesen steht sofort mit Pfad und
-  Zeichenzahl im Chat — und eine Zahl, die nur aus dem Modell kommt, ist ein
-  Entwurf mit Fragezeichen.
-- **Zeigen statt beschreiben.** Auf der Folie auf ein Element klicken, dann
-  den Text selbst ändern oder dem Modell sagen, was anders werden soll.
-- **Geprüfte Bauteile.** Automat, Zeitstrahl, Latenz, UML aus PlantUML,
-  Bitfeld, Pipeline, Speicherkarte, Gitterwelt, Q-Lernen, neuronales Netz,
-  Backpropagation — bedienbar, druckbar, mit Belegen, die Zahlen aus dem
-  Material nachrechnen.
-- **Jede Änderung ist umkehrbar.** Vorschlag → Probelauf in einem
-  abgeschotteten Browser → Diff → Schnappschuss → dein Klick. Das Modell
-  schreibt nie selbst.
-- **Arbeitsblätter** aus dem Vortrag, mit neuen Fällen, Lösungsblatt und
-  Quelle je Aufgabe, als HTML und PDF.
+- **Your material, not a prompt.** A project is a folder with your material.
+  The model reads in it — every read shows up in the chat with path and size —
+  and a number that only comes from the model is a draft with a question mark.
+- **Point instead of describe.** Click an element on the slide, then edit the
+  text yourself or tell the model what should change.
+- **Tested components.** State machine, timeline, latency diagram, UML from
+  PlantUML, bit field, pipeline, memory map, grid world, Q-learning, neural
+  network, backpropagation, SQL query — operable, printable, with checks that
+  recompute numbers from your material.
+- **Every change is reversible.** Proposal → trial run in an isolated browser
+  → diff → snapshot → your click. The model never writes on its own.
+- **Worksheets** from the talk, with fresh exercises, an answer sheet and a
+  source for every task, as HTML and PDF.
 
-Zum Modell geht es über die **Anthropic-API mit deinem eigenen Schlüssel**
-über **Claude Code mit deinem claude.ai-Abo** oder über **Codex mit deinem
-ChatGPT-Abo**. Es gibt keinen Dienst von uns, kein Konto, keine
-Nutzungszahlen.
+The model is reached through the **Anthropic API with your own key**,
+**Claude Code with your claude.ai subscription**, or **Codex with your
+ChatGPT subscription**. There is no service of ours in between, no account,
+no usage statistics.
 
-## Stand und Vorbehalt
+## Status and caveats
 
-Slidewright ist früh, und diese Fragen sind offen:
+Slidewright is early, and these questions are open:
 
-- **Urheberrecht:** Wer es hält, ist noch nicht abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
-- **Der Weg über das claude.ai-Abo:** Anthropic erlaubt Drittprogrammen
-  nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten
+- **Copyright:** who holds it is not finally settled. The license is MIT, see
+  [LICENSE](LICENSE).
+- **Using a claude.ai subscription:** Anthropic does not allow third-party
+  programs to route requests through their users' subscription login
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
-  Ob das unveränderte Claude Code mit deiner eigenen Anmeldung darunter
-  fällt, ist ungeklärt und wird mit Anthropic geklärt. Bis dahin ist der
-  empfohlene Weg der eigene API-Schlüssel.
-- **Der Weg über das ChatGPT-Abo:** Ob OpenAI erlaubt, Codex mit deiner
-  eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
-  ebenso ungeklärt und wird mit OpenAI geklärt.
+  Whether the unmodified Claude Code with your own login falls under this is
+  unclear and is being clarified with Anthropic. Until then, the recommended
+  route is your own API key.
+- **Using a ChatGPT subscription:** whether OpenAI allows calling Codex with
+  your own ChatGPT login from another program is likewise unclear and is being
+  clarified with OpenAI.
 
-## Einen Vortrag halten (Tastatur, PDF)
+## Presenting a talk (keyboard, PDF)
 
-| Taste | Wirkung |
+| Key | Action |
 | --- | --- |
-| <kbd>→</kbd> <kbd>Leertaste</kbd> | nächster Schritt, dann nächste Folie |
-| <kbd>←</kbd> | zurück |
-| <kbd>↓</kbd> <kbd>↑</kbd> | ganze Folie vor und zurück |
-| Zahl + <kbd>Enter</kbd> | zu dieser Folie springen |
-| <kbd>N</kbd> | Sprechzettel |
-| <kbd>T</kbd> | Uhr |
-| <kbd>F</kbd> | Vollbild |
-| <kbd>O</kbd> <kbd>Esc</kbd> | Übersicht aller Folien |
+| <kbd>→</kbd> <kbd>Space</kbd> | next step, then next slide |
+| <kbd>←</kbd> | back |
+| <kbd>↓</kbd> <kbd>↑</kbd> | whole slide forward and back |
+| number + <kbd>Enter</kbd> | jump to that slide |
+| <kbd>N</kbd> | speaker notes |
+| <kbd>T</kbd> | clock |
+| <kbd>F</kbd> | full screen |
+| <kbd>O</kbd> <kbd>Esc</kbd> | overview of all slides |
 
-`index.html#14.5` ist Folie 14 mit fünf aufgebauten Schritten. Als PDF:
-im Browser <kbd>Strg</kbd>+<kbd>P</kbd> (Querformat, Hintergrundgrafiken an)
-oder `python werkzeug/pdf_erzeugen.py <vortrag>`.
+`index.html#14.5` is slide 14 with five steps built up. As PDF: in the
+browser <kbd>Ctrl</kbd>+<kbd>P</kbd> (landscape, background graphics on) or
+`python werkzeug/pdf_erzeugen.py <talk>`.
 
-## Aufbau des Repositorys
+## Repository layout
+
+The code speaks German — identifiers, comments and file names — because it
+grew in a German classroom. The documentation and this README are English.
 
 ```
-kern/        das Format: Bühne, Navigation, Helfer, Bauteile, Arbeitsblatt —
-             landet in jedem veröffentlichten Vortrag, bleibt rückwärtskompatibel
-werkstatt/   der Editor (Oberfläche, Anbindung ans Modell, Prüfungen)
-host/lokal/  das Gehäuse: Python-Dienst, Fenster, Schreibweg, Lesewerkzeuge
-vorlage/     ein Beispielvortrag, galerie/ jedes Bauteil auf einer Folie
-werkzeug/    Prüfreihe, Zip-Bau, PDF, Vorschau, Projektseite
-docs/        Anleitungen
-CLAUDE.md    die Produktsicht: Ziel, harte Regeln, Fahrplan
+kern/        the format: stage, navigation, helpers, components, worksheet —
+             ships inside every published talk, stays backwards compatible
+werkstatt/   the editor (interface, model connection, checks)
+host/lokal/  the host: Python service, window, write path, read tools
+vorlage/     an example talk; galerie/ every component on a slide
+werkzeug/    test runner, zip build, PDF, preview, website
+docs/        guides (docs/en English, docs German)
+CLAUDE.md    the product view: goals, hard rules, roadmap (German)
 ```
 
-## Mitmachen
+## Contributing
 
-Gern — siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken bitte
-nach [SECURITY.md](SECURITY.md) melden. Es gilt der
-[Verhaltenskodex](CODE_OF_CONDUCT.md).
+Welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Please report security
+issues as described in [SECURITY.md](SECURITY.md). The
+[code of conduct](CODE_OF_CONDUCT.md) applies.
 
-## Lizenz
+## License
 
-[MIT](LICENSE), für alles — auch `kern/`, das in jedem veröffentlichten
-Vortrag steckt (der Lizenzhinweis reist im Kopfkommentar mit). Fremde Teile:
-pdf.js (Apache-2.0) in der Werkstatt; im Zip Python (PSF) und die Pakete in
-`DRITTE-LIZENZEN.txt`.
+[MIT](LICENSE), for everything — including `kern/`, which is part of every
+published talk (the license notice travels in its header comment). Third-party
+parts: pdf.js (Apache-2.0) in the workbench; in the zip, Python (PSF) and the
+packages listed in `DRITTE-LIZENZEN.txt`.
