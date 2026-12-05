@@ -1315,7 +1315,7 @@
     zeilen.push('== Bauteile: Schema, Optionen, KI-Pruefung');
     var S = BAUTEIL._schema;
     var fehlt = function (w, s) { return S(w, s, 'x'); };
-    pruefe('Namen: die elf Bauteile, sortiert', BAUTEIL.namen().join() === 'automat,backprop,bitfeld,gitterwelt,klassen,latenz,netz,pipeline,qlernen,speicherkarte,zeitstrahl', BAUTEIL.namen().join());
+    pruefe('Namen: die zwoelf Bauteile, sortiert', BAUTEIL.namen().join() === 'automat,backprop,bitfeld,gitterwelt,klassen,latenz,netz,pipeline,qlernen,speicherkarte,sql,zeitstrahl', BAUTEIL.namen().join());
     pruefe('start und schritt sind keine Bauteile', BAUTEIL.namen().indexOf('start') < 0);
 
     // Schema an den Raendern
@@ -1580,7 +1580,7 @@
     var bt = {};
     b.forEach(function (x) { bt[x.name] = x.text; });
     pruefe('Beschreibung: eine je Bauteil, sortiert', b.map(function (x) { return x.name; }).join() ===
-           'automat,backprop,bitfeld,gitterwelt,klassen,latenz,netz,pipeline,qlernen,speicherkarte,zeitstrahl', b.map(function (x) { return x.name; }).join());
+           'automat,backprop,bitfeld,gitterwelt,klassen,latenz,netz,pipeline,qlernen,speicherkarte,sql,zeitstrahl', b.map(function (x) { return x.name; }).join());
     pruefe('Zeitstrahl-Beschreibung nennt Grenzen und Skala', /ereignisse: .*2–12 Einträge/.test(bt.zeitstrahl) &&
            /skala\?: "linear"\|"gleichmaessig"/.test(bt.zeitstrahl), bt.zeitstrahl);
     pruefe('Beispiel als Folienobjekt fuer den Folienbaum', /^\{\n  titel: /.test(BAUTEIL.beispiel('zeitstrahl')) &&

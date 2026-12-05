@@ -40,6 +40,7 @@ PRUEFUNGEN = [
     ("js_pruefen", "werkzeug/js_pruefen.py"),
     ("test.html + fern.html", "werkstatt/test/pruefe.py"),
     ("bauteile", "werkstatt/test/pruefe_bauteile.py"),
+    ("sql", "werkstatt/test/pruefe_sql.py"),
     ("export", "werkstatt/test/pruefe_export.py"),
     ("blatt", "werkstatt/test/pruefe_blatt.py"),
     ("auswahl", "werkstatt/test/pruefe_auswahl.py"),
