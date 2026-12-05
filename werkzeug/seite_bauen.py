@@ -74,6 +74,13 @@ DOKU = [
         "de": ("docs/vortrag-bauen.md", "vortrag-bauen.html", "Einen Vortrag bauen",
                "Wie ein Slidewright-Vortrag aufgebaut ist: Folien in folien.js, Schritte mit data-ab, Bauteile, "
                "Sprechzettel, Druck als PDF – von Hand oder mit dem Modell.")}),
+    ("blatt", {
+        "en": ("docs/en/worksheets.md", "worksheets.html", "Worksheets",
+               "Worksheets from a talk with Slidewright: task types, components on paper, a source for every "
+               "task, answer sheet and student version as HTML and PDF."),
+        "de": ("docs/arbeitsblaetter.md", "arbeitsblaetter.html", "Arbeitsblätter",
+               "Arbeitsblätter aus einem Vortrag mit Slidewright: Aufgabentypen, Bauteile auf Papier, Quelle je "
+               "Aufgabe, Lösungsblatt und Schülerfassung als HTML und PDF.")}),
     ("aenderungen", {
         "en": ("CHANGELOG.en.md", "changelog.html", "Changelog",
                "What changed in each version of Slidewright."),

@@ -105,7 +105,7 @@ Modell.
 geht per Mail, Moodle oder Stick weiter. *Präsentieren* (F5) zeigt den
 Vortrag im Vollbild direkt aus der Werkstatt. Ein *Arbeitsblatt* zum Vortrag
 wird ebenso als HTML und PDF veröffentlicht, als Fassung ohne und als
-Fassung mit Lösungen.
+Fassung mit Lösungen — mehr dazu unter [Arbeitsblätter](arbeitsblaetter.md).
 
 ## 8 · Einstellungen
 
