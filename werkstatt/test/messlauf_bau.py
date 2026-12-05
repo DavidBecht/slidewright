@@ -7,7 +7,7 @@
 Mit eigenem Material statt des eingebauten Skripts:
 
     python werkstatt/test/messlauf_bau.py --wirklich --abo --material <ordner>
-        --wunsch "Ein Vortrag zu ..." [--name Projektname] [--folien 0]
+        --wunsch "Ein Vortrag zu ..." [--name Projektname] [--folien 0] [--vorbilder <ordner>]
 
 --material kopiert nur Textdateien (.md, .cs, .txt, .py, .java, .xaml, .ipynb, .sql)
 ohne bin/, obj/ und Punktordner in das Wegwerf-Projekt - das Original
@@ -39,6 +39,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -177,6 +178,15 @@ def main():
     vortrag = A.neuer_vortrag("vortraege/" + name, WURZEL, titel=name)
     profil = os.path.join(tmp, "profil")
     os.makedirs(profil)
+    # --vorbilder <ordner>: gelungene Folien als Vorbild (5. Dezember 2026) -
+    # in den Benutzerordner dieses Laufs, wie sie ein Nutzer ablegt
+    if wert("--vorbilder"):
+        vb = os.path.join(profil, "Slidewright", "vorbilder")
+        os.makedirs(vb)
+        for n in sorted(os.listdir(wert("--vorbilder"))):
+            if n.endswith(".js"):
+                shutil.copyfile(os.path.join(wert("--vorbilder"), n), os.path.join(vb, n))
+        print("[mess] Vorbilder: " + ", ".join(sorted(os.listdir(vb))))
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", APPDATA=profil)
     ohne_bauteile = "--ohne-bauteile" in sys.argv
     umgebung.pop("SW_PRUEF_OHNE_BAUTEILE", None)

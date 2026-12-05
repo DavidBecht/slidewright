@@ -946,6 +946,20 @@
     pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
     pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
 
+    // Vorbilder (5. Dezember 2026): Form, nicht Inhalt - als eigener Teil der Sendezeile
+    var vbq = "folien.push({ titel: 'A' });";
+    var avb = KI.anfrageBauen({ quelltext: vbq, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [], kennung: 'vb',
+                                vorbilder: [{ name: '1-regler', text: "{ titel: 'Regler' }" }, { name: 'x"y', text: '{ }' }] });
+    pruefe('Vorbilder: eigener Abschnitt, eigener Teil, Namen bereinigt, Regel im System',
+           avb.nachricht.indexOf('<vorbilder-vb>\n// Vorbild: 1-regler\n{ titel: \'Regler\' }') >= 0 &&
+           avb.nachricht.indexOf('// Vorbild: xy') >= 0 &&
+           avb.teile.some(function (t) { return t.was === 'Vorbilder (2)'; }) && /Übernimm nie ihren Inhalt/.test(avb.system),
+           avb.teile.map(function (t) { return t.was; }).join(', '));
+    var ohnevb = KI.anfrageBauen({ quelltext: vbq, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [], kennung: 'vb' });
+    pruefe('... ohne Vorbilder kein Abschnitt', ohnevb.nachricht.indexOf('<vorbilder-') < 0);
+    var grossvb = KI.vorbilderText([{ name: 'a', text: new Array(20001).join('x') }, { name: 'b', text: new Array(6001).join('y') }]);
+    pruefe('... zusammen hoechstens 24 000 Zeichen: das zweite faellt weg', KI.vorbilderAnzahl(grossvb) === 1);
+
     // Sprache des Vortrags statt „Deutsch“ (4. Dezember 2026)
     var asp = KI.anfrageBauen({ quelltext: "folien.push({ titel: 'A' });", folieNr: 0, wunsch: 'make it shorter', anleitung: '', helfer: [], bilder: [] });
     pruefe('Sprache: die Folie in der Sprache des Vortrags, die Antwort in der des Wunsches - nirgends fest Deutsch',

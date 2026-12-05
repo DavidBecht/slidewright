@@ -1678,6 +1678,7 @@
       helfer: vorschauNamen('H'),
       bilder: vorschauNamen('BILD'),
       bauteile: bauteileFuerKi(),
+      vorbilder: folienVorbilder,
       bisher: kiBisher,
       // Der Name des Projekts, nicht seine Kennung - die ist zufaellig
       // und sagt dem Modell nichts
@@ -4566,6 +4567,7 @@
   var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
   var lageErwartet = false, lageGeladen = false;
   var ablagePfad = null;         // aus HOST.lage(): wo der Vortrag im Projekt liegt
+  var folienVorbilder = [];      // aus HOST.lage(): gelungene Folien als Vorbild (Benutzerordner)
 
   function projekteLaden() {
     if (!kannProjekte()) return Promise.resolve();
@@ -5497,7 +5499,7 @@
     var ort = bauOrt();
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
-                                     bauteile: ort.bauteile, quellen: quellen,
+                                     bauteile: ort.bauteile, quellen: quellen, vorbilder: folienVorbilder,
                                      lesen: lesenAn(), probieren: kannProbieren(), bisher: bisher || '' });
     sendezeileAus(anfrage, true);
     // Je laufende Folie eine Wartezeile - mehrere laufen zugleich
@@ -5939,6 +5941,9 @@
       projektName = l.projekt || l.name || '';
       ablagePfad = typeof l.ablage === 'string' ? l.ablage : null;
       blattVorbilder = Array.isArray(l.blaetter) ? l.blaetter.filter(function (x) { return typeof x === 'string'; }) : [];
+      folienVorbilder = Array.isArray(l.vorbilder) ? l.vorbilder.filter(function (x) {
+        return x && typeof x.name === 'string' && typeof x.text === 'string';
+      }) : [];
       cssLaden();
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);
