@@ -910,10 +910,12 @@ def probe_befund(erg, folie):
             teile.append("Inhalt ragt %d px in die Fusszeile" % _zahl(b.get("ueberFuss")))
         if b.get("leer") is True:
             teile.append("die Folie zeigt nichts an")
-        elif b.get("schritte") == 0 and folie > 1:
-            # Ein Hinweis, keine Sperre - starr darf sie mit Grund sein (Regel 8)
-            teile.append("zeigt alles auf einmal (keine Schritte) - eine Inhaltsfolie baut sich "
-                         "auf (data-ab) oder nimmt ein Bauteil; starr nur mit Grund")
+        elif b.get("bedienbar") == 0 and folie > 1:
+            # Ein Hinweis, keine Sperre - ohne Bedienung darf sie mit Grund sein
+            # (Regel 8 seit 5. Dezember 2026; vorher: Schritte). Ein altes kern/
+            # zaehlt nicht mit (kein Feld) - dann kein Hinweis
+            teile.append("nichts zum Bedienen - steckt eine veraenderliche Groesse darin, bekommt sie "
+                         "einen Regler, Knoepfe oder ein Bauteil (Regel 8); sonst den Grund in antwort")
     if not teile:
         return "Probelauf: laeuft, passt auf die Buehne, ragt nirgends hinein. Das Bild zeigt alle Schritte."
     return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."

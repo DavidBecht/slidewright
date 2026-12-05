@@ -551,6 +551,9 @@ def klassen(b, tmp):
     bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
     pruefe("Schritte: eine Klasse je Klick, die erste steht schon (3 Klassen = 2 Klicks)", bf[0]["schritte"] == 2, bf[0])
     pruefe("aufbau: false - keine Schritte", bf[1]["schritte"] == 0, bf[1])
+    # kern-fassung 3 (5. Dezember 2026): ein Bauteil zaehlt als bedienbar - auch ohne Schritte
+    pruefe("ein Bauteil ist bedienbar (Pruefbefund)", bf[0].get("bedienbar", 0) >= 1 and bf[1].get("bedienbar", 0) >= 1,
+           [bf[0].get("bedienbar"), bf[1].get("bedienbar")])
     pruefe("passt auf die Buehne und ragt nirgends hinein",
            all(x["ueberstand"] == 0 and x["ueberKopf"] == 0 and x["ueberFuss"] == 0 for x in bf[:2]), bf[:2])
     pruefe("kein Bauteil vergibt eine id",

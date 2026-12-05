@@ -679,10 +679,10 @@ def main():
 
             print("== Ein ganzer Vortrag (6b)")
             vorher_text = io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8", newline="").read()
-            # Mit einem Schritt - eine starre Inhaltsfolie loest seit Regel 8 einen
-            # zweiten Versuch aus (starr: dieselbe ohne Schritt)
+            # Mit einem Regler - eine Inhaltsfolie ohne Bedienung loest seit Regel 8
+            # (5. Dezember 2026) einen zweiten Versuch aus (starr: dieselbe ohne)
             f = lambda t, extra="": ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>"
-                                     "<p data-ab=\"1\">%s, Schritt</p>',\n"
+                                     "<p data-ab=\"1\">%s, Schritt <input type=\"range\" min=\"0\" max=\"9\"></p>',\n"
                                      "    notizen: 'Sprechzettel %s'%s\n  }" % (t, t, t, t, extra))
             starr = lambda t: ("{\n    titel: '%s',\n    inhalt: '<p class=\"lead\">%s</p>',\n"
                                "    notizen: 'Sprechzettel %s'\n  }" % (t, t, t))
@@ -943,7 +943,7 @@ def main():
             # Guthaben ist wieder da - aber Folie 3 trifft einmal auf Ueberlastung
             plan = json.load(io.open(welt.bau, encoding="utf-8"))
             plan["folien"]["3"].update(wirft="ueberlastet", einmal=True)
-            # ... und ist danach starr: Regel 8 fragt sie mit dem Befund noch einmal.
+            # ... und hat danach nichts zum Bedienen: Regel 8 fragt sie mit dem Befund noch einmal.
             # (Im ersten Teil haelt das fehlende Guthaben den Bau an - dann nimmt
             # eine starre Folie ihren ersten Versuch, statt neu zu fragen.)
             plan["folien"]["3"]["folie"] = starr("Drei")
@@ -960,10 +960,10 @@ def main():
             auftrag3 = io.open(os.path.join(welt.ordner, "mitschrift.json.3"), encoding="utf-8").read()
             # Der zweite Versuch steht in .3+ (der Nachbau nimmt dann "3+")
             auftrag3r = io.open(os.path.join(welt.ordner, "mitschrift.json.3+"), encoding="utf-8").read()
-            pruefe("Regel 8: eine starre Inhaltsfolie wird mit dem Befund noch einmal gefragt",
-                   "kein einziger Schritt" in auftrag3r, auftrag3r[-300:])
+            pruefe("Regel 8: eine Inhaltsfolie ohne Bedienung wird mit dem Befund noch einmal gefragt",
+                   "nichts zum Bedienen" in auftrag3r, auftrag3r[-300:])
             mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
-            pruefe("Regel 8 steht im System-Prompt", "8. Eine Folie erklärt in Schritten" in str(mit.get("system")))
+            pruefe("Regel 8 steht im System-Prompt", "8. Eine Erklärung, an der man drehen kann" in str(mit.get("system")))
             pruefe("... der neue Versuch schiebt dem Modell keinen Fehler als <bisher> unter",
                    "<bisher-" not in auftrag3 and "berlastet" not in auftrag3)
             b.js(knopf % "/^Verwerfen/" + ".click()")

@@ -232,6 +232,21 @@
           pruefe('ohne Wahlmodus blaettert der Klick wieder',
                  letzte.stand && (letzte.stand.folie > 1 || letzte.stand.schritt > 0),
                  JSON.stringify(letzte.stand && [letzte.stand.folie, letzte.stand.schritt]));
+          // kern-fassung 3: was eine Folie mit data-bedienbar markiert, schaltet
+          // selbst - ein Klick darauf blaettert nicht weiter
+          var f = dok().querySelector('.folie.aktiv');
+          var k = dok().createElement('span');
+          k.setAttribute('data-bedienbar', '');
+          k.textContent = 'Schalter';
+          k.id = 'sw-test-schalter';
+          f.appendChild(k);
+          window.__vorKlick = JSON.stringify([letzte.stand.folie, letzte.stand.schritt]);
+        },
+        function () { maus(dok().getElementById('sw-test-schalter'), 'click'); },
+        function () {
+          pruefe('ein Klick auf data-bedienbar blaettert nicht weiter',
+                 JSON.stringify([letzte.stand.folie, letzte.stand.schritt]) === window.__vorKlick,
+                 window.__vorKlick + ' -> ' + JSON.stringify([letzte.stand.folie, letzte.stand.schritt]));
         }
       ]);
     }, 300);

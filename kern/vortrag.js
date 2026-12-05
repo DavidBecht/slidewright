@@ -1,6 +1,6 @@
 /* Slidewright - Ablaufsteuerung.
    MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
-   kern-fassung: 2
+   kern-fassung: 3
    (Steigt, sobald kern/ neue oeffentliche Flaeche bekommt - Bauteil, Option,
    H.*, CSS-Klasse, Feld. Weggenommen wird nie etwas: Ein Vortrag ohne eigenes
    kern/ laeuft mit dem der Werkstatt, geprueft von pruefe_kern_kompat.py.)
@@ -286,7 +286,10 @@
         leer: text.length < 3,
         ohneNotizen: !f.notizen,
         ohneMaterial: !f.material,
-        schritte: f._schritte
+        schritte: f._schritte,
+        // Was das Publikum bedienen kann (kern-fassung 3): Eingaben, Knoepfe,
+        // Bauteile und was die Folie mit data-bedienbar markiert
+        bedienbar: el.querySelectorAll('input, select, textarea, button, [data-bedienbar], .bauteil').length
       };
     });
     var kasten = document.createElement('pre');
@@ -876,7 +879,9 @@
   // Bedienelemente schlucken den Klick. Wichtig beim Schieberegler: Wer zieht
   // und ausserhalb loslaesst, erzeugt einen click auf dem gemeinsamen
   // Elternelement - deshalb zaehlt, wo die Maus gedrueckt wurde.
-  var BEDIENUNG = 'button, a, input, select, textarea, label, .kein-klick';
+  // [data-bedienbar] (kern-fassung 3): was eine Folie selbst anklickbar macht -
+  // ein Klick darauf schaltet dort, statt weiterzublaettern
+  var BEDIENUNG = 'button, a, input, select, textarea, label, .kein-klick, [data-bedienbar]';
   var gedruecktAufBedienung = false;
   rahmen.addEventListener('pointerdown', function (e) {
     gedruecktAufBedienung = !!e.target.closest(BEDIENUNG);

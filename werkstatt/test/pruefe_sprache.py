@@ -67,7 +67,8 @@ def api(adresse, pfad, daten=None):
 def oberflaeche(b, adresse):
     b.oeffnen(adresse)
     b.warte("document.querySelectorAll('#folienliste li').length > 0", 40)
-    b.ruhe(1)
+    # Auf die Vorschau warten, nicht auf die Uhr: die Schrittanzeige kommt mit ihrer ersten Meldung
+    b.warte("/\d/.test(document.getElementById('schrittanzeige').textContent)", 40)
     return b.js("""(function () {
       function t(s) { var e = document.querySelector(s); return e ? e.textContent.trim() : null; }
       return { lang: document.documentElement.lang, senden: t('#b-chat'), export: t('#b-export'),
@@ -120,7 +121,7 @@ def main():
                 pruefe("Knopf, den der Code setzt, englisch", o["senden"], "Send")
                 pruefe("Platzhalter englisch", o["platz"], "What should change?")
                 pruefe("Tooltip englisch", o["titel"].startswith("Present: the stage alone"), True)
-                pruefe("Schrittanzeige aus dem Code mit Werten", (o["schritt"] or "").startswith("Slide 1 / "), True)
+                pruefe("Schrittanzeige aus dem Code mit Werten", (o["schritt"] or "")[:10], "Slide 1 / ")
                 pruefe("Hinweis unter der Folienliste", o["liste"], "Arrows move the slide, ✕ deletes it.")
                 pruefe("Blatt im HTML (versteckt) auch englisch", o["verbindung"], "Connection to the model")
                 pruefe("keine Ausnahme in der Seite", b.js("window.__fehler || null"), None)
