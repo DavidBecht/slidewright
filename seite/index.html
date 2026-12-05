@@ -1,41 +1,40 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen, mit KI</title>
-<meta name="description" content="Slidewright ist ein freies Open-Source-Werkzeug für interaktive Präsentationen: aus Skripten, Quelltext und Messdaten entstehen mit KI (Claude, Codex) Vorträge mit Simulationen zum Bedienen – veröffentlicht als eine HTML-Datei, offline lauffähig. Für Unterricht, Lehre und technische Vorträge.">
+<title>Slidewright – interactive HTML presentations from your own material, with AI</title>
+<meta name="description" content="Slidewright is a free, open-source workbench for interactive presentations: from your lecture notes, source code and measurements it builds talks with live, explorable simulations using AI (Claude, Codex) – published as a single HTML file that runs offline. For teaching, developer education and technical talks.">
 <link rel="canonical" href="https://davidbecht.github.io/slidewright/">
-<link rel="alternate" hreflang="de" href="https://davidbecht.github.io/slidewright/">
-<link rel="alternate" hreflang="en" href="https://davidbecht.github.io/slidewright/en/">
-<link rel="alternate" hreflang="x-default" href="https://davidbecht.github.io/slidewright/en/">
+<link rel="alternate" hreflang="de" href="https://davidbecht.github.io/slidewright/de/">
+<link rel="alternate" hreflang="en" href="https://davidbecht.github.io/slidewright/">
+<link rel="alternate" hreflang="x-default" href="https://davidbecht.github.io/slidewright/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Slidewright">
-<meta property="og:title" content="Slidewright – interaktive HTML-Präsentationen aus deinen Unterlagen">
-<meta property="og:description" content="Vorträge mit Simulationen zum Bedienen, gebaut mit KI aus deinen eigenen Unterlagen. Frei, MIT, offline, eine HTML-Datei.">
+<meta property="og:title" content="Slidewright – interactive HTML presentations from your own material">
+<meta property="og:description" content="Talks with explorable simulations, built with AI from your own material. Free, MIT, offline, one HTML file.">
 <meta property="og:url" content="https://davidbecht.github.io/slidewright/">
 <meta property="og:image" content="https://davidbecht.github.io/slidewright/docs/bilder/werkstatt.png">
-<meta property="og:locale" content="de_AT">
+<meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Slidewright",
-  "alternateName": "Slidewright – interaktive Präsentationen",
-  "description": "Freies Werkzeug für interaktive HTML-Präsentationen aus eigenen Unterlagen, mit KI und geprüften, bedienbaren Bauteilen.",
+  "description": "Free workbench for interactive HTML presentations built from your own material, with AI and tested, explorable components.",
   "applicationCategory": "EducationalApplication",
   "applicationSubCategory": "Presentation software",
   "operatingSystem": "Windows 10, Windows 11",
   "softwareVersion": "%VERSION%",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "downloadUrl": "https://github.com/DavidBecht/slidewright/releases/latest",
   "codeRepository": "https://github.com/DavidBecht/slidewright",
   "url": "https://davidbecht.github.io/slidewright/",
   "screenshot": "https://davidbecht.github.io/slidewright/docs/bilder/werkstatt.png",
-  "inLanguage": ["de", "en"]
+  "inLanguage": ["en", "de"]
 }
 </script>
 <link rel="stylesheet" href="seite.css">
@@ -44,80 +43,80 @@
 <header class="kopf">
   <a class="marke" href="./"><span class="punkt" aria-hidden="true"></span>Slidewright</a>
   <nav>
-    <a href="galerie.html">Bauteile</a>
-    <a href="beispiel.html">Beispiel</a>
-    <a href="doku.html">Doku</a>
+    <a href="galerie.html">Components</a>
+    <a href="beispiel.html">Example</a>
+    <a href="docs.html">Docs</a>
     <a href="https://github.com/DavidBecht/slidewright">GitHub</a>
+    <span class="sprachwahl" aria-label="Language"><span aria-current="true" lang="en">English</span> | <a href="de/" hreflang="de" lang="de">Deutsch</a></span>
   </nav>
 </header>
 
 <main>
   <section class="held">
-    <p class="kicker">frei · Open Source (MIT) · ohne Konto · offline</p>
-    <h1>Erklärungen, an denen man drehen kann.</h1>
-    <p class="unterzeile">Interaktive HTML-Präsentationen aus deinen eigenen Unterlagen – gebaut mit KI,
-      bedienbar im Unterricht.</p>
-    <p class="lead">Slidewright baut aus deinen Unterlagen — Skripten, Quelltext, Messdaten —
-      Vorträge, die laufen: der Automat, in den das Publikum eigene Wörter tippt; die
-      Wertiteration, deren Diskontfaktor man verstellt; das UML-Diagramm, das Klasse für
-      Klasse aufgeht. Ein Vortrag ist eine Webseite. Veröffentlicht ist er eine einzige
-      <code>.html</code>-Datei, die per Doppelklick läuft.</p>
+    <p class="kicker">free · open source (MIT) · no account · offline</p>
+    <h1>Explanations you can turn the knobs on.</h1>
+    <p class="unterzeile">Interactive HTML presentations from your own material – built with AI,
+      explorable in class.</p>
+    <p class="lead">Slidewright turns your material – lecture notes, source code, measurements – into
+      talks that run: the automaton your audience types their own words into; the value iteration
+      whose discount factor you drag; the UML diagram that opens class by class. A talk is a web
+      page. Published, it is one single <code>.html</code> file that runs with a double-click.</p>
     <p class="knoepfe">
-      <a class="knopf primaer" href="https://github.com/DavidBecht/slidewright/releases/latest">Für Windows laden</a>
-      <a class="knopf" href="galerie.html">Bauteile ausprobieren</a>
+      <a class="knopf primaer" href="https://github.com/DavidBecht/slidewright/releases/latest">Download for Windows</a>
+      <a class="knopf" href="galerie.html">Try the components</a>
     </p>
-    <p class="klein">Zip auspacken, <code>Slidewright.cmd</code> doppelklicken. Keine Installation,
-      kein Python nötig, keine Adminrechte.</p>
+    <p class="klein">Unzip, double-click <code>Slidewright.cmd</code>. No installer, no Python, no admin
+      rights. The interface is in English and German.</p>
   </section>
 
   <section class="drei">
     <article>
-      <h2>Die Bühne daneben</h2>
-      <p>Wie ein KI-Client — nur dass das Werkstück kein Text ist, sondern eine laufende
-        Präsentation. Man sieht sofort, was entstanden ist.</p>
+      <h2>The stage next to the chat</h2>
+      <p>Like an AI chat client – except the result is not text but a running presentation. You see
+        right away what was made.</p>
     </article>
     <article>
-      <h2>Zeigen statt beschreiben</h2>
-      <p>Auf der Folie auf ein Element klicken, dann Text selbst ändern oder dem Modell sagen,
-        was anders werden soll. Jede Änderung als Diff, umkehrbar.</p>
+      <h2>Point instead of describe</h2>
+      <p>Click an element on the slide, then edit its text yourself or tell the model what should
+        change. Every change as a diff, reversible.</p>
     </article>
     <article>
-      <h2>Geprüfte Bauteile</h2>
-      <p>Automat, Zeitstrahl, Latenz, UML aus PlantUML, Bitfeld, Pipeline, Gitterwelt,
-        neuronales Netz … Das Modell greift zu Bauteilen, die schon funktionieren, statt jedes
-        Mal SVG zu erfinden.</p>
+      <h2>Tested components</h2>
+      <p>State machine, timeline, latency diagram, UML from PlantUML, bit field, pipeline, grid world,
+        neural network … The model reaches for components that already work instead of inventing SVG
+        every time.</p>
     </article>
   </section>
 
   <section class="anders">
-    <h2>Nicht noch ein KI-Präsentationswerkzeug</h2>
-    <p>Andere Werkzeuge fangen bei einem Prompt an und erfinden den Inhalt. Slidewright fängt
-      bei deinen Unterlagen an, und die Zahlen kommen aus dem echten Werkzeug — eine Zahl, die
-      nur aus dem Modell kommt, ist ein Entwurf mit Fragezeichen. Was das Modell liest, steht
-      während der Antwort mit Pfad und Zeichenzahl da; geschrieben wird nur über Prüfung, Diff
-      und Klick.</p>
+    <h2>Not just another AI slide generator</h2>
+    <p>Other tools start from a prompt and invent the content. Slidewright starts from your material,
+      and the numbers come from the real tool – a number that only comes from the model is a draft
+      with a question mark. What the model reads is shown live with path and size; nothing is written
+      without a check, a diff and your click.</p>
     <ul class="punkte">
-      <li><strong>Dein Schlüssel oder dein Abo.</strong> Die Anthropic-API mit eigenem Schlüssel, Claude Code
-        mit dem claude.ai-Abo oder Codex mit dem ChatGPT-Abo. Kein Dienst von uns dazwischen.</li>
-      <li><strong>Arbeitsblätter</strong> aus dem Vortrag — mit neuen Fällen, Lösungsblatt und Quelle je Aufgabe, als HTML und PDF.</li>
-      <li><strong>Nichts wird gezählt.</strong> Kein Konto, keine Nutzungszahlen, kein Update-Dienst von uns.</li>
+      <li><strong>Your key or your subscription.</strong> The Anthropic API with your own key, Claude Code
+        with a claude.ai subscription, or Codex with a ChatGPT subscription. No service of ours in between.</li>
+      <li><strong>Worksheets</strong> from the talk – with new exercises, an answer sheet and a source
+        for each task, as HTML and PDF.</li>
+      <li><strong>Nothing is counted.</strong> No account, no usage statistics, no update service of ours.</li>
     </ul>
   </section>
 
   <section class="hinweis">
-    <h2>Stand</h2>
-    <p>Slidewright ist früh. Zwei Fragen sind vor einer breiteren Verbreitung noch offen: wer das Urheberrecht hält, und ob der Weg
-      über das claude.ai-Abo (Claude Code) den Bedingungen von Anthropic entspricht. Bis das
-      geklärt ist, ist der empfohlene Weg der eigene API-Schlüssel.</p>
+    <h2>Status</h2>
+    <p>Slidewright is early. Two questions are still open before wider distribution: who holds the
+      copyright, and whether using a claude.ai subscription through Claude Code is in line with
+      Anthropic's terms. Until that is settled, the recommended way is your own API key.</p>
   </section>
 </main>
 
 <footer class="fuss">
-  <span>MIT-Lizenz</span>
-  <a href="en/" hreflang="en">English</a>
-  <a href="doku.html">Doku</a>
-  <a href="https://github.com/DavidBecht/slidewright/blob/main/CHANGELOG.md">Änderungen</a>
-  <a href="https://github.com/DavidBecht/slidewright/blob/main/SECURITY.md">Sicherheit</a>
+  <span>MIT license</span>
+  <a href="de/" hreflang="de">Deutsch</a>
+  <a href="docs.html">Docs</a>
+  <a href="changelog.html">Changelog</a>
+  <a href="https://github.com/DavidBecht/slidewright/blob/main/SECURITY.md">Security</a>
 </footer>
 </body>
 </html>
