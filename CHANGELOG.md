@@ -1,5 +1,28 @@
 # Änderungen
 
+## 0.16.0 — 5. Dezember 2026
+
+### Neu
+
+- **SQL als Bauteil.** `BAUTEIL.sql` zeigt eine kleine Tabelle und eine
+  SELECT-Abfrage Klick für Klick: FROM, WHERE (je Zeile wahr, falsch oder
+  *unbekannt*), GROUP BY, Ergebnis. Weitere Abfragen wählt das Publikum per
+  Knopf, etwa `= NULL` gegen `IS NULL`. Das Ergebnis rechnet das Bauteil
+  selbst — mit der Logik von SQL für NULL, geprüft gegen echtes SQLite.
+- **Folien, an denen man drehen kann.** Steckt in einer Folie eine Größe, die
+  sich ändern lässt — eine Formel, ein Parameter, eine Bedingung —, baut das
+  Modell jetzt etwas zum Bedienen ein: einen Regler, Knöpfe oder ein
+  Bauteil. Beim Bau eines ganzen Vortrags fragt eine Folie ohne Bedienung
+  einmal nach. Das gilt für Claude und für Codex; im Messlauf hatten danach
+  bei beiden 5 von 6 Folien etwas zum Bedienen (Codex vorher keine).
+- **Die Oberfläche auf Englisch.** In den Einstellungen gibt es *Sprache der
+  Oberfläche*: wie Windows, Deutsch oder English. Knöpfe, Menü, Blätter und
+  die häufigsten Meldungen sind übersetzt; was noch fehlt, steht auf Deutsch.
+- **Folien in der Sprache des Vortrags.** Aus englischem Material entsteht
+  ein englischer Vortrag; ein deutscher Vortrag bleibt deutsch, auch wenn
+  du auf Englisch fragst. Die Antwort an dich kommt in der Sprache deiner
+  Frage.
+
 ## 0.15.3 — 4. Dezember 2026
 
 ### Behoben
