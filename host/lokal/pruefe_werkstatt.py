@@ -701,6 +701,26 @@ def main():
            E(108, 90, 100, 0, arbeit=105), "Fenster geschlossen")
     pruefe("nie ein Zeichen, 600 s: endet", E(600, None, None, 0), "das Fenster hat sich nie gemeldet")
     pruefe("nie ein Zeichen, 599 s: bleibt", E(599, None, None, 0), None)
+    # Sprache (0.16.0): ohne eigenes Fenster immer Deutsch - auch auf einem
+    # englischen Windows (die GitHub-Laeufer); mit Fenster die von Windows
+    alt_w, alt_f, alt_p, alt_e = W.sprache_windows, W.MIT_FENSTER, W.PRUEFMODUS, W.einstellungen_datei
+    try:
+        W.sprache_windows = lambda: "en"
+        W.einstellungen_datei = lambda: {}
+        W.PRUEFMODUS = False
+        W.MIT_FENSTER = False
+        pruefe("Sprache ohne eigenes Fenster, englisches Windows: Deutsch", W.sprache_jetzt(), "de")
+        W.MIT_FENSTER = True
+        pruefe("Sprache mit eigenem Fenster, englisches Windows: Englisch", W.sprache_jetzt(), "en")
+        W.PRUEFMODUS = True
+        pruefe("... im Pruefmodus trotzdem Deutsch", W.sprache_jetzt(), "de")
+        W.einstellungen_datei = lambda: {"sprache": "en"}
+        pruefe("eine Einstellung gilt immer, auch im Pruefmodus", W.sprache_jetzt(), "en")
+        W.einstellungen_datei = lambda: {"sprache": "fr"}
+        W.MIT_FENSTER, W.PRUEFMODUS = False, False
+        pruefe("eine unbekannte Einstellung zaehlt nicht", W.sprache_jetzt(), "de")
+    finally:
+        W.sprache_windows, W.MIT_FENSTER, W.PRUEFMODUS, W.einstellungen_datei = alt_w, alt_f, alt_p, alt_e
     S = W.nach_schlaf
     pruefe("Schlaf: 2 s zwischen zwei Runden ist keiner", S(102, 100), False)
     pruefe("Schlaf: 59 s ist keiner (Rand)", S(159, 100), False)

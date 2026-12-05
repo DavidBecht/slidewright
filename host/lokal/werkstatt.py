@@ -1405,6 +1405,7 @@ def vorschau_adresse(kennung=None):
 
 
 SPRACHEN = ("de", "en")
+MIT_FENSTER = False        # die Werkstatt oeffnet ihr eigenes Fenster (Slidewright.cmd)
 
 
 def sprache_windows():
@@ -1423,11 +1424,14 @@ def sprache_windows():
 
 def sprache_jetzt():
     """Die Sprache der Oberflaeche (4. Dezember 2026): die Einstellung, sonst
-    die von Windows. In Pruefungen immer Deutsch - sie lesen deutsche Texte."""
+    die von Windows - aber nur, wenn die Werkstatt ihr eigenes Fenster
+    oeffnet. Ohne (--kein-fenster: alle Pruefungen, die eingefrorenen
+    Gehaeuse) und im Pruefmodus Deutsch: Auf dem englischen Windows der
+    GitHub-Laeufer las sonst jede Pruefung „Slides“ statt „Folien“ (0.16.0)."""
     gewaehlt = einstellungen_datei().get("sprache")
     if gewaehlt in SPRACHEN:
         return gewaehlt
-    return "de" if PRUEFMODUS else sprache_windows()
+    return sprache_windows() if MIT_FENSTER and not PRUEFMODUS else "de"
 
 
 def werkstatt_adresse(kennung=None, eingebettet=False):
@@ -4140,7 +4144,7 @@ def main():
                         version="Slidewright Werkstatt " + VERSION)
     a = parser.parse_args()
 
-    global PORT, MODELLWEG, PRUEFMODUS
+    global PORT, MODELLWEG, PRUEFMODUS, MIT_FENSTER
     PRUEFMODUS = a.pruefmodus
     if PRUEFMODUS:
         print("[werkstatt] PRUEFMODUS - der Dateidialog kommt aus SW_PRUEF_WAEHLER. "
@@ -4154,6 +4158,7 @@ def main():
         print("[werkstatt] Endung: " + str(EN.abmelden(WURZEL, pruefmodus=bool(PRUEFMODUS))))
         einstellung_setzen({"endung": False})
         return
+    MIT_FENSTER = not a.kein_fenster
     eine = (not a.kein_fenster and not PRUEFMODUS) or a.eine_instanz
     datei = a.oeffnen or (a.vortrag if a.vortrag and a.vortrag.lower().endswith(A.DOKUMENT_ENDUNG) else None)
     if eine and (datei or not a.vortrag) and an_laufende_weitergeben(datei):
