@@ -1,7 +1,7 @@
 """lesen.py -- Was das Modell im Projekt lesen darf, und jedes Lesen sichtbar.
 
 Drei Werkzeuge - auflisten, lesen, suchen -, ein einziges Mal gebaut und
-fuer jeden Weg zum Modell dasselbe: Claude Code, Codex oder Gemini CLI
+fuer jeden Weg zum Modell dasselbe: Claude Code, Codex oder Antigravity CLI
 bekommen sie ueber MCP (lesen_mcp.py), eine API ueber ihren
 Werkzeugaufruf. So gibt es genau eine Pfadpruefung, eine Sperrliste, eine
 Zaehlung und ein Protokoll - und kein fremdes Programm entscheidet, was

@@ -281,6 +281,7 @@ TEXTE_SETZEN('de', {
  "w.js.vb.schluessel.eintragen": "Schlüssel eintragen …",
  "w.js.vb.schluessel.da": "Schlüssel hinterlegt (••••{ende}).",
  "w.js.vb.schluessel.fehlt": "Kein Schlüssel hinterlegt.",
+ "w.js.vb.agy.unter": "Gemini über das Google-Konto",
  "w.js.vb.kommtnoch": "Kommt noch",
  "w.js.vb.kommtnoch.title": "Noch nicht angebunden - geplant als eigener Weg, wie Claude Code und die API.",
  "w.js.vb.nichtangebunden": "Noch nicht angebunden.",
