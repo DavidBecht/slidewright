@@ -354,7 +354,9 @@ def main():
                 b.ruhe(4)
                 pruefe("neu laden (wie beim Projektwechsel): der Dienst bleibt", d2.poll() is None)
                 b.oeffnen("about:blank")
-                for _ in range(40):
+                # Auf das Ende warten, nicht auf die Uhr - der Laeufer von GitHub
+                # brauchte im Dezember 2026 mehr als 10 s (dreimal rot, lokal grün)
+                for _ in range(160):
                     if d2.poll() is not None:
                         break
                     time.sleep(0.25)
