@@ -41,7 +41,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-VERSION = "0.16.0"
+VERSION = "0.17.0"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)

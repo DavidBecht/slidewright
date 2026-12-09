@@ -3,6 +3,36 @@
 English since the project went public (0.13.0). Older versions are only in
 German: [CHANGELOG.md](CHANGELOG.md).
 
+## 0.17.0 — 9 December 2026
+
+### New
+
+- **The tour.** On the website, a presentation shows what Slidewright can do
+  and how to use it — itself a Slidewright talk. First real components to
+  operate (grid world, latency, automaton, SQL, UML), then four tours through
+  the workshop that you click through yourself: from folder to talk, point at
+  a slide and change it, publish one file, a worksheet. In English and
+  German; the pictures come from the real workshop via
+  `werkzeug/anleitung_bilder.py`.
+- **Your own slides as models.** Put good slides as `.js` files into
+  `%APPDATA%\Slidewright\vorbilder\` and the model takes them as a model for
+  the form — controls, layout, computation —, not for the content. In the
+  measurement run Codex then had something to operate on 3 of 4 slides
+  instead of one.
+- **More of the interface in English.** The send line, building a talk,
+  proposals, publishing and worksheets are translated (about 100 more
+  texts).
+- **English is the main language to the outside.** README, website and docs
+  in English, German under `/de/` with a switch at the top; worksheets have
+  their own page in the docs.
+
+### Fixed
+
+- After “Apply all” the send button still said “Build talk” although the
+  talk was already there.
+- An English worksheet with “Slide 2” as a source reported “source not
+  read” — “Slide N” now counts like “Folie N”.
+
 ## 0.16.0 — 5 December 2026
 
 ### New
