@@ -354,8 +354,9 @@ def teil_werkstatt(tmp):
             except RuntimeError:
                 b.ruf("Page.setDownloadBehavior", behavior="allow", downloadPath=ablage)
             b.oeffnen(adresse)
-            b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
-            b.warte("!document.getElementById('b-export').hidden", 10)
+            # Unter Last auf dem Laeufer von GitHub dauerte das mehr als 20 s
+            b.warte("document.querySelectorAll('#folienliste li').length > 0", 60)
+            b.warte("!document.getElementById('b-export').hidden", 20)
             pruefe("der Knopf ist da", True)
 
             # Mit ungespeicherten Aenderungen wird nicht exportiert
