@@ -2005,6 +2005,8 @@ body.praesentieren #oberleiste { display: none; }
   border-bottom: 1px solid var(--linie);
 }
 #ansichten[hidden] { display: none; }
+/* Veroeffentlichen bei den Folien, rechts in der Leiste - wie beim Arbeitsblatt */
+#ansichten .an-aktion { flex: none; align-self: center; margin: 0 8px 0 auto; padding: 3px 8px; }
 #raum { --ansichten-hoehe: 34px; }
 body.mitansichten #buehne,
 body.mitansichten #blattansicht,

@@ -1003,15 +1003,25 @@
     return bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString('de-AT') + ' KB';
   }
 
+  var exportLaeuft = false;
+
+  /** Beide Knoepfe (Kopfleiste und Reiterleiste) sperren bzw. freigeben. */
+  function exportKnoepfe(gesperrt) {
+    exportLaeuft = gesperrt;
+    ['b-export', 'b-folien-veroeffentlichen'].forEach(function (id) {
+      var k = E(id);
+      if (k) k.disabled = gesperrt;
+    });
+  }
+
   function exportieren() {
-    if (!HOST.exportieren) return;
+    if (!HOST.exportieren || exportLaeuft) return;
     // Exportiert wird, was auf der Platte steht - Ungespeichertes fehlte
     if (E('speicherstand').classList.contains('offen')) {
       melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
       return;
     }
-    var knopf = E('b-export');
-    knopf.disabled = true;
+    exportKnoepfe(true);
     if (HOST.veroeffentlichen) {
       HOST.veroeffentlichen().then(function (r) {
         if (!r.ok) { melden(T('w.ab.nicht_veroeffentlicht') + (r.fehler || T('w.ab.unbekannt')), 'schlecht'); return; }
@@ -1024,7 +1034,7 @@
                        });
       }).catch(function (e) {
         melden(T('w.ab.nicht_veroeffentlicht') + e, 'schlecht');
-      }).then(function () { knopf.disabled = false; });
+      }).then(function () { exportKnoepfe(false); });
       return;
     }
     HOST.exportieren().then(function (r) {
@@ -1042,7 +1052,7 @@
              entferntText(r), 'gut');
     }).catch(function (e) {
       melden(T('w.ab.nicht_veroeffentlicht') + e, 'schlecht');
-    }).then(function () { knopf.disabled = false; });
+    }).then(function () { exportKnoepfe(false); });
   }
 
   /** Der einzige Weg, der die Datei anfasst. Erst rechnen, dann pruefen,
@@ -4135,6 +4145,17 @@
       k.addEventListener('click', function () { ansichtZeigen(a.id); });
       k.addEventListener('auxclick', function (ev) { if (ev.button === 1 && a.rel) dateiSchliessen(a.rel); });
     });
+    // Veroeffentlichen auch bei den Folien sichtbar, wie beim Arbeitsblatt
+    // (Nutzer, 9. Dezember 2026) - in der Huelle faellt die Kopfleiste weg,
+    // dort stand es sonst nur im Menue. Derselbe Weg wie b-export.
+    if (ansichtAktiv === 'folien' && HOST.exportieren) {
+      var pub = leiste.appendChild(el('button', 'klein an-aktion', T('w.b-export')));
+      pub.type = 'button';
+      pub.id = 'b-folien-veroeffentlichen';
+      pub.title = T('w.b-export.title');
+      pub.disabled = exportLaeuft;
+      pub.addEventListener('click', exportieren);
+    }
   }
 
   /** Nur den Zustand setzen - wer die Ebene oeffnet oder schliesst, ruft das. */
