@@ -58,6 +58,7 @@ PRUEFUNGEN = [
     ("ki", "host/lokal/pruefe_ki.py"),
     ("ki_abo", "host/lokal/pruefe_ki_abo.py"),
     ("ki_codex", "host/lokal/pruefe_ki_codex.py"),
+    ("ki_agy", "host/lokal/pruefe_ki_agy.py"),
     ("desktop", "host/lokal/pruefe_desktop.py"),
     ("werkstatt", "host/lokal/pruefe_werkstatt.py"),
     ("protokoll", "host/lokal/pruefe_protokoll.py"),

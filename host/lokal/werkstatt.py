@@ -59,6 +59,7 @@ import protokoll as PR                                         # noqa: E402
 import fenster as FE                                           # noqa: E402
 import ki_abo as KA                                           # noqa: E402
 import ki_codex as KC                                         # noqa: E402
+import ki_agy as KY                                           # noqa: E402
 import einzeldatei as EZ                                      # noqa: E402
 import projekte as PJ                                         # noqa: E402
 import ablage as A                                            # noqa: E402
@@ -143,8 +144,9 @@ PORT = None
 # (Claude Code mit dem claude.ai-Abo, nur fuer den eigenen Rechner). Gewaehlt
 # in der Oberflaeche, gemerkt im Benutzerordner neben dem Schluessel - nicht
 # im Vortrag, denn es ist eine Frage des Rechners, nicht des Vortrags.
-# Seit 0.14.0 dazu ki_codex (Codex mit dem ChatGPT-Abo), gleich gebaut.
-WEGE = {"api": K, "abo": KA, "codex": KC}
+# Seit 0.14.0 dazu ki_codex (Codex mit dem ChatGPT-Abo), gleich gebaut; seit
+# 0.18.0 ki_agy (Antigravity CLI, Gemini ueber das Google-Konto).
+WEGE = {"api": K, "abo": KA, "codex": KC, "agy": KY}
 MODELLWEG = K
 WEG_DATEI = "einstellungen.json"
 
@@ -222,11 +224,13 @@ def modellstand():
     s["weg"] = weg_name()
     s["wege"] = [{"weg": "api", "name": "API-Schlüssel"}]
     for name, modul, titel in (("abo", KA, "claude.ai-Abo (Claude Code)"),
-                               ("codex", KC, "ChatGPT-Abo (Codex)")):
+                               ("codex", KC, "ChatGPT-Abo (Codex)"),
+                               ("agy", KY, "Google-Konto (Antigravity CLI)")):
         if modul.programm():
             s["wege"].append({"weg": name, "name": titel})
             # Die Oberflaeche zeigt jeden Weg, auch den nicht gewaehlten
-            s[name] = (s.get("anmeldung") if MODELLWEG is modul else None) or modul.anmeldestand()
+            # agy fragt fuer seinen Stand bei Google nach - fuer die Uebersicht nie warten
+            s[name] = (s.get("anmeldung") if MODELLWEG is modul else None) or                 (modul.anmeldestand_bald() if modul is KY else modul.anmeldestand())
     return s
 
 # Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
@@ -2348,6 +2352,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     self.send_error(404, "Codex ist nicht installiert")
                     return
                 return self._json(KC.anmeldestand())
+            if pfad == "/api/agy":
+                if not KY.programm():
+                    self.send_error(404, "Die Antigravity CLI ist nicht installiert")
+                    return
+                return self._json(KY.anmeldestand())
             if pfad == "/api/abo":
                 if not KA.programm():
                     self.send_error(404, "Claude Code ist nicht installiert")
@@ -3410,7 +3419,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
     def _abo(self, modul=KA):
         """Claude Code (oder Codex) an- oder abmelden: {"tun": "anmelden"|"abmelden"}.
         Nimmt nie Zugangsdaten entgegen - die Anmeldung laeuft im Browser."""
-        name = "Codex" if modul is KC else "Claude Code"
+        name = {KC: "Codex", KY: "Die Antigravity CLI"}.get(modul, "Claude Code")
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             daten = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8"))
@@ -3486,10 +3495,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             weg = None
         if weg not in WEGE:
-            self.send_error(400, "Erwartet: weg = api, abo oder codex")
+            self.send_error(400, "Erwartet: weg = api, abo, codex oder agy")
             return
         if not weg_da(weg):
-            self.send_error(400, ("Codex" if weg == "codex" else "Claude Code") + " ist nicht installiert")
+            self.send_error(400, {"codex": "Codex", "agy": "Die Antigravity CLI"}.get(weg, "Claude Code") +
+                            " ist nicht installiert")
             return
         MODELLWEG = WEGE[weg]
         weg_merken(weg)
@@ -3856,6 +3866,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._abo()
         if pfad == "/api/codex":
             return self._abo(KC)
+        if pfad == "/api/agy":
+            return self._abo(KY)
         if pfad == "/api/probe":
             return self._probe_ablegen()
         if pfad == "/api/chat":
@@ -4173,6 +4185,10 @@ def main():
                         help="mit dem Weg ueber Codex und das eigene ChatGPT-Abo "
                              "starten - nur fuer den eigenen Rechner; umstellbar "
                              "in der Oberflaeche")
+    parser.add_argument("--agy", action="store_true",
+                        help="mit dem Weg ueber die Antigravity CLI und das eigene "
+                             "Google-Konto starten - nur fuer den eigenen Rechner; "
+                             "umstellbar in der Oberflaeche")
     parser.add_argument("--oeffnen", metavar="DATEI",
                         help="einen Vortrag ueber seine .slidewright oeffnen (Doppelklick) - "
                              "vertraut wird nie ueber die Datei")
@@ -4228,7 +4244,9 @@ def main():
         MODELLWEG = KA
     elif a.codex:
         MODELLWEG = KC
-    elif gemerkt in ("abo", "codex") and weg_da(gemerkt):
+    elif a.agy:
+        MODELLWEG = KY
+    elif gemerkt in ("abo", "codex", "agy") and weg_da(gemerkt):
         MODELLWEG = WEGE[gemerkt]
     PR.einrichten(S.ordner(), einstellungen_datei().get("protokoll", True) is not False)
     PR.ereignis("start", version=VERSION, weg=weg_name(),
@@ -4268,6 +4286,10 @@ def main():
     print("[werkstatt] Reiter: " + huelle_adresse())
     if MODELLWEG is KC:
         print("[werkstatt] Modell ueber Codex (ChatGPT-Abo): " + (KC.programm() or "codex nicht gefunden"))
+    if MODELLWEG is KY:
+        print("[werkstatt] Modell ueber Antigravity CLI (Google-Konto): " + (KY.programm() or "agy nicht gefunden"))
+    # Liegengebliebene Wegwerf-Heime der Antigravity CLI (enthalten Gespraeche)
+    threading.Thread(target=KY.aufraeumen, daemon=True).start()
     if MODELLWEG is KA:
         print("[werkstatt] Modell ueber Claude Code (claude.ai-Abo): " +
               (KA.programm() or "claude nicht gefunden"))

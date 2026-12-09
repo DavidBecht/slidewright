@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
 from cdp import Browser                                       # noqa: E402
 sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
 import ki_codex as KC                                         # noqa: E402
+import ki_agy as KY                                           # noqa: E402
 
 fehler = 0
 
@@ -310,7 +311,7 @@ def main():
             b.ruhe(0.5)
             pruefe("der Weg zum Modell: das Blatt mit allen Verbindungen, die noch nicht angebundenen ausgegraut",
                    b.js(F + ".querySelectorAll('#verbindungsliste li').length") == 5 and
-                   {"ChatGPT", "Antigravity CLI"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
+                   {"ChatGPT"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
                                                     "'#verbindungsliste li.aus b'), function (x) { return x.textContent; })")))
             # Codex ist seit 0.14.0 angebunden: ausgegraut nur, wenn es hier fehlt
             # Auf den Stand warten, nicht auf die Uhr: Unter Last kommt der Stand
@@ -322,6 +323,14 @@ def main():
                 pass
             pruefe("Codex steht im Blatt, angebunden genau dann, wenn es installiert ist",
                    b.js(codex_aus) == (not KC.programm()))
+            # Die Antigravity CLI seit 0.18.0 ebenso
+            agy_aus = codex_aus.replace("'Codex'", "'Antigravity CLI'")
+            try:
+                b.warte("(%s) === %s" % (agy_aus, "false" if KY.programm() else "true"), 15)
+            except TimeoutError:
+                pass
+            pruefe("Antigravity CLI steht im Blatt, angebunden genau dann, wenn agy installiert ist",
+                   b.js(agy_aus) == (not KY.programm()))
             b.js(F + ".getElementById('b-verbindung-zu').click()")
             b.js("window.__huelle = 'vor dem Schliessen'")
             b.js("document.getElementById('m-datei').click()")

@@ -65,6 +65,7 @@ PRUEFUNGEN_PY = [
     "host/lokal/pruefe_ki.py",
     "host/lokal/pruefe_ki_abo.py",
     "host/lokal/pruefe_ki_codex.py",
+    "host/lokal/pruefe_ki_agy.py",
     "host/lokal/pruefe_desktop.py",
     "host/lokal/pruefe_werkstatt.py",
     "host/lokal/pruefe_projekte.py",

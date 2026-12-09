@@ -561,13 +561,17 @@ def main():
         KC = W.KC
         echtes_programm = KC.programm
         KC.programm = (lambda: None)
+        KY = W.KY
+        echtes_agy = KY.programm
+        KY.programm = (lambda: None)
         s = W.modellstand()
-        pruefe("ohne Claude Code und Codex: nur der API-Weg", [w["weg"] for w in s["wege"]], ["api"])
-        pruefe("ohne Claude Code: kein Anmeldestand", ("abo" in s, "codex" in s), (False, False))
+        pruefe("ohne Claude Code, Codex und agy: nur der API-Weg", [w["weg"] for w in s["wege"]], ["api"])
+        pruefe("ohne Claude Code: kein Anmeldestand", ("abo" in s, "codex" in s, "agy" in s), (False, False, False))
         pruefe("der Weg heisst api", (s["weg"], W.weg_name()), ("api", "api"))
-        pruefe("weg_name fuer ki_abo und ki_codex", (W.weg_name(KA), W.weg_name(KC)), ("abo", "codex"))
+        pruefe("weg_name fuer ki_abo, ki_codex, ki_agy", (W.weg_name(KA), W.weg_name(KC), W.weg_name(KY)),
+               ("abo", "codex", "agy"))
         pruefe("ohne Programm ist kein Abo-Weg da", (W.weg_da("api"), W.weg_da("abo"), W.weg_da("codex"),
-                                                     W.weg_da("boese")), (True, False, False, False))
+                                                     W.weg_da("agy"), W.weg_da("boese")), (True, False, False, False, False))
         # Nur Codex da, Codex gewaehlt: Claude Code fehlt in der Liste, und die
         # Anmeldung von Codex steht nicht als die von Claude Code da
         KC.programm = (lambda: "codex.exe")
@@ -582,6 +586,20 @@ def main():
                ("ChatGPT", False))
         W.MODELLWEG = W.K
         KC.stand, KC.anmeldestand = gemerkt_stand
+        KC.programm = (lambda: None)
+        # Nur agy da (seit 0.18.0): eigener Eintrag, Anmeldung unter agy
+        KY.programm = (lambda: "agy.exe")
+        gemerkt_agy = KY.stand, KY.anmeldestand
+        KY.anmeldestand = (lambda: {"angemeldet": True, "art": "Google-Konto", "rahmen": 70})
+        KY.stand = (lambda: {"weg": "agy", "anmeldung": KY.anmeldestand(), "schluessel": True})
+        W.MODELLWEG = KY
+        s = W.modellstand()
+        pruefe("nur agy: api und agy", [w["weg"] for w in s["wege"]], ["api", "agy"])
+        pruefe("nur agy: gewaehlt heisst agy, Anmeldung unter agy", (s["weg"], s.get("agy", {}).get("rahmen")),
+               ("agy", 70))
+        W.MODELLWEG = W.K
+        KY.stand, KY.anmeldestand = gemerkt_agy
+        KY.programm = echtes_agy
         KC.programm = echtes_programm
         del KA.programm
         KA._programm = alt_programm

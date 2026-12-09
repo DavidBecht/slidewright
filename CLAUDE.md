@@ -382,9 +382,10 @@ an der Kontoeinstellung. Telemetrie und Fehlerberichte von Claude Code sind
 
 **Anforderung vom 24. November 2026:** Neben dem API-Schlüssel von
 Anthropic und Claude Code sollen sich weitere Wege zum Modell anbinden
-lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. **Gebaut ist
-Codex** (3. Dezember 2026, siehe unten); alles, was ab jetzt entsteht, muss
-den übrigen Platz lassen:
+lassen — Codex (ChatGPT-Abo), Gemini, deren APIs und andere. **Gebaut sind
+Codex** (3. Dezember 2026) **und die Antigravity CLI** (Gemini über das
+Google-Konto, 9. Dezember 2026), beide unten; alles, was ab jetzt entsteht,
+muss den übrigen Platz lassen:
 
 - **Ein Weg ist eine Datei im Gehäuse** mit derselben Schnittstelle wie
   `ki.py` und `ki_abo.py`: `stand()` (was die Kopfleiste zeigt: bereit?,
@@ -395,7 +396,7 @@ den übrigen Platz lassen:
 - **Jede fremde Bibliothek bleibt in ihrem Weg** — wie `anthropic` in
   `ki.py`. `openai` und `google-genai` stehen unter Apache-2.0, passen also.
 - **Werkzeuge gibt es einmal**, nicht je Anbieter: `lesen.py`. CLI-Wege
-  (Claude Code, Codex CLI, Gemini CLI) bekommen sie über **MCP**, den
+  (Claude Code, Codex CLI, Antigravity CLI) bekommen sie über **MCP**, den
   offenen Standard, den alle drei sprechen (`lesen_mcp.py`); API-Wege über
   ihren Werkzeugaufruf. Die Antwortform (JSON nach Schema) ebenso: jeder
   Weg sorgt dafür, dass `antwortPruefen` dasselbe bekommt.
@@ -484,6 +485,68 @@ Benutzers. Gemessen an codex-cli 0.173:
   nimmt, entscheidet Codex selbst (ohne Nutzerkonfiguration seine Vorgabe)
   — die Karte sagt nur „Codex (Abo)“; Codex legt eigene Protokolle in
   `%USERPROFILE%\.codex` ab, `--ephemeral` nur keine Sitzung.
+
+**Die Antigravity CLI steht** (Nutzer, 9. Dezember 2026: „check mal ob du
+den connector mit der desktop gemini app so wie den codex connector machen
+könntest“; die Gemini-Desktop-App hat keine Schnittstelle, die Gemini CLI
+bedient seit 18. Juni 2026 keine Abos mehr — ihr Nachfolger ist `agy`; Plan
+vom `architekt`). `host/lokal/ki_agy.py`, Weg `agy` in `WEGE`, `/api/agy`,
+`--agy`, Knopf *Antigravity* in der Kopfleiste, Karte *Antigravity CLI* im
+Blatt. Gefunden im PATH oder unter `%LOCALAPPDATA%gyingy.exe`.
+Gemessen an agy 1.5.27, kostenloses Google-Konto (Wochenrahmen):
+- **Anders als Codex lässt agy nichts abschalten** — 60 eingebaute Werkzeuge
+  bleiben, ein System-Prompt fehlt. Die Sicherheit steht deshalb auf drei
+  Schichten statt auf Abschalten:
+  - **Wegwerf-Heim je Runde** (`USERPROFILE`/`HOME`): Die Anmeldung (Windows-
+    Anmeldeverwaltung) bleibt, globale MCP-Server, Hooks, Plugins und
+    `GEMINI.md` des Nutzers greifen nicht, und Gespräche, Bilder, Protokolle
+    werden danach gelöscht (`aufraeumen()` beim Start für Reste mit Marke).
+    `agy conversations clean` löscht die `brain`-Ordner nicht.
+  - **Rechteregeln** über `--settings` (nur diese Sitzung): `read_file`,
+    `write_file`, `command`, `read_url`, `execute_url`, `download_url`,
+    `unsandboxed` verboten, unsere MCP-Werkzeuge einzeln erlaubt. Ohne
+    `read_file(*)` las agy `C:\Windows\win.ini`. `strict` mit
+    `mcp(slidewright/*)` griff nicht.
+  - **Wache mit Erlaubnisliste** auf dem Strom (`stream-json`): durch gehen
+    Text, `finish` (die Antwort nach Schema), `call_mcp_tool` an
+    `slidewright` mit freigegebenem Werkzeug und ein abgelehntes `read_file`
+    auf die Werkzeugbeschreibungen, die agy selbst im Heim ablegt. Alles
+    andere beendet den Prozessbaum (`taskkill /T`), die Antwort wird
+    verworfen; danach muss der Arbeitsordner genau `.agents/mcp_config.json`
+    enthalten.
+- **Aufruf:** `agy --input-format stream-json --output-format stream-json
+  --settings … --json-schema … --effort high --disable-slash-commands -p=`
+  (`-p=` ganz am Ende, sonst nimmt `-p` das nächste Argument als Prompt).
+  Der Prompt geht über stdin (132 000 Zeichen gemessen); die Anweisungen vorn
+  in `<anweisung-K>` mit der Marke der Anfrage. Token: `input_tokens` ohne
+  Cache, `output_tokens` mit Denken.
+- **Anmelden** hat keinen Befehl: agy öffnet sich in einem Konsolenfenster
+  (Wegwerf-Heim, alle Verbote). **Abmelden** nur in agy selbst (`/logout`);
+  die Werkstatt löscht keine Zugangsdaten eines fremden Programms. Der Stand
+  kommt aus `agy usage` (angemeldet, Wochenrahmen in %, frei ab) — ein Aufruf
+  bei Google, etwa 3 s, deshalb 60 s zwischengespeichert und für die
+  Übersicht aller Wege nie abgewartet (`anmeldestand_bald`).
+- **Bewusst offen: die Hook-Sperre** (Nutzer, 9. Dezember 2026: „mach jetzt
+  mal komplett ohne hook, notiere das aber für später“). `search_web`,
+  Unteragenten und `schedule` erfasst keine Rechteregel; die Wache bricht sie
+  ab, sobald sie starten — eine Suche kann dann schon bei Google gewesen sein.
+  Gemessen sperrt ein `PreToolUse`-Hook (`.agents/hooks.json` im
+  Arbeitsordner, `"matcher": "*"`, Ausgabe `{"decision": "deny"}`) sie
+  **vorher**; erlaubt bleiben müssen `call_mcp_tool` an slidewright und
+  `finish`. Der Hook ist fail-open (ein abgestürzter Hook ließ eine Websuche
+  durch), also nur zusammen mit der Wache. **Vor einem Release nachrüsten.**
+- Geprüft in `pruefe_ki_agy.py` (nachgebautes agy, das den MCP-Server
+  wirklich startet: Websuche, Unteragent, schedule, send_message, Befehl,
+  Schreiben, `win.ini`, unbekanntes Werkzeug, fremder MCP-Server, Spur im
+  Arbeitsordner, Kindprozess, Fehlerarten, Halt) und echt mit
+  `pruefe_api_echt.py --wirklich --agy` (Einleitung kürzen, Rückfrage über
+  `<bisher>`, Folie einfügen: 28–76 s, je rund 70 000 Token hin).
+- **Offen:** die Hook-Sperre; die Frage an Google (eine Forumsantwort sagt
+  „erlaubt, unverändert und unter eigener Anmeldung“ — keine
+  Nutzungsbedingung); agy prüft bei jedem Lauf auf Updates (`GEPRUEFT`
+  meldet eine andere Fassung, sperrt nicht); der `sicherheits-pruefer`; ein
+  Messlauf `messlauf_bau.py` (der Gratisplan reicht für etwa einen ganzen
+  Vortrag pro Woche).
 
 ### Claude Desktop als Connector
 
@@ -999,7 +1062,7 @@ Abo-Weg über einen eigenen kleinen MCP-Server (`lesen_mcp.py`) — Claude
 Codes eigene Werkzeuge bleiben aus. Grund: Dort sähen wir den Inhalt erst,
 wenn er schon beim Modell ist, die Obergrenze ließe sich nicht vorher
 durchsetzen, und die Sicherheit hinge an einem Programm, das sich fast
-täglich ändert. Und nur so passen später Codex und Gemini dazu (siehe
+täglich ändert. Und nur so passen Codex und die Antigravity CLI dazu (siehe
 *Weitere Wege*).
 
 **Gemessen am 24. November 2026** (Claude Code 2.1.330): `--safe-mode`
@@ -2484,7 +2547,8 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   **Verbindung zum Modell:** ein Blatt mit jedem Weg — Claude Code
   (Verwenden, Anmelden, Neu anmelden, Abmelden), Anthropic-API
   (Verwenden, Schlüssel eintragen/ändern), Codex (Verwenden, Anmelden,
-  Abmelden; seit 3. Dezember 2026) und ChatGPT, Gemini als „kommt noch“
+  Abmelden; seit 3. Dezember 2026), Antigravity CLI (Verwenden, Anmelden im
+  Konsolenfenster; seit 9. Dezember 2026) und ChatGPT als „kommt noch“
   (siehe *Weitere Wege*).
   **Werkzeugkasten** am rechten Rand der Bühne wie im Zielbild: wählen,
   eine Stelle nach vorn/hinten, entfernen (gesperrt ohne Auswahl).

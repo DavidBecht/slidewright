@@ -66,9 +66,10 @@ presentation right next to the chat:
   source for every task, as HTML and PDF.
 
 The model is reached through the **Anthropic API with your own key**,
-**Claude Code with your claude.ai subscription**, or **Codex with your
-ChatGPT subscription**. There is no service of ours in between, no account,
-no usage statistics.
+**Claude Code with your claude.ai subscription**, **Codex with your
+ChatGPT subscription**, or the **Antigravity CLI with your Google account**
+(Gemini). There is no service of ours in between, no account, no usage
+statistics.
 
 ## Status and caveats
 
@@ -85,6 +86,11 @@ Slidewright is early, and these questions are open:
 - **Using a ChatGPT subscription:** whether OpenAI allows calling Codex with
   your own ChatGPT login from another program is likewise unclear and is being
   clarified with OpenAI.
+- **Using a Google account (Antigravity CLI):** the same open question with
+  Google. And unlike Claude Code and Codex, the Antigravity CLI cannot switch
+  off its built-in tools: web search and sub-agents are stopped as soon as
+  they start, not before. A search may therefore already have reached Google;
+  the answer is discarded.
 
 ## Presenting a talk (keyboard, PDF)
 

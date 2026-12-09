@@ -3,6 +3,7 @@
     python werkstatt/test/pruefe_api_echt.py --wirklich
     python werkstatt/test/pruefe_api_echt.py --wirklich --abo   # ueber Claude Code
     python werkstatt/test/pruefe_api_echt.py --wirklich --codex # ueber Codex (ChatGPT-Abo)
+    python werkstatt/test/pruefe_api_echt.py --wirklich --agy   # ueber die Antigravity CLI (Google-Konto)
 
 Ohne --wirklich passiert nichts. Mit: zwei Anfragen an claude-opus-5-5 ueber
 die echte Oberflaeche, auf einer Wegwerfkopie der Vorlage, mit dem Schluessel,
@@ -17,7 +18,8 @@ Vorschlag die Pruefungen besteht und laeuft, und dass eine Rueckfrage
 Mit --abo laeuft dasselbe ueber Claude Code und das eigene claude.ai-Abo
 (werkstatt.py --abo, host/lokal/ki_abo.py) - zaehlt gegen die Limits des
 Abos statt gegen API-Guthaben. Mit --codex ebenso ueber Codex und das
-ChatGPT-Abo (host/lokal/ki_codex.py).
+ChatGPT-Abo (host/lokal/ki_codex.py), mit --agy ueber die Antigravity CLI und
+das Google-Konto (host/lokal/ki_agy.py) - zaehlt gegen den Wochenrahmen.
 
 Rueckgabewert: 0 bestanden, 1 Befund, 2 nicht pruefbar (kein Schluessel,
 kein Guthaben, kein Netz) - das letzte ist kein Fehler der Werkstatt.
@@ -59,10 +61,13 @@ def main():
 
     abo = "--abo" in sys.argv
     codex = "--codex" in sys.argv
+    agy = "--agy" in sys.argv
     import ki
     import ki_abo
     import ki_codex
-    stand = ki_abo.stand() if abo else ki_codex.stand() if codex else ki.stand()
+    import ki_agy
+    stand = ki_abo.stand() if abo else ki_codex.stand() if codex else ki_agy.stand() if agy else ki.stand()
+    codex = codex or agy                  # ab hier gleich behandelt: ein CLI-Weg mit Anmeldung
     if (abo or codex) and not stand["paket"]:
         print("[api] " + stand["hinweis"])
         return 2
@@ -85,7 +90,7 @@ def main():
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     dienst = subprocess.Popen(
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
-         vortrag, "--kein-fenster"] + (["--abo"] if abo else ["--codex"] if codex else []),
+         vortrag, "--kein-fenster"] + (["--abo"] if abo else ["--agy"] if agy else ["--codex"] if codex else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=umgebung)
     adresse = None
@@ -115,7 +120,7 @@ def main():
                     pass
             b.ruhe(0.5)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
-            b.warte("/claude-opus|Codex/.test(document.getElementById('sendezeile').textContent)", 15)
+            b.warte("/claude-opus|Codex|Antigravity/.test(document.getElementById('sendezeile').textContent)", 30)
 
             def frage(text, nr):
                 b.js("var f=document.getElementById('chateingabe'); f.value=%s;"

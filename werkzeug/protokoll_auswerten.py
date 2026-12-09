@@ -146,6 +146,7 @@ def auswerten(ereignisse):
             "api": rundenblock([e for e in runden if e.get("weg") == "api"]),
             "abo": rundenblock([e for e in runden if e.get("weg") == "abo"]),
             "codex": rundenblock([e for e in runden if e.get("weg") == "codex"]),
+            "agy": rundenblock([e for e in runden if e.get("weg") == "agy"]),
             "bau": rundenblock([e for e in runden if e.get("bau")]),
             "einzeln": rundenblock([e for e in runden if not e.get("bau")]),
             "blatt": rundenblock([e for e in runden if e.get("blatt")]),
