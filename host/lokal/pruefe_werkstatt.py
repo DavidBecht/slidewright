@@ -721,6 +721,23 @@ def main():
         pruefe("eine unbekannte Einstellung zaehlt nicht", W.sprache_jetzt(), "de")
     finally:
         W.sprache_windows, W.MIT_FENSTER, W.PRUEFMODUS, W.einstellungen_datei = alt_w, alt_f, alt_p, alt_e
+    # Vorbilder (5. Dezember 2026): nur einfache Namen, Groessen begrenzt, kein Verweis
+    vbo = tempfile.mkdtemp(prefix="sw-vorbilder-")
+    try:
+        io.open(os.path.join(vbo, "1-gut.js"), "w", encoding="utf-8").write("{ titel: 'a' }")
+        io.open(os.path.join(vbo, "Gross.js"), "w", encoding="utf-8").write("{ }")
+        io.open(os.path.join(vbo, "2-text.txt"), "w", encoding="utf-8").write("{ }")
+        io.open(os.path.join(vbo, "3-leer.js"), "w", encoding="utf-8").write("   ")
+        io.open(os.path.join(vbo, "4-lang.js"), "w", encoding="utf-8").write("x" * (W.VORBILD_GROESSE + 1))
+        io.open(os.path.join(vbo, "5-rand.js"), "w", encoding="utf-8").write("y" * W.VORBILD_GROESSE)
+        io.open(os.path.join(vbo, "6-rand.js"), "w", encoding="utf-8").write("z" * W.VORBILD_GROESSE)
+        io.open(os.path.join(vbo, "7-zuviel.js"), "w", encoding="utf-8").write("w" * W.VORBILD_GROESSE)
+        vb = W.vorbilder_lesen(vbo)
+        pruefe("Vorbilder: nur kleine Namen auf .js, nicht leer, nicht zu lang, zusammen begrenzt",
+               [v["name"] for v in vb], ["1-gut", "5-rand", "6-rand"])
+        pruefe("Vorbilder: ohne Ordner eine leere Liste", W.vorbilder_lesen(os.path.join(vbo, "fehlt")), [])
+    finally:
+        shutil.rmtree(vbo, ignore_errors=True)
     S = W.nach_schlaf
     pruefe("Schlaf: 2 s zwischen zwei Runden ist keiner", S(102, 100), False)
     pruefe("Schlaf: 59 s ist keiner (Rand)", S(159, 100), False)

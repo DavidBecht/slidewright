@@ -334,6 +334,9 @@
         (o.nr + 1) + '.\n\n' + a('gliederung', liste)]
     ];
     if (o.vorige) stuecke.push(['Vorige Folie', a('vorige', o.vorige)]);
+    // Gelungene Folien des Nutzers als Vorbild fuer die Form (5. Dezember 2026)
+    var vt = KI.vorbilderText ? KI.vorbilderText(o.vorbilder) : '';
+    if (vt) stuecke.push(['Vorbilder (' + KI.vorbilderAnzahl(vt) + ')', a('vorbilder', vt)]);
     if (o.bisher) stuecke.push(['Bisher', a('bisher', String(o.bisher))]);
     var markiert = quellenListe(o.quellen);
     if (o.lesen !== false && markiert.length) stuecke.push(['Quellen (' + markiert.length + ')', a('quellen', markiert.join('\n'))]);

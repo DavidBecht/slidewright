@@ -506,6 +506,44 @@ def probieren_gemessen(pr, messung):
 BLAETTER_MAX = 10
 
 
+VORBILDER_MAX = 8            # Dateien
+VORBILD_GROESSE = 8000       # Zeichen je Datei
+VORBILDER_GESAMT = 24000     # Zeichen zusammen
+
+
+def vorbilder_lesen(ordner=None):
+    """Gelungene Folien als Vorbild fuer die Form (Nutzer, 5. Dezember 2026:
+    „nimm aus den vortraegen einige folien als vorbilder“): je Datei ein
+    Folienobjekt in %APPDATA%/Slidewright/vorbilder/<name>.js. Sie gehoeren
+    dem Nutzer, stehen im Benutzerordner, nie im Projekt oder im Programm;
+    hinaus gehen sie nur in einer Anfrage, als eigener Teil der Sendezeile.
+    Nur einfache Namen, keine Verweise, Groessen begrenzt."""
+    ordner = ordner or os.path.join(S.ordner(), "vorbilder")
+    aus, summe = [], 0
+    try:
+        namen = sorted(os.listdir(ordner))
+    except OSError:
+        return []
+    for n in namen:
+        if len(aus) >= VORBILDER_MAX:
+            break
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}\.js", n):
+            continue
+        p = os.path.join(ordner, n)
+        try:
+            if os.path.islink(p) or not os.path.isfile(p) or os.path.getsize(p) > VORBILD_GROESSE * 4:
+                continue
+            with open(p, encoding="utf-8") as f:
+                text = f.read(VORBILD_GROESSE + 1)
+        except (OSError, UnicodeDecodeError):
+            continue
+        if len(text) > VORBILD_GROESSE or summe + len(text) > VORBILDER_GESAMT or not text.strip():
+            continue
+        summe += len(text)
+        aus.append({"name": n[:-3], "text": text})
+    return aus
+
+
 def andere_blaetter(dieser):
     """Pfade (relativ zum Projekt) der blatt.js anderer Vortraege - hoechstens
     BLAETTER_MAX, nur echte Dateien, kein Verweis."""
@@ -3336,6 +3374,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             # fuer Ton und Dichte eines neuen Blatts (1. Dezember 2026). Nur
             # Pfade; gelesen wird ueber die Werkzeuge, also sichtbar (Regel 6)
             "blaetter": andere_blaetter(v.get("vortrag")),
+            # Gelungene Folien des Nutzers als Vorbild fuer die Form (5.12.2026)
+            "vorbilder": vorbilder_lesen(),
         })
 
     def _schluessel_setzen(self):

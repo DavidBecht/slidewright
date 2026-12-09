@@ -5,7 +5,7 @@ name: Seite
 on:
   push:
     branches: [main]
-    paths: [seite/**, docs/**, galerie/**, vorlage/**, kern/**, CHANGELOG.md, CHANGELOG.en.md, werkstatt/ui/markdown.js,
+    paths: [seite/**, docs/**, anleitung/**, galerie/**, vorlage/**, kern/**, CHANGELOG.md, CHANGELOG.en.md, werkstatt/ui/markdown.js,
             host/lokal/einzeldatei.py, werkzeug/seite_bauen.py, werkzeug/doku_setzen.js,
             werkzeug/js_pruefen.py, host/lokal/werkstatt.py, .github/workflows/seite.yml]
   workflow_dispatch:

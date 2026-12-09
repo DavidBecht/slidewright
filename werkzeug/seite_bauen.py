@@ -52,8 +52,13 @@ SPRACHEN = {
            "doku_titel": "Docs", "fuss": "Slidewright · free under the MIT license", "start": "Home",
            "uebersicht": ("Overview", "Docs for Slidewright: getting started, how a talk is built, changelog.",
                           "Everything you need to build interactive talks from your own material with Slidewright.")},
-    "de": {"ordner": "de/", "doku": "doku.html", "nav": ("Bauteile", "Beispiel", "Doku"),
-           "doku_titel": "Doku", "fuss": "Slidewright · frei unter MIT-Lizenz", "start": "Start",
+    "de": {"ordner": "de/", "doku": "doku.html", "nav": ("Bauteile", "Beispiel", "Referenz"),
+           # Die Anleitung: ein Slidewright-Vortrag mit Bildern der echten Werkstatt (anleitung/de)
+           "anleitung": ("anleitung/de", "anleitung.html", "Anleitung",
+                         "Anleitung: Slidewright in Bildern · Vortrag und Arbeitsblatt aus deinen Unterlagen",
+                         "Schritt für Schritt mit Bildern der echten Werkstatt: Projekt öffnen, Vortrag bauen, "
+                         "Folie ändern, veröffentlichen – und ein Arbeitsblatt mit Lösung als HTML und PDF."),
+           "doku_titel": "Referenz", "fuss": "Slidewright · frei unter MIT-Lizenz", "start": "Start",
            "uebersicht": ("Übersicht", "Die Doku zu Slidewright: erste Schritte, Aufbau eines Vortrags, Änderungen.",
                           "Alles, um mit Slidewright interaktive Vorträge aus deinen eigenen Unterlagen zu bauen.")},
 }
@@ -120,6 +125,10 @@ def gegenstueck(sprache, seite):
     andere = "de" if sprache == "en" else "en"
     if seite in ("", "index.html"):
         return SPRACHEN[andere]["ordner"] or "./"
+    if seite == (SPRACHEN[sprache].get("anleitung") or (0, None))[1]:
+        # Noch keine Anleitung in der anderen Sprache: dort die Doku
+        a = SPRACHEN[andere].get("anleitung")
+        return SPRACHEN[andere]["ordner"] + (a[1] if a else SPRACHEN[andere]["doku"])
     if seite == SPRACHEN[sprache]["doku"]:
         return SPRACHEN[andere]["ordner"] + SPRACHEN[andere]["doku"]
     for _, je in DOKU:
@@ -168,11 +177,13 @@ def leiste(sprache, seite, zurueck):
   <nav>
     <a href="%sgalerie.html">%s</a>
     <a href="%sbeispiel.html">%s</a>
-    <a href="%s%s">%s</a>
+    %s<a href="%s%s">%s</a>
     <a href="https://github.com/DavidBecht/slidewright">GitHub</a>
     %s
   </nav>
 </header>""" % (zurueck + (s["ordner"] or "./"), zurueck, s["nav"][0], zurueck, s["nav"][1],
+                '<a href="%s%s">%s</a>\n    ' % (zurueck + s["ordner"], s["anleitung"][1], s["anleitung"][2])
+                if s.get("anleitung") else "",
                 zurueck + s["ordner"], s["doku"], s["nav"][2], sprachwahl(sprache, seite, zurueck))
 
 
@@ -305,6 +316,7 @@ def main():
             if n.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                 shutil.copyfile(os.path.join(bilder, n), os.path.join(ziel, "docs", "bilder", n))
     doku_bauen(ziel)
+    adressen_anleitung = []
     for alt, neu in WEITER.items():
         weiterleitung(ziel, alt, neu)
     for ordner, name, titel, beschreibung in (
@@ -321,8 +333,20 @@ def main():
         if r.returncode != 0:
             sys.exit("[seite] %s nicht exportiert:\n%s" % (ordner, (r.stderr or r.stdout)[-1500:]))
         export_kopf(os.path.join(ziel, name), titel, beschreibung, name)
+    for sprache, s in SPRACHEN.items():
+        if not s.get("anleitung"):
+            continue
+        quelle, name, _, titel, beschreibung = s["anleitung"]
+        pfad = os.path.join(ziel, s["ordner"], name)
+        r = subprocess.run([sys.executable, os.path.join(WURZEL, "host", "lokal", "einzeldatei.py"),
+                            os.path.join(WURZEL, *quelle.split("/")), "-o", pfad],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            sys.exit("[seite] %s nicht exportiert:\n%s" % (quelle, (r.stderr or r.stdout)[-1500:]))
+        export_kopf(pfad, titel, beschreibung, s["ordner"] + name)
+        adressen_anleitung.append(s["ordner"] + name)
     heute = datetime.date.today().isoformat()
-    adressen = ["", "de/"]
+    adressen = ["", "de/"] + adressen_anleitung
     for sprache, s in SPRACHEN.items():
         adressen += [s["ordner"] + s["doku"]] + [s["ordner"] + je[sprache][1] for _, je in DOKU]
     adressen += ["galerie.html", "beispiel.html"]
