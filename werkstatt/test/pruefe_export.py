@@ -391,10 +391,24 @@ def teil_werkstatt(tmp):
             pruefe("Im Explorer zeigen: kein Fehler", "schlecht" not in b.js("document.getElementById('meldung').className"),
                    b.js("document.getElementById('meldung').textContent"))
 
-            # Ein zweites Mal ersetzt die eigene Datei
+            # Seit 9. Dezember 2026 steht Veroeffentlichen auch rechts in der
+            # Reiterleiste ueber den Folien (wie beim Arbeitsblatt) - nur dort
+            sichtbar = ("(function(){var k=document.getElementById('b-folien-veroeffentlichen');"
+                        "return !!k && k.offsetHeight > 0 && !k.disabled;})()")
+            b.warte(sichtbar, 10)
+            pruefe("Veroeffentlichen steht in der Reiterleiste ueber den Folien", b.js(sichtbar))
+            if b.js("!!document.querySelector('#ansichten [data-ansicht=blatt]')"):
+                b.js("document.querySelector('#ansichten [data-ansicht=blatt]').click()")
+                b.warte("!document.getElementById('blattansicht').hidden", 10)
+                pruefe("... beim Arbeitsblatt nicht (dort hat es seinen eigenen)",
+                       not b.js("!!document.getElementById('b-folien-veroeffentlichen')"))
+                b.js("document.querySelector('#ansichten [data-ansicht=folien]').click()")
+                b.warte(sichtbar, 10)
+
+            # Ein zweites Mal ersetzt die eigene Datei - ueber den Knopf in der Reiterleiste
             schreiben(os.path.join(welt.vortrag, "folien.js"),
                       io.open(os.path.join(welt.vortrag, "folien.js"), encoding="utf-8").read() + "\n// zweite Fassung\n")
-            b.js("document.getElementById('b-export').click()")
+            b.js("document.getElementById('b-folien-veroeffentlichen').click()")
             for _ in range(100):
                 if "zweite Fassung" in io.open(datei, encoding="utf-8").read():
                     break
