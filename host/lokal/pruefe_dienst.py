@@ -645,6 +645,28 @@ def main():
             pruefe("ohne Codex: umstellen abgelehnt",
                    d.ruf("/api/kiweg", daten=json.dumps({"weg": "codex"}))[0], 400)
             pruefe("ohne Codex: kein Anmeldestand", d.ruf("/api/codex")[0], 404)
+        # Antigravity CLI (seit 0.18.0): umstellen und lesen - nie senden, nie anmelden
+        if "agy" in wege:
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "agy"}))
+            pruefe("auf Antigravity umstellen", (code, json.loads(roh).get("weg") if code == 200 else None),
+                   (200, "agy"))
+            stand_ag = json.loads(d.ruf("/api/ki", frist=60)[1])
+            pruefe("der Stand nennt danach die Antigravity CLI",
+                   (stand_ag.get("weg"), "Antigravity" in (stand_ag.get("ziel") or "")), ("agy", True))
+            code, roh = d.ruf("/api/kiweg", daten=json.dumps({"weg": "api"}))
+            pruefe("zurueck auf den API-Weg (von Antigravity)", json.loads(roh).get("weg") if code == 200 else code, "api")
+            pruefe("Antigravity-Anmeldestand ohne Token", d.ruf("/api/agy", token=False)[0], 403)
+            code, roh = d.ruf("/api/agy", frist=60)
+            ag = json.loads(roh) if code == 200 else {}
+            pruefe("Antigravity-Anmeldestand: nur die verabredeten Felder",
+                   (code, set(ag)), (200, {"angemeldet", "art", "ablauf", "laeuft", "lesbar", "rahmen", "frei_ab"}))
+            pruefe("... und keine E-Mail-Adresse (Antigravity)", "@" in roh, False)
+            pruefe("Antigravity: unbekannte Handlung wird abgelehnt",
+                   d.ruf("/api/agy", daten=json.dumps({"tun": "passwort", "wert": "x"}))[0], 400)
+        else:
+            pruefe("ohne agy: umstellen abgelehnt",
+                   d.ruf("/api/kiweg", daten=json.dumps({"weg": "agy"}))[0], 400)
+            pruefe("ohne agy: kein Anmeldestand", d.ruf("/api/agy")[0], 404)
 
         probe_text = "/* probe */ " + vorher
         code, roh = d.ruf("/api/probe", daten=probe_text)

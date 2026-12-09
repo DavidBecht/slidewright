@@ -324,6 +324,21 @@
       }).then(alsJson);
     },
 
+    /** Dasselbe fuer die Antigravity CLI (Google-Konto): Stand {angemeldet,
+        art, laeuft, rahmen, frei_ab}; 'anmelden' oeffnet agy in einem
+        Konsolenfenster. Abmelden geht nur in agy selbst (/logout). */
+    agyStand: function () {
+      return api('agy').then(alsJson);
+    },
+
+    agyTun: function (tun) {
+      return api('agy', '', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ tun: tun })
+      }).then(alsJson);
+    },
+
     /** Claude Desktop (desktop.py): {freigegeben, projekte, eintraege, ab,
         halt, bereit, abgelegt} - die Leseliste ab n, nie Inhalt. */
     desktopStand: function (ab) {

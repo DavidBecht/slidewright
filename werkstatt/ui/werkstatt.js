@@ -2093,7 +2093,7 @@
   function kiFehlerFolgen(r) {
     if (!r || !r.art || !ART_DAUERHAFT[r.art]) return;
     kiLaden();
-    if (r.art === 'anmeldung' && wegGewaehlt() === 'codex') verbindungsfeld(true);
+    if (r.art === 'anmeldung' && (wegGewaehlt() === 'codex' || wegGewaehlt() === 'agy')) verbindungsfeld(true);
     else if (r.art === 'anmeldung' && kannAbo()) abofeld(true);
     else if (r.art === 'schluessel' || r.art === 'guthaben') schluesselfeld(true);
   }
@@ -2106,6 +2106,7 @@
     if (!kiStand.schluessel) {
       if (kiStand.weg === 'abo') return kiStand.hinweis || T('w.js.ki.abo.nicht');
       if (kiStand.weg === 'codex') return kiStand.hinweis || T('w.js.ki.codex.nicht');
+      if (kiStand.weg === 'agy') return kiStand.hinweis || T('w.js.ki.agy.nicht');
       return (kiStand.wege || []).length > 1 ? T('w.js.ki.schluessel.fehlt.wege') : T('w.js.ki.schluessel.fehlt');
     }
     if (!folien.length) return T('w.js.ki.ungelesen');
@@ -2185,17 +2186,26 @@
               (kiStand.wege || []).some(function (w) { return w.weg === 'codex'; }));
   }
 
+  var agyNachgefragt = false;
+
+  /** Die Antigravity CLI (Google-Konto, seit 0.18.0) - wie Codex. */
+  function kannAgy() {
+    return !!(HOST.kiWeg && HOST.agyStand && kiStand && kiStand.agy &&
+              (kiStand.wege || []).some(function (w) { return w.weg === 'agy'; }));
+  }
+
   function wegGewaehlt() { return (kiStand && kiStand.weg) || 'api'; }
 
   function kiWegSetzen() {
-    var mitAbo = kannAbo(), mitCodex = kannCodex();
-    var zwei = mitAbo || mitCodex;
-    var abo = E('b-abo'), schl = E('b-schluessel'), cx = E('b-codex');
+    var mitAbo = kannAbo(), mitCodex = kannCodex(), mitAgy = kannAgy();
+    var zwei = mitAbo || mitCodex || mitAgy;
+    var abo = E('b-abo'), schl = E('b-schluessel'), cx = E('b-codex'), ag = E('b-agy');
     E('kiwege').classList.toggle('zwei', zwei);
     abo.hidden = !mitAbo;
     cx.hidden = !mitCodex;
+    ag.hidden = !mitAgy;
     var weg = wegGewaehlt();
-    var sichtbar = [[schl, 'api'], [abo, 'abo'], [cx, 'codex']].filter(function (p) { return !p[0].hidden || p[1] === 'api'; });
+    var sichtbar = [[schl, 'api'], [abo, 'abo'], [cx, 'codex'], [ag, 'agy']].filter(function (p) { return !p[0].hidden || p[1] === 'api'; });
     sichtbar.forEach(function (p, i) {
       var an = zwei && weg === p[1];
       p[0].classList.toggle('gewaehlt', an);
@@ -2213,6 +2223,15 @@
       cx.title = weg === 'codex'
         ? 'Das Modell geht über Codex und dein ChatGPT-Abo — Verbindung verwalten'
         : 'Auf Codex und dein ChatGPT-Abo umstellen';
+    }
+    if (mitAgy) {
+      var g = kiStand.agy || {};
+      // Der Stand von agy kommt fuer die Uebersicht erst im Hintergrund (pruefe):
+      // einmal gezielt nachfragen
+      if (g.pruefe && !agyNachgefragt) { agyNachgefragt = true; setTimeout(function () { cliNachfragen('agy'); }, 500); }
+      ag.textContent = 'Antigravity' + (g.laeuft ? ' · ' + T('w.js.vb.laeuft') : g.angemeldet ? ' ✓' : ' · ' + T('w.js.vb.agy.ab'));
+      ag.classList.toggle('fehlt', !g.angemeldet && weg === 'agy');
+      ag.title = weg === 'agy' ? T('w.kopf.agy.title.an') : T('w.kopf.agy.title');
     }
     if (zwei && weg !== 'api') schl.title = 'Auf den API-Schlüssel umstellen';
     if (mitAbo) {
@@ -2239,9 +2258,11 @@
       sendezeileSetzen();
       melden(weg === 'abo' ? 'Das Modell geht jetzt über Claude Code und dein claude.ai-Abo.'
              : weg === 'codex' ? 'Das Modell geht jetzt über Codex und dein ChatGPT-Abo.'
+             : weg === 'agy' ? T('w.js.ki.agy.jetzt')
              : 'Das Modell geht jetzt über den API-Schlüssel.', 'gut');
       if (weg === 'abo' && !(s.abo && s.abo.angemeldet)) abofeld(true);
       if (weg === 'codex' && !(s.codex && s.codex.angemeldet)) verbindungsfeld(true);
+      if (weg === 'agy' && !(s.agy && s.agy.angemeldet)) verbindungsfeld(true);
       if (weg === 'api' && !schluesselDa) schluesselfeld(true);
     }).catch(function (e) {
       kiWegSetzen();
@@ -2306,14 +2327,16 @@
      noch nicht gibt, ehrlich als „kommt noch“. Die Oberleiste der Huelle
      zeigt nur den gewaehlten (kiStatus). */
   var WEITERE_WEGE = [
-    { name: 'ChatGPT', unter: 'OpenAI-API' },
-    // Gemini kommt ueber die Antigravity CLI (agy) mit dem Google-Konto -
-    // die Gemini CLI bedient seit 18. Juni 2026 keine Abos mehr (Nutzer, 9. Dezember 2026)
-    { name: 'Antigravity CLI', unterT: 'w.js.vb.agy.unter' }
+    { name: 'ChatGPT', unter: 'OpenAI-API' }
   ];
 
   function kiStatus() {
     if (!kiStand) return { text: 'Kein Modell', ok: false };
+    if (wegGewaehlt() === 'agy') {
+      var g = kiStand.agy || {};
+      return { text: 'Antigravity CLI · ' + T('w.js.vb.agy.konto'), ok: !!g.angemeldet,
+               warum: g.angemeldet ? '' : T('w.js.vb.agy.warum') };
+    }
     if (wegGewaehlt() === 'codex') {
       var c = kiStand.codex || {};
       return { text: 'Codex · ChatGPT-Abo', ok: !!c.angemeldet, warum: c.angemeldet ? '' : 'nicht angemeldet' };
@@ -2393,10 +2416,10 @@
       var knc = [];
       if (weg !== 'codex') knc.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('codex'); }, 'speichern'));
       if (c.angemeldet) {
-        knc.push(verbindungKnopf(T('w.js.vb.neuanmelden'), function () { codexTun('anmelden'); }));
-        knc.push(verbindungKnopf(T('w.js.vb.abmelden'), function () { codexTun('abmelden'); }));
+        knc.push(verbindungKnopf(T('w.js.vb.neuanmelden'), function () { cliTun('codex', 'anmelden'); }));
+        knc.push(verbindungKnopf(T('w.js.vb.abmelden'), function () { cliTun('codex', 'abmelden'); }));
       } else {
-        knc.push(verbindungKnopf(c.laeuft ? T('w.js.vb.laeuft') : T('w.js.vb.anmelden'), function () { codexTun('anmelden'); }));
+        knc.push(verbindungKnopf(c.laeuft ? T('w.js.vb.laeuft') : T('w.js.vb.anmelden'), function () { cliTun('codex', 'anmelden'); }));
       }
       zeile('Codex', T('w.js.vb.codex.unter'), c.angemeldet ? T('w.js.vb.angemeldet', { art: c.art ? ' (' + c.art + ')' : '' })
             : c.laeuft ? T('w.js.vb.codex.laeuft')
@@ -2404,9 +2427,27 @@
     } else {
       zeile('Codex', T('w.js.vb.codex.unter'), T('w.js.vb.codex.fehlt'), false, false, [], true);
     }
+    // Antigravity CLI (Google-Konto). Abmelden geht nur in agy selbst (/logout):
+    // die Werkstatt loescht keine Zugangsdaten eines fremden Programms.
+    if (kannAgy()) {
+      var g = (kiStand && kiStand.agy) || {};
+      var kng = [];
+      if (weg !== 'agy') kng.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('agy'); }, 'speichern'));
+      var anm = verbindungKnopf(g.laeuft ? T('w.js.vb.laeuft') : g.angemeldet ? T('w.js.vb.neuanmelden') : T('w.js.vb.anmelden'),
+                                function () { cliTun('agy', 'anmelden'); });
+      anm.title = T('w.js.vb.agy.konsole');
+      kng.push(anm);
+      zeile('Antigravity CLI', T('w.js.vb.agy.unter'), g.angemeldet
+              ? T('w.js.vb.angemeldet', { art: ' (' + T('w.js.vb.agy.konto') + ')' }) +
+                (g.rahmen != null ? ' ' + T('w.js.vb.agy.rahmen', { p: g.rahmen }) : '')
+            : g.laeuft ? T('w.js.vb.agy.laeuft')
+            : T('w.js.vb.nichtangemeldet'), !!g.angemeldet, weg === 'agy', kng);
+    } else {
+      zeile('Antigravity CLI', T('w.js.vb.agy.unter'), T('w.js.vb.agy.fehlt'), false, false, [], true);
+    }
     // Anthropic-API
     var kns = [];
-    if (weg !== 'api' && (kannAbo() || kannCodex())) kns.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('api'); }, 'speichern'));
+    if (weg !== 'api' && (kannAbo() || kannCodex() || kannAgy())) kns.push(verbindungKnopf(T('w.js.vb.verwenden'), function () { wegWechseln('api'); }, 'speichern'));
     if (kannSchluessel()) {
       kns.push(verbindungKnopf(schluesselDa ? T('w.js.vb.schluessel.aendern') : T('w.js.vb.schluessel.eintragen'), function () {
         verbindungsfeld(false);
@@ -2433,29 +2474,32 @@
     erster.focus();
   }
 
-  /** Codex an- oder abmelden; waehrend die Anmeldung im Browser laeuft,
-      alle zwei Sekunden nachfragen, bis sie fertig ist. */
-  var codexUhr = null;
-  function codexTun(tun) {
-    if (!HOST.codexTun) return;
-    HOST.codexTun(tun).then(function (c) {
-      if (kiStand) kiStand.codex = c;
+  /** Ein CLI-Weg (codex, agy) an- oder abmelden; waehrend die Anmeldung
+      laeuft, alle zwei Sekunden nachfragen, bis sie fertig ist. */
+  var CLI_NAME = { codex: 'Codex', agy: 'Antigravity CLI' };
+  var cliUhr = {};
+  function cliTun(weg, tun) {
+    var tunF = HOST[weg + 'Tun'];
+    if (!tunF) return;
+    tunF(tun).then(function (c) {
+      if (kiStand) kiStand[weg] = c;
       kiWegSetzen();
-      if (tun === 'abmelden') { melden('Codex ist abgemeldet.', 'gut'); kiLaden(); }
-      else codexNachfragen();
+      if (tun === 'abmelden') { melden(CLI_NAME[weg] + ' ist abgemeldet.', 'gut'); kiLaden(); }
+      else cliNachfragen(weg);
     }).catch(function (e) { melden('Hat nicht geklappt: ' + e, 'schlecht'); });
   }
 
-  function codexNachfragen() {
-    if (!HOST.codexStand) return;
-    clearTimeout(codexUhr);
-    HOST.codexStand().then(function (c) {
-      var vorher = kiStand && kiStand.codex;
-      if (kiStand) kiStand.codex = c;
+  function cliNachfragen(weg) {
+    var standF = HOST[weg + 'Stand'];
+    if (!standF) return;
+    clearTimeout(cliUhr[weg]);
+    standF().then(function (c) {
+      var vorher = kiStand && kiStand[weg];
+      if (kiStand) kiStand[weg] = c;
       kiWegSetzen();
-      if (c.laeuft) { codexUhr = setTimeout(codexNachfragen, 2000); return; }
+      if (c.laeuft) { cliUhr[weg] = setTimeout(function () { cliNachfragen(weg); }, 2000); return; }
       if (!vorher || vorher.angemeldet !== c.angemeldet) kiLaden();
-      if (c.angemeldet && vorher && !vorher.angemeldet) melden('Codex ist angemeldet.', 'gut');
+      if (c.angemeldet && vorher && !vorher.angemeldet) melden(CLI_NAME[weg] + ' ist angemeldet.', 'gut');
     }).catch(function (e) { melden('Anmeldestand nicht lesbar: ' + e, 'schlecht'); });
   }
 
@@ -3604,11 +3648,15 @@
   });
 
   E('b-schluessel').addEventListener('click', function () {
-    if ((kannAbo() || kannCodex()) && wegGewaehlt() !== 'api') wegWechseln('api');
+    if ((kannAbo() || kannCodex() || kannAgy()) && wegGewaehlt() !== 'api') wegWechseln('api');
     else schluesselfeld(true);
   });
   E('b-codex').addEventListener('click', function () {
     if (wegGewaehlt() !== 'codex') wegWechseln('codex');
+    else verbindungsfeld(true);
+  });
+  E('b-agy').addEventListener('click', function () {
+    if (wegGewaehlt() !== 'agy') wegWechseln('agy');
     else verbindungsfeld(true);
   });
   E('b-abo').addEventListener('click', function () {

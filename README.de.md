@@ -67,9 +67,9 @@ Präsentation daneben ist:
   Quelle je Aufgabe, als HTML und PDF.
 
 Zum Modell geht es über die **Anthropic-API mit deinem eigenen Schlüssel**
-über **Claude Code mit deinem claude.ai-Abo** oder über **Codex mit deinem
-ChatGPT-Abo**. Es gibt keinen Dienst von uns, kein Konto, keine
-Nutzungszahlen.
+über **Claude Code mit deinem claude.ai-Abo**, über **Codex mit deinem
+ChatGPT-Abo** oder über die **Antigravity CLI mit deinem Google-Konto**
+(Gemini). Es gibt keinen Dienst von uns, kein Konto, keine Nutzungszahlen.
 
 ## Stand und Vorbehalt
 
@@ -85,6 +85,11 @@ Slidewright ist früh, und diese Fragen sind offen:
 - **Der Weg über das ChatGPT-Abo:** Ob OpenAI erlaubt, Codex mit deiner
   eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
   ebenso ungeklärt und wird mit OpenAI geklärt.
+- **Der Weg über das Google-Konto (Antigravity CLI):** dieselbe offene Frage
+  mit Google. Dazu kommt: Anders als Claude Code und Codex lässt die
+  Antigravity CLI ihre eingebauten Werkzeuge nicht abschalten. Websuche und
+  Unteragenten werden abgebrochen, sobald sie starten, nicht vorher. Eine
+  Suche kann also schon bei Google gewesen sein; die Antwort wird verworfen.
 
 ## Einen Vortrag halten (Tastatur, PDF)
 
