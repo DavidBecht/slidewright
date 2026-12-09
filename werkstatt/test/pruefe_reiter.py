@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+import threading
 import tempfile
 import urllib.error
 import urllib.parse
@@ -58,6 +59,11 @@ def starten(tmp, projekt, zusatz=(), mehr_umgebung=None):
     for _ in range(40):
         m = re.search(r"Reiter: (http://127\.0\.0\.1:\d+/werkstatt/ui/huelle\.html\S*)", p.stdout.readline() or "")
         if m:
+            # Die Ausgabe weiter lesen: Ist die Pipe voll, blockiert der Dienst beim
+            # naechsten print - auch vor os._exit, und endet dann nie (GitHub,
+            # 9. Dezember 2026: dreimal „endet nicht“, der Grund stand im Log)
+            p.ausgabe = []
+            threading.Thread(target=lambda: [p.ausgabe.append(z) for z in p.stdout], daemon=True).start()
             return p, m.group(1)
     p.kill()
     sys.exit("[pruefe] Der Dienst hat keine Adresse genannt.")
@@ -360,7 +366,8 @@ def main():
                     if d2.poll() is not None:
                         break
                     time.sleep(0.25)
-                rest = d2.stdout.read() if d2.poll() is not None else ""
+                time.sleep(0.5)                 # der Lesefaden holt die letzten Zeilen
+                rest = "".join(d2.ausgabe)
                 pruefe("Fenster zu: der Dienst endet von selbst, mit Grund",
                        d2.poll() == 0 and "beendet: Fenster geschlossen" in rest, (d2.poll(), rest[-200:]))
                 logdatei = os.path.join(tmp, "profil", "Slidewright", "werkstatt.log")
