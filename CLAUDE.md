@@ -1465,6 +1465,22 @@ Bevor etwas als fertig gilt:
   Pfad dieses Rechners, kein Name darf darin stehen. Die Doku ist neutral
   (Nutzer, 3. Dezember 2026): keine Schule, keine eigenen Vorträge oder
   Repositorys als Beispiel.
+- **Die Anleitung ist ein Vortrag** (Nutzer, 5. Dezember 2026: „die Doku
+  sollte mit Bildern einfach nur zeigen, wie man einen Vortrag und ein
+  Arbeitsblatt macht und es exportiert … mit interaktiven Bildern“).
+  `anleitung/de/` ist ein Slidewright-Vortrag (17 Folien): je Schritt ein
+  Bildschirmfoto mit nummerierten Markierungen, die Klick für Klick
+  erscheinen; ein Klick auf eine Nummer oder ihre Zeile hebt beide hervor.
+  Die Bilder samt Lage der Knöpfe schreibt `python
+  werkzeug/anleitung_bilder.py [--sprache de|en]` nach
+  `anleitung/<sprache>/bilder.js` — der ganze Weg durch die echte Werkstatt
+  mit nachgebautem Modell (Projekt, neuer Vortrag, Gliederung, Bau, Folie
+  ändern, veröffentlichen, Arbeitsblatt, Lösung, veröffentlichen). Neu
+  machen, wenn sich die Oberfläche sichtbar ändert; die Markierungen folgen
+  von selbst, solange die ids und Aufschriften bleiben. Die Seite
+  exportiert ihn als `de/anleitung.html` (Leiste: *Anleitung*; die
+  Textseiten heißen dort *Referenz*). Englisch folgt, wenn die Abläufe der
+  Oberfläche übersetzt sind.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
   Dasselbe für die Werkstatt: `python werkzeug/werkstatt_bild.py`, wenn
   `werkstatt/ui/` berührt wurde.
