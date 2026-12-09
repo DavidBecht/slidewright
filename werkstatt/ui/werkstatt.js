@@ -1059,6 +1059,7 @@
       folien = FQ.lesen(quelltext);
       zeichneListe();
       vorschauLaden();
+      leerHinweis();
       speicherstand(T('w.js.gespeichert'), 'gut');
       if (was) melden(was, 'gut');
       return true;
@@ -5846,6 +5847,9 @@
       folien = FQ.lesen(quelltext);
       zeichneListe();
       vorschauLaden();
+      // Der Vortrag ist nicht mehr leer: Senden aendert ab jetzt eine Folie
+      // (vorher hiess der Knopf weiter „Vortrag bauen“, 9. Dezember 2026)
+      leerHinweis();
       speicherstand(T('w.js.gespeichert'), 'gut');
       return HOST.readmeLesen().then(function (alt) {
         var abschnitt = BAU.readmeAbschnitt(jetztText().slice(0, 10), gewaehlt);

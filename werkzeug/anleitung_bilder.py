@@ -478,14 +478,40 @@ def main():
             bis_ende(b)
             bild(b, "vortrag", {"folien": ("#folienliste", True), "buehne": ("#rahmen", True)})
 
-            # 7 - eine Folie ändern: zeigen, Wunsch, Karte mit Vorschlag
-            rahmen("document.getElementById('b-unten').click()")
-            rahmen("document.querySelectorAll('#folienliste li')[1].click()")
-            b.ruhe(1.5)
+            # 7 - zeigen statt beschreiben: im Wahlmodus ein Element der Folie anklicken
+            #     (die Vorschau ist abgeschottet - ein echter Mausklick ueber das DevTools-Protokoll)
+            for _ in range(20):
+                rahmen("document.querySelectorAll('#folienliste li')[1].click()")
+                b.ruhe(1)
+                if b.js(im_rahmen("/^(Folie|Slide) 2 /.test(document.getElementById('schrittanzeige').textContent)")):
+                    break
             bis_ende(b)
-            rahmen("(function(){var r=document.querySelector('.reiter[data-seite=chat]'); if (r) r.click();"
-                   "var f=document.getElementById('chateingabe'); f.value=" + json.dumps(I["wunsch_aendern"]) + ";"
-                   "document.getElementById('b-chat').click(); return true;})()")
+            rahmen("document.getElementById('b-wahl').classList.contains('an') || document.getElementById('b-wahl').click()")
+            b.ruhe(0.5)
+            v = b.js(rect_js("#rahmen iframe", True))
+            # die zweite Station der Kette: etwa 39 % der Breite, 59 % der Hoehe der Folie
+            mx, my = v[0] + v[2] * 0.39, v[1] + v[3] * 0.59
+            b.ruf("Input.dispatchMouseEvent", type="mouseMoved", x=mx, y=my, button="none", buttons=0)
+            for art, knoepfe in (("mousePressed", 1), ("mouseReleased", 0)):
+                b.ruf("Input.dispatchMouseEvent", type=art, x=mx, y=my, button="left", buttons=knoepfe, clickCount=1)
+            try:
+                b.warte(im_rahmen("document.getElementById('b-wahl-ki').offsetWidth > 0 && "
+                                  "!document.getElementById('a-auswahl').hidden"), 15)
+            except TimeoutError:
+                fehler.append("auswahl: kein Element gewaehlt")
+            bild(b, "auswahl", {"wahl": ("#b-wahl", True), "ki": ("#b-wahl-ki", True),
+                                "text": ("#b-wahl-text", True), "felder": ("#a-auswahl", True)})
+
+            # 8 - „Mit KI anpassen“: die Auswahl geht als Chip in den Chat, dazu der Wunsch
+            rahmen("document.getElementById('b-wahl-ki').click()")
+            b.ruhe(0.8)
+            rahmen("(function(){var f=document.getElementById('chateingabe'); f.value=" +
+                   json.dumps(I["wunsch_aendern"]) + "; f.dispatchEvent(new Event('input', {bubbles: true}));"
+                   " return true;})()")
+            D.band(b, 420)
+            bild(b, "chip", {"chip": ("#chatauswahl", True), "eingabe": ("#chateingabe", True),
+                             "senden": ("#b-chat", True)})
+            rahmen("document.getElementById('b-chat').click()")
             b.warte(im_rahmen("document.querySelectorAll('.karte-ki').length > 0"), 60)
             try:
                 b.warte(im_rahmen("/befund (gut|warn|schlecht)/.test("

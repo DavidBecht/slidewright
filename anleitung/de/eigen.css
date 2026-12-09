@@ -1,58 +1,93 @@
-/* Was nur die Anleitung braucht: das Bildschirmfoto mit Markierungen
-   (gezeichnet von bild() in folien.js) und die Liste der Schritte daneben. */
+/* Was nur die Tour braucht: der Rundgang (ein Bildschirmfoto nach dem
+   anderen, weiter nur mit einem Klick auf die leuchtende Stelle) und die
+   Karten der Bauteile. Gezeichnet von rundgang() in folien.js. */
 
-.anl {
+.rg {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
   align-items: center;
   width: 100%;
 }
 
-.anl-schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rg-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: rg; }
 
-.anl-schritte li {
+.rg-liste li {
+  counter-increment: rg;
   display: grid;
-  grid-template-columns: 34px 1fr;
-  gap: 12px;
-  align-items: start;
-  padding: 10px 12px;
+  grid-template-columns: 28px 1fr;
+  column-gap: 10px;
+  padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid transparent;
-  cursor: pointer;
+  color: var(--leise);
+  opacity: 0.55;
 }
 
-.anl-schritte li.an { background: var(--karte); border-color: var(--primaer); }
-
-.anl-schritte .nr {
-  width: 30px; height: 30px; border-radius: 50%;
-  background: var(--primaer); color: #fff;
+.rg-liste li::before {
+  content: counter(rg);
+  grid-row: span 2;
+  width: 26px; height: 26px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 15px;
+  border: 2px solid var(--linie);
+  font-weight: 700; font-size: 13px;
 }
 
-.anl-schritte b { display: block; font-size: 18px; margin-bottom: 2px; }
-.anl-schritte span.text { font-size: 15px; color: var(--leise); line-height: 1.4; }
+.rg-liste li b { font-size: 15px; color: var(--tinte); }
+.rg-liste li span { display: none; font-size: 13.5px; line-height: 1.4; }
 
-.anl-vorher { font-size: 15px; color: var(--leise); margin: 0 0 4px; line-height: 1.45; }
+.rg-liste li.fertig { opacity: 0.8; }
+.rg-liste li.fertig::before { content: '✓'; background: var(--primaer); border-color: var(--primaer); color: #fff; }
 
-.anl-bild {
-  display: block;
-  width: 100%;
-  height: 430px;
-  overflow: hidden;
+.rg-liste li.jetzt { opacity: 1; background: var(--karte); border-color: var(--primaer); }
+.rg-liste li.jetzt::before { border-color: var(--primaer); color: var(--primaer); }
+.rg-liste li.jetzt span { display: block; margin-top: 2px; }
+
+.rg-tipp { font-size: 13px; color: var(--leise); margin: 14px 0 0; }
+.rg-tipp.winken { color: var(--warn); font-weight: 600; }
+
+.rg-schirm {
   border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(31, 29, 43, 0.25);
+  overflow: hidden;
+  background: #0f1117;
+  box-shadow: 0 14px 40px rgba(31, 29, 43, 0.28);
+  cursor: default;
 }
 
-.anl-bild .marke { cursor: pointer; }
-.anl-bild .marke rect { fill: none; stroke: #9d91ff; stroke-width: 3; }
-.anl-bild .marke circle { fill: #4b3fd4; stroke: #fff; stroke-width: 2; }
-.anl-bild .marke.an rect { stroke: #ffd166; stroke-width: 5; }
-.anl-bild .marke.an circle { fill: #c27608; }
-.anl-bild text.anl-nr { fill: #fff; font-weight: 700; }
+.rg-bild { display: none; width: 100%; height: 480px; overflow: hidden; }
+.rg-bild.jetzt { display: block; }
+
+.rg-schritt { display: none; }
+
+.rg-ziel { cursor: pointer; }
+.rg-rand { fill: none; stroke: #ffd166; stroke-width: 3; }
+.rg-puls { fill: none; stroke: #ffd166; stroke-width: 3; animation: rg-puls 1.6s ease-out infinite; }
+.rg-flaeche { fill: rgba(255, 209, 102, 0); transition: fill 0.2s; }
+.rg-ziel:hover .rg-flaeche { fill: rgba(255, 209, 102, 0.18); }
+.rg-ziel.winken .rg-flaeche { fill: rgba(255, 209, 102, 0.45); }
+
+@keyframes rg-puls {
+  0% { stroke-opacity: 0.9; stroke-width: 3; }
+  80% { stroke-opacity: 0; stroke-width: 22; }
+  100% { stroke-opacity: 0; stroke-width: 22; }
+}
+
+/* Die Bibliothek: zwölf Karten, je Name und Zweck */
+.bt-karten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: 100%; }
+.bt-karten .karte { padding: 20px 20px 18px; border-top: 4px solid var(--primaer); }
+.bt-karten .karte h3 { font-size: 21px; margin: 0 0 6px; }
+.bt-karten .karte p { font-size: 15px; margin: 0; color: var(--leise); line-height: 1.4; }
+
+/* Karten ueber die ganze Breite (die Buehne setzt Inhalte sonst schmal in die Mitte) */
+.breit { width: 100%; }
+.spalten.breit .karte h3 { font-size: 24px; }
+
+.live {
+  display: inline-block;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+  color: #fff; background: var(--gut);
+  border-radius: 999px; padding: 2px 10px; margin-left: 8px;
+  vertical-align: middle;
+}
 
 .anl-link { color: var(--primaer); font-weight: 600; }
-
-/* kern/stil.css setzt jedes SVG-text auf 13px - hier gilt das Attribut (wie in bauteile.js) */
-.anl-bild text.anl-nr { font-size: revert-layer; }

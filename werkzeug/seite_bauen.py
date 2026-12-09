@@ -49,19 +49,20 @@ BILD = BASIS + "docs/bilder/werkstatt.png"
 # Je Sprache: Praefix der Seiten, Beschriftungen der Leiste
 SPRACHEN = {
     "en": {"ordner": "", "doku": "docs.html", "nav": ("Components", "Example", "Reference"),
-           "anleitung": ("anleitung/en", "guide.html", "Guide",
-                         "Guide: Slidewright in pictures · a talk and a worksheet from your own material",
-                         "Step by step with pictures of the real workshop: open a project, build a talk, change a "
-                         "slide, publish – and a worksheet with answers as HTML and PDF."),
+           "anleitung": ("anleitung/en", "guide.html", "Tour",
+                         "The Slidewright tour · what it can do and how to use it, to click through",
+                         "Live components to operate, then click through the real workshop yourself: build a talk "
+                         "from your material, point at a slide to change it, publish one file, create a worksheet."),
            "doku_titel": "Reference", "fuss": "Slidewright · free under the MIT license", "start": "Home",
            "uebersicht": ("Overview", "Docs for Slidewright: getting started, how a talk is built, changelog.",
                           "Everything you need to build interactive talks from your own material with Slidewright.")},
     "de": {"ordner": "de/", "doku": "doku.html", "nav": ("Bauteile", "Beispiel", "Referenz"),
            # Die Anleitung: ein Slidewright-Vortrag mit Bildern der echten Werkstatt (anleitung/de)
-           "anleitung": ("anleitung/de", "anleitung.html", "Anleitung",
-                         "Anleitung: Slidewright in Bildern · Vortrag und Arbeitsblatt aus deinen Unterlagen",
-                         "Schritt für Schritt mit Bildern der echten Werkstatt: Projekt öffnen, Vortrag bauen, "
-                         "Folie ändern, veröffentlichen – und ein Arbeitsblatt mit Lösung als HTML und PDF."),
+           "anleitung": ("anleitung/de", "anleitung.html", "Tour",
+                         "Die Slidewright-Tour · was es kann und wie man es benutzt, zum Durchklicken",
+                         "Echte Bauteile zum Bedienen, dann selbst durch die echte Werkstatt klicken: Vortrag aus "
+                         "deinen Unterlagen bauen, auf eine Folie zeigen und ändern, eine Datei veröffentlichen, "
+                         "ein Arbeitsblatt erzeugen."),
            "doku_titel": "Referenz", "fuss": "Slidewright · frei unter MIT-Lizenz", "start": "Start",
            "uebersicht": ("Übersicht", "Die Doku zu Slidewright: erste Schritte, Aufbau eines Vortrags, Änderungen.",
                           "Alles, um mit Slidewright interaktive Vorträge aus deinen eigenen Unterlagen zu bauen.")},
