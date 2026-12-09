@@ -2499,7 +2499,9 @@
       kiWegSetzen();
       if (c.laeuft) { cliUhr[weg] = setTimeout(function () { cliNachfragen(weg); }, 2000); return; }
       if (!vorher || vorher.angemeldet !== c.angemeldet) kiLaden();
-      if (c.angemeldet && vorher && !vorher.angemeldet) melden(CLI_NAME[weg] + ' ist angemeldet.', 'gut');
+      // Der Platzhalter „kommt noch“ (pruefe) war keine Abmeldung - keine Meldung,
+      // sonst ueberschreibt sie beim Start, was gerade wichtiger ist
+      if (c.angemeldet && vorher && !vorher.angemeldet && !vorher.pruefe) melden(CLI_NAME[weg] + ' ist angemeldet.', 'gut');
     }).catch(function (e) { melden('Anmeldestand nicht lesbar: ' + e, 'schlecht'); });
   }
 
