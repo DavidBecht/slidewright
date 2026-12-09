@@ -1,5 +1,34 @@
 # Änderungen
 
+## 0.17.0 — 9. Dezember 2026
+
+### Neu
+
+- **Die Tour.** Auf der Webseite zeigt eine Präsentation, was Slidewright
+  kann und wie man es benutzt — selbst ein Slidewright-Vortrag. Erst echte
+  Bauteile zum Bedienen (Gitterwelt, Latenz, Automat, SQL, UML), dann vier
+  Rundgänge durch die Werkstatt, durch die man sich selbst klickt: vom Ordner
+  zum Vortrag, auf eine Folie zeigen und ändern, eine Datei veröffentlichen,
+  ein Arbeitsblatt. Auf Deutsch und Englisch; die Bilder entstehen mit
+  `werkzeug/anleitung_bilder.py` aus der echten Werkstatt.
+- **Eigene Folien als Vorbild.** Liegen gelungene Folien als `.js` in
+  `%APPDATA%\Slidewright\vorbilder\`, nimmt das Modell sie als Vorbild für
+  die Form — Bedienung, Aufbau, Rechnung —, nicht für den Inhalt. Im Messlauf
+  hatte Codex damit auf 3 von 4 Folien etwas zum Bedienen statt auf einer.
+- **Mehr Oberfläche auf Englisch.** Sendezeile, Bau eines Vortrags,
+  Vorschläge, Veröffentlichen und Arbeitsblatt sind übersetzt (rund 100
+  Texte mehr).
+- **Englisch ist die Hauptsprache nach außen.** README, Webseite und Doku
+  auf Englisch, Deutsch unter `/de/` mit einem Umschalter oben; die
+  Arbeitsblätter haben eine eigene Seite in der Doku.
+
+### Behoben
+
+- Nach „Alle übernehmen“ hieß der Sendeknopf weiter „Vortrag bauen“, obwohl
+  der Vortrag schon stand.
+- Ein englisches Arbeitsblatt mit „Slide 2“ als Quelle meldete „Quelle nicht
+  gelesen“ — „Slide N“ zählt jetzt wie „Folie N“.
+
 ## 0.16.0 — 5. Dezember 2026
 
 ### Neu
