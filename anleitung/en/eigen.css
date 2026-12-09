@@ -1,0 +1,58 @@
+/* Was nur die Anleitung braucht: das Bildschirmfoto mit Markierungen
+   (gezeichnet von bild() in folien.js) und die Liste der Schritte daneben. */
+
+.anl {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+  width: 100%;
+}
+
+.anl-schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+
+.anl-schritte li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.anl-schritte li.an { background: var(--karte); border-color: var(--primaer); }
+
+.anl-schritte .nr {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--primaer); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 15px;
+}
+
+.anl-schritte b { display: block; font-size: 18px; margin-bottom: 2px; }
+.anl-schritte span.text { font-size: 15px; color: var(--leise); line-height: 1.4; }
+
+.anl-vorher { font-size: 15px; color: var(--leise); margin: 0 0 4px; line-height: 1.45; }
+
+.anl-bild {
+  display: block;
+  width: 100%;
+  height: 430px;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(31, 29, 43, 0.25);
+}
+
+.anl-bild .marke { cursor: pointer; }
+.anl-bild .marke rect { fill: none; stroke: #9d91ff; stroke-width: 3; }
+.anl-bild .marke circle { fill: #4b3fd4; stroke: #fff; stroke-width: 2; }
+.anl-bild .marke.an rect { stroke: #ffd166; stroke-width: 5; }
+.anl-bild .marke.an circle { fill: #c27608; }
+.anl-bild text.anl-nr { fill: #fff; font-weight: 700; }
+
+.anl-link { color: var(--primaer); font-weight: 600; }
+
+/* kern/stil.css setzt jedes SVG-text auf 13px - hier gilt das Attribut (wie in bauteile.js) */
+.anl-bild text.anl-nr { font-size: revert-layer; }

@@ -48,8 +48,12 @@ BILD = BASIS + "docs/bilder/werkstatt.png"
 
 # Je Sprache: Praefix der Seiten, Beschriftungen der Leiste
 SPRACHEN = {
-    "en": {"ordner": "", "doku": "docs.html", "nav": ("Components", "Example", "Docs"),
-           "doku_titel": "Docs", "fuss": "Slidewright · free under the MIT license", "start": "Home",
+    "en": {"ordner": "", "doku": "docs.html", "nav": ("Components", "Example", "Reference"),
+           "anleitung": ("anleitung/en", "guide.html", "Guide",
+                         "Guide: Slidewright in pictures · a talk and a worksheet from your own material",
+                         "Step by step with pictures of the real workshop: open a project, build a talk, change a "
+                         "slide, publish – and a worksheet with answers as HTML and PDF."),
+           "doku_titel": "Reference", "fuss": "Slidewright · free under the MIT license", "start": "Home",
            "uebersicht": ("Overview", "Docs for Slidewright: getting started, how a talk is built, changelog.",
                           "Everything you need to build interactive talks from your own material with Slidewright.")},
     "de": {"ordner": "de/", "doku": "doku.html", "nav": ("Bauteile", "Beispiel", "Referenz"),

@@ -2968,7 +2968,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         warnung = "Die Lösung und blatt.js liegen im Vortragsordner - nicht mit hochladen."
         if pdf_fehler:
             warnung = "Kein PDF (%s) - die HTML-Dateien lassen sich mit Strg+P drucken. " % pdf_fehler[0] + warnung
-        return self._json({"ok": True, "namen": namen, "name": namen[0], "warnung": warnung})
+        # warnung_name: derselbe Satz als Text der Oberflaeche (werkstatt/texte/), fuer die Sprache
+        return self._json({"ok": True, "namen": namen, "name": namen[0], "warnung": warnung,
+                           "warnung_name": None if pdf_fehler else "w.ab.blatt_warnung"})
 
     # ------------------------------------------------ Ganzer Vortrag (6b)
 

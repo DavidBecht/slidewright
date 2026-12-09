@@ -1478,9 +1478,19 @@ Bevor etwas als fertig gilt:
   ändern, veröffentlichen, Arbeitsblatt, Lösung, veröffentlichen). Neu
   machen, wenn sich die Oberfläche sichtbar ändert; die Markierungen folgen
   von selbst, solange die ids und Aufschriften bleiben. Die Seite
-  exportiert ihn als `de/anleitung.html` (Leiste: *Anleitung*; die
-  Textseiten heißen dort *Referenz*). Englisch folgt, wenn die Abläufe der
-  Oberfläche übersetzt sind.
+  exportiert ihn als `de/anleitung.html` und `anleitung/en/` als
+  `guide.html` (Leiste: *Anleitung* / *Guide*; die Textseiten heißen
+  *Referenz* / *Reference*). Die englischen Bilder entstehen mit englischer
+  Oberfläche (`einstellungen.json` der Aufnahme) und englischem Beispiel
+  (`inhalt("en")`); die Folie zur Wartezeit ist dort ein eigener Regler statt
+  `BAUTEIL.latenz`, dessen Beschriftungen noch deutsch sind. Der Helfer
+  `bild()` steht in beiden `folien.js` gleich — wer ihn ändert, ändert beide.
+  Die Texte dieser Abläufe (Sendezeile, Bau, Vorschlag, Veröffentlichen,
+  Arbeitsblatt) laufen seit 9. Dezember 2026 über `T()` (`w.ab.*`); die
+  Beschriftungen der Sendezeile kommen deutsch aus `werkstatt/ki/` und
+  werden beim Anzeigen Wort für Wort übersetzt (`teilName`, `w.teil.*`).
+  `--texte <datei>` schreibt den sichtbaren Text jedes Bildes — so findet
+  man, was in einer Sprache noch fehlt.
 - Die geänderte Folie wurde als PNG angesehen. Nicht „sollte passen".
   Dasselbe für die Werkstatt: `python werkzeug/werkstatt_bild.py`, wenn
   `werkstatt/ui/` berührt wurde.
