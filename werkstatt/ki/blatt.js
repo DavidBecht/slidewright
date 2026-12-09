@@ -348,7 +348,8 @@
       .map(function (e) { return String(e.pfad || ''); });
     obj.aufgaben.forEach(function (a, i) {
       a.quellen.forEach(function (q) {
-        if (/^\s*Folie\s+\d+/i.test(q)) return;
+        // Eine Folie steht in der Anfrage - auch auf Englisch („Slide 2“)
+        if (/^\s*(Folie|Slide)\s+\d+/i.test(q)) return;
         var pfad = q.replace(/\s*\(.*$/, '').trim();
         if (pfad && gelesen.indexOf(pfad) < 0) hinweise.push('Aufgabe ' + (i + 1) + ': Quelle „' + pfad + '“ wurde in dieser Runde nicht gelesen');
       });

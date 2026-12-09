@@ -995,8 +995,7 @@
 
   function entferntText(r) {
     return r.entfernt && r.entfernt.length
-      ? ' · ' + r.entfernt.length + ' Verweis' + (r.entfernt.length > 1 ? 'e' : '') +
-        ' ins Netz entfernt (Webschriften)'
+      ? T('w.ab.entfernt', { n: r.entfernt.length })
       : '';
   }
 
@@ -1015,21 +1014,21 @@
     knopf.disabled = true;
     if (HOST.veroeffentlichen) {
       HOST.veroeffentlichen().then(function (r) {
-        if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
-        meldenMitKnopf(r.name + ' neben der index.html · ' + kbText(r.bytes) +
-                       ' · läuft per Doppelklick und offline' + entferntText(r), 'gut',
-                       'Im Explorer zeigen', function () {
+        if (!r.ok) { melden(T('w.ab.nicht_veroeffentlicht') + (r.fehler || T('w.ab.unbekannt')), 'schlecht'); return; }
+        meldenMitKnopf(T('w.ab.neben_index', { name: r.name }) + ' · ' + kbText(r.bytes) +
+                       T('w.ab.offline') + entferntText(r), 'gut',
+                       T('w.ab.explorer'), function () {
                          HOST.veroeffentlichen(true).then(function (z) {
                            if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
                          });
                        });
       }).catch(function (e) {
-        melden('Nicht veröffentlicht: ' + e, 'schlecht');
+        melden(T('w.ab.nicht_veroeffentlicht') + e, 'schlecht');
       }).then(function () { knopf.disabled = false; });
       return;
     }
     HOST.exportieren().then(function (r) {
-      if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+      if (!r.ok) { melden(T('w.ab.nicht_veroeffentlicht') + (r.fehler || T('w.ab.unbekannt')), 'schlecht'); return; }
       var blob = new Blob([r.html], { type: 'text/html;charset=utf-8' });
       var adresse = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -1039,10 +1038,10 @@
       a.click();
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(adresse); }, 60000);
-      melden(r.name + ' · ' + kbText(r.bytes) + ' · läuft per Doppelklick und offline' +
+      melden(r.name + ' · ' + kbText(r.bytes) + T('w.ab.offline') +
              entferntText(r), 'gut');
     }).catch(function (e) {
-      melden('Nicht veröffentlicht: ' + e, 'schlecht');
+      melden(T('w.ab.nicht_veroeffentlicht') + e, 'schlecht');
     }).then(function () { knopf.disabled = false; });
   }
 
@@ -1610,13 +1609,13 @@
       verlauf.insertBefore(trenner, verlauf.firstChild);
       var vor = trenner.nextSibling;
       geladen.forEach(function (r) {
-        var ich = chatSagen('ich', (r.art === 'blatt' ? 'Arbeitsblatt · ' : r.folieNr >= 0 ? 'Folie ' + (r.folieNr + 1) + ' · ' : '') +
+        var ich = chatSagen('ich', (r.art === 'blatt' ? T('w.ab.vor_blatt') : r.folieNr >= 0 ? T('w.ab.vor_folie', { n: r.folieNr + 1 }) : '') +
                             (r.wunsch || ''));
         var es = chatSagen('es', r.antwort || '(keine Antwort)');
         if (r.gelesen && r.gelesen.length) es.insertBefore(leselisteKarte(r.gelesen), es.querySelector('.text'));
         if (r.pruefung || (r.pruefGelesen && r.pruefGelesen.length)) {
           var pr = es.appendChild(el('div', 'pruefung'));
-          pr.appendChild(el('div', 'befund', r.pruefung || 'Gegen die Quellen geprüft'));
+          pr.appendChild(el('div', 'befund', r.pruefung || T('w.ab.geprueft')));
           if (r.pruefGelesen && r.pruefGelesen.length) pr.appendChild(leselisteKarte(r.pruefGelesen));
         }
         ich.classList.add('alt');
@@ -1896,8 +1895,21 @@
     }).catch(function (e) { melden(String(e.message || e), 'schlecht'); });
   }
 
+  // Die Beschriftungen der Sendezeile kommen deutsch aus werkstatt/ki/ - beim
+  // Anzeigen Wort fuer Wort uebersetzt (laengste zuerst: „Vorige Folie“ vor „Folie“)
+  var TEILE = {"Anleitung Arbeitsblatt": "anleitung_blatt", "Anleitung Prüfung": "anleitung_pruefung", "Anleitung": "anleitung", "Bauteile": "bauteile", "Gliederung": "gliederung", "Titel": "titel", "Dateikopf": "dateikopf", "gekürzt": "gekuerzt", "Nachbarfolien": "nachbarfolien", "Genannte Folien": "genannte", "Vorige Folie": "vorige", "Vorbilder": "vorbilder", "Auswahl": "auswahl", "Bisher": "bisher", "Quellen": "quellen", "Wunsch": "wunsch", "Auftrag": "auftrag", "Rahmen": "rahmen", "Folientexte": "folientexte", "Gespeichertes Blatt": "gespeichert", "Angezeigter Vorschlag": "angezeigt", "Prüfhinweise": "pruefhinweise", "Vortrag": "vortrag", "Folien": "folien", "Folie": "folie", "Blatt": "blatt"};
+  var teilMuster = null;
+  function teilName(was) {
+    if (window.SPRACHE === 'de' || !window.SPRACHE) return was;
+    if (!teilMuster) {
+      teilMuster = new RegExp('(^|[\\s(])(' + Object.keys(TEILE).sort(function (a, b) { return b.length - a.length; })
+        .join('|') + ')(?=$|[\\s)])', 'g');
+    }
+    return String(was).replace(teilMuster, function (alles, vor, wort) { return vor + T('w.teil.' + TEILE[wort]); });
+  }
+
   function grenzeText(w) {
-    return w ? 'höchstens ' + zahl(w) + ' Zeichen dazu' : 'ohne Obergrenze';
+    return w ? T('w.ab.grenze', { n: zahl(w) }) : T('w.ab.ohne_grenze');
   }
 
   function lesenAn() {
@@ -2124,10 +2136,10 @@
     z.classList.remove('gesperrt');
     // Ueber das Abo nennt die Zeile den Weg mit: Dort gelten andere
     // Bedingungen als beim API-Schluessel (host/lokal/ki_abo.py)
-    z.textContent = (gesendet ? 'gesendet → ' : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
-      a.teile.map(function (t) { return t.was + ' ' + zahl(t.zeichen); }).join(' · ') + ' Zeichen' +
-      (a.lesen ? ' · darf lesen: Projekt „' + projektName + '“, ' + grenzeText(lesenGrenzen.lesen_anfrage)
-               : ' · Unterlagen gehen in diesem Schritt nicht mit') +
+    z.textContent = (gesendet ? T('w.ab.gesendet') : '→ ') + (kiStand.ziel || kiStand.modell) + ' · ' +
+      a.teile.map(function (t) { return teilName(t.was) + ' ' + zahl(t.zeichen); }).join(' · ') + T('w.ab.zeichen') +
+      (a.lesen ? T('w.ab.darf_lesen', { projekt: projektName, grenze: grenzeText(lesenGrenzen.lesen_anfrage) })
+               : T('w.ab.ohne_unterlagen')) +
       // Vorher sagen, was fehlt - nicht erst, wenn die Antwort scheitert
       (kernStand === 'veraltet' && bauteileStand !== 'aktuell' && !gesendet
         ? ' · ⚠ ohne Bauteile: kern/ ist veraltet — erst links „kern/ aktualisieren“?' : '') +
@@ -2691,11 +2703,11 @@
     var kopf = document.createElement('div');
     kopf.className = 'wer';
     kopf.textContent = !g.aendert ? 'Slidewright'
-      : g.art === 'einfuegen' ? 'Neue Folie nach Folie ' + (lage.folieNr + 1)
-      : g.art === 'loeschen' ? 'Folie ' + (lage.folieNr + 1) + ' löschen'
-      : g.folien && g.folien.length > 1 ? 'Vorschlag für die Folien ' +
-          g.folien.map(function (n) { return n + 1; }).sort(function (a, b) { return a - b; }).join(', ')
-      : 'Vorschlag für Folie ' + ((g.folien ? g.folien[0] : lage.folieNr) + 1);
+      : g.art === 'einfuegen' ? T('w.ab.neue_folie_nach', { n: lage.folieNr + 1 })
+      : g.art === 'loeschen' ? T('w.ab.folie_loeschen', { n: lage.folieNr + 1 })
+      : g.folien && g.folien.length > 1 ? T('w.ab.vorschlag_folien', { liste:
+          g.folien.map(function (n) { return n + 1; }).sort(function (a, b) { return a - b; }).join(', ') })
+      : T('w.ab.vorschlag_folie', { n: (g.folien ? g.folien[0] : lage.folieNr) + 1 });
     k.appendChild(kopf);
 
     if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
@@ -2724,7 +2736,7 @@
       bildbox.className = 'bildbox';
       bildbox.hidden = true;                  // erst, wenn es ein Bild gibt
       var bildkopf = document.createElement('summary');
-      bildkopf.textContent = 'Bild der Folie';
+      bildkopf.textContent = T('w.ab.bild_der_folie');
       bildbox.appendChild(bildkopf);
       var bild = document.createElement('div');
       bild.className = 'probebild';
@@ -2771,10 +2783,10 @@
       knoepfe.className = 'knoepfe';
       var ja = document.createElement('button');
       ja.className = 'speichern';
-      ja.textContent = 'Übernehmen';
+      ja.textContent = T('w.ab.uebernehmen');
       ja.disabled = true;
       var nein = document.createElement('button');
-      nein.textContent = 'Verwerfen';
+      nein.textContent = T('w.ab.verwerfen');
       knoepfe.appendChild(ja);
       knoepfe.appendChild(nein);
       k.appendChild(knoepfe);
@@ -2824,7 +2836,7 @@
               gehe(Math.min(nr, folien.length - 1), 0);
             }
             if (runde) chatSpeichern();
-            erledigt('Übernommen. Zurück geht es über den Verlauf.', 'gut');
+            erledigt(T('w.ab.uebernommen'), 'gut');
             verlaufLaden();
           }
         });
@@ -2913,8 +2925,7 @@
       // faelschen. Was zaehlt, ist der Unterschied darunter.
       befund.textContent = teile.length
         ? 'Probelauf: ' + teile.join(' · ') + '.'
-        : 'Probelauf ohne Fehler, ' + (weitere.length ? 'alle ' + (weitere.length + 1) + ' Folien passen' : 'passt') +
-          ' auf die Bühne.';
+        : weitere.length ? T('w.ab.probe_gut_alle', { n: weitere.length + 1 }) : T('w.ab.probe_gut');
       befund.title = 'So meldet es die Folienseite selbst. Maßgeblich ist der Unterschied darunter.';
       ja.disabled = false;
     }).catch(function (e) {
@@ -3288,12 +3299,8 @@
     var hinweis = E('chatverlauf').querySelector('p.leer:not(.geladen)');
     if (hinweis) {
       hinweis.textContent = leer
-        ? 'Ein neuer Vortrag. Beschreib, was er zeigen soll — Thema, Publikum, Dauer. Die Werkstatt ' +
-          'liest im Projekt, zuerst die mit ◎ markierten Quellen, schlägt eine Gliederung vor und ' +
-          'baut dann Folie für Folie. Geschrieben wird erst mit „Alle übernehmen“.'
-        : 'Sag, was an dieser Folie anders werden soll — oder zeig erst auf ein Element. Das Modell ' +
-          'macht einen Vorschlag, du siehst den Unterschied und entscheidest. Geschrieben wird erst, ' +
-          'wenn du übernimmst.';
+        ? T('w.ab.leer_neu')
+        : T('w.ab.leer_folie');
     }
     if (leer && !leerGezeigt) {
       leerGezeigt = true;
@@ -3714,7 +3721,7 @@
   function befundText(b) {
     var t = [];
     if (b.fehler && b.fehler.length) t.push(b.fehler.join('; '));
-    t.push(b.seiten + (b.seiten === 1 ? ' Seite' : ' Seiten') + ' A4');
+    t.push(T('w.ab.seiten', { n: b.seiten }));
     if (b.ueberlauf.length) t.push('läuft über: Aufgabe ' + b.ueberlauf.join(', ') + ' ist größer als eine Seite');
     if (b.zuViel.length) t.push('Lösung passt nicht in die Zeilen: Aufgabe ' + b.zuViel.join(', '));
     return t.join(' · ');
@@ -3731,7 +3738,7 @@
     E('bl-stand').textContent = fehler ? 'blatt.js lässt sich nicht lesen: ' + fehler : '';
     if (!obj) return Promise.resolve(null);
     return blattSetzen(obj).then(function (b) {
-      if (!fehler) E('bl-stand').textContent = (blattVorschlag ? 'Vorschlag · ' : '') + befundText(b);
+      if (!fehler) E('bl-stand').textContent = (blattVorschlag ? T('w.ab.vorschlag_vor') : '') + befundText(b);
       return b;
     });
   }
@@ -3822,12 +3829,12 @@
       if (p.fehler) { kopf.textContent = p.fehler; kopf.className = 'befund warn'; return; }
       protokoll('ansicht', { was: 'blatt_pruefung_' + p.urteil });
       if (p.urteil === 'gut') {
-        kopf.textContent = 'Gegen die Quellen geprüft: keine Fehler gefunden.';
+        kopf.textContent = T('w.ab.geprueft_gut');
         kopf.className = 'befund gut';
-        if (runde) { runde.pruefung = 'Gegen die Quellen geprüft: keine Fehler gefunden.'; chatSpeichern(); }
+        if (runde) { runde.pruefung = T('w.ab.geprueft_gut'); chatSpeichern(); }
         return;
       }
-      kopf.textContent = 'Gegen die Quellen geprüft: ' + p.hinweise.length + (p.hinweise.length === 1 ? ' Hinweis' : ' Hinweise');
+      kopf.textContent = T('w.ab.geprueft_hinweise', { n: p.hinweise.length });
       kopf.className = 'befund warn';
       var ul = box.appendChild(el('ul', 'pruefhinweise'));
       p.hinweise.forEach(function (h) {
@@ -3859,7 +3866,7 @@
 
   function blattSenden(text) {
     var hindernis = kiHindernis();
-    chatSagen('ich', 'Arbeitsblatt · ' + text);
+    chatSagen('ich', T('w.ab.vor_blatt') + text);
     E('chateingabe').value = '';
     if (hindernis) { chatSagen('es', hindernis); sendezeileSetzen(); return; }
     var anfrage;
@@ -3943,9 +3950,18 @@
     E('chateingabe').focus();
   }
 
+  // Die Aufgabentypen nennt werkstatt/ki/blatt.js mit ihren Namen im Format
+  // („(zuordnen + luecken)“) - in einer anderen Sprache beim Anzeigen uebersetzt
+  function typenText(text) {
+    if (window.SPRACHE === 'de' || !window.SPRACHE) return text;
+    return String(text).replace(/\(([a-z +]+)\)$/, function (alles, innen) {
+      return '(' + innen.split(' + ').map(function (w) { return T.hat('w.typ.' + w) ? T('w.typ.' + w) : w; }).join(' + ') + ')';
+    });
+  }
+
   function blattKarte(g, r, stand, runde, neuGeprueft, pruefen) {
     var k = el('div', 'nachricht karte-ki karte-blatt');
-    k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? 'Vorschlag für das Arbeitsblatt' : 'Neues Arbeitsblatt')
+    k.appendChild(el('div', 'wer', g.aendert && !g.fehler ? (stand.text ? T('w.ab.blatt_vorschlag') : T('w.ab.blatt_neu'))
                                                        : 'Slidewright'));
     if (r && r.gelesen && r.gelesen.length) k.appendChild(leselisteKarte(r.gelesen));
     if (g.antwort) k.appendChild(el('div', 'text', g.antwort));
@@ -3963,11 +3979,11 @@
     var liste = k.appendChild(el('pre', 'kidiff'));
     g.aufgaben.forEach(function (z) {
       liste.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '',
-                           (z.art === '~' ? '~ ' : z.art + ' ') + z.text + (z.art === '~' ? '   (geändert)' : '')));
+                           (z.art === '~' ? '~ ' : z.art + ' ') + typenText(z.text) + (z.art === '~' ? T('w.ab.geaendert') : '')));
     });
     g.hinweise.forEach(function (h) { k.appendChild(el('div', 'befund warn', h)); });
     var mehr = k.appendChild(el('details', 'bildbox'));
-    mehr.appendChild(el('summary', '', 'blatt.js Zeile für Zeile'));
+    mehr.appendChild(el('summary', '', T('w.ab.blatt_zeilen')));
     var diff = mehr.appendChild(el('pre', 'kidiff'));
     g.diff.forEach(function (z, i) {
       var nah = g.diff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
@@ -3975,9 +3991,9 @@
       diff.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '', z.art + ' ' + z.text));
     });
     var knoepfe = k.appendChild(el('div', 'knoepfe'));
-    var ansehen = knoepfe.appendChild(el('button', '', 'Ansehen'));
-    var ja = knoepfe.appendChild(el('button', 'speichern', 'Übernehmen'));
-    var nein = knoepfe.appendChild(el('button', '', 'Verwerfen'));
+    var ansehen = knoepfe.appendChild(el('button', '', T('w.ab.ansehen')));
+    var ja = knoepfe.appendChild(el('button', 'speichern', T('w.ab.uebernehmen')));
+    var nein = knoepfe.appendChild(el('button', '', T('w.ab.verwerfen')));
     ja.disabled = true;
     var erledigt = function (text, art) {
       knoepfe.innerHTML = '';
@@ -4038,22 +4054,22 @@
     var knopf = E('b-bl-veroeffentlichen');
     knopf.disabled = true;
     HOST.veroeffentlichen(false, true).then(function (r) {
-      if (!r.ok) { melden('Nicht veröffentlicht: ' + (r.fehler || 'unbekannter Fehler'), 'schlecht'); return; }
+      if (!r.ok) { melden(T('w.ab.nicht_veroeffentlicht') + (r.fehler || T('w.ab.unbekannt')), 'schlecht'); return; }
       var namen = r.namen || [r.name];
       // Die neuen Dateien stehen gleich im Baum
       if (typeof baumNeu === 'function' && E('baum')) baumNeu();
       var pdf = namen.filter(function (n) { return /-arbeitsblatt\.pdf$/.test(n); })[0];
       var ordner = typeof baumVortrag === 'string' && baumVortrag ? baumVortrag + '/' : '';
-      meldenMitKnopf(namen.join(', ') + ' neben der index.html' +
-                     (r.warnung ? ' · ⚠ ' + r.warnung : ''), 'warn',
-                     pdf && kannDateien() ? 'PDF ansehen' : 'Im Explorer zeigen', function () {
+      meldenMitKnopf(T('w.ab.neben_index', { name: namen.join(', ') }) +
+                     (r.warnung ? ' · ⚠ ' + (r.warnung_name && T.hat(r.warnung_name) ? T(r.warnung_name) : r.warnung) : ''), 'warn',
+                     pdf && kannDateien() ? T('w.ab.pdf_ansehen') : T('w.ab.explorer'), function () {
                        if (pdf && kannDateien()) { dateiOeffnen(ordner + pdf); return; }
                        HOST.veroeffentlichen(true, true).then(function (z) {
                          if (!z.ok) melden(z.fehler || 'Nicht gefunden.', 'schlecht');
                        });
                      });
     }).catch(function (e) {
-      melden('Nicht veröffentlicht: ' + e, 'schlecht');
+      melden(T('w.ab.nicht_veroeffentlicht') + e, 'schlecht');
     }).then(function () { knopf.disabled = false; });
   }
 
@@ -4066,8 +4082,7 @@
     blattZeigen(BLATTKI.lesen(blattStand ? blattStand.text : ''), false);
   });
   E('b-bl-erzeugen').addEventListener('click', function () {
-    E('chateingabe').value = 'Erzeuge ein Arbeitsblatt zu diesem Vortrag: 3 bis 5 Aufgaben, etwa 40 Minuten, ' +
-      'gemischte Aufgabentypen, mit Lösung.';
+    E('chateingabe').value = T('w.ab.blatt_wunsch');
     E('chateingabe').dispatchEvent(new Event('input'));
     // Nicht selbst senden: Die Sendezeile zeigt erst, was mitgeht (Regel 6)
     E('chateingabe').focus();
@@ -4655,8 +4670,8 @@
     if (o) {
       E('startprojektname').textContent = o.name;
       E('startprojekthinweis').textContent = liste.length
-        ? 'Kein Vortrag offen — wähle einen links oder leg einen neuen an.'
-        : 'In diesem Projekt gibt es noch keinen Vortrag.';
+        ? T('w.ab.kein_vortrag_offen')
+        : T('w.startprojekthinweis');
     }
     var ul = E('vortragliste');
     ul.innerHTML = '';
@@ -5257,7 +5272,7 @@
     var leer = E('chatverlauf').querySelector('.leer:not(.geladen)');
     if (leer) leer.remove();
     var k = el('div', 'nachricht karte-bau');
-    k.appendChild(el('div', 'wer', 'Neuer Vortrag'));
+    k.appendChild(el('div', 'wer', T('w.ab.neuer_vortrag')));
     bau.kopf = k.appendChild(el('div', 'text'));
     // Erst Balken und Folien, darunter die laufenden Anfragen - sonst
     // schieben drei Wartezeilen den Stand aus dem Blick (Nutzer, 27.11.)
@@ -5288,7 +5303,7 @@
     }
     E('chateingabe').value = '';
     protokoll('bau', { schritt: 'start' });
-    chatSagen('ich', 'Ganzer Vortrag · ' + wunsch);
+    chatSagen('ich', T('w.ab.vor_bau') + wunsch);
     // „15 Minuten“, „45 min“, „1 Stunde“ im Wunsch: das ist die Dauer
     var m = /(\d{1,3})\s*(min\b|minuten|stunden?|h\b)/i.exec(wunsch);
     var dauer = m ? parseInt(m[1], 10) * (/^(stunde|h)/i.test(m[2]) ? 60 : 1) : 20;
@@ -5349,23 +5364,23 @@
     titel.addEventListener('input', function () { bau.titel = titel.value; });
     var dauer = kopf.appendChild(el('input', 'baudauer'));
     dauer.type = 'number'; dauer.min = '1'; dauer.max = '600'; dauer.value = String(bau.dauer);
-    dauer.setAttribute('aria-label', 'Dauer in Minuten');
+    dauer.setAttribute('aria-label', T('w.ab.dauer_label'));
     dauer.addEventListener('input', function () { bau.dauer = parseInt(dauer.value, 10) || 20; });
-    kopf.appendChild(el('span', 'hinweis', 'Minuten'));
+    kopf.appendChild(el('span', 'hinweis', T('w.ab.minuten')));
 
     var ol = box.appendChild(el('ol', 'gliederung'));
     bau.folien.forEach(function (f, i) {
       var li = ol.appendChild(el('li'));
       var t = li.appendChild(el('input', 'gtitel'));
       t.value = f.titel;
-      t.setAttribute('aria-label', 'Titel der Folie ' + (i + 1));
+      t.setAttribute('aria-label', T('w.ab.titel_label', { n: i + 1 }));
       t.addEventListener('input', function () { f.titel = t.value; });
       var k = li.appendChild(el('input', 'gkern'));
       k.value = f.kernaussage;
-      k.setAttribute('aria-label', 'Kernaussage der Folie ' + (i + 1));
+      k.setAttribute('aria-label', T('w.ab.kern_label', { n: i + 1 }));
       k.addEventListener('input', function () { f.kernaussage = k.value; });
       var q = li.appendChild(el('span', 'gquellen', quellenText(f)));
-      q.title = 'Quellen. Mit „?“: genannt, aber nicht gelesen - vor dem Halten nachprüfen.';
+      q.title = T('w.ab.quellen_title');
       var tasten = li.appendChild(el('span', 'gtasten'));
       tasten.appendChild(knopf('↑', 'klein', function () {
         if (i > 0) { bau.folien.splice(i - 1, 0, bau.folien.splice(i, 1)[0]); gliederungZeigen(); }
@@ -5375,30 +5390,29 @@
       })).disabled = i === bau.folien.length - 1;
       tasten.appendChild(knopf('✕', 'klein', function () {
         bau.folien.splice(i, 1); gliederungZeigen();
-      })).title = 'Diese Folie streichen';
+      })).title = T('w.ab.streichen');
     });
     var fuss = box.appendChild(el('div', 'knoepfe'));
-    fuss.appendChild(knopf('+ Folie', 'klein', function () {
-      bau.folien.push(bauFolieNeu({ titel: 'Neue Folie', kernaussage: '', quellen: [] }));
+    fuss.appendChild(knopf(T('w.ab.plus_folie'), 'klein', function () {
+      bau.folien.push(bauFolieNeu({ titel: T('w.ab.neue_folie'), kernaussage: '', quellen: [] }));
       gliederungZeigen();
     }));
-    var los = fuss.appendChild(knopf('Folien bauen (' + bau.folien.length + ')', 'speichern', function () {
+    var los = fuss.appendChild(knopf(T('w.ab.folien_bauen', { n: bau.folien.length }), 'speichern', function () {
       bau.folien = bau.folien.filter(function (f) { return f.titel.trim(); });
-      if (bau.folien.length < BAU.FOLIEN_MIN) { melden('Mindestens ' + BAU.FOLIEN_MIN + ' Folien.', 'schlecht'); return; }
+      if (bau.folien.length < BAU.FOLIEN_MIN) { melden(T('w.ab.mindestens', { n: BAU.FOLIEN_MIN }), 'schlecht'); return; }
       bauSichern();
       folienBauen();
     }));
     los.disabled = bau.folien.length < BAU.FOLIEN_MIN;
-    fuss.appendChild(knopf('Verwerfen', '', bauVerwerfen));
-    box.appendChild(el('p', 'hinweis', 'Eine Anfrage je Folie. Geschrieben wird erst mit „Alle übernehmen“ - ' +
-      'bis dahin bleibt folien.js, wie sie ist.'));
+    fuss.appendChild(knopf(T('w.ab.verwerfen'), '', bauVerwerfen));
+    box.appendChild(el('p', 'hinweis', T('w.ab.eine_anfrage')));
     bauRollen();
   }
 
   function bauVerwerfen() {
     if (!bau) return;
     HOST.bauSichern(bau.nr, null).catch(function () { /* nichts zu verwerfen */ });
-    if (bau.karte) bau.karte.querySelector('.wer').textContent = 'Neuer Vortrag · verworfen';
+    if (bau.karte) bau.karte.querySelector('.wer').textContent = T('w.ab.neuer_vortrag_verworfen');
     if (bau.inhalt) bau.inhalt.innerHTML = '';
     bau = null;
   }
@@ -5442,10 +5456,8 @@
           befund: bau.folien.filter(function (x) { return x.status === 'fertig' && x.befund; }).length,
           gescheitert: bau.folien.filter(function (x) { return x.status === 'fehler'; }).length
         });
-        bau.kopf.textContent = bau.abbruch ? 'Bau angehalten: ' + bau.abbruch +
-            ' Was fertig ist, bleibt - „Weiter bauen“ macht bei den offenen Folien weiter.' :
-          bau.stopp ? 'Angehalten. Was fertig ist, bleibt.' :
-          'Fertig gebaut. Durchblättern, einzelne neu machen oder weglassen - dann übernehmen.';
+        bau.kopf.textContent = bau.abbruch ? T('w.ab.bau_angehalten', { grund: bau.abbruch }) :
+          bau.stopp ? T('w.ab.angehalten') : T('w.ab.fertig_gebaut');
         bauUebersicht();
         return;
       }
@@ -5685,13 +5697,13 @@
     var fertig = bau.folien.filter(function (f) { return f.status === 'fertig'; }).length;
     var mit = bau.folien.filter(function (f) { return f.status !== 'weg'; }).length;
     var befundZahl = bau.folien.filter(function (f) { return f.status === 'fertig' && f.befundArt === 'warn'; }).length;
-    box.appendChild(el('div', 'baustand', '„' + bau.titel + '“ · ' + fertig + ' von ' + mit + ' Folien fertig' +
-      (befundZahl ? ', ' + befundZahl + ' davon mit Befund' : '')));
+    box.appendChild(el('div', 'baustand', T('w.ab.baustand', { titel: bau.titel, fertig: fertig, mit: mit }) +
+      (befundZahl ? T('w.ab.baustand_befund', { n: befundZahl }) : '')));
     // Ein Abschnitt je Folie: man sieht, wie weit es ist und woran gerade
     // gebaut wird - auch wenn drei zugleich laufen
     var balken = box.appendChild(el('div', 'baubalken'));
     balken.setAttribute('role', 'img');
-    balken.setAttribute('aria-label', fertig + ' von ' + mit + ' Folien fertig');
+    balken.setAttribute('aria-label', T('w.ab.bau_fortschritt', { fertig: fertig, mit: mit }));
     bau.folien.forEach(function (f, i) {
       var teil = balken.appendChild(el('span', 'bb-' + f.status + (f.befundArt === 'warn' ? ' bb-warn' : '')));
       teil.title = (i + 1) + '. ' + f.titel + ' — ' + ({ offen: 'offen', laeuft: 'wird gebaut', fertig: 'fertig',
@@ -5765,12 +5777,11 @@
       }));
     } else {
       var offen = bau.folien.filter(function (f) { return f.status === 'offen' || f.status === 'fehler'; }).length;
-      if (offen) fuss.appendChild(knopf('Weiter bauen (' + offen + ')', 'klein', folienBauen));
-      var ja = fuss.appendChild(knopf('Alle übernehmen (' + fertig + ' Folien)', 'speichern', alleUebernehmen));
+      if (offen) fuss.appendChild(knopf(T('w.ab.weiter_bauen', { n: offen }), 'klein', folienBauen));
+      var ja = fuss.appendChild(knopf(T('w.ab.alle_uebernehmen', { n: fertig }), 'speichern', alleUebernehmen));
       ja.disabled = !fertig || offen > 0;
-      ja.title = offen ? 'Erst die übrigen Folien bauen oder weglassen.' :
-        'Ersetzt alle Folien dieses Vortrags. Vorher entsteht ein Schnappschuss - der alte Stand lässt sich wiederherstellen.';
-      fuss.appendChild(knopf('Verwerfen', '', bauVerwerfen));
+      ja.title = offen ? T('w.ab.erst_uebrige') : T('w.ab.ersetzt_alle');
+      fuss.appendChild(knopf(T('w.ab.verwerfen'), '', bauVerwerfen));
     }
     bauRollen();
   }
@@ -5841,19 +5852,19 @@
         return HOST.readmeSchreiben(BAU.readmeEinsetzen(alt, bau.titel, abschnitt));
       }).catch(function (e) { melden('Vortrag übernommen, README nicht geschrieben: ' + e, 'schlecht'); });
     }).then(function () {
-      var runde = { folieNr: -1, wunsch: 'Ganzer Vortrag · ' + bau.wunsch,
-                    antwort: '„' + bau.titel + '“ mit ' + objekte.length + ' Folien gebaut, Quellen in README.md.',
+      var runde = { folieNr: -1, wunsch: T('w.ab.vor_bau') + bau.wunsch,
+                    antwort: T('w.ab.gebaut', { titel: bau.titel, n: objekte.length }),
                     ergebnis: 'übernommen', zeit: jetztText(),
                     gelesen: [].concat.apply([], gewaehlt.map(function (f) { return f.gelesen || []; })) };
       kiBisher.push(runde);
       chatSpeichern();
       HOST.bauSichern(bau.nr, null).catch(function () { /* schon weg */ });
-      bau.karte.querySelector('.wer').textContent = 'Neuer Vortrag · übernommen';
-      bau.kopf.textContent = runde.antwort + ' Der alte Stand liegt im Verlauf.';
+      bau.karte.querySelector('.wer').textContent = T('w.ab.neuer_vortrag_uebernommen');
+      bau.kopf.textContent = runde.antwort + T('w.ab.alter_stand');
       bau.inhalt.innerHTML = '';
       bauLaeuft(false);
       bau = null;
-      melden('Vortrag übernommen.', 'gut');
+      melden(T('w.ab.vortrag_uebernommen'), 'gut');
       verlaufLaden();
     }).catch(function (e) {
       bau.laeuft = false;

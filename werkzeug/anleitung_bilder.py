@@ -129,6 +129,200 @@ BLATT = {
     "mitnehmen": ["Vor jeder ersten Anfrage: DNS, TCP, TLS."]
 }
 
+# --- Englisch: dasselbe Beispiel. Die Wartezeit nicht mit BAUTEIL.latenz -
+# dessen Beschriftungen („gesamt“, „angenommen“) sind noch deutsch (kern/,
+# vorher zum architekt) -, sondern als Folie mit eigenem Regler.
+SKRIPT_EN = """# Chapter 3 · Connections
+
+Before a browser receives the first line of a page, a few things happen:
+it asks for the address (DNS), opens a TCP connection and agrees on keys
+with TLS. Only then does the actual request go out.
+
+## 3.1 The handshake
+
+TCP needs three messages to open a connection (SYN, SYN-ACK, ACK) - one
+round trip (RTT) before data can flow (RFC 9293, section 3.5).
+
+## 3.2 TLS 1.3
+
+The full TLS 1.3 handshake costs one more RTT (RFC 9846, section 2). If the
+connection is reused, both go away.
+"""
+
+UEBUNG_EN = """# Exercise 3
+
+1. Use the browser's developer tools to measure how long the first request
+   for a page takes - and how long the second one takes.
+2. Explain the difference with the handshake.
+"""
+
+GLIEDERUNG_EN = {
+    "antwort": "Four slides: an opening question, the three steps before the first line, the waiting time "
+               "to play with, and an exercise at the end.",
+    "titel": "Connections",
+    "folien": [
+        {"titel": "What happens before the page loads?", "kernaussage": "Three steps run before the first line.",
+         "quellen": ["notes/chapter-3.md (lines 1-6)"]},
+        {"titel": "Three steps before the first line", "kernaussage": "DNS, TCP and TLS come before the request.",
+         "quellen": ["notes/chapter-3.md (lines 3-6)"]},
+        {"titel": "Why the first request takes three times as long",
+         "kernaussage": "Every handshake costs a round trip.", "quellen": ["notes/chapter-3.md (lines 8-17)"]},
+        {"titel": "Your turn", "kernaussage": "Measure the times yourself.", "quellen": ["exercises/exercise-3.md"]},
+    ]}
+
+FOLIE_TITEL_EN = """{
+    klasse: 'nacht mitte',
+    kurz: 'Title',
+    kicker: 'Networking · Chapter 3',
+    inhalt: '<p class="riesig">What happens before<br>the <span class="hervor">page</span> loads?</p>',
+    notizen: 'Opening: who has ever waited for a white page? Waited for what, exactly?',
+    material: 'notes/chapter-3.md'
+  }"""
+
+FOLIE_SCHRITTE_EN = """{
+    kicker: 'Before the first line',
+    titel: 'Three steps before the first line',
+    lead: 'Before the browser asks for the page, it needs an address and a secure line.',
+    inhalt: '<div class="buehnenbild"><div class="kette">' +
+      '<div class="station" data-ab="1"><b>1 · DNS</b><h3>Name → address</h3><p>Where does the server live?</p></div>' +
+      '<span class="kettenpfeil" data-ab="2">→</span>' +
+      '<div class="station" data-ab="2"><b>2 · TCP</b><h3>Line open</h3><p>one round trip</p></div>' +
+      '<span class="kettenpfeil" data-ab="3">→</span>' +
+      '<div class="station" data-ab="3"><b>3 · TLS</b><h3>Keys agreed</h3><p>one more round trip</p></div>' +
+      '<span class="kettenpfeil" data-ab="4">→</span>' +
+      '<div class="station" data-ab="4"><b>GET</b><h3>The page</h3><p>only now</p></div>' +
+      '</div></div>',
+    notizen: 'The order is fixed: no address, no connection; no connection, no keys.',
+    material: 'notes/chapter-3.md, section 3'
+  }"""
+
+FOLIE_SCHRITTE_NEU_EN = """{
+    kicker: 'Before the first line',
+    titel: 'Three steps before the first line',
+    lead: 'Address first, then the line, then the keys - and only then the page.',
+    inhalt: '<div class="buehnenbild"><div class="spalten drei">' +
+      '<div class="karte" data-ab="1"><span class="nummer">1 · DNS</span><h3>Where does the server live?</h3>' +
+      '<p>The name becomes an address.</p></div>' +
+      '<div class="karte" data-ab="2"><span class="nummer">2 · TCP</span><h3>Line open</h3>' +
+      '<p>Three messages, one round trip.</p></div>' +
+      '<div class="karte" data-ab="3"><span class="nummer">3 · TLS</span><h3>Keys agreed</h3>' +
+      '<p>One more round trip.</p></div>' +
+      '</div></div>',
+    notizen: 'The order is fixed: no address, no connection; no connection, no keys.',
+    material: 'notes/chapter-3.md, section 3'
+  }"""
+
+FOLIE_LATENZ_EN = """{
+    kicker: 'Turn the RTT',
+    titel: 'Why the first request takes three times as long',
+    lead: 'The RTT is assumed - drag it. A new connection needs TCP and TLS first.',
+    inhalt: '<div class="buehnenbild"><div class="spalten zwei">' +
+      '<div class="regler"><label class="regel"><span class="regelkopf">RTT <i class="rtt-wert">20 ms</i></span>' +
+      '<input type="range" class="rtt" min="1" max="300" value="20" aria-label="RTT in ms">' +
+      '<span class="regeltext">assumed, not measured - drag to try a slow network</span></label></div>' +
+      '<div class="spalten zwei">' +
+      '<div class="karte zahlkarte" data-ab="1"><span class="zahlgross neu-wert">60 ms</span>' +
+      '<p>new connection<br>TCP + TLS 1.3 + request = 3 RTT</p></div>' +
+      '<div class="karte zahlkarte" data-ab="2"><span class="zahlgross alt-wert">20 ms</span>' +
+      '<p>reused connection<br>only the request = 1 RTT</p></div>' +
+      '</div></div></div>',
+    start: function (el) {
+      var r = el.querySelector('.rtt');
+      function rechnen() {
+        var v = parseInt(r.value, 10);
+        el.querySelector('.rtt-wert').textContent = v + ' ms';
+        el.querySelector('.neu-wert').textContent = (3 * v) + ' ms';
+        el.querySelector('.alt-wert').textContent = v + ' ms';
+      }
+      r.addEventListener('input', rechnen);
+      rechnen();
+      return function () { r.removeEventListener('input', rechnen); };
+    },
+    notizen: 'A new connection needs 1 RTT for TCP and 1 RTT for the full TLS 1.3 handshake before the ' +
+      'request goes out: 3 RTT until the answer - without DNS and server time. Reused: 1 RTT.\\n\\n' +
+      'The 20 ms are assumed. Drag to 150 ms: the first request takes almost half a second.',
+    material: 'notes/chapter-3.md; RFC 9293 section 3.5, RFC 9846 section 2'
+  }"""
+
+FOLIE_UEBUNG_EN = """{
+    klasse: 'nacht mitte',
+    kurz: 'Exercise',
+    inhalt: '<div class="zaesur"><p class="riesig">Your turn.</p>' +
+      '<p class="aufgabe">Exercise 3, task 1: measure the first and the second request.</p></div>',
+    notizen: 'Ten minutes. The developer tools show the times under “Network”.',
+    material: 'exercises/exercise-3.md'
+  }"""
+
+BLATT_EN = {
+    "fassung": 2,
+    "kopf": {"kicker": "Networking · Chapter 3", "titel": "Connections", "untertitel": "Exercise for the talk"},
+    "lernziele": ["I can put the steps before a request in the right order.",
+                  "I can explain why a second request is faster."],
+    "aufgaben": [
+        {"titel": "What comes first?", "sozialform": "einzel", "minuten": 5, "quellen": ["Slide 2"],
+         "teile": [{"typ": "reihenfolge", "schritte": ["TLS handshake", "GET /index.html", "DNS query", "TCP handshake"],
+                    "loesung": [3, 4, 1, 2]}]},
+        {"titel": "Terms", "sozialform": "partner", "minuten": 6, "quellen": ["Slide 3"],
+         "teile": [{"typ": "zuordnen", "links": ["DNS", "TCP", "TLS"],
+                    "rechts": ["agrees on the keys", "turns the name into an address",
+                               "opens the connection", "compresses the page"], "loesung": [1, 2, 0]},
+                   {"typ": "luecken", "text": "The TCP handshake needs [[three]] messages and costs one [[round trip]]."}]},
+        {"titel": "Think about it", "sozialform": "gruppe", "minuten": 8, "quellen": ["Slide 3"],
+         "teile": [{"typ": "frage", "text": "Why is the second request for the same page faster?", "zeilen": 3,
+                    "loesung": "The connection is reused - the TCP and TLS handshakes go away."}]}
+    ],
+    "mitnehmen": ["Before every first request: DNS, TCP, TLS."]
+}
+
+
+def inhalt(sprache):
+    """Alles, was das Beispiel in einer Sprache braucht."""
+    if sprache == "en":
+        return {
+            "projekt": "Networking", "ordner": ("notes", "exercises"),
+            "dateien": {"notes/chapter-3.md": SKRIPT_EN, "exercises/exercise-3.md": UEBUNG_EN},
+            "vortrag": "Connections",
+            "wunsch_bau": "A talk on chapter 3 from notes/chapter-3.md, 15 minutes, with the exercise at the end.",
+            "wunsch_aendern": "The steps as cards with one sentence each.",
+            "gliederung": GLIEDERUNG_EN,
+            "folien": [
+                ("Title slide with the guiding question, nothing to operate because it only opens.", FOLIE_TITEL_EN,
+                 "notes/chapter-3.md"),
+                ("The four steps click by click, nothing to operate because it is only the order.",
+                 FOLIE_SCHRITTE_EN, "notes/chapter-3.md"),
+                ("The waiting time with a slider for the RTT, computed on the slide.", FOLIE_LATENZ_EN,
+                 "notes/chapter-3.md"),
+                ("The exercise, nothing to operate because it leads to the task.", FOLIE_UEBUNG_EN,
+                 "exercises/exercise-3.md")],
+            "aendern": ("The steps are now three cards with one sentence each; the order stays.", FOLIE_SCHRITTE_NEU_EN),
+            "blatt": BLATT_EN,
+            "blatt_antwort": "Three tasks for 20 minutes: the order, matching terms and a question about the second "
+                             "request.",
+        }
+    latenz = D.folien_text()
+    i = latenz.index("titel: 'Warum die erste Anfrage dreimal so lange dauert'")
+    a0 = latenz.rindex("folien.push(", 0, i) + len("folien.push(")
+    a1 = latenz.index("});\n", i) + 1
+    return {
+        "projekt": D.PROJEKT_NAME, "ordner": ("skript", "uebungen"),
+        "dateien": {"skript/kapitel-3.md": D.SKRIPT, "uebungen/uebung-3.md": D.UEBUNG},
+        "vortrag": "Verbindungen",
+        "wunsch_bau": "Ein Vortrag zu Kapitel 3 aus skript/kapitel-3.md, 15 Minuten, mit der Übung am Schluss.",
+        "wunsch_aendern": "Die Schritte als Karten mit je einem Satz.",
+        "gliederung": GLIEDERUNG,
+        "folien": [
+            ("Titelfolie mit der Leitfrage, ohne Bedienung, weil sie nur einleitet.", FOLIE_TITEL, "skript/kapitel-3.md"),
+            ("Die vier Schritte Klick für Klick, ohne Bedienung, weil es nur die Reihenfolge ist.", FOLIE_SCHRITTE,
+             "skript/kapitel-3.md"),
+            ("Die Wartezeit mit einem Regler für die RTT.", latenz[a0:a1], "skript/kapitel-3.md"),
+            ("Die Übung, ohne Bedienung, weil sie zur Aufgabe überleitet.", FOLIE_UEBUNG, "uebungen/uebung-3.md")],
+        "aendern": ("Die Schritte stehen jetzt als drei Karten mit je einem Satz; die Reihenfolge bleibt.",
+                    FOLIE_SCHRITTE_NEU),
+        "blatt": BLATT,
+        "blatt_antwort": "Drei Aufgaben für 20 Minuten: die Reihenfolge, Begriffe zuordnen und eine Frage zum "
+                         "zweiten Aufruf.",
+    }
+
 
 def rect_js(sel, rahmen):
     """[x, y, b, h] eines Elements im Bild - im sichtbaren Rahmen oder in der Huelle.
@@ -161,7 +355,7 @@ def bis_ende(b):
     for _ in range(20):
         t = b.js(im_rahmen("document.getElementById('schrittanzeige').textContent")) or ""
         m = re.search(r"(\d+) / (\d+)$", t.strip())
-        if "Schritt" not in t or (m and m.group(1) == m.group(2)):
+        if not re.search("Schritt|Step", t) or (m and m.group(1) == m.group(2)):
             return
         b.js(im_rahmen("document.getElementById('b-weiter').click()"))
         b.ruhe(0.5)
@@ -170,40 +364,40 @@ def bis_ende(b):
 def main():
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--sprache", default="de", choices=("de", "en"))
-    a.add_argument("--ort", default=r"C:\Users\Public\Documents\Slidewright-Anleitung")
+    a.add_argument("--ort", help="wo das Beispielprojekt entsteht (neutral; Vorgabe je Sprache)")
+    a.add_argument("--texte", help="den sichtbaren Text jedes Bildes als JSON hierher (zum Finden fehlender Uebersetzungen)")
     x = a.parse_args()
+    # Der Pfad steht auf der Startseite im Bild - also in der Sprache der Anleitung
+    x.ort = x.ort or (r"C:\Users\Public\Documents\Slidewright-Guide" if x.sprache == "en"
+                      else r"C:\Users\Public\Documents\Slidewright-Anleitung")
     ziel = os.path.join(WURZEL, "anleitung", x.sprache)
     os.makedirs(ziel, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="slidewright-anleitung-")
     # Das Projekt: nur Unterlagen, noch kein Vortrag
-    projekt = os.path.join(x.ort, D.PROJEKT_NAME)
+    I = inhalt(x.sprache)
+    projekt = os.path.join(x.ort, I["projekt"])
     if os.path.exists(x.ort):
         shutil.rmtree(x.ort)
-    for unter in ("skript", "uebungen"):
+    for unter in I["ordner"]:
         os.makedirs(os.path.join(projekt, unter))
-    io.open(os.path.join(projekt, "skript", "kapitel-3.md"), "w", encoding="utf-8").write(D.SKRIPT)
-    io.open(os.path.join(projekt, "uebungen", "uebung-3.md"), "w", encoding="utf-8").write(D.UEBUNG)
+    for name, text in I["dateien"].items():
+        io.open(os.path.join(projekt, *name.split("/")), "w", encoding="utf-8").write(text)
     # Das nachgebaute Modell: Bau nach Plan, Antworten aus einer Datei
-    latenz = D.folien_text()
-    i = latenz.index("titel: 'Warum die erste Anfrage dreimal so lange dauert'")
-    a0 = latenz.rindex("folien.push(", 0, i) + len("folien.push(")
-    a1 = latenz.index("});\n", i) + 1
-    folie_latenz = latenz[a0:a1]
     plan = os.path.join(tmp, "bau.json")
-    json.dump({"warte": 0.5, "gliederung": GLIEDERUNG, "folien": {
-        "1": {"antwort": "Titelfolie mit der Leitfrage, ohne Bedienung, weil sie nur einleitet.", "folie": FOLIE_TITEL,
-              "quellen": ["skript/kapitel-3.md"]},
-        "2": {"antwort": "Die vier Schritte Klick für Klick, ohne Bedienung, weil es nur die Reihenfolge ist.",
-              "folie": FOLIE_SCHRITTE, "quellen": ["skript/kapitel-3.md"]},
-        "3": {"antwort": "Die Wartezeit mit einem Regler für die RTT.", "folie": folie_latenz,
-              "quellen": ["skript/kapitel-3.md"]},
-        "4": {"antwort": "Die Übung, ohne Bedienung, weil sie zur Aufgabe überleitet.", "folie": FOLIE_UEBUNG,
-              "quellen": ["uebungen/uebung-3.md"]}}}, io.open(plan, "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump({"warte": 0.5, "gliederung": I["gliederung"], "folien": {
+        str(n + 1): {"antwort": f[0], "folie": f[1], "quellen": [f[2]]} for n, f in enumerate(I["folien"])}},
+        io.open(plan, "w", encoding="utf-8"), ensure_ascii=False)
     antwort = os.path.join(tmp, "antwort.json")
     io.open(antwort, "w", encoding="utf-8").write(json.dumps({
-        "antwort": "Die Schritte stehen jetzt als drei Karten mit je einem Satz; die Reihenfolge bleibt.",
-        "art": "aendern", "folie": FOLIE_SCHRITTE_NEU, "css": "", "weitere": []}, ensure_ascii=False))
+        "antwort": I["aendern"][0], "art": "aendern", "folie": I["aendern"][1], "css": "", "weitere": []},
+        ensure_ascii=False))
     os.environ["SW_NACHBAU_BAU"] = plan
+    # Die Sprache der Oberflaeche: die Einstellung im Benutzerordner der Aufnahme
+    profil = os.path.join(x.ort, "AppData", "Roaming", "Slidewright")
+    os.makedirs(profil, exist_ok=True)
+    io.open(os.path.join(profil, "einstellungen.json"), "w", encoding="utf-8").write(
+        json.dumps({"sprache": x.sprache}))
+    texte = {}
     dienst, huelle = D.dienst_starten(tmp, x.ort, projekt, antwort)
     ergebnis = {}
     fehler = []
@@ -218,6 +412,7 @@ def main():
                 p[k] = r
             else:
                 fehler.append("%s: Marke %s (%s) nicht gefunden" % (name, k, sel))
+        texte[name] = (b.js("document.body.innerText") or "") + "\n----\n" + (b.js(im_rahmen("document.body.innerText")) or "")
         gross = b.js("[innerWidth, innerHeight]")
         ergebnis[name] = {"src": "data:image/jpeg;base64," + base64.b64encode(roh).decode(),
                           "b": gross[0], "h": gross[1], "p": p}
@@ -238,7 +433,7 @@ def main():
             # 2 - der Dialog „Neuer Vortrag“
             rahmen("document.getElementById('b-start-vortrag').click()")
             b.warte(im_rahmen("!document.getElementById('vortragfeld').hidden"), 10)
-            rahmen("(function(){var e=document.getElementById('vortragneuname'); e.value='Verbindungen';"
+            rahmen("(function(){var e=document.getElementById('vortragneuname'); e.value=" + json.dumps(I["vortrag"]) + ";"
                    "e.dispatchEvent(new Event('input', {bubbles: true})); return true;})()")
             bild(b, "neuer-vortrag", {"name": ("#vortragneuname", True), "anlegen": ("#b-vortrag-anlegen", True)})
 
@@ -248,7 +443,7 @@ def main():
                               "document.getElementById('b-chat').textContent)"), 40)
             b.ruhe(1.5)
             rahmen("(function(){var f=document.getElementById('chateingabe');"
-                   "f.value='Ein Vortrag zu Kapitel 3 aus skript/kapitel-3.md, 15 Minuten, mit der Übung am Schluss.';"
+                   "f.value=" + json.dumps(I["wunsch_bau"]) + ";"
                    "f.dispatchEvent(new Event('input', {bubbles: true})); return true;})()")
             bild(b, "wunsch", {"eingabe": ("#chateingabe", True), "bauen": ("#b-chat", True)})
 
@@ -278,7 +473,7 @@ def main():
             for _ in range(20):
                 rahmen("document.querySelectorAll('#folienliste li')[2].click()")
                 b.ruhe(1)
-                if b.js(im_rahmen("/^Folie 3 /.test(document.getElementById('schrittanzeige').textContent)")):
+                if b.js(im_rahmen("/^(Folie|Slide) 3 /.test(document.getElementById('schrittanzeige').textContent)")):
                     break
             bis_ende(b)
             bild(b, "vortrag", {"folien": ("#folienliste", True), "buehne": ("#rahmen", True)})
@@ -289,7 +484,7 @@ def main():
             b.ruhe(1.5)
             bis_ende(b)
             rahmen("(function(){var r=document.querySelector('.reiter[data-seite=chat]'); if (r) r.click();"
-                   "var f=document.getElementById('chateingabe'); f.value='Die Schritte als Karten mit je einem Satz.';"
+                   "var f=document.getElementById('chateingabe'); f.value=" + json.dumps(I["wunsch_aendern"]) + ";"
                    "document.getElementById('b-chat').click(); return true;})()")
             b.warte(im_rahmen("document.querySelectorAll('.karte-ki').length > 0"), 60)
             try:
@@ -318,8 +513,7 @@ def main():
 
             # 9 - Arbeitsblatt: die leere Ansicht
             io.open(antwort, "w", encoding="utf-8").write(json.dumps({
-                "antwort": "Drei Aufgaben für 20 Minuten: die Reihenfolge, Begriffe zuordnen und eine Frage zum "
-                           "zweiten Aufruf.", "art": "blatt", "blatt": json.dumps(BLATT, ensure_ascii=False)},
+                "antwort": I["blatt_antwort"], "art": "blatt", "blatt": json.dumps(I["blatt"], ensure_ascii=False)},
                 ensure_ascii=False))
             b.js("document.getElementById('m-datei').click()")
             b.ruhe(0.5)
@@ -369,6 +563,8 @@ def main():
         "window.ANLEITUNG = " + json.dumps(ergebnis, ensure_ascii=False) + ";\n")
     print("[anleitung] %s  %d KB" % (os.path.relpath(os.path.join(ziel, "bilder.js"), WURZEL),
                                      os.path.getsize(os.path.join(ziel, "bilder.js")) // 1024))
+    if x.texte:
+        io.open(x.texte, "w", encoding="utf-8").write(json.dumps(texte, ensure_ascii=False, indent=1))
     for f in fehler:
         print("[anleitung] FEHL " + f)
     return 1 if fehler else 0
