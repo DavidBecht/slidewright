@@ -839,7 +839,12 @@ def main():
                    neu_text.count("folien.push(") == 3 and "Fuenf Stufen" in neu_text and "Kaputt" not in neu_text
                    and "window.FOLIEN = folien" in neu_text and "Teil 1" not in neu_text, neu_text[:300])
             pruefe("die Werkstatt zeigt drei Folien", b.js("document.querySelectorAll('#folienliste li').length") == 3)
-            readme = io.open(os.path.join(welt.vortrag, "README.md"), encoding="utf-8").read()
+            # Nach dem Bau ist der Vortrag nicht mehr leer - der Knopf hiess vorher weiter
+            # „Vortrag bauen“ (gesehen in den Bildern der Anleitung, 9. Dezember 2026)
+            pruefe("danach heisst der Knopf „Senden“, nicht mehr „Vortrag bauen“",
+                   b.js("document.getElementById('b-chat').textContent") == "Senden",
+                   b.js("document.getElementById('b-chat').textContent"))
+            readme =io.open(os.path.join(welt.vortrag, "README.md"), encoding="utf-8").read()
             pruefe("README: Abschnitt Quellen, mit kapitel.md bei Folie 2",
                    "## Quellen" in readme and "| 2 | Fuenf Stufen" in readme and "skript/kapitel.md" in readme, readme[-400:])
             # Das Wegraeumen ist eine eigene Anfrage nach dem Schreiben - kurz abwarten

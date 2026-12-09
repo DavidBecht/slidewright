@@ -1465,12 +1465,19 @@ Bevor etwas als fertig gilt:
   Pfad dieses Rechners, kein Name darf darin stehen. Die Doku ist neutral
   (Nutzer, 3. Dezember 2026): keine Schule, keine eigenen Vorträge oder
   Repositorys als Beispiel.
-- **Die Anleitung ist ein Vortrag** (Nutzer, 5. Dezember 2026: „die Doku
-  sollte mit Bildern einfach nur zeigen, wie man einen Vortrag und ein
-  Arbeitsblatt macht und es exportiert … mit interaktiven Bildern“).
-  `anleitung/de/` ist ein Slidewright-Vortrag (17 Folien): je Schritt ein
-  Bildschirmfoto mit nummerierten Markierungen, die Klick für Klick
-  erscheinen; ein Klick auf eine Nummer oder ihre Zeile hebt beide hervor.
+- **Die Anleitung ist ein Vortrag, die Tour** (Nutzer, 5. Dezember 2026:
+  „die Doku sollte mit Bildern einfach nur zeigen, wie man einen Vortrag und
+  ein Arbeitsblatt macht und es exportiert … mit interaktiven Bildern“; 9.
+  Dezember: „es muss ne super coole präsentation wie man slidewright
+  verwendet und was slidewright alles kann“). `anleitung/de/` und
+  `anleitung/en/` (16 Folien): erst echte Bauteile zum Bedienen (Gitterwelt,
+  Latenz, Automat, SQL, Klassen — Beispiele aus `galerie/` und
+  `BAUTEIL.beispiel`), dann vier **Rundgänge** (`rundgang()` in `folien.js`):
+  Bildschirmfotos der echten Werkstatt, weiter nur mit einem Klick auf die
+  leuchtende Stelle (`api.weiter`), ein Klick daneben zeigt sie; jede Stufe
+  ist ein Schritt der Folie, also geht → weiter wie immer. Zum Schluss der
+  eine Schreibweg, die drei Wege zum Modell mit dem Vorbehalt zu den Abos,
+  Download.
   Die Bilder samt Lage der Knöpfe schreibt `python
   werkzeug/anleitung_bilder.py [--sprache de|en]` nach
   `anleitung/<sprache>/bilder.js` — der ganze Weg durch die echte Werkstatt
