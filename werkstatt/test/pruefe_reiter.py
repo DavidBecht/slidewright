@@ -310,7 +310,7 @@ def main():
             b.ruhe(0.5)
             pruefe("der Weg zum Modell: das Blatt mit allen Verbindungen, die noch nicht angebundenen ausgegraut",
                    b.js(F + ".querySelectorAll('#verbindungsliste li').length") == 5 and
-                   {"ChatGPT", "Gemini"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
+                   {"ChatGPT", "Antigravity CLI"} <= set(b.js("Array.prototype.map.call(" + F + ".querySelectorAll("
                                                     "'#verbindungsliste li.aus b'), function (x) { return x.textContent; })")))
             # Codex ist seit 0.14.0 angebunden: ausgegraut nur, wenn es hier fehlt
             # Auf den Stand warten, nicht auf die Uhr: Unter Last kommt der Stand

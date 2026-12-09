@@ -2307,7 +2307,9 @@
      zeigt nur den gewaehlten (kiStatus). */
   var WEITERE_WEGE = [
     { name: 'ChatGPT', unter: 'OpenAI-API' },
-    { name: 'Gemini', unter: 'Google-API oder Gemini CLI' }
+    // Gemini kommt ueber die Antigravity CLI (agy) mit dem Google-Konto -
+    // die Gemini CLI bedient seit 18. Juni 2026 keine Abos mehr (Nutzer, 9. Dezember 2026)
+    { name: 'Antigravity CLI', unterT: 'w.js.vb.agy.unter' }
   ];
 
   function kiStatus() {
@@ -2418,7 +2420,7 @@
       var k = verbindungKnopf(T('w.js.vb.kommtnoch'), function () {});
       k.disabled = true;
       k.title = T('w.js.vb.kommtnoch.title');
-      zeile(w.name, w.unter, T('w.js.vb.nichtangebunden'), false, false, [k], true);
+      zeile(w.name, w.unterT ? T(w.unterT) : w.unter, T('w.js.vb.nichtangebunden'), false, false, [k], true);
     });
   }
 

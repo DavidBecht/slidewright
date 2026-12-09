@@ -279,6 +279,7 @@ TEXTE_SETZEN('en', {
  "w.js.vb.schluessel.eintragen": "Enter key …",
  "w.js.vb.schluessel.da": "Key stored (••••{ende}).",
  "w.js.vb.schluessel.fehlt": "No key stored.",
+ "w.js.vb.agy.unter": "Gemini via your Google account",
  "w.js.vb.kommtnoch": "Coming later",
  "w.js.vb.kommtnoch.title": "Not connected yet – planned as a route of its own, like Claude Code and the API.",
  "w.js.vb.nichtangebunden": "Not connected yet.",

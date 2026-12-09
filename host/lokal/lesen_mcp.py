@@ -3,7 +3,7 @@
     python lesen_mcp.py --projekt <ordner> --protokoll <datei.jsonl>
                         [--obergrenze N (0: keine)] [--halt <datei>]
 
-MCP ist der offene Standard, ueber den Claude Code, Codex CLI und Gemini
+MCP ist der offene Standard, ueber den Claude Code, Codex CLI und Antigravity
 CLI Werkzeuge einbinden. Ein CLI-Weg zum Modell startet diesen Server mit
 und bekommt genau drei Werkzeuge: liste, lesen, suchen - aus lesen.py, mit
 dessen Pfadpruefung, Sperren und Obergrenze. Nichts sonst.
