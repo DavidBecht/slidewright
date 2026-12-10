@@ -689,6 +689,14 @@ def main():
             # Eine Folie, die unten (und mittig gesetzt auch oben) aus der Buehne laeuft
             hoch = lambda t: ("{\n    titel: '%s',\n    inhalt: '%s',\n    notizen: 'Sprechzettel %s'\n  }"
                               % (t, "".join("<p class=\"lead\">%s, Zeile %d</p>" % (t, k) for k in range(30)), t))
+            # Eine Folie, die nur ihre Fusszeile in den unteren Rand der Buehne
+            # drueckt (Foliennummer, Steuerung) - kern-fassung 4, 10. Dezember 2026
+            # (Absaetze statt eines Kastens mit Hoehe: style= lehnt die Werkstatt ab,
+            # und ein leerer Kasten gaebe in der Flex-Spalte nach - 9 Absaetze
+            # bringen die Fusszeile gemessen etwa 14 px in den Rand)
+            rand = lambda t: ("{\n    titel: '%s',\n    inhalt: '%s<p>%s <input type=\"range\" min=\"0\" max=\"9\"></p>',\n"
+                              "    fuss: 'Quelle: Skript',\n    notizen: 'Sprechzettel %s'\n  }"
+                              % (t, "".join("<p>Zeile %d</p>" % k for k in range(9)), t, t))
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
                 "warte": 1.5,
                 "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining", "folien": [
@@ -704,8 +712,8 @@ def main():
                           "quellen": ["skript/kapitel.md"]},
                     "2+": {"antwort": "Stufen.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
                     "3": {"antwort": "Kaputt.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
-                    # zu hoch, der zweite Versuch passt
-                    "4": {"antwort": "Schluss.", "folie": hoch("Schluss"), "quellen": []},
+                    # ragt in den unteren Rand, der zweite Versuch passt
+                    "4": {"antwort": "Schluss.", "folie": rand("Schluss"), "quellen": []},
                     "4+": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
             welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
                                {"name": "lesen", "eingabe": {"pfad": "folien.js"}}])
@@ -788,8 +796,12 @@ def main():
             pruefe("... mit Grund", "H.erfunden" in b.js("document.querySelector('.karte-bau .bau-fehler .befund').textContent"))
             befunde = b.js("Array.prototype.map.call(document.querySelectorAll('.karte-bau .bauliste li .befund'),"
                            "function (l) { return [l.className, l.textContent]; })")
-            pruefe("zu hoch, zweiter Versuch passt: fertig ohne Befund",
+            pruefe("im unteren Rand, zweiter Versuch passt: fertig ohne Befund",
                    "gut" in befunde[3][0] and "passt auf die Bühne" in befunde[3][1], befunde[3])
+            auftrag4 = io.open(welt.mitschrift + ".4+", encoding="utf-8").read()
+            pruefe("... der zweite Versuch kam wegen des unteren Rands (mit Zahl)",
+                   bool(re.search(r"\d+ px in den unteren Rand der Bühne", auftrag4)),
+                   auftrag4[auftrag4.find("<bisher-"):auftrag4.find("<bisher-") + 700])
             pruefe("zu hoch, zweiter Versuch scheitert: der erste bleibt, mit beiden Gruenden",
                    "warn" in befunde[1][0] and "aus der Bühne" in befunde[1][1] and
                    "zweiter Versuch" in befunde[1][1] and "H.erfunden" in befunde[1][1], befunde[1])

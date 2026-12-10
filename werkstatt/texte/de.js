@@ -296,6 +296,7 @@ TEXTE_SETZEN('de', {
  "w.js.vb.abo.vorbehalt": "Ungeklärt: Anthropic verbietet Drittprogrammen, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten, erlaubt aber das unveränderte Claude Code mit eigener Anmeldung. Ob Slidewright darunter fällt, ist nicht geklärt – im schlimmsten Fall sperrt Anthropic das Konto. Sicher ist der eigene API-Schlüssel.",
  "w.js.vb.agy.vorbehalt": "Ungeklärt: Ob Google erlaubt, die Antigravity CLI aus einem anderen Programm mit deinem Konto zu nutzen, ist nicht schriftlich geklärt – im schlimmsten Fall sperrt Google das Konto.",
  "w.js.vb.codex.vorbehalt": "Ungeklärt: Ob OpenAI erlaubt, Codex mit deiner ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist nicht schriftlich geklärt – im schlimmsten Fall sperrt OpenAI das Konto.",
+ "w.ab.ragt_rand": "ragt {px} px in den unteren Rand (Foliennummer, Steuerung)",
  "w.js.vb.agy.unter": "Gemini über das Google-Konto",
  "w.js.vb.kommtnoch": "Kommt noch",
  "w.js.vb.kommtnoch.title": "Noch nicht angebunden - geplant als eigener Weg, wie Claude Code und die API.",

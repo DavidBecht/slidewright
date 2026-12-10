@@ -735,6 +735,22 @@ UEBERLAPP_FOLIEN = r"""(function () {
   folien.push({ titel: 'Spaeter', inhalt: '<div class="buehnenbild"><div class="ruhig" data-ab="2">' + kasten(560) + '</div></div>', fuss: 'Quelle' });
   // 5: ohne Fusszeile und ohne Kopf: nichts zu messen
   folien.push({ inhalt: '<div class="buehnenbild">' + kasten(300) + '</div>' });
+  // 6 (kern-fassung 4): der Anlass - Inhalt drueckt die Fusszeile in den unteren
+  // Rand (Marke, Steuerung), ohne sie zu beruehren, und verlaesst die Buehne nicht
+  // (der Kasten schrumpft nicht - wie Tabelle und Karten im Anlass; ein
+  // schrumpfbarer gibt in der Flex-Spalte nach, und die Fusszeile bleibt oben)
+  folien.push({ akt: 'Teil', titel: 'Rand', inhalt: '<div style="height:545px;flex-shrink:0;width:400px;background:#ccd"></div>', fuss: 'Quelle: lang genug' });
+  // 7: endet deutlich ueber dem Rand
+  folien.push({ akt: 'Teil', titel: 'Knapp', inhalt: kasten(400), fuss: 'Quelle' });
+  // 8: ein Element, das erst ab Schritt 3 kommt, endet 2 px ueber dem Rand
+  // (Inhalt ab 114, Innenkante 656) - die 12 px, um die es vorher verschoben
+  // ist, zaehlen nicht (sonst 10)
+  folien.push({ titel: 'Verschoben', inhalt: '<div data-ab="3">' + kasten(540) + '</div>' });
+  // 9: mittige Titelfolie mit langer Marke
+  folien.push({ klasse: 'nacht mitte', akt: 'Ein sehr langer Teilname fuer die Marke unten links',
+                inhalt: '<p class="riesig">Gross</p>' });
+  // 10: ein Bauteil mit Bedienzeile (Knoepfe aus start()) - gemessen wird sie mit
+  folien.push(new Function('return ' + BAUTEIL.beispiel('sql'))());
   window.FOLIEN = folien;
 })();
 """
@@ -749,9 +765,23 @@ def ueberlappung(b, tmp):
     laden(b, url(seite, "?pruefen"))
     b.warte("document.getElementById('pruefbefund')", 10)
     bf = json.loads(b.js("document.getElementById('pruefbefund').textContent"))
-    pruefe("fuenf Folien im Befund", len(bf) == 5, bf)
-    if len(bf) != 5:
+    pruefe("zehn Folien im Befund", len(bf) == 10, bf)
+    if len(bf) != 10:
         return
+    pruefe("der Anlass: Fusszeile im unteren Rand - gemeldet, obwohl sie nichts beruehrt und nichts ueberlaeuft",
+           bf[5]["ueberRand"] > 20 and bf[5]["ueberFuss"] == 0 and bf[5]["ueberstand"] == 0, bf[5])
+    pruefe("deutlich ueber dem Rand: 0", bf[6]["ueberRand"] == 0, bf[6])
+    pruefe("die Verschiebung eines spaeteren Schritts zaehlt nicht (2 px ueber dem Rand: 0)", bf[7]["ueberRand"] == 0, bf[7])
+    pruefe("mittige Titelfolie mit langer Marke: 0", bf[8]["ueberRand"] == 0, bf[8])
+    pruefe("ein alter Befund bekommt das neue Feld dazu, keiner faellt weg",
+           all(k in bf[0] for k in ("ueberstand", "ueberKopf", "ueberFuss", "ueberRand", "bedienbar")), bf[0])
+    # Die Bedienzeile eines Bauteils baut erst start() auf: Gemessen wird die
+    # Folie wie in der Praesentation - gleich, welche Folie beim Laden gezeigt war
+    laden(b, url(seite, "?pruefen", "#10"))
+    b.warte("document.getElementById('pruefbefund')", 10)
+    bf10 = json.loads(b.js("document.getElementById('pruefbefund').textContent"))[9]
+    pruefe("Bauteil-Folie: derselbe Befund, ob sie beim Laden gezeigt war oder nicht",
+           all(bf[9][k] == bf10[k] for k in ("ueberstand", "ueberFuss", "ueberRand", "bedienbar")), (bf[9], bf10))
     pruefe("passt: kein Befund", bf[0]["ueberKopf"] == 0 and bf[0]["ueberFuss"] == 0, bf[0])
     pruefe("zu hoch: ragt in den Kopf UND in die Fusszeile",
            bf[1]["ueberKopf"] > 20 and bf[1]["ueberFuss"] > 20, bf[1])

@@ -294,6 +294,7 @@ TEXTE_SETZEN('en', {
  "w.js.vb.abo.vorbehalt": "Unresolved: Anthropic does not allow third-party programs to route requests through their users' subscription login, but allows the unmodified Claude Code with your own login. Whether Slidewright falls under this is not settled – in the worst case Anthropic suspends the account. Your own API key is the safe route.",
  "w.js.vb.agy.vorbehalt": "Unresolved: whether Google allows using the Antigravity CLI with your account from another program is not settled in writing – in the worst case Google suspends the account.",
  "w.js.vb.codex.vorbehalt": "Unresolved: whether OpenAI allows calling Codex with your ChatGPT login from another program is not settled in writing – in the worst case OpenAI suspends the account.",
+ "w.ab.ragt_rand": "reaches {px} px into the bottom margin (slide number, controls)",
  "w.js.vb.agy.unter": "Gemini via your Google account",
  "w.js.vb.kommtnoch": "Coming later",
  "w.js.vb.kommtnoch.title": "Not connected yet – planned as a route of its own, like Claude Code and the API.",
