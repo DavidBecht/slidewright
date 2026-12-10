@@ -293,6 +293,8 @@ TEXTE_SETZEN('de', {
  "w.js.vb.agy.fehlt": "Die Antigravity CLI (agy) ist auf diesem Rechner nicht installiert.",
  "w.js.ki.agy.nicht": "Die Antigravity CLI ist nicht angemeldet.",
  "w.js.ki.agy.jetzt": "Das Modell geht jetzt über die Antigravity CLI und dein Google-Konto.",
+ "w.js.vb.abo.vorbehalt": "Ungeklärt: Anthropic verbietet Drittprogrammen, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten, erlaubt aber das unveränderte Claude Code mit eigener Anmeldung. Ob Slidewright darunter fällt, ist nicht geklärt – im schlimmsten Fall sperrt Anthropic das Konto. Sicher ist der eigene API-Schlüssel.",
+ "w.js.vb.agy.vorbehalt": "Ungeklärt: Ob Google erlaubt, die Antigravity CLI aus einem anderen Programm mit deinem Konto zu nutzen, ist nicht schriftlich geklärt – im schlimmsten Fall sperrt Google das Konto. Websuche und Unteragenten bricht Slidewright ab, sobald sie starten, nicht vorher.",
  "w.js.vb.agy.unter": "Gemini über das Google-Konto",
  "w.js.vb.kommtnoch": "Kommt noch",
  "w.js.vb.kommtnoch.title": "Noch nicht angebunden - geplant als eigener Weg, wie Claude Code und die API.",

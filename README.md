@@ -78,16 +78,21 @@ Slidewright is early, and these questions are open:
 - **Copyright:** who holds it is not finally settled. The license is MIT, see
   [LICENSE](LICENSE).
 - **Using a claude.ai subscription:** Anthropic does not allow third-party
-  programs to route requests through their users' subscription login
+  developers to offer Claude.ai login in their apps or to route requests
+  through their users' subscription credentials, but explicitly allows users
+  to sign in to the unmodified Claude Code with their own subscription
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
-  Whether the unmodified Claude Code with your own login falls under this is
-  unclear and is being clarified with Anthropic. Until then, the recommended
-  route is your own API key.
+  Slidewright starts the unmodified Claude Code under your own login and never
+  touches credentials or tokens. Whether that counts as the allowed or the
+  forbidden case is not settled; in the worst case Anthropic may suspend the
+  account. Until it is clarified, the safe route is your own API key.
 - **Using a ChatGPT subscription:** whether OpenAI allows calling Codex with
   your own ChatGPT login from another program is likewise unclear and is being
   clarified with OpenAI.
 - **Using a Google account (Antigravity CLI):** the same open question with
-  Google. And unlike Claude Code and Codex, the Antigravity CLI cannot switch
+  Google, with the same worst case (a suspended account). A forum answer from
+  Google says calling the unmodified CLI under your own login is fine; that
+  is not part of the terms. And unlike Claude Code and Codex, the Antigravity CLI cannot switch
   off its built-in tools: web search and sub-agents are stopped as soon as
   they start, not before. A search may therefore already have reached Google;
   the answer is discarded.
