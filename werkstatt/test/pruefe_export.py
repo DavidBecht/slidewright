@@ -19,6 +19,7 @@ Rueckgabewert 0, wenn alles besteht.
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -286,6 +287,37 @@ def teil_im_browser(tmp):
         pruefe("am Ende auf der letzten Folie",
                b.js("document.querySelector('.folie.aktiv').getAttribute('data-nr') == "
                     "document.querySelectorAll('.folie').length"))
+
+        # Wie in der Vorschau von SharePoint und OneDrive: die Datei als srcdoc
+        # in einem abgeschotteten Rahmen (Herkunft null). Dort wirft
+        # history.replaceState - vor 0.18.1 bei jedem Schritt, und Uebersicht
+        # und Fernsteuerung fielen mit aus (Nutzer, 10. Dezember 2026).
+        lauscher = ("<script>window.addEventListener('error',function(e){parent.postMessage({fehler:String(e.message)},'*')});"
+                    "window.addEventListener('unhandledrejection',function(e){parent.postMessage({fehler:'promise: '+e.reason},'*')});"
+                    "window.addEventListener('message',function(e){if(e.data!=='weiter')return;"
+                    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));"
+                    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',bubbles:true}));"
+                    "var a=document.querySelector('.folie.aktiv');parent.postMessage({nr:a&&a.getAttribute('data-nr'),"
+                    "n:document.querySelectorAll('.folie').length,"
+                    "markiert:document.querySelectorAll('#uebersicht .aktuell, .uebersicht .aktuell').length},'*')});</script>")
+        inhalt = e["html"].replace("<head>", "<head>" + lauscher, 1)
+        rahmen = os.path.join(tmp, "sharepoint.html")
+        with io.open(rahmen, "w", encoding="utf-8") as f:
+            f.write("<!doctype html><meta charset=utf-8><body><script>window.FEHLER=[];window.STAND=null;"
+                    "addEventListener('message',function(e){if(e.data.fehler)FEHLER.push(e.data.fehler);"
+                    "if(e.data.nr!==undefined)STAND=e.data});</script>"
+                    "<iframe id=r sandbox='allow-scripts' width=1280 height=720></iframe><script>"
+                    "document.getElementById('r').srcdoc=" + json.dumps(inhalt).replace("</", "<\\/") + ";</script>")
+        b.oeffnen(url(rahmen))
+        b.ruhe(2)
+        for _ in range(60):
+            b.js("document.getElementById('r').contentWindow.postMessage('weiter','*')")
+            b.ruhe(0.05)
+        b.ruhe(1)
+        stand = b.js("window.STAND")
+        pruefe("abgeschottet als srcdoc (SharePoint): keine Ausnahme beim Durchblaettern",
+               b.js("window.FEHLER.length") == 0 and stand is not None, b.js("window.FEHLER.slice(0,3)"))
+        pruefe("... und am Ende auf der letzten Folie", stand and stand["nr"] == str(stand["n"]), stand)
 
         n_export, bild_export, h_export, dom_export = druckbild(b, url(datei) + "?druck")
         n_orig, bild_orig, h_orig, dom_orig = druckbild(

@@ -144,10 +144,17 @@
     standMelden();
   }
 
-  /** Adresszeile: #12 fuer die Folie, #12.3 fuer Folie 12 im dritten Schritt. */
+  /** Adresszeile: #12 fuer die Folie, #12.3 fuer Folie 12 im dritten Schritt.
+      In einem abgeschotteten Rahmen (Vorschau von SharePoint und OneDrive:
+      about:srcdoc, Herkunft null) darf die Seite ihre Adresse nicht aendern -
+      replaceState wirft dort, und ohne Abfangen fielen Uebersicht und
+      Fernsteuerung bei jedem Schritt mit aus. Dann bleibt die Adresse, wie sie ist. */
+  var hashGesperrt = false;
   function merkeHash() {
+    if (hashGesperrt) return;
     var h = '#' + (jetzt + 1) + (schritt > 0 ? '.' + schritt : '');
-    if (location.hash !== h) history.replaceState(null, '', h);
+    if (location.hash === h) return;
+    try { history.replaceState(null, '', h); } catch (e) { hashGesperrt = true; }
   }
 
   function setzeSchritt(n, sofort) {
@@ -922,7 +929,11 @@
         break;
       case 'f': case 'F':
         if (document.fullscreenElement) document.exitFullscreen();
-        else document.documentElement.requestFullscreen();
+        else {
+          // In einem fremden Rahmen ohne allowfullscreen (SharePoint) abgelehnt
+          var v = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+          if (v && v.catch) v.catch(function () {});
+        }
         break;
     }
   });
