@@ -75,7 +75,10 @@ WEG_PRAEFIXE = ("GEMINI_", "GOOGLE_", "ANTIGRAVITY_", "AGY_", "JETSKI_", "VERTEX
 VERBOTE = ["read_file(*)", "write_file(*)", "command(*)", "read_url(*)", "execute_url(*)",
            "download_url(*)", "unsandboxed(*)"]
 # Schritte ohne Werkzeug, die durchgehen. finish traegt die Antwort nach Schema.
-SCHRITTE_ERLAUBT = {"user_input", "agent_response", "system_message", "checkpoint", "finish", "planner_response"}
+# error_message (gemessen im DQL-Messlauf, 10. Dezember 2026): ein leerer Hinweis
+# nach einem Werkzeugfehler, kein Werkzeug - der Hook steht trotzdem davor.
+SCHRITTE_ERLAUBT = {"user_input", "agent_response", "system_message", "checkpoint", "finish", "planner_response",
+                    "error_message"}
 
 _programm = None                  # Pruefung: [python, nachgebautes_agy.py]
 _konsole = True                   # Pruefung: Anmelden ohne eigenes Konsolenfenster
@@ -417,9 +420,24 @@ def _vorspann(werkzeuge):
          "Du hast keinen Zugriff auf Dateien, Befehle, das Netz, Unteragenten oder Planung - "
          "jeder Versuch bricht die Runde ab und die Antwort wird verworfen.")
     if werkzeuge:
-        s += (" Benutze ausschließlich call_mcp_tool mit ServerName \"%s\" und diesen Werkzeugen: %s. "
-              "Ihre Beschreibungen kennst du schon; lies sie nicht als Datei."
-              % (MCP_NAME, ", ".join(sorted(werkzeuge))))
+        # agy zeigt MCP-Werkzeuge nur als Namen hinter call_mcp_tool und legt ihre
+        # Beschreibungen als Dateien ab, die verboten sind - im DQL-Messlauf riet das
+        # Modell die Parameter („suchtext“, „query“) und scheiterte. Also hier,
+        # aus derselben Quelle wie der MCP-Server.
+        import lesen as L
+        alle = {w["name"]: w for w in L.WERKZEUGE + [L.AUSPROBIEREN]}
+        zeilen = []
+        for n in sorted(werkzeuge):
+            w = alle.get(n)
+            if not w:
+                continue
+            par = w["parameter"]
+            felder = ", ".join("%s (%s%s)" % (k, v.get("type", "?"), ", Pflicht" if k in par.get("required", []) else "")
+                               for k, v in par.get("properties", {}).items())
+            zeilen.append("- %s: %s Arguments: %s" % (n, w["beschreibung"], felder or "keine"))
+        s += (" Benutze ausschließlich call_mcp_tool mit ServerName \"%s\", ToolName und Arguments "
+              "(genau diese Namen) - diese Werkzeuge gibt es:\n%s\nLies ihre Beschreibungen nicht als Datei."
+              % (MCP_NAME, "\n".join(zeilen)))
     return s + " Gib die Antwort am Ende genau nach dem verlangten Schema ab."
 
 
@@ -717,8 +735,17 @@ def _lesen(p, werkzeuge, heim, arbeit=None, streng=False):
         aus["verstoss"] = grund[:240]
         return aus
 
+    # Nur zum Nachsehen bei Messlaeufen: den rohen Strom mitschreiben (enthaelt
+    # Antworten des Modells - nie im normalen Betrieb gesetzt)
+    mitschrift = os.environ.get("SW_PRUEF_AGY_STROM")
     for roh in p.stdout:
         zeile = roh.decode("utf-8", "replace").strip()
+        if mitschrift:
+            try:
+                with open(mitschrift, "a", encoding="utf-8") as f:
+                    f.write(zeile + "\n")
+            except OSError:
+                pass
         if not zeile:
             continue
         try:

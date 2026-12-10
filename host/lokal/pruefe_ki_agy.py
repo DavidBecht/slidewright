@@ -202,6 +202,8 @@ if fall in ("anmeldung", "limit", "netz", "ueberlastet", "seltsam"):
     sys.stderr.write("Error: " + text + "\n")
     aus({"event": "result", "result": {"conversation_id": "c", "status": "ERROR", "error": text, "response": ""}})
     sys.exit(1)
+if fall == "fehlerhinweis":
+    schritt(nr, "error_message", "DONE")            # wie agy nach einem Werkzeugfehler
 schritt(nr, "agent_response", "DONE", text_delta="fertig")
 fertig_ok = True if fall == "ohnehook" else hook("finish", {"wort": "x"})
 schritt(nr + 1, "finish", "DONE" if fertig_ok else "ERROR")
@@ -405,6 +407,12 @@ def main():
         arten = [(x.get("art"), x.get("pfad")) for x in ereignisse]
         pruefe("jedes Lesen sofort als Ereignis", arten[:2], [("lesen", "skript.md"), ("abgelehnt", ".env")], arten)
         pruefe("die Leseliste geht mit zurueck", len((r or {}).get("gelesen") or []), len(ereignisse))
+        vorspann = m["eingabe"]["message"]["content"].split("<anweisung-")[0]
+        pruefe("der Vorspann nennt jedes Werkzeug mit seinen Argumenten (agy zeigt sie nicht)",
+               all(x in vorspann for x in ("- suchen:", "text (string, Pflicht)", "- lesen:", "ab_zeile (integer)",
+                                           "- liste:", "pfad (string, Pflicht)")), True, vorspann[:600])
+        r, e, _ = lauf("fehlerhinweis", projekt=projekt)
+        pruefe("ein leerer error_message-Schritt (kein Werkzeug) stoert nicht", bool(r), True, e)
         werkzeuge = [json.loads(z) for z in open(mitschrift + ".werkzeuge", encoding="utf-8")]
         pruefe("der Inhalt kam aus lesen.py", "fünf Stufen" in werkzeuge[0]["antwort"]["result"]["content"][0]["text"],
                True, werkzeuge[0])
