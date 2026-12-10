@@ -76,17 +76,24 @@ ChatGPT-Abo** oder über die **Antigravity CLI mit deinem Google-Konto**
 Slidewright ist früh, und diese Fragen sind offen:
 
 - **Urheberrecht:** Wer es hält, ist noch nicht abschließend geklärt. Die Lizenz ist MIT, siehe [LICENSE](LICENSE).
-- **Der Weg über das claude.ai-Abo:** Anthropic erlaubt Drittprogrammen
-  nicht, Anfragen über die Abo-Anmeldung ihrer Nutzer zu leiten
+- **Der Weg über das claude.ai-Abo:** Anthropic verbietet Drittentwicklern,
+  einen Claude.ai-Login in ihre Programme einzubauen oder Anfragen über die
+  Abo-Zugangsdaten ihrer Nutzer zu leiten, erlaubt aber ausdrücklich, sich
+  mit dem eigenen Abo im unveränderten Claude Code anzumelden
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
-  Ob das unveränderte Claude Code mit deiner eigenen Anmeldung darunter
-  fällt, ist ungeklärt und wird mit Anthropic geklärt. Bis dahin ist der
-  empfohlene Weg der eigene API-Schlüssel.
+  Slidewright startet das unveränderte Claude Code unter deiner eigenen
+  Anmeldung und berührt nie Zugangsdaten oder Token. Ob das als erlaubter
+  oder verbotener Fall gilt, ist nicht geklärt; im schlimmsten Fall sperrt
+  Anthropic das Konto. Bis zur Klärung ist der sichere Weg der eigene
+  API-Schlüssel.
 - **Der Weg über das ChatGPT-Abo:** Ob OpenAI erlaubt, Codex mit deiner
   eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
   ebenso ungeklärt und wird mit OpenAI geklärt.
 - **Der Weg über das Google-Konto (Antigravity CLI):** dieselbe offene Frage
-  mit Google. Dazu kommt: Anders als Claude Code und Codex lässt die
+  mit Google, mit demselben schlimmsten Fall (ein gesperrtes Konto). Eine
+  Antwort von Google im Entwicklerforum sagt, das unveränderte Programm unter
+  eigener Anmeldung aufzurufen sei in Ordnung; Teil der Bedingungen ist das
+  nicht. Dazu kommt: Anders als Claude Code und Codex lässt die
   Antigravity CLI ihre eingebauten Werkzeuge nicht abschalten. Websuche und
   Unteragenten werden abgebrochen, sobald sie starten, nicht vorher. Eine
   Suche kann also schon bei Google gewesen sein; die Antwort wird verworfen.

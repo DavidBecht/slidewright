@@ -361,6 +361,19 @@ darunter fällt, ist ungeklärt. **Der Projektverantwortliche klärt das mit
 Anthropic, bevor die erste Fassung öffentlich wird.** Bis dahin ist es ein
 offener Punkt vor dem Release, kein Grund, den Weg auszubauen.
 
+**Genauer nachgelesen am 10. Dezember 2026:** Die Seite verbietet
+Drittentwicklern, einen Claude.ai-Login einzubauen, Anfragen über die
+Abo-Zugangsdaten ihrer Nutzer zu leiten und Zugangsdaten oder Token zu
+sammeln; sie erlaubt ausdrücklich, sich mit dem eigenen Abo im
+**unveränderten** Claude Code anzumelden. Slidewright startet das
+unveränderte `claude -p` unter der Anmeldung des Nutzers — ob das der
+erlaubte oder der verbotene Fall ist, sagt die Seite nicht. Das Risiko ist
+eine Kontosperre beim Nutzer, nicht beim Projekt. **Ausgewiesen** (Nutzer:
+„weise beides mal aus. schreiben werden wir später“): eine Vorbehaltszeile
+auf den Karten *Claude Code* und *Antigravity CLI* im Blatt *Verbindung zum
+Modell* (`w.js.vb.abo.vorbehalt`, `w.js.vb.agy.vorbehalt`) und im README;
+die schriftlichen Anfragen an Anthropic und Google kommen später.
+
 Damit kein zweiter Schreibweg entsteht (Regel 7), steht alles in
 `host/lokal/ki_abo.py` und wird von `pruefe_ki_abo.py` geprüft:
 Werkzeuge, MCP, Einstellungen, Hooks, Skills und `CLAUDE.md` aus; ein

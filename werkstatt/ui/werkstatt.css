@@ -1904,6 +1904,8 @@ body.eingebettet #leiste { display: none; }
 .vb-stand { margin: 4px 0 8px 16px; color: var(--tinte-weich); }
 .vb-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 16px; }
 .vb-knoepfe:empty { display: none; }
+/* Vorbehalt eines Abo-Wegs: Achtung, also Bernstein - nur als Rand, der Text bleibt lesbar */
+.vb-vorbehalt { margin: 0 0 8px 16px; padding: 4px 10px; border-left: 3px solid var(--warn); color: var(--tinte-weich); font-size: 12px; line-height: 1.45; }
 
 /* ------------------------------------------------------------ Praesentieren */
 

@@ -2362,7 +2362,7 @@
     var ul = E('verbindungsliste');
     ul.innerHTML = '';
     var weg = wegGewaehlt();
-    var zeile = function (name, unter, stand, ok, aktiv, knoepfe, aus) {
+    var zeile = function (name, unter, stand, ok, aktiv, knoepfe, aus, vorbehalt) {
       var li = document.createElement('li');
       li.className = (aktiv ? 'aktiv ' : '') + (aus ? 'aus' : '');
       var kopf = document.createElement('div');
@@ -2391,6 +2391,15 @@
       knoepfe.forEach(function (k) { kn.appendChild(k); });
       li.appendChild(kopf);
       li.appendChild(st);
+      // Ein Weg ueber ein Abo/Konto, dessen Nutzung so nicht geklaert ist
+      // (Nutzer, 10. Dezember 2026: „weise beides mal aus“) - sichtbar dort,
+      // wo man waehlt, nicht nur im README
+      if (vorbehalt) {
+        var vb = document.createElement('div');
+        vb.className = 'vb-vorbehalt';
+        vb.textContent = vorbehalt;
+        li.appendChild(vb);
+      }
       li.appendChild(kn);
       ul.appendChild(li);
     };
@@ -2406,7 +2415,7 @@
         kn.push(verbindungKnopf(a.laeuft ? T('w.js.vb.laeuft') : T('w.js.vb.anmelden'), function () { aboTun('anmelden'); }));
       }
       zeile('Claude Code', T('w.js.vb.abo.unter'), a.angemeldet ? T('w.js.vb.angemeldet', { art: a.art ? ' (' + a.art + ')' : '' })
-            : a.laeuft ? T('w.js.vb.abo.laeuft') : T('w.js.vb.nichtangemeldet'), !!a.angemeldet, weg === 'abo', kn);
+            : a.laeuft ? T('w.js.vb.abo.laeuft') : T('w.js.vb.nichtangemeldet'), !!a.angemeldet, weg === 'abo', kn, false, T('w.js.vb.abo.vorbehalt'));
     } else {
       zeile('Claude Code', T('w.js.vb.abo.unter'), T('w.js.vb.abo.fehlt'), false, false, [], true);
     }
@@ -2441,7 +2450,7 @@
               ? T('w.js.vb.angemeldet', { art: ' (' + T('w.js.vb.agy.konto') + ')' }) +
                 (g.rahmen != null ? ' ' + T('w.js.vb.agy.rahmen', { p: g.rahmen }) : '')
             : g.laeuft ? T('w.js.vb.agy.laeuft')
-            : T('w.js.vb.nichtangemeldet'), !!g.angemeldet, weg === 'agy', kng);
+            : T('w.js.vb.nichtangemeldet'), !!g.angemeldet, weg === 'agy', kng, false, T('w.js.vb.agy.vorbehalt'));
     } else {
       zeile('Antigravity CLI', T('w.js.vb.agy.unter'), T('w.js.vb.agy.fehlt'), false, false, [], true);
     }
