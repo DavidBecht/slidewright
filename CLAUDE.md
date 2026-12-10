@@ -583,6 +583,19 @@ Gemessen an agy 1.5.27, kostenloses Google-Konto (Wochenrahmen):
   unter Linux/macOS zeigt `HOME` ins Wegwerf-Heim (die Sperre des
   Benutzerordners in `lesen.py` greift dort nicht; `*.schluessel` bleibt
   gesperrt).
+- **Messlauf DQL** (10. Dezember 2026, `messlauf_bau.py --agy`, dieselben drei
+  Notebooks und derselbe Wunsch wie bei Codex/Claude Code, 6 Folien): Von
+  sechs Folien wurden zwei fertig, **beide mit `BAUTEIL.sql`**, mit
+  Abfrage-Knöpfen, vorher ausprobiert, Zahlen gerechnet. Gescheitert sind
+  die übrigen an zwei Fehlern des Wegs, beide behoben: Das Modell kannte die
+  Parameter unserer Werkzeuge nicht (agy zeigt MCP-Werkzeuge nur als Namen;
+  es riet `suchtext`, `query` …) — jetzt stehen Beschreibung und Argumente
+  im Vorspann; und die Wache verwarf den leeren Schritt `error_message`, der
+  nach einem Werkzeugfehler kommt. Die Gliederung allein kostete 420 000
+  Token, der Lauf 1,06 Mio. — **der kostenlose Wochenrahmen war danach
+  leer** (vorher 46 %). Für einen ganzen Vortrag reicht der Gratisplan
+  nicht sicher. `SW_PRUEF_AGY_STROM=<datei>` schreibt für Messläufe den
+  rohen Strom mit (enthält Antworten des Modells, nie im Betrieb).
 - **Offen:** die Frage an Google (eine Forumsantwort sagt
   „erlaubt, unverändert und unter eigener Anmeldung“ — keine
   Nutzungsbedingung); agy prüft bei jedem Lauf auf Updates (`GEPRUEFT`
