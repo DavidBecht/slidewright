@@ -88,15 +88,16 @@ Slidewright ist früh, und diese Fragen sind offen:
   API-Schlüssel.
 - **Der Weg über das ChatGPT-Abo:** Ob OpenAI erlaubt, Codex mit deiner
   eigenen ChatGPT-Anmeldung aus einem anderen Programm heraus zu rufen, ist
-  ebenso ungeklärt und wird mit OpenAI geklärt.
+  ebenso ungeklärt und wird mit OpenAI geklärt; im schlimmsten Fall sperrt
+  OpenAI das Konto.
 - **Der Weg über das Google-Konto (Antigravity CLI):** dieselbe offene Frage
   mit Google, mit demselben schlimmsten Fall (ein gesperrtes Konto). Eine
   Antwort von Google im Entwicklerforum sagt, das unveränderte Programm unter
   eigener Anmeldung aufzurufen sei in Ordnung; Teil der Bedingungen ist das
-  nicht. Dazu kommt: Anders als Claude Code und Codex lässt die
-  Antigravity CLI ihre eingebauten Werkzeuge nicht abschalten. Websuche und
-  Unteragenten werden abgebrochen, sobald sie starten, nicht vorher. Eine
-  Suche kann also schon bei Google gewesen sein; die Antwort wird verworfen.
+  nicht. Anders als Claude Code und Codex lässt die Antigravity CLI ihre
+  eingebauten Werkzeuge nicht abschalten. Slidewright sperrt jedes Werkzeug
+  außer den eigenen Lesewerkzeugen mit einem Hook, bevor es läuft (auch
+  Websuche und Unteragenten), und liest den Strom als zweite Schicht mit.
 
 ## Einen Vortrag halten (Tastatur, PDF)
 

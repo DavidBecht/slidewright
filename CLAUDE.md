@@ -370,8 +370,9 @@ unveränderte `claude -p` unter der Anmeldung des Nutzers — ob das der
 erlaubte oder der verbotene Fall ist, sagt die Seite nicht. Das Risiko ist
 eine Kontosperre beim Nutzer, nicht beim Projekt. **Ausgewiesen** (Nutzer:
 „weise beides mal aus. schreiben werden wir später“): eine Vorbehaltszeile
-auf den Karten *Claude Code* und *Antigravity CLI* im Blatt *Verbindung zum
-Modell* (`w.js.vb.abo.vorbehalt`, `w.js.vb.agy.vorbehalt`) und im README;
+auf den Karten *Claude Code*, *Codex* und *Antigravity CLI* im Blatt
+*Verbindung zum Modell* (`w.js.vb.abo.vorbehalt`, `…codex.vorbehalt`,
+`…agy.vorbehalt`) und im README;
 die schriftlichen Anfragen an Anthropic und Google kommen später.
 
 Damit kein zweiter Schreibweg entsteht (Regel 7), steht alles in
@@ -539,22 +540,50 @@ Gemessen an agy 1.5.27, kostenloses Google-Konto (Wochenrahmen):
   kommt aus `agy usage` (angemeldet, Wochenrahmen in %, frei ab) — ein Aufruf
   bei Google, etwa 3 s, deshalb 60 s zwischengespeichert und für die
   Übersicht aller Wege nie abgewartet (`anmeldestand_bald`).
-- **Bewusst offen: die Hook-Sperre** (Nutzer, 9. Dezember 2026: „mach jetzt
-  mal komplett ohne hook, notiere das aber für später“). `search_web`,
-  Unteragenten und `schedule` erfasst keine Rechteregel; die Wache bricht sie
-  ab, sobald sie starten — eine Suche kann dann schon bei Google gewesen sein.
-  Gemessen sperrt ein `PreToolUse`-Hook (`.agents/hooks.json` im
-  Arbeitsordner, `"matcher": "*"`, Ausgabe `{"decision": "deny"}`) sie
-  **vorher**; erlaubt bleiben müssen `call_mcp_tool` an slidewright und
-  `finish`. Der Hook ist fail-open (ein abgestürzter Hook ließ eine Websuche
-  durch), also nur zusammen mit der Wache. **Vor einem Release nachrüsten.**
+- **Die Hook-Sperre steht** (Nutzer, 9. Dezember 2026 erst „ohne hook,
+  notiere das aber für später“, am 10. „mach den rest noch der fehlt“).
+  `search_web`, Unteragenten und `schedule` erfasst keine Rechteregel. In
+  jedem Lauf liegt `.agents/hooks.json` im Arbeitsordner: ein
+  `PreToolUse`-Hook mit `"matcher": "*"`, der `host/lokal/agy_wache.py`
+  ruft (nur `json` und `sys`, alles in Anführungszeichen, weil die
+  portable Fassung unter Pfaden mit Leerzeichen liegt — echt geprüft
+  unter „OneDrive - HTL-Rankweil“). Erlaubt sind `finish` (ohne ihn keine
+  Antwort nach Schema) und `call_mcp_tool` an `slidewright` mit
+  freigegebenem Werkzeug; alles andere ist `deny`, bevor es läuft
+  (gemessen: Websuche, Unteragent, `read_file` auf `win.ini`). Der Hook ist
+  **fail-open** — ein abgestürzter Hook ließ eine Websuche durch —, deshalb
+  wird jeder Fehler in `agy_wache.py` zu `deny`, und die Wache auf dem Strom
+  bleibt dahinter. Auch `hooks.json` muss nach der Runde unverändert sein.
 - Geprüft in `pruefe_ki_agy.py` (nachgebautes agy, das den MCP-Server
   wirklich startet: Websuche, Unteragent, schedule, send_message, Befehl,
   Schreiben, `win.ini`, unbekanntes Werkzeug, fremder MCP-Server, Spur im
   Arbeitsordner, Kindprozess, Fehlerarten, Halt) und echt mit
   `pruefe_api_echt.py --wirklich --agy` (Einleitung kürzen, Rückfrage über
   `<bisher>`, Folie einfügen: 28–76 s, je rund 70 000 Token hin).
-- **Offen:** die Hook-Sperre; die Frage an Google (eine Forumsantwort sagt
+- **Vom `sicherheits-pruefer` geprüft** (10. Dezember 2026): kein hoher
+  Befund, drei mittlere, zehn niedrige — nachgebessert. **M1:** Die Wache
+  rief `realpath` auf den Pfad eines `read_file`, den das Modell wählte; ein
+  UNC-Pfad aus einer Unterlage hätte eine SMB-Verbindung mit dem NTLM-Hash
+  aufgebaut. Jetzt entscheidet `_unter` nur am Text. **M2:** Ob die
+  Hook-Sperre greift, prüfte niemand — sie ist fail-open, ein AutoRun von
+  `cmd` (chcp, conda, clink) vor dem JSON hätte sie still abgeschaltet. Jetzt
+  `hook_pruefen()` einmal je Start über `cmd` (sonst geht der Weg nicht, mit
+  Satz), und nach jeder Runde muss der Hook zu jedem Werkzeugschritt gefragt
+  worden sein (`wache.jsonl` gegen den Strom), sonst verworfen; Hook mit
+  `-I -B`. **M3:** `init` wird ausgewertet (agy muss im eigenen
+  Arbeitsordner arbeiten). Niedrig: Job-Objekt mit KILL_ON_JOB_CLOSE für
+  jeden Aufruf, auch `--version` und `usage` (deren Sprachserver hielt das
+  Heim offen); Marke und Aufräumen auch für die Ablage; Hook liest stdin
+  ganz, über 1 MB deny; Hook-Sperre auch in der Anmelde-Konsole; Schlüssel
+  der anderen Wege und fremde Token aus der Umgebung; eigene Marke für
+  `<anweisung-K>`; ungeprüfte agy-Fassung im Hinweis, unbekannte
+  Ereignisarten dort verworfen; `%`/`!` im Hook-Pfad abgelehnt; E-Mail aus
+  Fehlertexten. Gemessen: Ein Projektordner `A & B %USERNAME% !x` läuft —
+  der MCP-Server wird nicht über eine Shell gestartet. **Bewusst offen:**
+  unter Linux/macOS zeigt `HOME` ins Wegwerf-Heim (die Sperre des
+  Benutzerordners in `lesen.py` greift dort nicht; `*.schluessel` bleibt
+  gesperrt).
+- **Offen:** die Frage an Google (eine Forumsantwort sagt
   „erlaubt, unverändert und unter eigener Anmeldung“ — keine
   Nutzungsbedingung); agy prüft bei jedem Lauf auf Updates (`GEPRUEFT`
   meldet eine andere Fassung, sperrt nicht); der `sicherheits-pruefer`; ein
