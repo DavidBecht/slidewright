@@ -1,5 +1,26 @@
 # Änderungen
 
+## 0.18.0 — 10. Dezember 2026
+
+### Neu
+
+- **Vierter Weg zum Modell: die Antigravity CLI** (Gemini über das
+  Google-Konto, kostenloser Plan mit Wochenrahmen). Abgeschottet über ein
+  Wegwerf-Heim je Runde, Rechteregeln, eine Hook-Sperre vor jedem Werkzeug
+  und eine Wache auf dem Strom; vom `sicherheits-pruefer` geprüft. Im
+  Messlauf baute sie SQL-Folien mit `BAUTEIL.sql`.
+- **Veröffentlichen auch bei den Folien** rechts in der Reiterleiste, wie
+  beim Arbeitsblatt.
+- **Vorbehalt sichtbar:** Die Karten Claude Code, Codex und Antigravity CLI
+  nennen, dass die Nutzung über das Abo bzw. Konto ungeklärt ist.
+- **Prüfbefund `ueberRand`** (kern-fassung 4): Nichts darf in den unteren
+  Rand der Bühne ragen (Foliennummer, Steuerung).
+
+### Behoben
+
+- Die Prüfung maß Bauteil-Folien ohne ihre Bedienzeile und zählte die
+  Verschiebung späterer Schritte mit.
+
 ## 0.17.0 — 9. Dezember 2026
 
 ### Neu

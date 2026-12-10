@@ -596,6 +596,10 @@ Gemessen an agy 1.5.27, kostenloses Google-Konto (Wochenrahmen):
   leer** (vorher 46 %). Für einen ganzen Vortrag reicht der Gratisplan
   nicht sicher. `SW_PRUEF_AGY_STROM=<datei>` schreibt für Messläufe den
   rohen Strom mit (enthält Antworten des Modells, nie im Betrieb).
+- **Kein Desktop-Connector für Antigravity** (Nutzer, 10. Dezember 2026:
+  „dann nicht einbauen“): Die App hat keine Schnittstelle für Befehle, ein
+  Connector wäre nur Lesen wie bei Claude Desktop; Gemini im Chat gibt es
+  über `agy`.
 - **Offen:** die Frage an Google (eine Forumsantwort sagt
   „erlaubt, unverändert und unter eigener Anmeldung“ — keine
   Nutzungsbedingung); agy prüft bei jedem Lauf auf Updates (`GEPRUEFT`
