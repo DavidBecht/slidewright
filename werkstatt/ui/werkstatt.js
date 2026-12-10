@@ -2432,7 +2432,7 @@
       }
       zeile('Codex', T('w.js.vb.codex.unter'), c.angemeldet ? T('w.js.vb.angemeldet', { art: c.art ? ' (' + c.art + ')' : '' })
             : c.laeuft ? T('w.js.vb.codex.laeuft')
-            : T('w.js.vb.nichtangemeldet'), !!c.angemeldet, weg === 'codex', knc);
+            : T('w.js.vb.nichtangemeldet'), !!c.angemeldet, weg === 'codex', knc, false, T('w.js.vb.codex.vorbehalt'));
     } else {
       zeile('Codex', T('w.js.vb.codex.unter'), T('w.js.vb.codex.fehlt'), false, false, [], true);
     }

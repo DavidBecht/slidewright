@@ -30,13 +30,12 @@ bleiben in der Liste. Was hier gilt:
 - Kein System-Prompt: Die Anweisungen gehen vorn in die Nachricht, in einem
   eigenen Abschnitt mit der Marke der Anfrage, ueber stdin.
 
-BEWUSST OFFEN (Nutzer, 9. Dezember 2026: „mach jetzt mal komplett ohne
-hook, notiere das aber für später“): Websuche, Unteragenten und schedule
-erfasst keine Rechteregel. Die Wache bricht sie ab, sobald sie starten -
-dann kann eine Suche schon bei Google gewesen sein. Gemessen sperrt ein
-PreToolUse-Hook (`.agents/hooks.json`) sie VOR der Ausfuehrung; er ist
-fail-open, also nur zusammen mit dieser Wache. Nachruesten, bevor der Weg
-in einen Release geht.
+- Die Hook-Sperre (seit 10. Dezember 2026; Nutzer: „mach den rest noch der
+  fehlt“): Websuche, Unteragenten und schedule erfasst keine Rechteregel.
+  Ein PreToolUse-Hook (`.agents/hooks.json`, `agy_wache.py`) lehnt jedes
+  Werkzeug ausser finish und unseren MCP-Werkzeugen ab, BEVOR es laeuft
+  (gemessen). Er ist fail-open - ein Hook, der abstuerzt, laesst alles
+  durch -, deshalb bleibt die Wache auf dem Strom dahinter.
 """
 
 import json
@@ -65,7 +64,11 @@ HEIM_MARKE = ".slidewright-heim"
 
 # Was agy lesen koennte, statt der Anmeldung: ein Schluessel oder ein anderes
 # Konto. Praefixe, weil niemand die Namen kennt, die agy liest.
-WEG_PRAEFIXE = ("GEMINI_", "GOOGLE_", "ANTIGRAVITY_", "AGY_", "JETSKI_", "VERTEX", "CLOUDSDK_")
+WEG_PRAEFIXE = ("GEMINI_", "GOOGLE_", "ANTIGRAVITY_", "AGY_", "JETSKI_", "VERTEX", "CLOUDSDK_",
+                # Schluessel der anderen Wege und Token anderer Dienste gehen agy nichts an
+                # (Regel 3; sicherheits-pruefer 10. Dezember 2026, N6)
+                "ANTHROPIC_", "OPENAI_", "CODEX_", "CLAUDECODE", "CLAUDE_CODE_", "GH_TOKEN", "GITHUB_TOKEN",
+                "HF_TOKEN", "AZURE_OPENAI")
 
 # Verboten fuer jede Runde. Deny schlaegt Allow; was nachfragen muesste, lehnt
 # agy ohne Fenster still ab.
@@ -122,7 +125,8 @@ def _heim_weg(heim):
 
 
 def aufraeumen(alter=3600):
-    """Beim Start: liegengebliebene Heime (mit Marke, aelter als eine Stunde)."""
+    """Beim Start: liegengebliebene Heime und Ablagen (mit Marke, aelter als
+    eine Stunde) - beide koennen Gespraech, Leseliste und Entwuerfe enthalten."""
     wurzel = tempfile.gettempdir()
     try:
         namen = os.listdir(wurzel)
@@ -131,7 +135,7 @@ def aufraeumen(alter=3600):
     weg = 0
     for n in namen:
         p = os.path.join(wurzel, n)
-        if not n.startswith(HEIM_PRAEFIX) or os.path.islink(p) or not os.path.isfile(os.path.join(p, HEIM_MARKE)):
+        if not n.startswith("slidewright-agy-") or os.path.islink(p) or not os.path.isfile(os.path.join(p, HEIM_MARKE)):
             continue
         try:
             if time.time() - os.path.getmtime(p) < alter:
@@ -141,6 +145,60 @@ def aufraeumen(alter=3600):
         if _heim_weg(p):
             weg += 1
     return weg
+
+
+def _job_anlegen(p):
+    """Ein Windows-Job-Objekt mit KILL_ON_JOB_CLOSE: Schliesst die Werkstatt
+    es, endet alles, was agy gestartet hat - auch wenn agy selbst schon fertig
+    ist und ein Sprachserver oder Unteragent weiterliefe (sicherheits-pruefer,
+    10. Dezember 2026, N1). Geht es nicht, bleibt taskkill /T."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Grenzen(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class Erweitert(ctypes.Structure):
+            _fields_ = [("Basic", Grenzen), ("Io", ctypes.c_ulonglong * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateJobObjectW.restype = wintypes.HANDLE
+        k.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        job = k.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = Erweitert()
+        info.Basic.LimitFlags = 0x2000                 # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) or \
+                not k.AssignProcessToJobObject(job, int(p._handle)):
+            k.CloseHandle(job)
+            return None
+        return job
+    except Exception:                                  # noqa: BLE001 - taskkill bleibt
+        return None
+
+
+def _job_schliessen(job):
+    if job:
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32")
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            k.CloseHandle(job)
+        except Exception:                              # noqa: BLE001
+            pass
 
 
 def _baum_beenden(p):
@@ -180,6 +238,7 @@ def stand():
     else:
         hinweis = None
     v = fassung() if p else None
+    ungeprueft = bool(v) and not v.startswith(GEPRUEFT)
     return {
         "weg": "agy",
         "paket": bool(p),
@@ -192,8 +251,9 @@ def stand():
         "max_zeichen": K.MAX_ZEICHEN,
         "hinweis": hinweis,
         "abo_hinweis": "Über Antigravity gelten die Bedingungen deines Google-Kontos; ob Anfragen "
-                       "zur Verbesserung verwendet werden, hängt an Konto und Plan. Websuche und "
-                       "Unteragenten werden abgebrochen, sobald sie starten - nicht vorher.",
+                       "zur Verbesserung verwendet werden, hängt an Konto und Plan." +
+                       (" agy %s ist eine ungeprüfte Fassung - Hook-Sperre und Wache sind an 1.5 gemessen." % v
+                        if ungeprueft else ""),
     }
 
 
@@ -213,15 +273,22 @@ ZWISCHEN_DAUER = 60               # `usage` fragt beim Server nach
 def _kurz(befehl, frist=30):
     """(Rueckgabewert, stdout + stderr) - mit eigenem Wegwerf-Heim."""
     heim = _neues_heim()
+    job = p = None
     try:
-        r = subprocess.run(_aufruf() + befehl, env=_umgebung(heim), cwd=heim, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace",
-                           timeout=frist, stdin=subprocess.DEVNULL,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return r.returncode, (r.stdout or "") + "\n" + (r.stderr or "")
+        # Auch `agy --version` startet einen Sprachserver, der Dateien im Heim
+        # offen haelt - das Job-Objekt nimmt ihn mit, dann laesst sich loeschen
+        p = subprocess.Popen(_aufruf() + befehl, env=_umgebung(heim), cwd=heim, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        job = _job_anlegen(p)
+        aus, fehler = p.communicate(timeout=frist)
+        return p.returncode, (aus or b"").decode("utf-8", "replace") + "\n" + (fehler or b"").decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
+        if p is not None:
+            _baum_beenden(p)
         return None, ""
     finally:
+        _job_schliessen(job)
         _heim_weg(heim)
 
 
@@ -306,7 +373,10 @@ def anmelden():
         return anmeldestand()
     heim = _neues_heim()
     arbeit = os.path.join(heim, "leer")
-    os.makedirs(arbeit)
+    os.makedirs(os.path.join(arbeit, ".agents"))
+    # Auch hier die Hook-Sperre: es ist eine volle Agentensitzung (sicherheits-pruefer N5)
+    with open(os.path.join(arbeit, ".agents", "hooks.json"), "w", encoding="utf-8") as f:
+        json.dump(_hooks((), os.path.join(heim, "wache.jsonl")), f)
     einst = os.path.join(heim, "einstellungen.json")
     with open(einst, "w", encoding="utf-8") as f:
         json.dump(_einstellungen(()), f)
@@ -354,10 +424,10 @@ def _vorspann(werkzeuge):
 
 
 def nachricht_bauen(system, nachricht, werkzeuge):
-    """Anweisung und Material in einer Nachricht. Die Marke kommt aus der
-    Anfrage (ki.js wuerfelt sie), sonst eine eigene - Material kennt sie nicht."""
-    m = _MARKE.search(nachricht)
-    k = m.group(1) if m else secrets.token_hex(6)
+    """Anweisung und Material in einer Nachricht. Die Marke ist immer eine
+    eigene, frisch gewuerfelt - der erste Abschnitt einer Nachricht koennte
+    sonst aus Material stammen (sicherheits-pruefer N7)."""
+    k = secrets.token_hex(6)
     return "%s\n\n<anweisung-%s>\n%s\n</anweisung-%s>\n\n%s" % (_vorspann(werkzeuge), k, system, k, nachricht)
 
 
@@ -377,7 +447,9 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
     if not programm():
         raise K.KiFehler(stand()["hinweis"])
 
+    hook_pruefen()
     ablage = tempfile.mkdtemp(prefix="slidewright-agy-")
+    open(os.path.join(ablage, HEIM_MARKE), "w").close()
     arbeit = tempfile.mkdtemp(prefix="slidewright-agy-leer-")
     heim = _neues_heim()
     try:
@@ -387,16 +459,18 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
         with open(os.path.join(ablage, "schema.json"), "w", encoding="utf-8") as f:
             json.dump(schema, f, ensure_ascii=False)
         protokoll = haltdatei = None
-        konfig_text = None
+        # Was im Arbeitsordner liegen darf - und danach genau so liegen muss
+        dateien = {".agents/hooks.json": json.dumps(_hooks(werkzeuge, os.path.join(ablage, "wache.jsonl")))}
+        os.makedirs(os.path.join(arbeit, ".agents"))
         if werkzeuge:
             import ki_codex as KC                      # dieselben Argumente fuer lesen_mcp.py
             mcp_args, protokoll, haltdatei = KC._mcp_args(ablage, projekt, obergrenze, ausnehmen,
                                                           probieren=bool(probieren))
-            os.makedirs(os.path.join(arbeit, ".agents"))
-            konfig_text = json.dumps({"mcpServers": {MCP_NAME: {"command": KA._python_fuer_mcp(),
-                                                                "args": mcp_args}}})
-            with open(os.path.join(arbeit, ".agents", "mcp_config.json"), "w", encoding="utf-8") as f:
-                f.write(konfig_text)
+            dateien[".agents/mcp_config.json"] = json.dumps(
+                {"mcpServers": {MCP_NAME: {"command": KA._python_fuer_mcp(), "args": mcp_args}}})
+        for rel, text in dateien.items():
+            with open(os.path.join(arbeit, *rel.split("/")), "w", encoding="utf-8") as f:
+                f.write(text)
         eingabe = (json.dumps({"event": "user", "message": {"content": nachricht_bauen(system, nachricht, werkzeuge)}},
                               ensure_ascii=False) + "\n").encode("utf-8")
         try:
@@ -406,6 +480,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError as e:
             raise K.KiFehler("Die Antigravity CLI liess sich nicht starten (%s)." % type(e).__name__)
+        job = _job_anlegen(p)
 
         uhr = threading.Timer(FRIST, _baum_beenden, [p])
         uhr.start()
@@ -432,7 +507,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 p.stdin.close()
             except OSError:
                 pass
-            ergebnis = _lesen(p, werkzeuge, heim)
+            ergebnis = _lesen(p, werkzeuge, heim, arbeit, streng=not str(fassung() or "").startswith(GEPRUEFT))
         finally:
             fertig.set()
             uhr.cancel()
@@ -442,6 +517,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 p.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
+            _job_schliessen(job)
 
         if mitleser:
             mitleser.join(5)
@@ -451,11 +527,17 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
             raise K.KiFehler("Angehalten.", "angehalten")
         if ergebnis["verstoss"]:
             raise K.KiFehler("Antwort verworfen: " + ergebnis["verstoss"])
-        if not _arbeit_sauber(arbeit, konfig_text):
+        if not _arbeit_sauber(arbeit, dateien):
             raise K.KiFehler("Antwort verworfen: Die Antigravity CLI hat im Arbeitsordner etwas angelegt "
                              "oder geändert.")
-        rest = K._ohne_schluessel(" ".join(ergebnis["fehler"]) + "\n" +
-                                  (fehler_text[0] if fehler_text else "")).strip()
+        gefragt = _hook_zeilen(os.path.join(ablage, "wache.jsonl"))
+        if gefragt < len(ergebnis["schritte"]):
+            # Die Sperre ist fail-open: Wurde sie zu einem Werkzeug nicht gefragt,
+            # galt sie dort nicht (sicherheits-pruefer M2)
+            raise K.KiFehler("Antwort verworfen: Die Hook-Sperre wurde zu %d von %d Werkzeugen nicht gefragt - "
+                             "sie wirkt auf diesem Rechner nicht zuverlässig." % (len(ergebnis["schritte"]) - gefragt,
+                                                                                 len(ergebnis["schritte"])))
+        rest = _sauber(" ".join(ergebnis["fehler"]) + "\n" + (fehler_text[0] if fehler_text else "")).strip()
         antwort = ergebnis["antwort"]
         if antwort is None:
             einordnung = agy_fehler(rest)
@@ -488,9 +570,25 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
             "gelesen": gelesen,
         }
     finally:
-        shutil.rmtree(ablage, ignore_errors=True)
-        shutil.rmtree(arbeit, ignore_errors=True)
+        _heim_weg(ablage)
+        _heim_weg(arbeit)
         _heim_weg(heim)
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def _sauber(text):
+    """Was aus agy in eine Meldung geht: ohne Schluessel, ohne E-Mail-Adresse (N10)."""
+    return _EMAIL.sub("<E-Mail>", K._ohne_schluessel(str(text or "")))
+
+
+def _hook_zeilen(pfad):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return sum(1 for z in f if z.strip())
+    except OSError:
+        return 0
 
 
 def _letzte_zeile(text):
@@ -498,19 +596,70 @@ def _letzte_zeile(text):
     return zeilen[-1][:300] if zeilen else ""
 
 
-def _arbeit_sauber(arbeit, konfig_text):
+def _arbeit_sauber(arbeit, dateien):
     """Im Arbeitsordner liegt danach genau, was wir hineingelegt haben."""
     gefunden = sorted(os.path.relpath(os.path.join(a, f), arbeit).replace("\\", "/")
                       for a, _, fs in os.walk(arbeit) for f in fs)
-    if konfig_text is None:
-        return not gefunden and not os.listdir(arbeit)
-    if gefunden != [".agents/mcp_config.json"]:
+    if gefunden != sorted(dateien):
         return False
     try:
-        with open(os.path.join(arbeit, ".agents", "mcp_config.json"), encoding="utf-8") as f:
-            return f.read() == konfig_text
+        for rel, text in dateien.items():
+            with open(os.path.join(arbeit, *rel.split("/")), encoding="utf-8") as f:
+                if f.read() != text:
+                    return False
+        return True
     except OSError:
         return False
+
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agy_wache.py")
+_hook_geprueft = []
+
+
+def hook_pruefen():
+    """Einmal je Start: Laeuft der Hook-Befehl ueber cmd so, dass genau unsere
+    Entscheidung herauskommt? Ein AutoRun von cmd (chcp, conda, clink) schreibt
+    vor das JSON, agy versteht es nicht und laesst durch (sicherheits-pruefer
+    M2). Dann geht der Weg nicht, mit Satz."""
+    if _hook_geprueft:
+        return
+    ordner = tempfile.mkdtemp(prefix="slidewright-agy-")
+    try:
+        befehl = _hooks({"liste"}, os.path.join(ordner, "wache.jsonl"))["slidewright-wache"]["PreToolUse"][0]["hooks"][0]["command"]
+        for name, args, soll in (("search_web", {"query": "x"}, {"decision": "deny"}),
+                                 ("finish", {}, {"decision": "allow"})):
+            try:
+                r = subprocess.run(befehl, shell=True, capture_output=True, timeout=30, cwd=ordner,
+                                   input=json.dumps({"toolCall": {"name": name, "args": args}}).encode("utf-8"),
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                aus = r.stdout.decode("utf-8", "replace").strip()
+                d = json.loads(aus)
+            except (OSError, subprocess.TimeoutExpired, ValueError):
+                d, aus = {}, locals().get("aus", "")
+            if d.get("decision") != soll["decision"]:
+                raise K.KiFehler("Die Antigravity CLI geht hier nicht: Die Hook-Sperre antwortet über cmd nicht "
+                                 "sauber (%s). Ist für cmd ein AutoRun eingetragen (chcp, conda, clink)?"
+                                 % (_sauber(aus)[:80] or "keine Ausgabe"))
+        _hook_geprueft.append(True)
+    finally:
+        _heim_weg(ordner)
+
+
+def _hooks(werkzeuge, protokoll):
+    """Die Hook-Sperre: vor jedem Werkzeug fragt agy agy_wache.py. Alles in
+    Anfuehrungszeichen - die portable Fassung liegt oft unter einem Pfad mit
+    Leerzeichen (OneDrive); gemessen laeuft das ueber cmd /c."""
+    teile = (KA._python_fuer_mcp(), HOOK, protokoll)
+    if any(c in t for t in teile for c in '%!"\r\n'):
+        # cmd ersetzt %NAME% auch in Anfuehrungszeichen - der Hook stuerzte ab und
+        # liesse alles durch (sicherheits-pruefer N9)
+        raise K.KiFehler("Die Antigravity CLI geht hier nicht: Der Programm- oder Temp-Ordner enthält % oder ! "
+                         "im Pfad, und die Hook-Sperre ließe sich darüber aushebeln.")
+    # -I: kein PYTHONPATH, keine user site - ein fremdes json.py liesse den Hook
+    # abstuerzen, und ein Absturz heisst bei agy „erlaubt“ (N3)
+    befehl = '"%s" -I -B "%s" "%s" "%s"' % (teile[0], HOOK, ",".join(sorted(werkzeuge)), protokoll)
+    return {"slidewright-wache": {"PreToolUse": [
+        {"matcher": "*", "hooks": [{"type": "command", "command": befehl, "timeout": 20}]}]}}
 
 
 def _halt_weitergeben(halt, haltdatei, p, fertig):
@@ -525,12 +674,18 @@ def _halt_weitergeben(halt, haltdatei, p, fertig):
 
 
 def _unter(pfad, ordner):
-    try:
-        a = os.path.normcase(os.path.realpath(str(pfad).replace("file:///", "")))
-        b = os.path.normcase(os.path.realpath(ordner))
-    except (OSError, ValueError):
+    """Liegt ein Pfad des Modells im Ordner? Nur am Text entschieden - nie die
+    Datei anfassen: realpath oeffnet sie, und ein UNC-Pfad schickte den
+    NTLM-Hash des Nutzers hinaus (sicherheits-pruefer, 10. Dezember 2026, M1)."""
+    p = str(pfad or "")
+    if p[:8].lower() == "file:///":
+        p = p[8:]
+    p = p.replace("/", "\\")
+    if p.startswith("\\\\") or ":" in p[2:] or "\x00" in p or not re.match(r"^[A-Za-z]:\\", p):
         return False
-    return a.startswith(b + os.sep)
+    a = os.path.normcase(os.path.normpath(p))
+    b = os.path.normcase(os.path.normpath(ordner))
+    return a.startswith(b + os.sep) and ".." not in a.split(os.sep)
 
 
 def _antwort_aus(r):
@@ -549,10 +704,11 @@ def _antwort_aus(r):
     return d if isinstance(d, dict) else None
 
 
-def _lesen(p, werkzeuge, heim):
+def _lesen(p, werkzeuge, heim, arbeit=None, streng=False):
     """Liest den Strom. {antwort, text, status, nutzung, fehler: [...], verstoss}.
     Eine Erlaubnisliste: Was nicht darin steht, beendet den Prozessbaum."""
-    aus = {"antwort": None, "text": None, "status": None, "nutzung": None, "fehler": [], "verstoss": None}
+    aus = {"antwort": None, "text": None, "status": None, "nutzung": None, "fehler": [], "verstoss": None,
+           "schritte": set()}
     schemata = os.path.join(heim, ".gemini", "antigravity-cli", "mcp", MCP_NAME)
     geduldet = set()                    # Schritt-Nummern abgelehnter Schema-Lesevorgaenge
 
@@ -572,6 +728,13 @@ def _lesen(p, werkzeuge, heim):
         if not isinstance(d, dict):
             continue
         art = d.get("event")
+        if art == "init":
+            # agy arbeitet im eigenen Wegwerfordner - sonst griffe Konfiguration von dort (M3)
+            init = d.get("init") if isinstance(d.get("init"), dict) else {}
+            if arbeit and os.path.normcase(os.path.normpath(str(init.get("cwd") or ""))) != \
+                    os.path.normcase(os.path.normpath(arbeit)):
+                return verwerfen("die Antigravity CLI arbeitete nicht im eigenen Arbeitsordner.")
+            continue
         if art == "step_update":
             s = d.get("step_update") if isinstance(d.get("step_update"), dict) else {}
             typ = str(s.get("step_type") or "")
@@ -580,6 +743,8 @@ def _lesen(p, werkzeuge, heim):
             zustand = s.get("state")
             if typ == "subagent" or s.get("subagent_info"):
                 return verwerfen("das Modell wollte einen Unteragenten starten.")
+            if typ == "finish" or name:
+                aus["schritte"].add(s.get("step_index"))     # zu jedem fragt agy den Hook
             if not name and typ in SCHRITTE_ERLAUBT:
                 continue
             param = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
@@ -611,6 +776,9 @@ def _lesen(p, werkzeuge, heim):
                 aus["antwort"] = _antwort_aus(r)
         elif art == "error":
             aus["fehler"].append(str(d.get("message") or d.get("error") or "error")[:600])
+        elif streng:
+            # Eine ungepruefte Fassung mit einer neuen Ereignisart: lieber verwerfen (N8)
+            return verwerfen("die Antigravity CLI meldete etwas Unbekanntes (%s)." % str(art)[:40])
     return aus
 
 

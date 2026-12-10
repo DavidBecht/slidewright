@@ -2,6 +2,7 @@
 
     python werkstatt/test/messlauf_bau.py --wirklich --abo   # ueber Claude Code
     python werkstatt/test/messlauf_bau.py --wirklich --codex # ueber Codex (ChatGPT-Abo)
+    python werkstatt/test/messlauf_bau.py --wirklich --agy   # ueber die Antigravity CLI (Google-Konto)
     python werkstatt/test/messlauf_bau.py --wirklich         # ueber den API-Schluessel
 
 Mit eigenem Material statt des eingebauten Skripts:
@@ -196,6 +197,7 @@ def main():
         [sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
          projekt, "--kein-fenster"] + (["--abo"] if abo else []) +
         (["--codex"] if "--codex" in sys.argv else []) +
+        (["--agy"] if "--agy" in sys.argv else []) +
         (["--pruefmodus"] if ohne_bauteile else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=umgebung)
@@ -218,7 +220,7 @@ def main():
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 30)
             b.js("document.querySelector('.reiter[data-seite=chat]').click()")
-            b.warte("/claude-opus|Codex/.test(document.getElementById('sendezeile').textContent)", 60)
+            b.warte("/claude-opus|Codex|Antigravity/.test(document.getElementById('sendezeile').textContent)", 60)
             # Erst, wenn die Zeile das Lesen nennt - sonst geht die Runde ohne
             # Lesen hinaus (gefunden im Messlauf zu 0.9.0)
             b.warte("/darf lesen/.test(document.getElementById('sendezeile').textContent)", 120)

@@ -348,9 +348,11 @@ def main():
 
             print("== Der Dienst endet mit seinem Fenster (27. November 2026)")
             # Ein zweiter Dienst wie aus Slidewright.cmd, nur mit kurzen Fristen:
-            # 2 s nach dem Abschied, 30 s ohne Zeichen, 30 s ohne erstes Zeichen
+            # 5 s nach dem Abschied (echt: 8), 30 s ohne Zeichen, 30 s ohne erstes
+            # Zeichen. Mit 2 s endete er unter Last beim Neuladen, bevor sich die
+            # Seite wieder meldete (10. Dezember 2026)
             d2, huelle2 = starten(tmp, projekt, ["--pruefmodus", "--ende-mit-fenster"],
-                                  {"SW_PRUEF_LEBEN": "2,30,30"})
+                                  {"SW_PRUEF_LEBEN": "5,30,30"})
             try:
                 b.oeffnen(huelle2)
                 b.warte("document.readyState === 'complete'", 20)

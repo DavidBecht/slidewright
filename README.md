@@ -88,14 +88,14 @@ Slidewright is early, and these questions are open:
   account. Until it is clarified, the safe route is your own API key.
 - **Using a ChatGPT subscription:** whether OpenAI allows calling Codex with
   your own ChatGPT login from another program is likewise unclear and is being
-  clarified with OpenAI.
+  clarified with OpenAI; in the worst case OpenAI may suspend the account.
 - **Using a Google account (Antigravity CLI):** the same open question with
   Google, with the same worst case (a suspended account). A forum answer from
   Google says calling the unmodified CLI under your own login is fine; that
-  is not part of the terms. And unlike Claude Code and Codex, the Antigravity CLI cannot switch
-  off its built-in tools: web search and sub-agents are stopped as soon as
-  they start, not before. A search may therefore already have reached Google;
-  the answer is discarded.
+  is not part of the terms. Unlike Claude Code and Codex, the Antigravity CLI
+  cannot switch off its built-in tools. Slidewright blocks every tool except
+  its own reading tools with a hook before it runs (web search and sub-agents
+  included) and watches the output stream as a second layer.
 
 ## Presenting a talk (keyboard, PDF)
 
