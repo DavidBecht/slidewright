@@ -117,6 +117,8 @@ def pruefen(browser, vortrag):
             hinweise.append("ragt %d px in Titel/Lead" % b["ueberKopf"])
         if b.get("ueberFuss", 0) > 0:
             hinweise.append("ragt %d px in die Fusszeile" % b["ueberFuss"])
+        if b.get("ueberRand", 0) > 0:
+            hinweise.append("ragt %d px in den unteren Rand (Foliennummer, Steuerung)" % b["ueberRand"])
         if b["ohneNotizen"]:
             hinweise.append("kein Sprechzettel")
         if b["ohneMaterial"]:

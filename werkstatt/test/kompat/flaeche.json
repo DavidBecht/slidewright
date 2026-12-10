@@ -367,6 +367,19 @@
    "zeichne",
    "zufall"
   ],
+  "befund": [
+   "bedienbar",
+   "leer",
+   "nr",
+   "ohneMaterial",
+   "ohneNotizen",
+   "schritte",
+   "titel",
+   "ueberFuss",
+   "ueberKopf",
+   "ueberRand",
+   "ueberstand"
+  ],
   "css": [
    "abspielen",
    "aktiv",
@@ -546,5 +559,5 @@
    "titel"
   ]
  },
- "kern": 3
+ "kern": 4
 }

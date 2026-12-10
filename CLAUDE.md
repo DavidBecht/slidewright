@@ -2784,6 +2784,27 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   davor und die Fußzeile, alle Schritte sichtbar; ein `.lead` im Inhalt
   einer Titelfolie zählt zum Inhalt), Karte und Bau-Zusammenfassung nennen
   es, und beim Bau löst es den zweiten Versuch aus wie der Überstand.
+- **Der untere Rand gehört der Bühne** (Nutzer, 10. Dezember 2026, nach
+  einer Folie aus dem DQL-Messlauf, deren Quellenzeile in die
+  Fortschrittsmarke lief; entworfen vom `architekt`, kern-fassung 4). Unter
+  der Innenkante (`padding-bottom` der Folie, 64 px) stehen Marke,
+  Steuerung und im Druck die Foliennummer; keine Prüfung maß dort. Jetzt
+  `ueberRand` im Prüfbefund: der unterste Punkt der ganzen Folie (Kopf,
+  Inhalt, `.fuss`) gegen die Innenkante, als Sperrzone (auch die Lücke
+  zwischen Marke und Steuerung), Toleranz 0. Er löst beim Bau den zweiten
+  Versuch aus wie der Überstand, steht in *ausprobieren*, im Probelauf und
+  in `vorschau.py --pruefen`. Gemessen vorher: 0 von 51 Folien in Vorlage,
+  Galerie und Tour. Dabei zwei alte Messfehler gefunden: Die 12 px, um die
+  ein `[data-ab]` vor dem Erscheinen verschoben ist, zählten in allen Maßen
+  mit (jetzt während der Messung abgeschaltet); und `pruefbefund()` maß jede
+  Folie außer der gezeigten **ohne** die Bedienung ihrer Bauteile, weil
+  `druckVorbereiten()` `start()` schon wieder gestoppt hatte — der
+  SQL-Folie fehlten so 31 px, `bedienbar` zählte die Knöpfe nicht. Jetzt
+  wird jede Folie zum Messen gestartet und danach wieder in den Druckstand
+  gebracht. Die Schlüssel des Befunds stehen in `kompat/flaeche.json`
+  (`befund`), ein Umbenennen wird rot. **Bewusst offen:** Gemessen wird der
+  Endstand; ein Bauteil, das nach einem Knopfdruck höher wird (andere
+  SQL-Abfrage mit mehr Zeilen), sieht die Prüfung nicht.
 - **`os.path.join` verwirft das Ziel bei einem absoluten zweiten Teil.**
   `vorschau.py -o` schrieb die Bilder eines Vortrags mit absolutem Pfad
   neben den Vortrag — in den Ordner des Nutzers. Jetzt nur der

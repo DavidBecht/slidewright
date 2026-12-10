@@ -510,6 +510,16 @@ def main():
             pruefe("alles gut: passt",
                    W.probe_befund({"befunde": [{"ueberstand": 0, "ueberKopf": 0, "ueberFuss": 0}]}, 1).startswith(
                        "Probelauf: laeuft, passt"), True)
+            # kern-fassung 4: der untere Rand der Buehne (Foliennummer, Steuerung)
+            pruefe("ueberRand: Satz mit Zahl",
+                   "ragt 34 px in den unteren Rand" in W.probe_befund({"befunde": [{"ueberstand": 0, "ueberRand": 34}]}, 1),
+                   True)
+            for wert in ("x", -5, None):
+                pruefe("ueberRand %r: kein Satz, kein Absturz" % (wert,),
+                       W.probe_befund({"befunde": [{"ueberstand": 0, "ueberRand": wert}]}, 1).startswith(
+                           "Probelauf: laeuft, passt"), True)
+            pruefe("ohne ueberRand (altes kern/): passt",
+                   W.probe_befund({"befunde": [{"ueberstand": 0}]}, 1).startswith("Probelauf: laeuft, passt"), True)
             # Regel 8 (seit 5. Dezember 2026 Bedienung statt Schritte): ein Hinweis -
             # nicht bei der ersten Folie (Titel), nicht ohne Angabe (altes kern/)
             ohne = [{"ueberstand": 0, "bedienbar": 0}, {"ueberstand": 0, "bedienbar": 0, "schritte": 4}]

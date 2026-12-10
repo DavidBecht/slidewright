@@ -60,6 +60,18 @@ def folien_felder(text):
     return sorted(set(re.findall(r"\bf\.([A-Za-z_]\w*)", text)) - {"length"})
 
 
+def befund_felder(text):
+    """Die Schluessel des Pruefbefunds (pruefbefund() in vortrag.js): Werkstatt,
+    vorschau.py und das Modell lesen sie - ein Umbenennen waere ein Bruch
+    (Architekt, 10. Dezember 2026)."""
+    i = text.find("function pruefbefund()")
+    i = text.find("return {", i)
+    j = text.find("};", i)
+    if i < 0 or j < 0:
+        return []
+    return sorted(set(re.findall(r"^\s*([A-Za-z_]\w*):", text[i + 8:j], re.M)))
+
+
 def flaeche_jetzt():
     pfad = os.path.join(tempfile.mkdtemp(prefix="sw-kompat-"), "seite.html")
     with io.open(pfad, "w", encoding="utf-8") as f:
@@ -70,7 +82,9 @@ def flaeche_jetzt():
         js = json.loads(b.js("JSON.stringify({ H: Object.keys(window.H).sort(), "
                              "BAUTEIL: BAUTEIL.flaeche(), BLATT: BLATT.flaeche() })"))
     with io.open(os.path.join(KERN, "vortrag.js"), encoding="utf-8") as f:
-        js["folie"] = folien_felder(f.read())
+        vortrag = f.read()
+    js["folie"] = folien_felder(vortrag)
+    js["befund"] = befund_felder(vortrag)
     css = []
     for n in ("stil.css", "arbeitsblatt.css"):
         with io.open(os.path.join(KERN, n), encoding="utf-8") as f:

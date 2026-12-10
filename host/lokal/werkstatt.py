@@ -950,6 +950,10 @@ def probe_befund(erg, folie):
             teile.append("Inhalt ragt %d px in Titel und Lead" % _zahl(b.get("ueberKopf")))
         if _zahl(b.get("ueberFuss")):
             teile.append("Inhalt ragt %d px in die Fusszeile" % _zahl(b.get("ueberFuss")))
+        if _zahl(b.get("ueberRand")):
+            # kern-fassung 4: unten steht die Foliennummer der Buehne (und die Steuerung)
+            teile.append("die Folie ragt %d px in den unteren Rand der Buehne (Foliennummer, Steuerung) - "
+                         "Inhalt oder Fusszeile kuerzer" % _zahl(b.get("ueberRand")))
         if b.get("leer") is True:
             teile.append("die Folie zeigt nichts an")
         elif b.get("bedienbar") == 0 and folie > 1:

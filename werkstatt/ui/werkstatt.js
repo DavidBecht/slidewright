@@ -5673,12 +5673,16 @@
         // Ebenso, wenn der Inhalt in Titel/Lead oder die Fusszeile ragt: Er
         // ist hoeher als sein Bereich und quillt mittig gesetzt nach beiden
         // Seiten (gesehen beim OOP-Vortrag: ein SVG-Kasten ueber dem Titel)
-        var ragt = Math.max(pb.ueberKopf || 0, pb.ueberFuss || 0);
+        // Seit kern-fassung 4 auch der untere Rand der Buehne (Foliennummer,
+        // Steuerung); ein altes kern/ meldet ueberRand nicht - dann 0
+        var ragt = Math.max(pb.ueberKopf || 0, pb.ueberFuss || 0, pb.ueberRand || 0);
         if (ragt > 0 && versuch === 0) {
           f.rueckfall = ergebnis;
           return fehlschlag('Probelauf: Der Inhalt ist zu hoch für seinen Bereich - er ragt ' +
-            (pb.ueberKopf || 0) + ' px in Titel und Lead und ' + (pb.ueberFuss || 0) + ' px in die Fußzeile ' +
-            '(alle Schritte sichtbar). Um mindestens ' + ((pb.ueberKopf || 0) + (pb.ueberFuss || 0)) +
+            (pb.ueberKopf || 0) + ' px in Titel und Lead, ' + (pb.ueberFuss || 0) + ' px in die Fußzeile ' +
+            'und ' + (pb.ueberRand || 0) + ' px in den unteren Rand der Bühne (Foliennummer, Steuerung) ' +
+            '(alle Schritte sichtbar). Um mindestens ' +
+            Math.max((pb.ueberKopf || 0) + (pb.ueberFuss || 0), pb.ueberRand || 0) +
             ' px niedriger: weniger Zeilen, kleinere Zeichnung (viewBox statt fester Höhe), zwei Spalten.');
         }
         // Nichts zum Bedienen und kein Grund (Regel 8, seit 5. Dezember 2026 -
@@ -5738,6 +5742,7 @@
     var t = [];
     if (b.ueberKopf > 0) t.push('ragt ' + b.ueberKopf + ' px in Titel und Lead');
     if (b.ueberFuss > 0) t.push('ragt ' + b.ueberFuss + ' px in die Fußzeile');
+    if (b.ueberRand > 0) t.push(T('w.ab.ragt_rand', { px: b.ueberRand }));
     return t;
   }
 

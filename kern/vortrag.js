@@ -1,6 +1,6 @@
 /* Slidewright - Ablaufsteuerung.
    MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
-   kern-fassung: 3
+   kern-fassung: 4
    (Steigt, sobald kern/ neue oeffentliche Flaeche bekommt - Bauteil, Option,
    H.*, CSS-Klasse, Feld. Weggenommen wird nie etwas: Ein Vortrag ohne eigenes
    kern/ laeuft mit dem der Werkstatt, geprueft von pruefe_kern_kompat.py.)
@@ -234,10 +234,37 @@
      auch nach unten nicht. So lag ein UML-Kasten 47 px ueber dem Titel, und
      die Pruefung sagte „nichts zu beanstanden“ (27. November 2026).
      Gemessen in Buehnenpixeln, alle Schritte sichtbar (ruhig heisst
-     unsichtbar, nimmt aber Platz). */
+     unsichtbar, nimmt aber Platz).
+
+     Dazu (kern-fassung 4, 10. Dezember 2026): Ragt irgendetwas der Folie -
+     Kopf, Inhalt oder Fusszeile - in den unteren Rand (padding-bottom)? Dort
+     stehen Marke, Steuerung und im Druck die Foliennummer; eine Quellenzeile
+     lief in die Marke, und keine Pruefung sah es. Gemessen wird ohne die
+     12 px, um die [data-ab] vor dem Erscheinen nach unten verschoben ist -
+     sonst zaehlte die Verschiebung mit (auch bei kopf und fuss). */
   function ueberlappung(el) {
+    var verschoben = [];
+    Array.prototype.forEach.call(el.querySelectorAll('[data-ab]'), function (e) {
+      verschoben.push([e, e.style.transform, e.style.transition]);
+      e.style.transition = 'none';
+      e.style.transform = 'none';
+    });
+    try {
+      return ueberlappungMessen(el);
+    } finally {
+      verschoben.forEach(function (v) { v[0].style.transform = v[1]; v[0].style.transition = v[2]; });
+    }
+  }
+
+  function ueberlappungMessen(el) {
     var R = el.getBoundingClientRect();
     var mass = R.height > 0 ? el.offsetHeight / R.height : 1;
+    var innenUnten = R.bottom - (parseFloat(getComputedStyle(el).paddingBottom) || 0) / mass;
+    var ganzUnten = -Infinity;
+    Array.prototype.forEach.call(el.querySelectorAll('*'), function (d) {
+      var r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) ganzUnten = Math.max(ganzUnten, r.bottom);
+    });
     var kopfUnten = null, fussOben = null, oben = Infinity, unten = -Infinity;
     var imKopf = true;     // Kopf ist nur, was vor dem Inhalt steht - ein
                            // .lead im Inhalt einer Titelfolie gehoert zum Inhalt
@@ -263,7 +290,8 @@
     function px(v) { return Math.max(0, Math.round(v * mass)); }
     return {
       kopf: kopfUnten !== null && oben !== Infinity ? px(kopfUnten - oben) : 0,
-      fuss: fussOben !== null && unten !== -Infinity ? px(unten - fussOben) : 0
+      fuss: fussOben !== null && unten !== -Infinity ? px(unten - fussOben) : 0,
+      rand: ganzUnten !== -Infinity ? px(ganzUnten - innenUnten) : 0
     };
   }
 
@@ -273,9 +301,31 @@
       var el = knoten[i];
       var warAktiv = el.classList.contains('aktiv');
       el.classList.add('aktiv');              // nur sichtbar hat sie eine Hoehe
+      // Gemessen wird die Folie, wie sie in der Praesentation laeuft: Die
+      // Bedienung eines Bauteils (Knoepfe, Regler) baut erst start() auf, und
+      // druckVorbereiten() hat sie schon wieder abgebaut. Ohne sie fehlten der
+      // SQL-Folie aus dem Anlass 31 px (10. Dezember 2026, kern-fassung 4).
+      // Die gezeigte Folie laeuft schon - nie zweimal starten.
+      var stopp = null;
+      if (i !== jetzt && typeof f.start === 'function') {
+        try { stopp = f.start(el, api); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', start()'); }
+        if (typeof f.schritt === 'function') {
+          try { f.schritt(el, f._schritte, api); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', schritt()'); }
+        }
+      }
       var ueberstand = Math.max(0, el.scrollHeight - 720);
       var ragt = ueberlappung(el);
       var text = el.textContent.replace(/\s+/g, ' ').trim();
+      // Was das Publikum bedienen kann (kern-fassung 3): Eingaben, Knoepfe,
+      // Bauteile und was die Folie mit data-bedienbar markiert - gezaehlt,
+      // solange die Folie laeuft
+      var bedienbar = el.querySelectorAll('input, select, textarea, button, [data-bedienbar], .bauteil').length;
+      if (typeof stopp === 'function') {
+        try { stopp(); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', Stoppfunktion'); }
+        if (typeof f.schritt === 'function') {
+          try { f.schritt(el, f._schritte, api); } catch (e) { pruefWurf(e, 'Folie ' + (i + 1) + ', schritt()'); }
+        }
+      }
       if (!warAktiv) el.classList.remove('aktiv');
       return {
         nr: i + 1,
@@ -283,13 +333,14 @@
         ueberstand: ueberstand,
         ueberKopf: ragt.kopf,
         ueberFuss: ragt.fuss,
+        // In den unteren Rand der Buehne (Marke, Steuerung, Foliennummer im
+        // Druck) - kern-fassung 4
+        ueberRand: ragt.rand,
         leer: text.length < 3,
         ohneNotizen: !f.notizen,
         ohneMaterial: !f.material,
         schritte: f._schritte,
-        // Was das Publikum bedienen kann (kern-fassung 3): Eingaben, Knoepfe,
-        // Bauteile und was die Folie mit data-bedienbar markiert
-        bedienbar: el.querySelectorAll('input, select, textarea, button, [data-bedienbar], .bauteil').length
+        bedienbar: bedienbar
       };
     });
     var kasten = document.createElement('pre');
