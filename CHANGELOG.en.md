@@ -3,6 +3,25 @@
 English since the project went public (0.13.0). Older versions are only in
 German: [CHANGELOG.md](CHANGELOG.md).
 
+## 0.18.0 — 10 December 2026
+
+### New
+
+- **Fourth route to the model: the Antigravity CLI** (Gemini via your Google
+  account, free plan with a weekly limit). Isolated with a throwaway home per
+  round, permission rules, a hook that blocks every other tool before it
+  runs, and a watch on the output stream; reviewed by the security check.
+- **Publish button for slides** in the tab bar, like for worksheets.
+- **Caveats visible:** the cards for Claude Code, Codex and the Antigravity
+  CLI say that using a subscription or account this way is not settled.
+- **New check `ueberRand`** (kern version 4): nothing may reach into the
+  bottom margin of the stage (slide number, controls).
+
+### Fixed
+
+- The check measured component slides without their controls and counted
+  the offset of later steps.
+
 ## 0.17.0 — 9 December 2026
 
 ### New
