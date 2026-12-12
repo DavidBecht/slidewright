@@ -31,8 +31,9 @@
 
 ### Behoben
 
-- Lieferte der Probelauf unter Last nichts, galt eine gute Folie als kaputt
-  und das Modell baute sie neu. Jetzt wird er einmal wiederholt.
+- Beim Bauen galten gute Folien manchmal als kaputt („window.FOLIEN fehlt“),
+  und das Modell baute sie neu: Der Dienst wies Verbindungen ab, wenn mehrere
+  Folien zugleich geprüft wurden.
 - Ein veröffentlichter Vortrag warf in der Vorschau von SharePoint und
   OneDrive bei jedem Blättern einen Fehler.
 

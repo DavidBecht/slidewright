@@ -32,8 +32,9 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 ### Fixed
 
-- When the test run returned nothing under load, a good slide counted as
-  broken and the model rebuilt it. The run is now repeated once.
+- While building, good slides sometimes counted as broken ("window.FOLIEN
+  fehlt") and the model rebuilt them: the service refused connections when
+  several slides were checked at once.
 - A published talk threw an error on every slide change in the SharePoint and
   OneDrive preview.
 
