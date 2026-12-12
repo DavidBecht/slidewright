@@ -32,6 +32,8 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 ### Fixed
 
+- When the test run returned nothing under load, a good slide counted as
+  broken and the model rebuilt it. The run is now repeated once.
 - A published talk threw an error on every slide change in the SharePoint and
   OneDrive preview.
 
