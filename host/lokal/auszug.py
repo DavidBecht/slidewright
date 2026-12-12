@@ -40,7 +40,10 @@ import time
 import zipfile
 from xml.etree import ElementTree as ET
 
-import job as JOB
+# Das Python der portablen Fassung nimmt den Ordner des Skripts nicht in den
+# Suchpfad - im Kindprozess fehlte sonst job.py
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import job as JOB                                             # noqa: E402
 
 ENDUNGEN = {".pdf", ".docx", ".docm", ".dotx", ".pptx", ".pptm", ".potx", ".xlsx", ".xlsm",
             ".odt", ".odp", ".ods"}
