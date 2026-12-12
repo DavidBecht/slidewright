@@ -3,6 +3,29 @@
 English since the project went public (0.13.0). Older versions are only in
 German: [CHANGELOG.md](CHANGELOG.md).
 
+## Unreleased
+
+### New
+
+- **PDF, Word, PowerPoint, Excel and LibreOffice as material.** The model can
+  now read and search `.pdf`, `.docx`, `.pptx` (with notes), `.xlsx`, `.odt`,
+  `.odp` and `.ods` – as text, with page and slide numbers, listed like every
+  other read. It does not see pictures and drawings in them. What cannot be
+  read gets a reason: scanned PDFs, password-protected documents, the old
+  formats `.doc`, `.xls`, `.ppt`.
+- **Delete in the project tree.** The bin on every file and folder asks once,
+  then moves it to the Windows recycle bin – never for good. An open talk and
+  its files stay.
+
+### Changed
+
+- The project tree no longer shows file sizes.
+
+### Fixed
+
+- A published talk threw an error on every slide change in the SharePoint and
+  OneDrive preview.
+
 ## 0.18.0 — 10 December 2026
 
 ### New

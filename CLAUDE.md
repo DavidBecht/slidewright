@@ -218,8 +218,8 @@ ein abgeleitetes Werk, und niemand würde ihn anfassen.
   Kopfkommentar. Die bleibt dort, auch wenn jemand aufräumt.
 - **Jede Abhängigkeit muss freizügig sein.** MIT, BSD, Apache-2.0, PSF;
   MPL-2.0 als Copyleft nur auf Dateiebene ist unbedenklich (`certifi`, das
-  `anthropic` mitbringt). Die zweite fremde Bibliothek wird `pypdf`
-  (BSD-3-Clause), nur in `lesen.py`. Eine
+  `anthropic` mitbringt). Die zweite fremde Bibliothek ist `pypdf`
+  (BSD-3-Clause), nur in `auszug.py`. Eine
   Bibliothek unter GPL oder mit Nutzungsbedingungen zieht das ganze Projekt
   mit — das ist ein Grund, sie nicht zu nehmen, kein Punkt zum Abwägen.
 - **Kein Dienst.** Veröffentlichen heißt: an einen Ort, der dem Nutzer
@@ -970,7 +970,7 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
 | --- | --- | --- |
 | was | Ordner mit Unterlagen: Skripten, Übungen, andere Vorträge | Ordner **im Teilbaum des Projekts** mit `index.html`, `folien.js`, `kern/`, `README.md`, `.slidewright/` |
 | Modell | darf lesen (Vertrauen, Regel 6) — auch andere Vorträge, als Vorbild | schreibt nie selbst — nur Vorschlag → Prüfung → Klick (Regel 7) |
-| Werkstatt | schreibt dort **nie** (Ausnahme: *Neuer Ordner* legt einen leeren Ordner an) | schreibt nur dort, nur über `ablage.py` |
+| Werkstatt | schreibt dort **nie** (Ausnahmen: *Neuer Ordner* legt einen leeren Ordner an; *Löschen* im Baum verschiebt auf Klick in den Papierkorb) | schreibt nur dort, nur über `ablage.py` |
 
 - **Ein Projekt hat mehrere Vorträge.** Ein Vortrag ist ein Ordner mit
   `index.html` und `folien.js` (keine Markerdatei). Gefunden wird er beim
@@ -1056,7 +1056,18 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   Der frühere Weg „Name eingeben, dann Ort wählen“ legte immer einen
   neuen, leeren Ordner an — die Unterlagen kamen so nie ins Projekt; er
   ist weg (`tun: "neu"` bleibt nur für `zip_bauen.py --pruefen`).
-- **Aus der Liste entfernen, im Explorer zeigen — nie löschen.** Jeder
+- **Löschen im Projektbaum** (Nutzer, 12. Dezember 2026: „löschen von
+  ordner und datein soll im projektbaum ermöglicht werden“; ersetzt „gelöscht
+  wird im Explorer“ für alles *im* Projekt, nicht für den Projektordner
+  selbst). `tun: "loeschen"`, `ablage.in_den_papierkorb`: immer der
+  Papierkorb von Windows, nie endgültig — ein Laufwerk ohne Papierkorb
+  (Stick, Netz) wird abgelehnt. Der erste Klick fragt (Zahl der Dateien,
+  ganzer Vortrag?), der zweite löscht. Jeder Pfadteil muss genau so im Ordner
+  stehen wie im Baum; Punktnamen, `kern/`, Verweise, das Programm und der
+  Projektordner nie; ein offener Vortrag und seine Dateien erst nach dem
+  Schließen des Reiters. Kein Werkzeug des Modells. Prüfungen setzen
+  `SW_PRUEF_PAPIERKORB`. Der Baum zeigt seither keine Dateigrößen.
+- **Den Projektordner: aus der Liste entfernen, im Explorer zeigen — nie löschen.** Jeder
   Eintrag der letzten Projekte hat ✕ (aus der Liste, der Ordner bleibt;
   beim offenen Projekt ausgegraut) und „Im Explorer zeigen“ (`tun:
   "zeigen"`, nur für einen Ordner aus der eigenen Liste). Einen
@@ -1150,9 +1161,18 @@ Gerätenamen (`NUL`, `CON`, `COM1`, auch mit Endung), Steuer- und
 Bidi-Zeichen im Pfad, Dateien mit mehreren Namen (Hardlinks — `realpath`
 sieht nicht, dass der andere `.env` heißt). Die Suche betritt keine
 Junctions und prüft jeden Fund wie `lesen`; das Ereignis nennt die Dateien
-mit Treffern. **Geplant, noch nicht gebaut:** PDF mit `pypdf`
-(BSD-3-Clause, reines Python, nur in `lesen.py`) als Text; eingescannte
-PDF ohne Text bleiben leer.
+mit Treffern. **Dokumente** (Nutzer, 12. Dezember 2026:
+„das lesen von dateien wie .pdf, word und weitere formate soll möglich
+sein“): `host/lokal/auszug.py` macht aus PDF (`pypdf`, BSD-3-Clause, nur
+dort importiert), `.docx`, `.pptx`, `.xlsx` und LibreOffice Text
+(Standardbibliothek, Zip und XML), mit Zeilen „--- Seite 3 ---“. Je Dokument
+ein eigener Prozess mit Zeitgrenze (45 s), der nur Bytes bekommt, nie einen
+Pfad; DTD und Zip-Bomben abgelehnt. `lesen` und `suchen` nehmen ihn für jeden
+Weg zum Modell und für Claude Desktop; `suchen` sagt, wenn es Dokumente
+auslassen musste (60 Stück, 30 s). Abgelehnt mit Grund: eingescannt (kein
+Text), Passwort, `.doc`/`.xls`/`.ppt`. **Offen:** Bilder und Zeichnungen in
+Dokumenten sieht das Modell nicht; `sicherheits-pruefer` für beides vor dem
+nächsten Release.
 
 **Wie es gebaut ist** (5b, steht): Die Oberfläche startet eine **Runde**
 (`POST /api/ki/runde`) statt eines blockierenden Aufrufs, fragt sie mit
@@ -1284,6 +1304,7 @@ host/lokal/
   projekte.py        welche Ordner Projekt werden dürfen, die letzten, Neu aus Vorlage
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
   lesen.py           was das Modell im Projekt lesen darf: liste, lesen, suchen
+  auszug.py          Text aus PDF, Word, PowerPoint, Excel, LibreOffice - je ein Prozess
   lesen_mcp.py       dieselben Werkzeuge als MCP-Server, für jeden CLI-Weg
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
@@ -1576,7 +1597,7 @@ Bevor etwas als fertig gilt:
   Claude Code; das zählt gegen die Limits des Abos.
 - `python host/lokal/pruefe_unterlagen.py`, `pruefe_verlauf.py`,
   `pruefe_ki.py`, `pruefe_ki_abo.py`, `pruefe_ki_codex.py`, `pruefe_desktop.py`, `pruefe_werkstatt.py`, `pruefe_projekte.py`,
-  `pruefe_lesen.py`, `pruefe_ablage.py`, `pruefe_protokoll.py` und
+  `pruefe_lesen.py`, `pruefe_auszug.py`, `pruefe_ablage.py`, `pruefe_protokoll.py` und
   `pruefe_dienst.py` laufen durch, wenn das lokale
   Gehäuse berührt wurde.
   Keiner davon braucht einen Browser.
@@ -1770,7 +1791,7 @@ in der Höhe ziehbar~~ ✓; ~~Farben aus `DESIGN.md`~~ ✓. **4a steht.**
   geprüft über das Abo (liest, lehnt `.env` ab, antwortet richtig); der
   API-Weg nur gegen das nachgebaute SDK — ob Werkzeuge und
   `output_config.format` auf `claude-opus-5-5` zusammen gehen, zeigt erst
-  ein Lauf mit Guthaben. Offen: PDF (`pypdf`), die Obergrenze in der
+  ein Lauf mit Guthaben. Offen: ~~PDF (`pypdf`)~~ (steht), die Obergrenze in der
   Oberfläche einstellbar, „vor jedem Lesen fragen“, Herkunftsabgleich
   (wörtliche Übernahmen aus Gelesenem auf der Karte nennen).
 - 5c, 5d, 5e sind in **6** aufgegangen (entschieden am 24. November 2026).

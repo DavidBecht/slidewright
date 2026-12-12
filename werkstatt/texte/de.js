@@ -336,6 +336,21 @@ TEXTE_SETZEN('de', {
   "mehr": "{n} Quellen markiert — das Modell liest sie für diesen Vortrag zuerst."
  },
  "w.js.baum.hinweis": "Eine Datei mit ◎ markieren: Das Modell liest sie für diesen Vortrag zuerst. Den Rest des Projekts darf es auch lesen.",
+ "w.js.baum.weg": "In den Papierkorb",
+ "w.js.baum.weg.datei": "„{name}“ in den Papierkorb verschieben?",
+ "w.js.baum.weg.ordner": {
+  "eins": "Ordner „{name}“ mit {n} Datei in den Papierkorb verschieben?",
+  "mehr": "Ordner „{name}“ mit {n} Dateien in den Papierkorb verschieben?"
+ },
+ "w.js.baum.weg.ordner_viele": "Ordner „{name}“ mit über {zahl} Dateien in den Papierkorb verschieben?",
+ "w.js.baum.weg.vortrag": {
+  "eins": "Den ganzen Vortrag „{name}“ ({n} Datei) in den Papierkorb verschieben?",
+  "mehr": "Den ganzen Vortrag „{name}“ ({n} Dateien) in den Papierkorb verschieben?"
+ },
+ "w.js.baum.weg.ja": "Löschen",
+ "w.js.baum.weg.nein": "Abbrechen",
+ "w.js.baum.weg.fertig": "„{name}“ liegt im Papierkorb.",
+ "w.js.baum.weg.nicht": "Nicht gelöscht: {grund}",
  "w.js.chip.schluessel.da": "API-Schlüssel — ändern",
  "w.js.chip.schluessel.umgebung": "API-Schlüssel aus der Umgebungsvariablen — ändern",
  "w.js.chip.schluessel.ohne": "Ohne Schlüssel geht alles außer dem Chat — eintragen",

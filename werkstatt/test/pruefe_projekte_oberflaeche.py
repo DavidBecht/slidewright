@@ -47,7 +47,8 @@ def pruefe(name, bedingung, zusatz=""):
 def starten(tmp, waehler, extra=()):
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8",
                     APPDATA=os.path.join(tmp, "profil"), XDG_CONFIG_HOME=os.path.join(tmp, "profil"),
-                    USERPROFILE=os.path.join(tmp, "heim"), SW_PRUEF_WAEHLER=waehler)
+                    USERPROFILE=os.path.join(tmp, "heim"), SW_PRUEF_WAEHLER=waehler,
+                    SW_PRUEF_PAPIERKORB=os.path.join(tmp, "papierkorb"))
     for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer"):
         umgebung.pop(n, None)
     p = subprocess.Popen([sys.executable, "-u", os.path.join(WURZEL, "host", "lokal", "werkstatt.py"),
@@ -295,6 +296,55 @@ def main():
                        "Rahmen" in b.js("document.getElementById('sendezeile').textContent"),
                        b.js("document.getElementById('sendezeile').textContent"))
             b.js("var f=document.getElementById('chateingabe'); f.value=''; f.dispatchEvent(new Event('input'))")
+
+            print("== Loeschen im Baum (12. Dezember 2026)")
+            pruefe("keine Dateigroessen im Baum",
+                   not b.js("document.querySelectorAll('#baum .bgroesse').length") and
+                   not b.js("/\\d\\s?(B|KB|MB)\\b/.test(document.getElementById('baum').textContent)"),
+                   b.js("document.getElementById('baum').textContent"))
+            os.makedirs(os.path.join(tmp, "papierkorb"), exist_ok=True)
+            os.makedirs(os.path.join(projekt, "skript", "alt"))
+            for n in ("a.md", "b.md"):
+                with io.open(os.path.join(projekt, "skript", "alt", n), "w", encoding="utf-8") as f:
+                    f.write("# " + n)
+            zeile = lambda rel: "document.querySelector('#baum .bzeile[data-rel=\"%s\"]')" % rel
+            b.js("document.getElementById('b-baum-neu').click()")
+            b.warte(zeile("skript/alt"), 10)
+            b.js(zeile("skript/alt") + ".querySelector('.bname').click()")
+            b.warte(zeile("skript/alt/a.md"), 10)
+            b.js(zeile("skript/alt/a.md") + ".querySelector('.bquelle').click()")
+            b.warte(zeile("skript/alt/a.md") + ".querySelector('.bquelle.an')", 10)
+            b.js(zeile("skript/alt/a.md") + ".querySelector('.bname').click()")
+            b.warte("document.querySelector('[data-ansicht=\"datei:skript/alt/a.md\"]')", 10)
+            b.js(zeile("skript/alt") + ".querySelector('.bweg').click()")
+            b.warte("document.querySelector('#baum .bfrage')", 10)
+            pruefe("der erste Klick fragt nur, mit Name und Zahl",
+                   "alt“ mit 2 Dateien" in b.js("document.querySelector('#baum .bfrage').textContent") and
+                   os.path.isdir(os.path.join(projekt, "skript", "alt")),
+                   b.js("document.querySelector('#baum .bfrage').textContent"))
+            if os.environ.get("SW_BILD"):
+                b.bild(os.environ["SW_BILD"])
+            b.js("document.querySelectorAll('#baum .bfrage button')[1].click()")
+            pruefe("Abbrechen: nichts geschieht", not b.js("document.querySelectorAll('#baum .bfrage').length") and
+                   os.path.isdir(os.path.join(projekt, "skript", "alt")))
+            b.js(zeile("skript/alt") + ".querySelector('.bweg').click()")
+            b.warte("document.querySelector('#baum .bfrage')", 10)
+            b.js("document.querySelector('#baum .bfrage button').click()")
+            b.warte("!" + zeile("skript/alt"), 10)
+            pruefe("der zweite loescht: weg aus dem Projekt, im Papierkorb",
+                   not os.path.exists(os.path.join(projekt, "skript", "alt")) and
+                   len(os.listdir(os.path.join(tmp, "papierkorb"))) == 1)
+            b.warte("!document.querySelector('[data-ansicht=\"datei:skript/alt/a.md\"]')", 10)
+            for _ in range(40):
+                if json.load(io.open(quelldatei, encoding="utf-8")) == ["skript/kapitel3.md"]:
+                    break
+                b.ruhe(0.1)
+            pruefe("... der Reiter der Datei ist zu, die Quelle heraus, die andere bleibt",
+                   json.load(io.open(quelldatei, encoding="utf-8")) == ["skript/kapitel3.md"])
+            b.js(zeile("vortraege/Pipelining") + ".querySelector('.bweg').click()")
+            b.warte("/Reiter schließen/.test(document.body.textContent)", 10)
+            pruefe("der offene Vortrag bleibt, mit Satz", os.path.isfile(os.path.join(erster, "folien.js")) and
+                   not b.js("document.querySelectorAll('#baum .bfrage').length"))
 
             def quellen_setzen(liste):
                 req = urllib.request.Request(basis + "/api/quellen?t=%s&vortrag=%s" % (token, kennung()),
