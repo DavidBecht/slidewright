@@ -64,6 +64,7 @@ PRUEFUNGEN = [
     ("protokoll", "host/lokal/pruefe_protokoll.py"),
     ("projekte", "host/lokal/pruefe_projekte.py"),
     ("lesen", "host/lokal/pruefe_lesen.py"),
+    ("auszug", "host/lokal/pruefe_auszug.py"),
     ("ablage", "host/lokal/pruefe_ablage.py"),
     ("update", "host/lokal/pruefe_update.py"),
     ("dienst", "host/lokal/pruefe_dienst.py"),

@@ -28,7 +28,10 @@ Ein **Projekt** ist ein Ordner mit deinen Unterlagen — Skripten, Übungen,
 Quelltext, anderen Vorträgen. *Projekt öffnen oder anlegen …* zeigt den
 Ordnerdialog von Windows. Ihn zu öffnen heißt, ihm zu vertrauen: Das Modell
 darf darin **lesen**. Geschrieben wird nur in die Vorträge darin, und jedes
-Lesen steht während der Antwort mit Pfad und Zeichenzahl im Chat.
+Lesen steht während der Antwort mit Pfad und Zeichenzahl im Chat. Gelesen
+werden Text, Markdown und Quelltext, dazu der Text aus PDF, Word
+(`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`) und LibreOffice — nicht die
+Bilder darin, und kein eingescanntes PDF.
 
 ## 3 · Die Werkstatt
 
@@ -36,7 +39,9 @@ Lesen steht während der Antwort mit Pfad und Zeichenzahl im Chat.
 *Links der Projektordner und die Folien, in der Mitte die Bühne, unten der Chat. Oben die offenen Vorträge als Reiter und der Weg zum Modell.*
 
 - **Links** steht das Projekt als Dateibaum. Ein Vortrag öffnet sich mit
-  einem Klick als Reiter. Darunter die Folien des offenen Vortrags.
+  einem Klick als Reiter. Der Papierkorb an einer Zeile verschiebt Datei oder
+  Ordner nach einer Rückfrage in den Papierkorb von Windows. Darunter die
+  Folien des offenen Vortrags.
 - **In der Mitte** läuft die Folie, wie das Publikum sie sieht — mit
   Schritten (Klick oder →) und allem, woran man drehen kann. Im Bild der
   Regler für die RTT.

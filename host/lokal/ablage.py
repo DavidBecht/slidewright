@@ -16,6 +16,10 @@ andere im Projekt - skript/, uebungen/, ein fremder Vortrag als Vorbild -
 wird auf keinem Weg beschrieben (CLAUDE.md, Projekte; Regel 7: genau ein
 Schreibweg).
 
+Und `in_den_papierkorb()` (Nutzer, 12. Dezember 2026): eine Datei oder ein Ordner
+des Projektbaums in den Papierkorb - nur auf Klick des Nutzers, nie fuer das
+Modell, nie endgueltig.
+
 Was geprueft wird, bevor etwas geschrieben wird:
 
 - Die Ablage liegt (aufgeloest) im Projekt.
@@ -1074,6 +1078,121 @@ def ordner_anlegen(rel, projekt_ordner=None):
         p = os.path.dirname(p)
     os.makedirs(ziel)              # ablage: geprueft oben, nur ein leerer Ordner
     return ziel
+
+
+# ------------------------------------------------------------- Papierkorb
+
+# Nur fuer die Pruefungen: ein Ordner, in den statt in den Papierkorb
+# verschoben wird. Der Dienst setzt ihn nur mit --pruefmodus.
+PRUEF_PAPIERKORB = None
+# Was ein offener Vortrag braucht - weg damit heisst: erst den Reiter schliessen
+_VORTRAG_KERN = {"index.html", "folien.js", "bilder.js", "eigen.css", "blatt.js", "blatt.html"}
+ZAEHLEN_MAX = 10_000
+
+
+def papierkorb_pruefen(rel, projekt_ordner, offene=()):
+    """Darf projekt/rel in den Papierkorb? Liefert {ziel, rel, ordner,
+    dateien, mehr, vortrag} - oder AblageFehler. Geloescht wird hier nichts.
+
+    offene: die offenen Vortraege, relativ zum Projekt. Was davon gebraucht
+    wird, bleibt: Ein Reiter speicherte sonst ins Leere.
+
+    Jeder Teil muss genau so im Ordner stehen, wie er im Baum steht. Damit
+    fallen 8.3-Namen, Punkte am Ende, Datenstroeme und .. von selbst weg."""
+    if not projekt_ordner:
+        raise AblageFehler("Kein Projekt offen.")
+    basis = os.path.abspath(projekt_ordner)
+    if not isinstance(rel, str) or not rel or len(rel) > 1000 or "\\" in rel or "\x00" in rel:
+        raise AblageFehler("Kein Pfad.")
+    teile = rel.split("/")
+    p = basis
+    for i, t in enumerate(teile):
+        if t.startswith(".") or t.lower() in UEBERGEHEN:
+            raise AblageFehler("Das löscht die Werkstatt nicht: %s" % rel[:80])
+        try:
+            da = t in os.listdir(p)
+        except OSError:
+            da = False
+        if not da:
+            raise AblageFehler("„%s“ gibt es nicht mehr - den Baum neu einlesen." % rel[:80])
+        p = os.path.join(p, t)
+        if ist_verweis(p):
+            raise AblageFehler("„%s“ ist eine Verknüpfung - die löscht die Werkstatt nicht." % "/".join(teile[:i + 1])[:80])
+    if not _unterhalb(p, basis) or _norm(p) == _norm(basis):
+        raise AblageFehler("Das liegt nicht im Projekt.")
+    if gesperrt(p) or any(_unterhalb(s, p) for s in _sperren):
+        raise AblageFehler("Das gehoert zum Programm und wird nicht gelöscht.")
+    klein = os.path.normcase(rel)
+    for o in offene:
+        o = os.path.normcase(o or "").replace(os.sep, "/")
+        r = klein.replace(os.sep, "/")
+        name = (o or os.path.basename(basis)).split("/")[-1]
+        if o and (o == r or o.startswith(r + "/")):
+            raise AblageFehler("Der Vortrag „%s“ ist offen - erst seinen Reiter schließen." % name)
+        innen = r if not o else r[len(o) + 1:] if r.startswith(o + "/") else None
+        if innen in _VORTRAG_KERN:
+            raise AblageFehler("Diese Datei gehört zum offenen Vortrag „%s“ - erst seinen Reiter schließen." % name)
+    ordner = os.path.isdir(p)
+    zahl, mehr = 0 if ordner else 1, False
+    if ordner:
+        for wurzel, unter, namen in os.walk(p):
+            unter[:] = [u for u in unter if not ist_verweis(os.path.join(wurzel, u))]
+            zahl += len(namen)
+            if zahl > ZAEHLEN_MAX:
+                mehr = True
+                break
+    return {"ziel": p, "rel": rel, "ordner": ordner, "dateien": min(zahl, ZAEHLEN_MAX), "mehr": mehr,
+            "vortrag": ordner and ist_vortrag(p)}
+
+
+def in_den_papierkorb(rel, projekt_ordner, offene=()):
+    """Verschiebt projekt/rel in den Papierkorb - dieselbe Pruefung noch einmal."""
+    was = papierkorb_pruefen(rel, projekt_ordner, offene)
+    ziel = was["ziel"]
+    if PRUEF_PAPIERKORB:
+        shutil.move(ziel, os.path.join(tempfile.mkdtemp(dir=PRUEF_PAPIERKORB), os.path.basename(ziel)))
+        return was
+    if os.name != "nt":
+        raise AblageFehler("Löschen geht hier nur unter Windows - sonst im Dateimanager.")
+    _windows_papierkorb(ziel)
+    if os.path.lexists(ziel):
+        raise AblageFehler("Nicht gelöscht - vielleicht ist noch etwas davon in einem anderen Programm offen.")
+    return was
+
+
+def _windows_papierkorb(ziel):
+    """SHFileOperation wie im Explorer. Ein Laufwerk ohne Papierkorb
+    (USB-Stick, Netzlaufwerk) loeschte endgueltig - dort wird abgelehnt; passt
+    etwas nicht in den Papierkorb, fragt Windows selbst (WANTNUKEWARNING)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _Auftrag(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
+                    ("pTo", ctypes.c_void_p), ("fFlags", ctypes.c_ushort), ("abgebrochen", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("titel", ctypes.c_void_p)]
+    if len(ziel) >= 259:
+        raise AblageFehler("Der Pfad ist zu lang für den Papierkorb - im Explorer löschen.")
+    art = ctypes.WinDLL("kernel32").GetDriveTypeW
+    art.argtypes, art.restype = [wintypes.LPCWSTR], wintypes.UINT
+    if art(os.path.splitdrive(ziel)[0] + "\\") != 3:                # DRIVE_FIXED
+        raise AblageFehler("Dieses Laufwerk hat keinen Papierkorb - dort löscht die Werkstatt nichts. "
+                           "Im Explorer geht es, endgültig.")
+    von = ctypes.create_unicode_buffer(ziel + "\x00")                # zwei NUL am Ende
+    a = _Auftrag(wFunc=3, pFrom=ctypes.cast(von, ctypes.c_void_p),   # FO_DELETE
+                 # ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI | WANTNUKEWARNING
+                 fFlags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
+    ole = ctypes.WinDLL("ole32")
+    com = ole.CoInitializeEx(None, 0x2)
+    try:
+        f = ctypes.WinDLL("shell32").SHFileOperationW
+        f.argtypes, f.restype = [ctypes.POINTER(_Auftrag)], ctypes.c_int
+        code = f(ctypes.byref(a))
+    finally:
+        if com >= 0:
+            ole.CoUninitialize()
+    if code or a.abgebrochen:
+        raise AblageFehler("Nicht gelöscht - vielleicht ist die Datei in einem anderen Programm offen.")
 
 
 def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):

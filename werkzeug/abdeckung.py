@@ -70,6 +70,7 @@ PRUEFUNGEN_PY = [
     "host/lokal/pruefe_werkstatt.py",
     "host/lokal/pruefe_projekte.py",
     "host/lokal/pruefe_lesen.py",
+    "host/lokal/pruefe_auszug.py",
     "host/lokal/pruefe_ablage.py",
     "host/lokal/pruefe_dialog.py --still",
     "host/lokal/pruefe_dienst.py",

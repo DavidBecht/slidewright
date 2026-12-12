@@ -336,6 +336,21 @@ TEXTE_SETZEN('en', {
   "mehr": "{n} sources marked – the model reads them first for this talk."
  },
  "w.js.baum.hinweis": "Mark a file with ◎: the model reads it first for this talk. It may read the rest of the project too.",
+ "w.js.baum.weg": "Move to the recycle bin",
+ "w.js.baum.weg.datei": "Move “{name}” to the recycle bin?",
+ "w.js.baum.weg.ordner": {
+  "eins": "Move the folder “{name}” with {n} file to the recycle bin?",
+  "mehr": "Move the folder “{name}” with {n} files to the recycle bin?"
+ },
+ "w.js.baum.weg.ordner_viele": "Move the folder “{name}” with more than {zahl} files to the recycle bin?",
+ "w.js.baum.weg.vortrag": {
+  "eins": "Move the whole talk “{name}” ({n} file) to the recycle bin?",
+  "mehr": "Move the whole talk “{name}” ({n} files) to the recycle bin?"
+ },
+ "w.js.baum.weg.ja": "Delete",
+ "w.js.baum.weg.nein": "Cancel",
+ "w.js.baum.weg.fertig": "“{name}” is in the recycle bin.",
+ "w.js.baum.weg.nicht": "Not deleted: {grund}",
  "w.js.chip.schluessel.da": "API key – change",
  "w.js.chip.schluessel.umgebung": "API key from the environment variable – change",
  "w.js.chip.schluessel.ohne": "Everything but the chat works without a key – enter one",

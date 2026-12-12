@@ -664,6 +664,76 @@ def main():
         abgelehnt("... aber nicht daneben", lambda: A.schreiben(o, ".slidewright/quellen2.json", "[]"),
                   "schreibt die Werkstatt nicht")
 
+        print("== In den Papierkorb (12. Dezember 2026)")
+        korb = os.path.join(tmp, "korb")
+        os.makedirs(korb)
+        A.PRUEF_PAPIERKORB = korb
+        schreiben(os.path.join(projekt, "alt2", "a.md"), "a")
+        schreiben(os.path.join(projekt, "alt2", "tief", "b.md"), "b")
+        schreiben(os.path.join(projekt, "alt2", "langer-dateiname.txt"), "c")
+        schreiben(os.path.join(projekt, ".git", "config"), "x")
+        schreiben(os.path.join(tmp, "draussen2", "wichtig.txt"), "bleibt")
+        offen = ["vortraege/pipelining"]
+        weg = lambda rel, o=offen: A.in_den_papierkorb(rel, projekt, o)
+        was = A.papierkorb_pruefen("alt2", projekt, offen)
+        pruefe("die Rueckfrage zaehlt die Dateien und loescht nichts", was["ordner"] and was["dateien"] == 3 and
+               not was["vortrag"] and os.path.isfile(os.path.join(projekt, "alt2", "a.md")), was)
+        for rel, grund in (("", "Kein Pfad"), (".", "nicht"), ("..", "nicht"), ("../draussen2", "nicht"),
+                           ("alt2/../skript", "nicht"), ("alt2/", "nicht"), ("alt2//a.md", "nicht"),
+                           ("alt2\\a.md", "Kein Pfad"), ("ALT2", "gibt es nicht"), ("alt2/a.md ", "gibt es nicht"),
+                           ("alt2/a.md.", "gibt es nicht"), ("alt2/a.md::$DATA", "gibt es nicht"),
+                           ("alt2/LANGER~1.TXT", "gibt es nicht"), (".git", "nicht"), (".git/config", "nicht"),
+                           ("vortraege/pipelining/kern", "nicht"), (tmp.replace("\\", "/"), "nicht"), (None, "Kein Pfad")):
+            abgelehnt("Papierkorb %r: abgelehnt" % (rel,), lambda: weg(rel), grund)
+        for rel in ("vortraege/pipelining", "vortraege", "vortraege/pipelining/folien.js",
+                    "vortraege/pipelining/index.html"):
+            abgelehnt("offener Vortrag: %s bleibt" % rel, lambda: weg(rel), "Reiter schließen")
+        abgelehnt("Wurzel-Ablage: folien.js des Projekts bleibt", lambda: weg("folien.js", [""])
+                  if os.path.exists(os.path.join(projekt, "folien.js")) else
+                  (schreiben(os.path.join(projekt, "folien.js"), "x"), weg("folien.js", [""])), "Reiter schließen")
+        if junction(os.path.join(projekt, "alt2", "hinaus"), os.path.join(tmp, "draussen2")):
+            abgelehnt("eine Junction wird nicht geloescht", lambda: weg("alt2/hinaus"), "Verknüpfung")
+            abgelehnt("... und nicht hindurch", lambda: weg("alt2/hinaus/wichtig.txt"), "Verknüpfung")
+            pruefe("... ihr Ziel zaehlt in der Rueckfrage nicht mit",
+                   A.papierkorb_pruefen("alt2", projekt, offen)["dateien"] == 3)
+            os.rmdir(os.path.join(projekt, "alt2", "hinaus"))
+        A.sperren_setzen([os.path.join(projekt, "alt2", "tief")])
+        abgelehnt("ein Ordner, in dem das Programm liegt", lambda: weg("alt2"), "Programm")
+        abgelehnt("... und das Programm selbst", lambda: weg("alt2/tief"), "Programm")
+        A.sperren_setzen([])
+        pruefe("bis hierher ist nichts geloescht", not os.listdir(korb) and
+               os.path.isfile(os.path.join(tmp, "draussen2", "wichtig.txt")))
+        weg("alt2/a.md")
+        weg("alt2")
+        pruefe("Datei und Ordner sind weg, beides liegt im Papierkorb",
+               not os.path.exists(os.path.join(projekt, "alt2")) and len(os.listdir(korb)) == 2, os.listdir(korb))
+        pruefe("ein Vortrag, der nicht offen ist, geht", weg("alt/cache")["vortrag"] and
+               not os.path.exists(os.path.join(projekt, "alt", "cache")))
+        A.PRUEF_PAPIERKORB = None
+        if os.name == "nt":
+            # Einmal echt: der Papierkorb von Windows - und danach genau diesen
+            # Eintrag wieder heraus, sonst laege von jedem Lauf einer dort
+            name = os.path.basename(tmp) + "-ä.txt"
+            schreiben(os.path.join(projekt, name), "echt")
+            weg(name)
+            laufwerk = os.path.splitdrive(projekt)[0] + "\\$Recycle.Bin"
+            funde = []
+            for sid in os.listdir(laufwerk):
+                try:
+                    for n in os.listdir(os.path.join(laufwerk, sid)):
+                        p = os.path.join(laufwerk, sid, n)
+                        if n.startswith("$I") and name.encode("utf-16-le") in io.open(p, "rb").read(4096):
+                            funde.append(p)
+                except OSError:
+                    continue
+            pruefe("echt: weg aus dem Projekt, wiederherstellbar im Papierkorb von Windows",
+                   not os.path.exists(os.path.join(projekt, name)) and len(funde) == 1, funde)
+            for p in funde:
+                r = os.path.join(os.path.dirname(p), "$R" + os.path.basename(p)[2:])
+                pruefe("... mit seinem Inhalt", io.open(r, encoding="utf-8").read() == "echt")
+                os.remove(r)
+                os.remove(p)
+
         print("== Kein anderes Modul schreibt in ein Projekt")
         # Ueber den Syntaxbaum, nicht ueber ein Muster: "open(os.path.join(a, b), "w")"
         # endete fuer den regulaeren Ausdruck an der ersten Klammer

@@ -30,7 +30,10 @@ A **project** is a folder with your material — scripts, exercises, source
 code, other talks. *Open or create project …* shows the Windows folder
 dialog. Opening it means trusting it: the model may **read** in it. The
 workbench only writes into the talks inside, and every read appears in the
-chat with path and size while the answer is being written.
+chat with path and size while the answer is being written. It reads text,
+Markdown and source code, plus the text in PDF, Word (`.docx`), PowerPoint
+(`.pptx`), Excel (`.xlsx`) and LibreOffice files — not the pictures in them,
+and no scanned PDFs.
 
 ## 3 · The workbench
 
@@ -38,7 +41,8 @@ chat with path and size while the answer is being written.
 *On the left the project folder and the slides, in the middle the stage, at the bottom the chat. At the top the open talks as tabs and the route to the model.*
 
 - **On the left** is the project as a file tree. A talk opens as a tab with
-  one click. Below it are the slides of the open talk.
+  one click. The bin on a row asks once, then moves the file or folder to the
+  Windows recycle bin. Below it are the slides of the open talk.
 - **In the middle** the slide runs as the audience sees it — with steps
   (click or →) and everything you can turn. In the picture, the slider for
   the round-trip time.

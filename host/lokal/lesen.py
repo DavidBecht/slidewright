@@ -23,7 +23,9 @@ Was hier gilt:
   Suche ist woertlich (kein regulaerer Ausdruck) und hoechstens 50 Treffer.
   Ist die Obergrenze erreicht, wird nichts mehr gelesen - auch nichts
   halb.
-- **Keine Binaerdateien**, keine Dateien, die OneDrive nur online haelt
+- **Dokumente** (PDF, Word, PowerPoint, Excel, LibreOffice) liest auszug.py als
+  Text, in einem eigenen Prozess; gezaehlt und gezeigt wie jedes Lesen.
+- **Sonst keine Binaerdateien**, keine Dateien, die OneDrive nur online haelt
   (das Lesen loeste still einen Download aus).
 
 Jeder Aufruf - auch ein abgelehnter - geht als Ereignis an `protokoll`:
@@ -33,13 +35,16 @@ Liste unter der Antwort.
 Reines Python, kein Netz.
 """
 
+import collections
 import fnmatch
 import os
 import re
 import stat
 import threading
+import time
 import unicodedata
 
+import auszug as AZ
 import schluessel as S
 
 ZEICHEN_JE_AUFRUF = 50_000
@@ -50,6 +55,8 @@ ZEILE_MAX = 300
 SUCHE_DATEIEN_MAX = 2000
 SUCHE_BYTES_MAX = 20 * 1024 * 1024
 DATEI_BYTES_MAX = 10 * 1024 * 1024
+SUCHE_DOKUMENTE_MAX = 60          # PDF, Word … je Suche - jedes braucht einen eigenen Prozess
+SUCHE_DOKUMENTE_FRIST = 30        # Sekunden fuer alle zusammen
 UEBERGEHEN = {"node_modules", "__pycache__", "kern"}
 
 # werkstatt.json: in Altbestaenden absolute Pfade und der alte Chat jedes
@@ -74,7 +81,9 @@ WERKZEUGE = [
                                            "description": "Relativ zum Projekt, mit / getrennt."}},
                    "required": ["pfad"]}},
     {"name": "lesen",
-     "beschreibung": "Liest eine Textdatei im Projekt. Lange Dateien kommen in Stuecken; "
+     "beschreibung": "Liest eine Datei im Projekt: Text, Quelltext, Markdown - und den Text aus PDF, "
+                     "Word (.docx), PowerPoint (.pptx), Excel (.xlsx) und LibreOffice; Seiten und "
+                     "Folien stehen dort als Zeile „--- Seite 3 ---“. Lange Dateien kommen in Stuecken; "
                      "mit ab_zeile geht es weiter. Mit ab_zeile und bis_zeile nur diesen "
                      "Abschnitt - spart Lesen, wenn klar ist, wo der Inhalt steht.",
      "parameter": {"type": "object",
@@ -182,6 +191,43 @@ def _dekodieren(roh):
         return roh.decode("utf-8"), None
     except UnicodeDecodeError:
         return roh.decode("cp1252", "replace"), "nicht UTF-8, als Windows-1252 gelesen"
+
+
+# Der Text eines Dokuments bleibt im Speicher dieses Prozesses: Ein langes PDF
+# kommt in Stuecken, und jedes Stueck laese es sonst ganz neu aus
+_AUSZUEGE = collections.OrderedDict()
+_AUSZUEGE_MAX = 24
+_AUSZUEGE_SPERRE = threading.Lock()
+
+
+def ist_dokument(name):
+    return os.path.splitext(name)[1].lower() in AZ.ENDUNGEN
+
+
+def _dokument_text(echt, frist=AZ.FRIST):
+    """(text, hinweis) eines schon geprueften Dokuments - oder Abgelehnt."""
+    try:
+        s = os.stat(echt)
+        schluessel = (os.path.normcase(echt), s.st_size, s.st_mtime_ns)
+        with _AUSZUEGE_SPERRE:
+            if schluessel in _AUSZUEGE:
+                _AUSZUEGE.move_to_end(schluessel)
+                return _AUSZUEGE[schluessel]
+        with open(echt, "rb") as f:
+            roh = f.read(AZ.BYTES_MAX + 1)
+    except OSError:
+        raise Abgelehnt("nicht lesbar")
+    if len(roh) > AZ.BYTES_MAX:
+        raise Abgelehnt("zu gross")
+    try:
+        erg = AZ.auszug(roh, os.path.splitext(echt)[1].lower(), frist)
+    except AZ.AuszugFehler as e:
+        raise Abgelehnt(str(e))
+    with _AUSZUEGE_SPERRE:
+        _AUSZUEGE[schluessel] = erg
+        while len(_AUSZUEGE) > _AUSZUEGE_MAX:
+            _AUSZUEGE.popitem(last=False)
+    return erg
 
 
 class Leser:
@@ -366,16 +412,26 @@ class Leser:
             self._abgelehnt("lesen", rel, "liegt nur online (OneDrive) - zuerst herunterladen")
         if self._hartverknuepft(echt):
             self._abgelehnt("lesen", rel, "hat mehrere Namen (Hardlink)")
-        try:
-            with open(echt, "rb") as f:
-                roh = f.read(DATEI_BYTES_MAX + 1)   # waechst sie gerade, nicht mehr als das
-        except OSError:
-            self._abgelehnt("lesen", rel, "nicht lesbar")
-        if len(roh) > DATEI_BYTES_MAX:
-            self._abgelehnt("lesen", rel, "zu gross")
-        text, hinweis = _dekodieren(roh)
-        if text is None:
-            self._abgelehnt("lesen", rel, "keine Textdatei")
+        endung = os.path.splitext(echt)[1].lower()
+        if endung in AZ.ALT:
+            self._abgelehnt("lesen", rel, "altes Office-Format - als %s speichern, dann geht es" % AZ.ALT[endung])
+        if endung in AZ.ENDUNGEN:
+            try:
+                self._darf(0)                       # angehalten? Dann gar nicht erst auslesen
+                text, hinweis = _dokument_text(echt)
+            except Abgelehnt as e:
+                self._abgelehnt("lesen", rel, str(e))
+        else:
+            try:
+                with open(echt, "rb") as f:
+                    roh = f.read(DATEI_BYTES_MAX + 1)   # waechst sie gerade, nicht mehr als das
+            except OSError:
+                self._abgelehnt("lesen", rel, "nicht lesbar")
+            if len(roh) > DATEI_BYTES_MAX:
+                self._abgelehnt("lesen", rel, "zu gross")
+            text, hinweis = _dekodieren(roh)
+            if text is None:
+                self._abgelehnt("lesen", rel, "keine Textdatei")
         try:
             ab = max(1, int(ab_zeile))
         except (TypeError, ValueError):
@@ -417,7 +473,19 @@ class Leser:
             self._abgelehnt("suchen", rel, str(e))
         nadel = text.lower()
         treffer, dateien, bytes_ = [], 0, 0
-        fundorte = []
+        fundorte, dokumente = [], []
+
+        def zeilen_suchen(p, inhalt):
+            if inhalt is None or nadel not in inhalt.lower():
+                return
+            rel_datei = os.path.relpath(p, self.projekt).replace(os.sep, "/")
+            fundorte.append(rel_datei)
+            for nr, zeile in enumerate(inhalt.splitlines(), 1):
+                if nadel in zeile.lower():
+                    treffer.append("%s:%d: %s" % (rel_datei, nr, zeile.strip()[:ZEILE_MAX]))
+                    if len(treffer) >= TREFFER_MAX:
+                        return
+
         ist_verweis = getattr(os.path, "isjunction", lambda x: False)
         for wurzel, ordner, namen in os.walk(echt):
             # Keine Links und keine Junctions betreten - und was doch
@@ -435,6 +503,9 @@ class Leser:
                 if os.path.islink(p) or self._aufgeloest_gesperrt(p) or _nur_online(p) \
                         or self._hartverknuepft(p):
                     continue
+                if ist_dokument(n):
+                    dokumente.append(p)             # danach: jedes kostet einen Prozess
+                    continue
                 try:
                     groesse = os.path.getsize(p)
                     if groesse > DATEI_BYTES_MAX:
@@ -447,18 +518,24 @@ class Leser:
                         inhalt, _ = _dekodieren(f.read(DATEI_BYTES_MAX + 1))
                 except OSError:
                     continue
-                if inhalt is None or nadel not in inhalt.lower():
-                    continue
-                rel_datei = os.path.relpath(p, self.projekt).replace(os.sep, "/")
-                fundorte.append(rel_datei)
-                for nr, zeile in enumerate(inhalt.splitlines(), 1):
-                    if nadel in zeile.lower():
-                        treffer.append("%s:%d: %s" % (rel_datei, nr, zeile.strip()[:ZEILE_MAX]))
-                        if len(treffer) >= TREFFER_MAX:
-                            break
+                zeilen_suchen(p, inhalt)
             if dateien > SUCHE_DATEIEN_MAX or bytes_ > SUCHE_BYTES_MAX:
                 treffer.append("… (Suche abgebrochen: zu viele Dateien)")
                 break
+        ende = time.monotonic() + SUCHE_DOKUMENTE_FRIST
+        for i, p in enumerate(dokumente):
+            if len(treffer) >= TREFFER_MAX:
+                break
+            rest = ende - time.monotonic()
+            if i >= SUCHE_DOKUMENTE_MAX or rest < 1 or self.halt.is_set():
+                # Nie still: „keine Fundstelle“ hiesse sonst, es stehe nirgends
+                treffer.append("… (%d von %d Dokumenten (PDF, Word …) nicht durchsucht - in einem "
+                               "Unterordner suchen oder einzeln lesen)" % (len(dokumente) - i, len(dokumente)))
+                break
+            try:
+                zeilen_suchen(p, _dokument_text(p, min(rest, AZ.FRIST))[0])
+            except Abgelehnt:
+                continue                            # wie eine Binaerdatei: kein Text
         aus = "\n".join(treffer) or "(keine Fundstelle)"
         # Die Treffer sind woertliche Zeilen aus diesen Dateien - sie stehen
         # deshalb mit im Ereignis, nicht nur der Suchtext (Regel 6)

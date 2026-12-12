@@ -45,7 +45,7 @@ WURZEL = os.path.dirname(HIER)
 BAU = os.path.join(WURZEL, ".bau")
 DIST = os.path.join(WURZEL, "dist")
 SPERRE = os.path.join(HIER, "zip_bauen.sperre")
-PAKETE = ["anthropic"]                 # pypdf kommt mit Fahrplan 5b dazu
+PAKETE = ["anthropic", "pypdf"]        # pypdf: nur host/lokal/auszug.py
 ZEIT = (2026, 1, 1, 0, 0, 0)           # fester Zeitstempel im Zip
 PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 samt Ziel)
 DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
@@ -384,6 +384,27 @@ def pruefen(zipdatei):
             # Die Lesewerkzeuge (5b): startet der MCP-Server mit dem
             # gebuendelten Python, und antwortet er?
             mcp_projekt = neu
+            # ... und liest es ein PDF und ein Word-Dokument (pypdf aus pakete.zip,
+            # ein eigener Prozess - beides nur hier wirklich zu sehen)?
+            sys.path.insert(0, os.path.join(WURZEL, "host", "lokal"))
+            import pruefe_auszug as PA
+            unterlagen = os.path.join(tmp, "unterlagen")
+            os.makedirs(unterlagen)
+            with open(os.path.join(unterlagen, "a.pdf"), "wb") as f:
+                f.write(PA.pdf_bytes(["Text im PDF"]))
+            with open(os.path.join(unterlagen, "b.docx"), "wb") as f:
+                f.write(PA.word_bytes(PA.absatz("Text im Word")))
+            dok = subprocess.run(
+                [py, os.path.join(programm, "host", "lokal", "lesen_mcp.py"), "--projekt", unterlagen,
+                 "--protokoll", os.path.join(tmp, "dok.jsonl")],
+                input="\n".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                                            "params": {"name": "lesen", "arguments": {"pfad": n}}})
+                                for i, n in enumerate(("a.pdf", "b.docx"))) + "\n",
+                capture_output=True, text=True, encoding="utf-8", env=umgebung, timeout=120)
+            gut = "Text im PDF" in dok.stdout and "Text im Word" in dok.stdout
+            melden("PDF und Word im Paket: %s" % ("ok" if gut else (dok.stdout + dok.stderr)[-300:]))
+            if not gut:
+                fehler.append("das gebuendelte Python liest kein PDF oder Word")
             mcp = subprocess.run(
                 [py, os.path.join(programm, "host", "lokal", "lesen_mcp.py"), "--projekt", mcp_projekt,
                  "--protokoll", os.path.join(tmp, "mcp.jsonl")],

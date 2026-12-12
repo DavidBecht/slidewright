@@ -1,5 +1,29 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+### Neu
+
+- **PDF, Word, PowerPoint, Excel und LibreOffice als Material.** Das Modell
+  liest und durchsucht jetzt auch `.pdf`, `.docx`, `.pptx` (mit Notizen),
+  `.xlsx`, `.odt`, `.odp` und `.ods` — als Text, mit Seiten- und
+  Foliennummern, sichtbar in der Leseliste wie jedes Lesen. Bilder und
+  Zeichnungen darin sieht es nicht. Was nicht geht, bekommt einen Grund:
+  eingescannte PDF, Dokumente mit Passwort, die alten Formate `.doc`, `.xls`,
+  `.ppt`.
+- **Löschen im Projektbaum.** Der Papierkorb an jeder Datei und jedem Ordner
+  fragt einmal nach und verschiebt dann in den Papierkorb von Windows — nie
+  endgültig. Ein offener Vortrag und seine Dateien bleiben.
+
+### Geändert
+
+- Der Projektbaum zeigt keine Dateigrößen mehr.
+
+### Behoben
+
+- Ein veröffentlichter Vortrag warf in der Vorschau von SharePoint und
+  OneDrive bei jedem Blättern einen Fehler.
+
 ## 0.18.0 — 10. Dezember 2026
 
 ### Neu

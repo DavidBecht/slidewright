@@ -1667,8 +1667,7 @@ body.eigenesfenster { border: 1px solid var(--linie); }
 .bzeile.vortrag .sym { color: var(--primaer); }
 .bzeile.vortrag .btext { color: var(--tinte); }
 .bzeile.hier .btext { color: var(--primaer); font-weight: 600; }
-.bzeile.gesperrt .btext, .bzeile.gesperrt .bgroesse { color: var(--gedaempft); }
-.bzeile .bgroesse { flex: none; font-family: var(--fest); font-size: 11px; color: var(--leise); }
+.bzeile.gesperrt .btext { color: var(--gedaempft); }
 .bzeile .baktion {
   flex: none;
   width: 22px;
@@ -1686,6 +1685,13 @@ body.eigenesfenster { border: 1px solid var(--linie); }
 .bzeile:hover .baktion, .bzeile .baktion:focus-visible, .bzeile .bquelle.an { visibility: visible; }
 .bzeile .baktion:hover { color: var(--primaer); border-color: var(--linie-hover); }
 .bzeile .bquelle.an { color: var(--primaer); }
+/* Loeschen: rechts aussen, rot erst beim Zeigen; die Rueckfrage unter der Zeile */
+.bzeile .bweg .sym { width: 13px; height: 13px; color: inherit; }
+.bzeile .bweg:hover { color: var(--schlecht); }
+.bfrage { margin: 2px 6px 6px 0; padding: 6px 8px; background: var(--feld); border-left: 2px solid var(--schlecht);
+          border-radius: var(--rund); font-size: 12px; color: var(--tinte-weich); }
+.bfrage p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.bfrage button + button { margin-left: 6px; }
 .bzeile.quelle .btext { color: var(--tinte); }
 .baum .bhinweis { font-size: 12px; color: var(--leise); padding: 3px 0; }
 

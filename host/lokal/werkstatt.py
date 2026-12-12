@@ -2759,6 +2759,20 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                         raise PJ.ProjektFehler("Kein Projekt offen.")
                     ziel = A.ordner_anlegen(str(daten.get("rel") or ""), PROJEKT["ordner"])
                     return self._json({"ordner": os.path.relpath(ziel, PROJEKT["ordner"]).replace(os.sep, "/")})
+            if tun == "loeschen":
+                # Aus dem Projektbaum in den Papierkorb (Nutzer, 12.12.): der erste
+                # Klick fragt und nennt, was es ist - erst der zweite tut es
+                with WECHSEL:
+                    if not PROJEKT:
+                        raise PJ.ProjektFehler("Kein Projekt offen.")
+                    rel = str(daten.get("rel") or "")
+                    offene = [v["vortrag"] or "" for v in OFFEN.values()]
+                    ja = daten.get("bestaetigt") is True
+                    was = (A.in_den_papierkorb if ja else A.papierkorb_pruefen)(rel, PROJEKT["ordner"], offene)
+                    if ja and was["ordner"]:
+                        PROJEKT["vortraege"] = A.vortraege_finden(PROJEKT["ordner"])
+                    return self._json(dict({k: was[k] for k in ("rel", "ordner", "dateien", "mehr", "vortrag")},
+                                           geloescht=ja))
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
                     raise PJ.ProjektFehler("Kein Projekt offen.")
@@ -2781,7 +2795,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._json({"fehler": str(e)})
         except OSError as e:
             return self._json({"fehler": "Das ging nicht (%s)." % type(e).__name__})
-        self.send_error(400, "Erwartet: tun = oeffnen, neu, vergessen, zeigen, vortrag_oeffnen oder vortrag_neu")
+        self.send_error(400, "Erwartet: tun = oeffnen, neu, vergessen, zeigen, loeschen, vortrag_oeffnen oder vortrag_neu")
 
     def _json(self, daten, code=200):
         roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")
@@ -4209,6 +4223,7 @@ def main():
     global PORT, MODELLWEG, PRUEFMODUS, MIT_FENSTER
     PRUEFMODUS = a.pruefmodus
     if PRUEFMODUS:
+        A.PRUEF_PAPIERKORB = os.environ.get("SW_PRUEF_PAPIERKORB") or None
         print("[werkstatt] PRUEFMODUS - der Dateidialog kommt aus SW_PRUEF_WAEHLER. "
               "Nur fuer automatische Pruefungen.")
         if os.environ.get("SW_PRUEF_OHNE_BAUTEILE") == "1":

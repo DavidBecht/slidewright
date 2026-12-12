@@ -4505,7 +4505,7 @@
           var m, letzt = 0, frag = doc.createDocumentFragment(), treffer = false;
           QUELLE_PFAD.lastIndex = 0;
           while ((m = QUELLE_PFAD.exec(t))) {
-            if (!/\//.test(m[1]) && !/\.(md|markdown|txt|pdf|cs|py|java|js|html?)$/i.test(m[1])) continue;
+            if (!/\//.test(m[1]) && !/\.(md|markdown|txt|pdf|docx|pptx|xlsx|odt|odp|ods|cs|py|java|js|html?)$/i.test(m[1])) continue;
             treffer = true;
             frag.appendChild(doc.createTextNode(t.slice(letzt, m.index)));
             var a = doc.createElement('a');
@@ -4793,7 +4793,7 @@
      sich als Reiter, an einem Ordner legt „+“ dort einen neuen an, und
      Dateien lassen sich als Quellen dieses Vortrags markieren - die liest
      das Modell zuerst. Geholt wird je Ordner erst beim Aufklappen
-     (HOST.baum): nur Namen und Größen, kein Inhalt, zählt nicht als Lesen.
+     (HOST.baum): nur Namen, kein Inhalt, zählt nicht als Lesen.
      Was aufgeklappt war, merkt sich der Browser (nur Bequemlichkeit). */
 
   function kannBaum() { return kannProjekte() && !!HOST.baum; }
@@ -4803,6 +4803,7 @@
   var baumWahl = null;         // gewählter Ordner: dort entsteht „Neuer Vortrag“ ('' = Wurzel)
   var baumVortrag = null;      // der Vortrag dieses Reiters, relativ zum Projekt
   var quellen = [];            // die markierten Quellen dieses Vortrags
+  var baumWeg = null;          // {rel, ordner, dateien, mehr, vortrag}: Rückfrage vor dem Papierkorb
 
   function baumSchluessel() {
     var o = (projektStand || {}).offen;
@@ -4986,7 +4987,9 @@
           plus.setAttribute('aria-label', plus.title);
           plus.addEventListener('click', function (ev) { ev.stopPropagation(); baumWahl = r; vortragfeld(true, r); });
         }
+        if (!e.verweis) loeschKnopf(zeile, r, e.name);
         ul.appendChild(li);
+        loeschFrage(li, r, tiefe);
         if (auf) {
           var unter = document.createElement('ul');
           unter.setAttribute('role', 'group');
@@ -5000,7 +5003,6 @@
       n.appendChild(el('span', 'bpfeil', ''));
       n.insertAdjacentHTML('beforeend', symbol(e.gesperrt ? 'schloss' : 'datei'));
       n.appendChild(el('span', 'btext', e.name));
-      zeile.appendChild(el('span', 'bgroesse', groesse(e.bytes || 0)));
       var zuVortrag = e.gesperrt ? null : vortragZurDatei(rel, e.name, d.eintraege);
       if (zuVortrag !== null) {
         // index.html eines Vortrags und <Ordner>.slidewright öffnen den
@@ -5033,9 +5035,78 @@
         q.addEventListener('click', function () { quelleUmschalten(r); });
         if (istQuelle) zeile.classList.add('quelle');
       }
+      if (!e.verweis) loeschKnopf(zeile, r, e.name);
       ul.appendChild(li);
+      loeschFrage(li, r, tiefe);
     });
     if (d.mehr) baumHinweis(ul, '… und ' + d.mehr + ' weitere', tiefe);
+  }
+
+  /* Löschen im Baum (Nutzer, 12. Dezember 2026): immer in den Papierkorb, nie
+     endgültig. Der erste Klick fragt das Gehäuse, was es ist (wie viele
+     Dateien, ein Vortrag?), und zeigt die Frage unter der Zeile; erst der
+     zweite löscht. Ein offener Vortrag und seine Dateien bleiben. */
+  function loeschKnopf(zeile, r, name) {
+    var k = zeile.appendChild(el('button', 'baktion bweg'));
+    k.insertAdjacentHTML('beforeend', symbol('weg'));
+    k.title = T('w.js.baum.weg');
+    k.setAttribute('aria-label', T('w.js.baum.weg') + ': ' + name);
+    k.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      HOST.projektTun({ tun: 'loeschen', rel: r }).then(function (d) {
+        if (d.fehler) { melden(d.fehler, 'schlecht'); return; }
+        baumWeg = d;
+        baumZeichnen();
+        var ja = E(baumZiel).querySelector('.bfrage button');
+        if (ja) { ja.parentNode.scrollIntoView({ block: 'nearest' }); ja.focus({ preventScroll: true }); }
+      }).catch(function (e) { melden(T('w.js.baum.weg.nicht', { grund: e.message || e }), 'schlecht'); });
+    });
+  }
+
+  function loeschFrage(li, r, tiefe) {
+    if (!baumWeg || baumWeg.rel !== r) return;
+    var d = baumWeg;
+    var f = li.appendChild(el('div', 'bfrage'));
+    f.setAttribute('role', 'alertdialog');
+    f.style.marginLeft = (22 + tiefe * 14) + 'px';
+    var name = r.split('/').pop();
+    f.appendChild(el('p', '', !d.ordner ? T('w.js.baum.weg.datei', { name: name })
+      : d.mehr ? T('w.js.baum.weg.ordner_viele', { name: name, zahl: d.dateien })
+      : T(d.vortrag ? 'w.js.baum.weg.vortrag' : 'w.js.baum.weg.ordner', { name: name, n: d.dateien })));
+    f.setAttribute('aria-label', f.textContent);
+    var ja = f.appendChild(el('button', 'klein', T('w.js.baum.weg.ja')));
+    var nein = f.appendChild(el('button', 'klein', T('w.js.baum.weg.nein')));
+    function zu() { baumWeg = null; baumZeichnen(); }
+    nein.addEventListener('click', zu);
+    f.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); zu(); } });
+    ja.addEventListener('click', function () {
+      ja.disabled = nein.disabled = true;
+      HOST.projektTun({ tun: 'loeschen', rel: r, bestaetigt: true }).then(function (d) {
+        baumWeg = null;
+        if (d.fehler) { melden(d.fehler, 'schlecht'); baumNeu(); return; }
+        melden(T('w.js.baum.weg.fertig', { name: name }), 'gut');
+        baumVergessen(r);
+        baumNeu();
+      }).catch(function (e) { zu(); melden(T('w.js.baum.weg.nicht', { grund: e.message || e }), 'schlecht'); });
+    });
+  }
+
+  /** Was gelöscht ist, steht auch sonst nirgends mehr: aufgeklappte Ordner,
+      der gewählte Ordner, offene Dateien, die Quellen dieses Vortrags. */
+  function baumVergessen(r) {
+    function darin(x) { return x === r || String(x).indexOf(r + '/') === 0; }
+    Object.keys(baumOffen).filter(darin).forEach(function (x) { delete baumOffen[x]; });
+    baumMerken();
+    if (baumWahl !== null && darin(baumWahl)) baumWahl = null;
+    dateiReiter.map(function (x) { return x.rel; }).filter(darin).forEach(dateiSchliessen);
+    var bleiben = quellen.filter(function (q) { return !darin(q); });
+    if (bleiben.length === quellen.length || !HOST.quellenSetzen) return;
+    HOST.quellenSetzen(bleiben).then(function (d) {
+      if (d.fehler) { melden(d.fehler, 'schlecht'); return; }
+      quellen = d.quellen || [];
+      baumZeichnen();
+      sendezeileSetzen();
+    }).catch(function () { /* die Quelle gibt es nicht mehr - gelesen wird sie so nie */ });
   }
 
   /** Gehört eine Datei im Baum zu einem Vortrag? Die index.html neben einer
