@@ -156,18 +156,24 @@ def laufen(port, seite, folie):
         raise RuntimeError("Weder Chrome noch Edge gefunden.")
     basis = "http://127.0.0.1:%d" % port
 
-    pruef = _chrome(port, ["--dump-dom", basis + seite + "&pruefen#%d" % folie])
-    # Was aus der Seite kommt, kommt von der Folie - die kann es aufblasen
-    dom = (pruef.stdout or "")[:2_000_000]
-    roh_befund = (_pre(dom, "pruefbefund") or "")[:200_000]
-    roh_fehler = (_pre(dom, "prueffehler") or "")[:20_000]
-    befunde = None
-    if roh_befund:
-        try:
-            befunde = json.loads(roh_befund)
-        except ValueError:
-            befunde = None
-    fehler = [z[:300] for z in roh_fehler.splitlines() if z.strip()][:50]
+    # Weder Befund noch Fehler heisst: Chrome kam unter Last nicht dazu, nicht
+    # „die Folie ist kaputt“. Einmal wiederholen - sonst kostet der Aussetzer
+    # einen ganzen Versuch des Modells (gesehen auf den Laeufern, 0.18.0/0.19.0)
+    for _ in range(2):
+        pruef = _chrome(port, ["--dump-dom", basis + seite + "&pruefen#%d" % folie])
+        # Was aus der Seite kommt, kommt von der Folie - die kann es aufblasen
+        dom = (pruef.stdout or "")[:2_000_000]
+        roh_befund = (_pre(dom, "pruefbefund") or "")[:200_000]
+        roh_fehler = (_pre(dom, "prueffehler") or "")[:20_000]
+        befunde = None
+        if roh_befund:
+            try:
+                befunde = json.loads(roh_befund)
+            except ValueError:
+                befunde = None
+        fehler = [z[:300] for z in roh_fehler.splitlines() if z.strip()][:50]
+        if befunde is not None or fehler:
+            break
 
     bild = None
     ziel = tempfile.mkdtemp(prefix="slidewright-probebild-")

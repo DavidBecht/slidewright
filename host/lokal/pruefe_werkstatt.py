@@ -922,7 +922,8 @@ def main():
                 except OSError as e:
                     antworten.append(str(e))
             time.sleep(1)
-            pruefe("der Stand aller Wege kommt", antworten, [200] * 3)
+            # 404 heisst „nicht installiert“ - auf den Laeufern von GitHub richtig so
+            pruefe("der Stand aller Wege kommt", all(a == 200 or "404" in str(a) for a in antworten) and len(antworten) == 3, True)
             pruefe("... und keine .bat aus dem Ordner lief", os.path.exists(spur), False)
         finally:
             p.kill()

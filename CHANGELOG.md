@@ -31,6 +31,8 @@
 
 ### Behoben
 
+- Lieferte der Probelauf unter Last nichts, galt eine gute Folie als kaputt
+  und das Modell baute sie neu. Jetzt wird er einmal wiederholt.
 - Ein veröffentlichter Vortrag warf in der Vorschau von SharePoint und
   OneDrive bei jedem Blättern einen Fehler.
 
