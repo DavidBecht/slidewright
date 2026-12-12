@@ -5057,8 +5057,9 @@
         if (d.fehler) { melden(d.fehler, 'schlecht'); return; }
         baumWeg = d;
         baumZeichnen();
-        var ja = E(baumZiel).querySelector('.bfrage button');
-        if (ja) { ja.parentNode.scrollIntoView({ block: 'nearest' }); ja.focus({ preventScroll: true }); }
+        // Der Fokus auf Abbrechen: ein gehaltenes Enter bestätigte sonst gleich mit
+        var nein = E(baumZiel).querySelectorAll('.bfrage button')[1];
+        if (nein) { nein.parentNode.scrollIntoView({ block: 'nearest' }); nein.focus({ preventScroll: true }); }
       }).catch(function (e) { melden(T('w.js.baum.weg.nicht', { grund: e.message || e }), 'schlecht'); });
     });
   }
@@ -5070,9 +5071,11 @@
     f.setAttribute('role', 'alertdialog');
     f.style.marginLeft = (22 + tiefe * 14) + 'px';
     var name = r.split('/').pop();
-    f.appendChild(el('p', '', !d.ordner ? T('w.js.baum.weg.datei', { name: name })
-      : d.mehr ? T('w.js.baum.weg.ordner_viele', { name: name, zahl: d.dateien })
-      : T(d.vortrag ? 'w.js.baum.weg.vortrag' : 'w.js.baum.weg.ordner', { name: name, n: d.dateien })));
+    f.appendChild(el('p', '', (!d.ordner ? T('w.js.baum.weg.datei', { name: r })
+      : d.mehr ? T('w.js.baum.weg.ordner_viele', { name: r, zahl: d.dateien })
+      : T(d.vortrag ? 'w.js.baum.weg.vortrag' : 'w.js.baum.weg.ordner', { name: r, n: d.dateien })) +
+      (d.vortraege ? ' ' + T('w.js.baum.weg.darin', { n: d.vortraege }) : '') +
+      (d.versteckt ? ' ' + T('w.js.baum.weg.versteckt') : '')));
     f.setAttribute('aria-label', f.textContent);
     var ja = f.appendChild(el('button', 'klein', T('w.js.baum.weg.ja')));
     var nein = f.appendChild(el('button', 'klein', T('w.js.baum.weg.nein')));
@@ -5081,7 +5084,7 @@
     f.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); zu(); } });
     ja.addEventListener('click', function () {
       ja.disabled = nein.disabled = true;
-      HOST.projektTun({ tun: 'loeschen', rel: r, bestaetigt: true }).then(function (d) {
+      HOST.projektTun({ tun: 'loeschen', rel: r, marke: d.marke }).then(function (d) {
         baumWeg = null;
         if (d.fehler) { melden(d.fehler, 'schlecht'); baumNeu(); return; }
         melden(T('w.js.baum.weg.fertig', { name: name }), 'gut');

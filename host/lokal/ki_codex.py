@@ -115,7 +115,7 @@ def programm():
     if _programm:
         return _programm if isinstance(_programm, str) else _programm[-1]
     if not _gefunden:
-        _gefunden.append(shutil.which("codex") or _aus_der_app())
+        _gefunden.append(KA.finden("codex") or _aus_der_app())
     return _gefunden[0]
 
 

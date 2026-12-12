@@ -1065,7 +1065,9 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   ganzer Vortrag?), der zweite löscht. Jeder Pfadteil muss genau so im Ordner
   stehen wie im Baum; Punktnamen, `kern/`, Verweise, das Programm und der
   Projektordner nie; ein offener Vortrag und seine Dateien erst nach dem
-  Schließen des Reiters. Kein Werkzeug des Modells. Prüfungen setzen
+  Schließen des Reiters. Kein Werkzeug des Modells. Der erste Klick gibt eine
+  einmalige Marke über Projekt und Stand, nur mit ihr löscht der zweite — eine
+  alte Seite löschte sonst im neuen Projekt. Prüfungen setzen
   `SW_PRUEF_PAPIERKORB`. Der Baum zeigt seither keine Dateigrößen.
 - **Den Projektordner: aus der Liste entfernen, im Explorer zeigen — nie löschen.** Jeder
   Eintrag der letzten Projekte hat ✕ (aus der Liste, der Ordner bleibt;
@@ -1171,8 +1173,10 @@ Pfad; DTD und Zip-Bomben abgelehnt. `lesen` und `suchen` nehmen ihn für jeden
 Weg zum Modell und für Claude Desktop; `suchen` sagt, wenn es Dokumente
 auslassen musste (60 Stück, 30 s). Abgelehnt mit Grund: eingescannt (kein
 Text), Passwort, `.doc`/`.xls`/`.ppt`. **Offen:** Bilder und Zeichnungen in
-Dokumenten sieht das Modell nicht; `sicherheits-pruefer` für beides vor dem
-nächsten Release.
+Dokumenten sieht das Modell nicht. Das Kind läuft in einem Job-Objekt
+(`job.py`: 1 GB, kein weiteres Programm, endet mit uns), höchstens zwei
+zugleich, mit fast leerer Umgebung; ausgeblendeter Text aus Word fällt weg,
+ausgeblendete Blätter und Folien sind gekennzeichnet.
 
 **Wie es gebaut ist** (5b, steht): Die Oberfläche startet eine **Runde**
 (`POST /api/ki/runde`) statt eines blockierenden Aufrufs, fragt sie mit
@@ -1305,6 +1309,7 @@ host/lokal/
   dialog.py          der Dateidialog des Betriebssystems, ohne tkinter
   lesen.py           was das Modell im Projekt lesen darf: liste, lesen, suchen
   auszug.py          Text aus PDF, Word, PowerPoint, Excel, LibreOffice - je ein Prozess
+  job.py             Windows-Job-Objekt: ein Kind endet mit uns, mit Speichergrenze
   lesen_mcp.py       dieselben Werkzeuge als MCP-Server, für jeden CLI-Weg
   host.js            was die Oberfläche von diesem Gehäuse bekommt
   pruefe_unterlagen.py  reines Python, kein Browser
@@ -2426,6 +2431,24 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
 
 ## Was im Weg steht
 
+- **Der Arbeitsordner kann einem Fremden gehören** (sicherheits-pruefer,
+  0.19.0, H1/H2; H2 steckte in allen Fassungen mit Doppelklick). Nach einem
+  Doppelklick auf eine `.slidewright` ist er der Ordner des Vortrags, und
+  Windows sucht ein Programm ohne Pfad zuerst dort: Eine `claude.bat` neben
+  dem Vortrag lief bei der Frage nach dem Anmeldestand, vor jedem Vertrauen;
+  pypdf hätte ebenso eine `jbig2dec.bat` gestartet. Jetzt setzt
+  `werkstatt.py` als Erstes `NoDefaultCurrentDirectoryInExePath`, wechselt in
+  den Benutzerordner, und Programme findet nur `ki_abo.finden` (absolut).
+  **Wer ein Programm startet, nennt den vollen Pfad oder nimmt `finden`.**
+  Beim Testen die Variable aus der Umgebung nehmen: Claude Code setzt sie
+  selbst, und der Test ist sonst zu Unrecht grün.
+- **Vom `sicherheits-pruefer` geprüft** (0.19.0, Papierkorb und Dokumente):
+  zwei hohe, vier mittlere, sieben niedrige Befunde, nachgebessert. Darunter:
+  bzip2 im Zip packt `zipfile` auf einmal aus (917 Bytes → 2 GB), ein Kind
+  ohne Job-Objekt überlebt den Dienst, „a.txt.“ löschte „a.txt“. **Offen:**
+  was mit Dateien geschieht, die nur in OneDrive liegen (vermutlich dessen
+  Papierkorb); während einer Suche in vielen Dokumenten steht bis zu 30 s
+  nichts in der Leseliste (der Stopp wirkt sofort).
 - **Gedruckt wird über http, nie von `file://`** (sicherheits-pruefer,
   0.10.0, H1). Eine Seite unter `file://` darf andere lokale Dateien als
   Rahmen laden und dorthin navigieren — der tote Proxy sperrt nur das Netz.

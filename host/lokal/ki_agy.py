@@ -49,6 +49,7 @@ import tempfile
 import threading
 import time
 
+import job as JOB
 import ki as K
 import ki_abo as KA
 
@@ -89,7 +90,7 @@ def programm():
     if _programm:
         return _programm if isinstance(_programm, str) else _programm[-1]
     if not _gefunden:
-        p = shutil.which("agy")
+        p = KA.finden("agy")
         if not p and os.environ.get("LOCALAPPDATA"):
             k = os.path.join(os.environ["LOCALAPPDATA"], "agy", "bin", "agy.exe")
             p = k if os.path.isfile(k) else None
@@ -148,60 +149,6 @@ def aufraeumen(alter=3600):
         if _heim_weg(p):
             weg += 1
     return weg
-
-
-def _job_anlegen(p):
-    """Ein Windows-Job-Objekt mit KILL_ON_JOB_CLOSE: Schliesst die Werkstatt
-    es, endet alles, was agy gestartet hat - auch wenn agy selbst schon fertig
-    ist und ein Sprachserver oder Unteragent weiterliefe (sicherheits-pruefer,
-    10. Dezember 2026, N1). Geht es nicht, bleibt taskkill /T."""
-    if sys.platform != "win32":
-        return None
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        class Grenzen(ctypes.Structure):
-            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
-                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                        ("SchedulingClass", wintypes.DWORD)]
-
-        class Erweitert(ctypes.Structure):
-            _fields_ = [("Basic", Grenzen), ("Io", ctypes.c_ulonglong * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
-                        ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.CreateJobObjectW.restype = wintypes.HANDLE
-        k.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
-        k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-        k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-        k.CloseHandle.argtypes = [wintypes.HANDLE]
-        job = k.CreateJobObjectW(None, None)
-        if not job:
-            return None
-        info = Erweitert()
-        info.Basic.LimitFlags = 0x2000                 # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) or \
-                not k.AssignProcessToJobObject(job, int(p._handle)):
-            k.CloseHandle(job)
-            return None
-        return job
-    except Exception:                                  # noqa: BLE001 - taskkill bleibt
-        return None
-
-
-def _job_schliessen(job):
-    if job:
-        try:
-            import ctypes
-            from ctypes import wintypes
-            k = ctypes.WinDLL("kernel32")
-            k.CloseHandle.argtypes = [wintypes.HANDLE]
-            k.CloseHandle(job)
-        except Exception:                              # noqa: BLE001
-            pass
 
 
 def _baum_beenden(p):
@@ -283,7 +230,7 @@ def _kurz(befehl, frist=30):
         p = subprocess.Popen(_aufruf() + befehl, env=_umgebung(heim), cwd=heim, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        job = _job_anlegen(p)
+        job = JOB.anlegen(p)
         aus, fehler = p.communicate(timeout=frist)
         return p.returncode, (aus or b"").decode("utf-8", "replace") + "\n" + (fehler or b"").decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
@@ -291,7 +238,7 @@ def _kurz(befehl, frist=30):
             _baum_beenden(p)
         return None, ""
     finally:
-        _job_schliessen(job)
+        JOB.schliessen(job)
         _heim_weg(heim)
 
 
@@ -498,7 +445,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError as e:
             raise K.KiFehler("Die Antigravity CLI liess sich nicht starten (%s)." % type(e).__name__)
-        job = _job_anlegen(p)
+        job = JOB.anlegen(p)
 
         uhr = threading.Timer(FRIST, _baum_beenden, [p])
         uhr.start()
@@ -535,7 +482,7 @@ def anfragen(system, nachricht, schema, projekt=None, ereignis=None, halt=None,
                 p.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
-            _job_schliessen(job)
+            JOB.schliessen(job)
 
         if mitleser:
             mitleser.join(5)

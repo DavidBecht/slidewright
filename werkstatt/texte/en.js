@@ -347,6 +347,8 @@ TEXTE_SETZEN('en', {
   "eins": "Move the whole talk “{name}” ({n} file) to the recycle bin?",
   "mehr": "Move the whole talk “{name}” ({n} files) to the recycle bin?"
  },
+ "w.js.baum.weg.darin": {"eins": "It contains {n} talk.", "mehr": "It contains {n} talks."},
+ "w.js.baum.weg.versteckt": "Hidden folders (such as .git) go too.",
  "w.js.baum.weg.ja": "Delete",
  "w.js.baum.weg.nein": "Cancel",
  "w.js.baum.weg.fertig": "“{name}” is in the recycle bin.",

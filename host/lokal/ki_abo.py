@@ -66,10 +66,22 @@ WEG = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE",
 _programm = None
 
 
+def finden(name):
+    """Ein Programm im PATH - nie aus dem Arbeitsordner. Windows sucht dort
+    zuerst: Nach einem Doppelklick auf einen zugeschickten Vortrag war das
+    dessen Ordner, und eine claude.bat darin lief schon bei der Frage nach dem
+    Anmeldestand (sicherheits-pruefer, 0.19.0, H2). werkstatt.py wechselt
+    ausserdem den Arbeitsordner; hier haelt es auch ohne das."""
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    p = shutil.which(name)
+    # Steht "." im PATH, kommt ein relativer Treffer
+    return p if p and os.path.isabs(p) else None
+
+
 def programm():
     if _programm:
         return _programm if isinstance(_programm, str) else _programm[-1]
-    return shutil.which("claude")
+    return finden("claude")
 
 
 def _aufruf():

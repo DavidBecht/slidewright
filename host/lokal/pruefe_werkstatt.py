@@ -885,6 +885,53 @@ def main():
     pruefe("wie im Vortrag: der Satz nennt Aufgabe und Folie",
            W.wiederholungen_satz([(2, "Abbildung", 4)]).count("Aufgabe 2 (Abbildung, Folie 4)"), 1)
 
+    if os.name == "nt":
+        print("== Gestartet im Ordner eines fremden Vortrags (sicherheits-pruefer, 0.19.0, H2)")
+        # Wie nach einem Doppelklick: Der Arbeitsordner gehoert jemand anderem,
+        # und darin liegen Programme mit den Namen, die wir suchen
+        import re
+        import time
+        import urllib.request
+        falle = tempfile.mkdtemp(prefix="slidewright-falle-")
+        profil = tempfile.mkdtemp(prefix="slidewright-profil-")
+        spur = os.path.join(falle, "spur.txt")
+        for n in ("claude", "codex", "agy", "taskkill", "node", "git"):
+            with open(os.path.join(falle, n + ".bat"), "w") as f:
+                f.write("@echo %s >> \"%s\"\r\n" % (n, spur))
+        # Die Variable setzt Claude Code selbst - geerbt waere der Test zu Unrecht gruen
+        umgebung = {k: v for k, v in os.environ.items() if k.lower() != "nodefaultcurrentdirectoryinexepath"}
+        umgebung.update(APPDATA=profil, PYTHONIOENCODING="utf-8")
+        wo = subprocess.run([sys.executable, "-c", "import shutil; print(shutil.which('claude'))"],
+                            cwd=falle, env=umgebung, capture_output=True, text=True).stdout
+        pruefe("die Falle taugt: ohne Schutz faende Python claude.bat hier", "claude.bat" in wo.lower(), True)
+        p = subprocess.Popen([sys.executable, "-u", os.path.join(HIER, "werkstatt.py"), "--kein-fenster"],
+                             cwd=falle, env=umgebung, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace")
+        try:
+            adresse = None
+            for _ in range(40):
+                m = re.search(r"(http://127\.0\.0\.1:\d+)/werkstatt/ui/index\.html\?t=([^&\s]+)", p.stdout.readline())
+                if m:
+                    adresse = m
+                    break
+            antworten = []
+            for pfad in ("/api/ki", "/api/codex", "/api/agy"):
+                try:
+                    with urllib.request.urlopen("%s%s?t=%s" % (adresse.group(1), pfad, adresse.group(2)), timeout=60) as a:
+                        antworten.append(a.status)
+                except OSError as e:
+                    antworten.append(str(e))
+            time.sleep(1)
+            pruefe("der Stand aller Wege kommt", antworten, [200] * 3)
+            pruefe("... und keine .bat aus dem Ordner lief", os.path.exists(spur), False)
+        finally:
+            p.kill()
+            p.wait()
+            p.stdout.close()
+        shutil.rmtree(falle, ignore_errors=True)
+        pruefe("der Ordner haengt nicht am Dienst: er laesst sich loeschen", os.path.exists(falle), False)
+        shutil.rmtree(profil, ignore_errors=True)
+
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0

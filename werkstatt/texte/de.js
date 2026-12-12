@@ -347,6 +347,8 @@ TEXTE_SETZEN('de', {
   "eins": "Den ganzen Vortrag „{name}“ ({n} Datei) in den Papierkorb verschieben?",
   "mehr": "Den ganzen Vortrag „{name}“ ({n} Dateien) in den Papierkorb verschieben?"
  },
+ "w.js.baum.weg.darin": {"eins": "Darin liegt {n} Vortrag.", "mehr": "Darin liegen {n} Vorträge."},
+ "w.js.baum.weg.versteckt": "Auch versteckte Ordner (etwa .git) gehen mit.",
  "w.js.baum.weg.ja": "Löschen",
  "w.js.baum.weg.nein": "Abbrechen",
  "w.js.baum.weg.fertig": "„{name}“ liegt im Papierkorb.",

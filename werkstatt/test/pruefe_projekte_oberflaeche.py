@@ -319,12 +319,24 @@ def main():
             b.js(zeile("skript/alt") + ".querySelector('.bweg').click()")
             b.warte("document.querySelector('#baum .bfrage')", 10)
             pruefe("der erste Klick fragt nur, mit Name und Zahl",
-                   "alt“ mit 2 Dateien" in b.js("document.querySelector('#baum .bfrage').textContent") and
+                   "skript/alt“ mit 2 Dateien" in b.js("document.querySelector('#baum .bfrage').textContent") and
                    os.path.isdir(os.path.join(projekt, "skript", "alt")),
                    b.js("document.querySelector('#baum .bfrage').textContent"))
             if os.environ.get("SW_BILD"):
                 b.bild(os.environ["SW_BILD"])
             b.js("document.querySelectorAll('#baum .bfrage button')[1].click()")
+            def loeschen(**d):
+                req = urllib.request.Request(basis + "/api/projekt?t=" + token, data=json.dumps(
+                    dict(d, tun="loeschen", rel="skript/alt")).encode(), headers={"Content-Type": "application/json"})
+                return json.loads(urllib.request.urlopen(req).read())
+            marke = loeschen()["marke"]
+            with io.open(os.path.join(projekt, "skript", "alt", "neu.md"), "w") as f:
+                f.write("inzwischen dazugekommen")
+            pruefe("ohne gueltige Marke wird nichts geloescht: erfunden, veraltet, oder nur „bestaetigt“",
+                   "geändert" in loeschen(marke="x").get("fehler", "") and
+                   "geändert" in loeschen(marke=marke).get("fehler", "") and
+                   "marke" in loeschen(bestaetigt=True) and os.path.isdir(os.path.join(projekt, "skript", "alt")))
+            os.remove(os.path.join(projekt, "skript", "alt", "neu.md"))
             pruefe("Abbrechen: nichts geschieht", not b.js("document.querySelectorAll('#baum .bfrage').length") and
                    os.path.isdir(os.path.join(projekt, "skript", "alt")))
             b.js(zeile("skript/alt") + ".querySelector('.bweg').click()")

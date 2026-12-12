@@ -54,6 +54,8 @@ class Server:
         self.probe_nr = 0
         self.leser = (L.Leser(projekt, obergrenze=obergrenze, protokoll=self._ereignis, ausnehmen=ausnehmen)
                       if projekt else None)
+        if self.leser is not None and halt:
+            self.leser.halt_fragen = lambda: os.path.exists(halt)
 
     def _ereignis(self, e):
         with open(self.protokoll_datei, "a", encoding="utf-8") as f:

@@ -1,6 +1,16 @@
 # Änderungen
 
-## Noch nicht veröffentlicht
+## 0.19.0 — 12. Dezember 2026
+
+### Sicherheit
+
+- **Bitte aktualisieren.** Wer einen zugeschickten Vortrag per Doppelklick
+  auf seine `.slidewright`-Datei öffnete, konnte damit ein fremdes Programm
+  starten: Lag im selben Ordner eine Datei wie `claude.bat`, nahm Windows sie
+  statt des echten Claude Code, noch vor der Frage nach dem Vertrauen.
+  Slidewright sucht Programme jetzt nie mehr im Ordner eines Vortrags.
+  Gefunden bei der eigenen Prüfung; ein Fall, in dem das ausgenutzt wurde, ist
+  nicht bekannt.
 
 ### Neu
 

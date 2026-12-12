@@ -78,6 +78,12 @@ def verfuegbar():
     return _erlaubt
 
 
+def griff():
+    """Das eigene Fenster (HWND) als Zahl - oder None. Damit ein Dialog von
+    Windows davor steht, nicht dahinter."""
+    return int(_hwnd) if _hwnd and verfuegbar() else None
+
+
 def gefunden():
     # Auch der Prozess muss noch stimmen: Ein Handle kann nach dem Schliessen
     # neu vergeben werden (N1)

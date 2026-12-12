@@ -9,8 +9,13 @@ Inhalt an, als Bytes - kein Pfad.
 - **Ein eigener Prozess je Dokument.** Ein Dokument ist fremdes Material;
   ein praepariertes PDF kann den Leser minutenlang rechnen oder viel Speicher
   nehmen lassen. `auszug()` startet dieses Skript, gibt die Bytes ueber
-  stdin und beendet es nach FRIST - der Dienst und der MCP-Server bleiben
-  heil.
+  stdin und beendet es nach FRIST oder beim Stopp. Ein Job-Objekt begrenzt
+  den Speicher, erlaubt kein weiteres Programm und beendet das Kind mit uns.
+- **Kein Programm von irgendwo.** pypdf sucht `jbig2dec` - unter Windows
+  zuerst im Arbeitsordner, also womoeglich im Projekt: Eine jbig2dec.bat
+  darin lief (sicherheits-pruefer, 0.19.0, H1). Deshalb ein fester
+  Arbeitsordner, eine fast leere Umgebung (auch keine Schluessel) und ein
+  `shutil.which`, das im Kind nichts findet.
 - **PDF** liest `pypdf` (BSD-3-Clause, reines Python) - die einzige fremde
   Bibliothek hier, und nur hier. Fehlt sie, geht alles andere weiter.
 - **Office und LibreOffice** sind Zips voller XML: Standardbibliothek. Eine
@@ -30,9 +35,15 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from xml.etree import ElementTree as ET
+
+# Das Python der portablen Fassung nimmt den Ordner des Skripts nicht in den
+# Suchpfad - im Kindprozess fehlte sonst job.py
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import job as JOB                                             # noqa: E402
 
 ENDUNGEN = {".pdf", ".docx", ".docm", ".dotx", ".pptx", ".pptm", ".potx", ".xlsx", ".xlsm",
             ".odt", ".odp", ".ods"}
@@ -44,7 +55,9 @@ TEXT_MAX = 2_000_000                  # Zeichen im Auszug
 TEIL_MAX = 60 * 1024 * 1024           # ein XML-Teil, ausgepackt
 GESAMT_MAX = 200 * 1024 * 1024        # alle gelesenen Teile zusammen
 FRIST = 45                            # Sekunden, dann wird der Prozess beendet
-SEITEN_FRIST = 35                     # so lange liest das PDF, dann kommt, was da ist
+SPEICHER_MAX = 1024 * 1024 * 1024     # fuer das Kind
+ZUGLEICH = 2                          # so viele Kinder, ueber alle Runden eines Prozesses
+ZELLE_MAX = 32767                     # Zeichen je Zelle, wie Excel selbst
 SPALTEN_MAX = 200
 
 
@@ -54,22 +67,69 @@ class AuszugFehler(Exception):
 
 # --------------------------------------------------------------- der Aufruf
 
-def auszug(roh, endung, frist=FRIST):
-    """(text, hinweis) eines Dokuments - oder AuszugFehler. In eigenem Prozess."""
+_PLAETZE = threading.BoundedSemaphore(ZUGLEICH)
+
+
+def _umgebung():
+    """Nur, was Python zum Starten und fuer seine Pakete braucht. PATH muss
+    gesetzt sein: ohne sucht Python in "."."""
+    system = os.environ.get("SystemRoot", r"C:\Windows")
+    u = {k: v for k, v in os.environ.items()
+         if k.upper() in ("SYSTEMROOT", "TEMP", "TMP", "APPDATA", "USERPROFILE", "HOME", "LANG")
+         or k.upper().startswith(("PYTHON", "COVERAGE"))}
+    u["PATH"] = os.path.join(system, "System32") if os.name == "nt" else "/usr/bin:/bin"
+    u["NoDefaultCurrentDirectoryInExePath"] = "1"
+    return u
+
+
+def auszug(roh, endung, frist=FRIST, halt=None):
+    """(text, hinweis) eines Dokuments - oder AuszugFehler. In eigenem Prozess.
+    halt() -> True beendet ihn sofort (der Stopp-Knopf)."""
     if endung not in ENDUNGEN:
         raise AuszugFehler("dieses Format wird nicht gelesen")
+    halt = halt or (lambda: False)
+    while not _PLAETZE.acquire(timeout=0.2):
+        if halt():
+            raise AuszugFehler("angehalten")
+    p = job = None
     try:
-        p = subprocess.run([sys.executable, "-B", os.path.abspath(__file__), endung], input=roh,
-                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=frist,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except subprocess.TimeoutExpired:
-        raise AuszugFehler("dauert zu lange (%d s)" % frist)
+        p = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), endung, "%.2f" % frist],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             cwd=os.path.dirname(os.path.abspath(__file__)), env=_umgebung(),
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # In einer virtuellen Umgebung ist python.exe ein Starter, der erst das
+        # echte Python aufruft - dort bleibt ein Prozess mehr erlaubt
+        job = JOB.anlegen(p, speicher=SPEICHER_MAX, prozesse=1 if sys.prefix == sys.base_prefix else 2)
+        ende = time.monotonic() + frist
+        eingabe = roh
+        while True:
+            try:
+                aus, _ = p.communicate(eingabe, timeout=min(0.2, max(0.01, ende - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired:
+                eingabe = None                   # nur beim ersten Mal, dann wartet communicate weiter
+                if halt():
+                    raise AuszugFehler("angehalten")
+                if time.monotonic() >= ende:
+                    raise AuszugFehler("dauert zu lange (%d s)" % frist)
     except OSError:
         raise AuszugFehler("das Auslesen startet nicht")
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            p.wait()
+        for strom in (p.stdin, p.stdout) if p is not None else ():
+            try:
+                strom.close()
+            except OSError:
+                pass
+        JOB.schliessen(job)
+        _PLAETZE.release()
     try:
-        d = json.loads(p.stdout.decode("utf-8"))
+        d = json.loads(aus.decode("utf-8"))
     except ValueError:
-        raise AuszugFehler("das Dokument laesst sich nicht auslesen")
+        # Kein JSON: das Kind starb, meist an der Speichergrenze
+        raise AuszugFehler("das Dokument laesst sich nicht auslesen (zu gross?)")
     if not isinstance(d, dict) or d.get("fehler") or not isinstance(d.get("text"), str):
         raise AuszugFehler(str((d if isinstance(d, dict) else {}).get("fehler") or "nicht lesbar")[:200])
     return d["text"], d.get("hinweis")
@@ -77,12 +137,15 @@ def auszug(roh, endung, frist=FRIST):
 
 # --------------------------------------------------------------------- PDF
 
-def pdf(roh):
+def pdf(roh, frist=FRIST):
     try:
+        import shutil
+        shutil.which = lambda *a, **k: None      # pypdf sucht sonst jbig2dec
         import pypdf
     except ImportError:
         raise AuszugFehler("fuer PDF fehlt das Paket pypdf")
-    start = time.monotonic()
+    # Vor der Zeitgrenze fertig sein und liefern, was da ist
+    ende = time.monotonic() + frist * 0.75
     try:
         leser = pypdf.PdfReader(io.BytesIO(roh))
         if leser.is_encrypted and not leser.decrypt(""):
@@ -95,7 +158,7 @@ def pdf(roh):
                            else "kein lesbares PDF")
     teile, mit_text, ohne, laenge, hinweis = [], 0, 0, 0, []
     for i in range(zahl):
-        if time.monotonic() - start > SEITEN_FRIST or laenge > TEXT_MAX:
+        if time.monotonic() > ende or laenge > TEXT_MAX:
             hinweis.append("nur die ersten %d von %d Seiten" % (i, zahl))
             break
         try:
@@ -138,6 +201,10 @@ class _Paket:
             if pflicht:
                 raise AuszugFehler("kein lesbares Dokument")
             return None
+        # bzip2 und lzma packt zipfile auf einmal aus, bevor read(n) zaehlt:
+        # 917 Bytes wurden 2 GB. Office und LibreOffice nehmen nur diese zwei
+        if self.z.getinfo(name).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise AuszugFehler("unzulaessig gepackt")
         try:
             with self.z.open(name) as f:
                 roh = f.read(TEIL_MAX + 1)       # gezaehlt wird, was wirklich herauskommt
@@ -197,10 +264,19 @@ def _zelle(zeilen):
 _WORD_UEBERGEHEN = {"Fallback", "pPr", "rPr", "sectPr", "tblPr", "tcPr", "trPr", "instrText", "delText", "del"}
 
 
+def _versteckt(lauf):
+    for rpr in (x for x in lauf if _art(x) == "rPr"):
+        for v in (x for x in rpr if _art(x) == "vanish"):
+            return _attr(v, "val") not in ("0", "false", "off")
+    return False
+
+
 def _word_absatz(e, stuecke, nebenbei):
     for k in e:
         a = _art(k)
         if a in _WORD_UEBERGEHEN:
+            continue
+        if a == "r" and _versteckt(k):           # ausgeblendet: sieht in Word niemand
             continue
         if a == "t":                             # auch m:t einer Formel
             stuecke.append(k.text or "")
@@ -326,7 +402,8 @@ def powerpoint(roh):
                 innen = [z for z in innen if not re.fullmatch(r"\d{1,4}", z)]     # die Foliennummer
                 if innen:
                     zeilen += ["Notizen:"] + innen
-        aus.append("--- Folie %d ---\n%s\n" % (nr, "\n".join(zeilen)))
+        weg = folie is not None and folie.get("show") in ("0", "false")
+        aus.append("--- Folie %d%s ---\n%s\n" % (nr, " (ausgeblendet)" if weg else "", "\n".join(zeilen)))
     return "\n".join(aus), None
 
 
@@ -365,7 +442,7 @@ def excel(roh):
     w = p.xml("xl/sharedStrings.xml", pflicht=False)
     for si in (w if w is not None else []):
         texte.append("".join(x.text or "" for r in si if _art(r) in ("t", "r")
-                             for x in r.iter() if _art(x) == "t"))
+                             for x in r.iter() if _art(x) == "t")[:ZELLE_MAX])
     datum = []
     stile = p.xml("xl/styles.xml", pflicht=False)
     if stile is not None:
@@ -373,7 +450,7 @@ def excel(roh):
         for e in stile.iter():
             if _art(e) == "numFmt":
                 # ohne "Text", [Farbe] und \-Zeichen: bleibt ein d, m, y, h, s?
-                form = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.|_.|\*.', "", e.get("formatCode") or "")
+                form = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.|_.|\*.', "", (e.get("formatCode") or "")[:255])
                 eigene[e.get("numFmtId")] = bool(re.search(r"[dmyhsjt]", form, re.I)) and \
                     "general" not in form.lower()
         for e in stile:
@@ -414,7 +491,7 @@ def excel(roh):
                             v = _datum(v, ab1904) or v
                         except (ValueError, OverflowError):
                             pass
-                werte.append(" ".join(v.split()))
+                werte.append(" ".join(v[:ZELLE_MAX].split()))
             while werte and not werte[-1]:
                 werte.pop()
             if werte:
@@ -422,7 +499,10 @@ def excel(roh):
                 laenge += len(zeilen[-1])
             if laenge > TEXT_MAX:
                 break
-        aus.append("--- Tabelle „%s“ ---\n%s\n" % (blatt.get("name") or "", "\n".join(zeilen)))
+        weg = " (ausgeblendet)" if blatt.get("state") in ("hidden", "veryHidden") else ""
+        aus.append("--- Tabelle „%s“%s ---\n%s\n" % (blatt.get("name") or "", weg, "\n".join(zeilen)))
+        if laenge > TEXT_MAX:
+            break
     return "\n".join(aus), hinweis
 
 
@@ -474,11 +554,14 @@ def _odf_bloecke(e, aus, zaehler):
                     _odf_bloecke(tc, innen, zaehler)
                     n = _attr(tc, "number-columns-repeated") or "1"
                     mal = int(n) if n.isdigit() else 1
-                    zellen += [_zelle(innen)] * min(mal, max(0, SPALTEN_MAX - len(zellen)))
+                    zellen += [_zelle(innen)[:ZELLE_MAX]] * min(mal, max(0, SPALTEN_MAX - len(zellen)))
                 while zellen and not zellen[-1]:
                     zellen.pop()
                 if zellen:
                     aus.append("\t".join(zellen))
+                    zaehler[1] += len(aus[-1])
+                if zaehler[1] > TEXT_MAX:
+                    return
         else:
             _odf_bloecke(k, aus, zaehler)
 
@@ -489,15 +572,15 @@ def libreoffice(roh):
     if koerper is None:                          # mit Passwort: content.xml ist kein XML
         raise AuszugFehler("kein lesbares Dokument")
     aus = []
-    _odf_bloecke(koerper, aus, [0])
+    _odf_bloecke(koerper, aus, [0, 0])     # Foliennummer, Zeichen in Tabellen
     return "\n".join(aus), None
 
 
 # ------------------------------------------------------------- der Prozess
 
-def lesen(roh, endung):
+def lesen(roh, endung, frist=FRIST):
     """(text, hinweis) - im eigenen Prozess, siehe auszug()."""
-    f = (pdf if endung == ".pdf" else
+    f = ((lambda r: pdf(r, frist)) if endung == ".pdf" else
          word if endung in (".docx", ".docm", ".dotx") else
          powerpoint if endung in (".pptx", ".pptm", ".potx") else
          excel if endung in (".xlsx", ".xlsm") else
@@ -525,8 +608,13 @@ def lesen(roh, endung):
 
 def main():
     endung = sys.argv[1] if len(sys.argv) > 1 else ""
+    frist = float(sys.argv[2]) if len(sys.argv) > 2 else FRIST
+    # Zweites Netz neben dem Elternprozess: endet auch, wenn der weg ist
+    uhr = threading.Timer(frist + 2, os._exit, [3])
+    uhr.daemon = True
+    uhr.start()
     try:
-        text, hinweis = lesen(sys.stdin.buffer.read(BYTES_MAX + 1), endung)
+        text, hinweis = lesen(sys.stdin.buffer.read(BYTES_MAX + 1), endung, frist)
         d = {"text": text, "hinweis": hinweis}
     except AuszugFehler as e:
         d = {"fehler": str(e)}
