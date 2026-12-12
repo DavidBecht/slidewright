@@ -933,6 +933,42 @@ def main():
         pruefe("der Ordner haengt nicht am Dienst: er laesst sich loeschen", os.path.exists(falle), False)
         shutil.rmtree(profil, ignore_errors=True)
 
+    print("== Viele Verbindungen zugleich (window.FOLIEN fehlt)")
+    import http.server
+    import socket
+
+    class Langsam(W.ProtokollServer):
+        def get_request(self):
+            threading.Event().wait(0.02)                 # ein beschaeftigter Dienst
+            return super().get_request()
+
+    class Still(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    srv = Langsam(("127.0.0.1", 0), Still)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    abgewiesen = []
+
+    def verbinden():
+        try:
+            with socket.create_connection(srv.server_address, timeout=10) as c:
+                c.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                c.recv(50)
+        except OSError as e:
+            abgewiesen.append(type(e).__name__)
+    faeden = [threading.Thread(target=verbinden) for _ in range(40)]
+    for f in faeden:
+        f.start()
+    for f in faeden:
+        f.join()
+    srv.shutdown()
+    srv.server_close()
+    pruefe("40 Verbindungen auf einmal, keine abgewiesen", abgewiesen, [])
+
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0

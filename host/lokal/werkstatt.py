@@ -1548,7 +1548,7 @@ def vorschau_starten():
         if v.get("server") is not None:
             continue
         port = freier_port()
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), VorschauDienst)
+        srv = ProtokollServer(("127.0.0.1", port), VorschauDienst)
         srv.kennung = v["kennung"]
         # Ein geheimer erster Pfadteil: Eine fremde Webseite, die den Port
         # erraet, bindet trotzdem keine Datei per <script src> ein - sie
@@ -4118,6 +4118,12 @@ def sollte_enden(jetzt, letztes, abschied, start, arbeit=None, arbeitet=False,
 class ProtokollServer(http.server.ThreadingHTTPServer):
     """Wie ThreadingHTTPServer, aber eine Ausnahme in einem Handler landet
     im Protokoll (ohne Pfade) - abgebrochene Verbindungen nicht."""
+
+    # Pythons Vorgabe ist 5: Drei Probelaeufe zugleich oeffnen rund zwanzig
+    # Verbindungen, den Rest weist Windows ab - dann fehlte etwa die folien.js,
+    # und eine gute Folie galt als kaputt („window.FOLIEN fehlt“, gemessen am
+    # 12. Dezember 2026: 13 von 40 abgewiesen, mit 128 keine)
+    request_queue_size = 128
 
     def handle_error(self, request, client_address):
         fehler = sys.exc_info()[1]
