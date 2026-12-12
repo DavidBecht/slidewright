@@ -41,7 +41,13 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-VERSION = "0.18.0"
+VERSION = "0.19.0"
+
+# Vor allem anderen: Windows sucht ein Programm ohne Pfad sonst zuerst im
+# Arbeitsordner - nach einem Doppelklick auf eine .slidewright ist das der
+# Ordner eines fremden Vortrags (sicherheits-pruefer, 0.19.0, H2). Gilt auch
+# fuer alles, was von hier gestartet wird.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -301,6 +307,38 @@ def vortraege():
     return aus
 
 
+# Rueckfragen vor dem Loeschen: Marke -> (Projekt, rel, Stand). Der zweite
+# Klick loescht genau das, wonach der erste gefragt hat - eine alte Seite
+# loeschte sonst nach einem Projektwechsel den gleichnamigen Ordner des neuen
+# Projekts (sicherheits-pruefer, 0.19.0, M4)
+LOESCHFRAGEN = {}
+
+
+def loeschen(rel, marke=None, fenster=None):
+    """Ohne marke: pruefen und fragen ({marke, rel, dateien ...}). Mit: genau
+    das in den Papierkorb. Die Sperre gilt nur der Pruefung - fragt Windows
+    selbst nach, bleiben Reiter und Wechsel bedienbar."""
+    with WECHSEL:
+        if not PROJEKT:
+            raise PJ.ProjektFehler("Kein Projekt offen.")
+        ordner = PROJEKT["ordner"]
+        offene = [v["vortrag"] or "" for v in OFFEN.values()]
+        was = A.papierkorb_pruefen(rel, ordner, offene)
+        if marke is None:
+            marke = secrets.token_urlsafe(9)
+            LOESCHFRAGEN[marke] = (PROJEKT["kennung"], rel, was["stand"])
+            while len(LOESCHFRAGEN) > 20:
+                LOESCHFRAGEN.pop(next(iter(LOESCHFRAGEN)))
+            return dict({k: v for k, v in was.items() if k not in ("ziel", "stand")}, marke=marke)
+        if LOESCHFRAGEN.pop(str(marke), None) != (PROJEKT["kennung"], rel, was["stand"]):
+            raise A.AblageFehler("Das hat sich inzwischen geändert - bitte noch einmal auf den Papierkorb klicken.")
+    A.in_den_papierkorb(was, fenster)
+    with WECHSEL:
+        if was["ordner"] and PROJEKT and PROJEKT["ordner"] == ordner:
+            PROJEKT["vortraege"] = A.vortraege_finden(ordner)
+    return {"rel": rel, "geloescht": True}
+
+
 class Gewechselt(ValueError):
     """Die Kennung passt nicht zum offenen Projekt - 409."""
 
@@ -431,6 +469,7 @@ def projekt_setzen(ordner, vortrag=None):
     for alt in list(OFFEN.values()):
         _vorschau_zu(alt)
     OFFEN.clear()
+    LS.auszuege_leeren()
     PROJEKT = {"ordner": ordner, "kennung": secrets.token_urlsafe(9),
                "name": os.path.basename(ordner), "ablage": ablage, "vortrag": rel,
                "vortrag_name": namen.get(rel) if rel is not None else None,
@@ -2494,6 +2533,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             tun = json.loads(self.rfile.read(min(laenge, 1000)).decode("utf-8")).get("tun")
         except (ValueError, AttributeError):
             tun = None
+        if tun == "entziehen":
+            LS.auszuege_leeren()
         if tun in ("freigeben", "entziehen"):
             if not PROJEKT or not PJ.desktop_setzen(PROJEKT["ordner"], tun == "freigeben"):
                 return self._json({"ok": False, "fehler": "Kein offenes Projekt."})
@@ -2762,17 +2803,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if tun == "loeschen":
                 # Aus dem Projektbaum in den Papierkorb (Nutzer, 12.12.): der erste
                 # Klick fragt und nennt, was es ist - erst der zweite tut es
-                with WECHSEL:
-                    if not PROJEKT:
-                        raise PJ.ProjektFehler("Kein Projekt offen.")
-                    rel = str(daten.get("rel") or "")
-                    offene = [v["vortrag"] or "" for v in OFFEN.values()]
-                    ja = daten.get("bestaetigt") is True
-                    was = (A.in_den_papierkorb if ja else A.papierkorb_pruefen)(rel, PROJEKT["ordner"], offene)
-                    if ja and was["ordner"]:
-                        PROJEKT["vortraege"] = A.vortraege_finden(PROJEKT["ordner"])
-                    return self._json(dict({k: was[k] for k in ("rel", "ordner", "dateien", "mehr", "vortrag")},
-                                           geloescht=ja))
+                return self._json(loeschen(daten.get("rel"), daten.get("marke"), FE.griff()))
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
                     raise PJ.ProjektFehler("Kein Projekt offen.")
@@ -4187,6 +4218,18 @@ def fenster_oeffnen(adresse):
     return "Standardbrowser"
 
 
+def arbeitsordner_verlassen():
+    """Aus dem Ordner des Vortrags in den eigenen Benutzerordner: Weder ein
+    Programm noch eine Datei wird dann versehentlich von dort genommen, und
+    der Ordner laesst sich loeschen und umbenennen, waehrend die Werkstatt
+    laeuft. Nicht in den Programmordner - den tauscht ein Update aus."""
+    try:
+        os.makedirs(S.ordner(), exist_ok=True)            # ablage: kein Projekt (Benutzerordner)
+        os.chdir(S.ordner())
+    except OSError:
+        os.chdir(os.path.expanduser("~"))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Slidewright-Werkstatt oeffnen.")
     parser.add_argument("vortrag", nargs="?",
@@ -4255,6 +4298,8 @@ def main():
             projekt_setzen(PJ.vertrauen(ordner))
         except (ValueError, PJ.ProjektFehler) as e:
             sys.exit("[werkstatt] " + str(e))
+
+    arbeitsordner_verlassen()
 
     # --abo/--codex waehlen fuer diesen Start; sonst gilt, was zuletzt in der
     # Oberflaeche gewaehlt wurde - wenn das Programm noch da ist

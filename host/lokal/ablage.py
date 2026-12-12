@@ -1092,13 +1092,13 @@ ZAEHLEN_MAX = 10_000
 
 def papierkorb_pruefen(rel, projekt_ordner, offene=()):
     """Darf projekt/rel in den Papierkorb? Liefert {ziel, rel, ordner,
-    dateien, mehr, vortrag} - oder AblageFehler. Geloescht wird hier nichts.
+    dateien, mehr, vortrag, vortraege (Zahl darin), versteckt, stand} - oder AblageFehler. Geloescht wird hier nichts.
 
     offene: die offenen Vortraege, relativ zum Projekt. Was davon gebraucht
     wird, bleibt: Ein Reiter speicherte sonst ins Leere.
 
     Jeder Teil muss genau so im Ordner stehen, wie er im Baum steht. Damit
-    fallen 8.3-Namen, Punkte am Ende, Datenstroeme und .. von selbst weg."""
+    fallen 8.3-Namen und andere Schreibweisen von selbst weg."""
     if not projekt_ordner:
         raise AblageFehler("Kein Projekt offen.")
     basis = os.path.abspath(projekt_ordner)
@@ -1107,7 +1107,10 @@ def papierkorb_pruefen(rel, projekt_ordner, offene=()):
     teile = rel.split("/")
     p = basis
     for i, t in enumerate(teile):
-        if t.startswith(".") or t.lower() in UEBERGEHEN:
+        # Punkt oder Leerzeichen am Ende schneidet Windows ab: "a.txt." stuende im
+        # Ordner, geloescht wuerde "a.txt" (sicherheits-pruefer, 0.19.0, N1)
+        if t.startswith(".") or t.lower() in UEBERGEHEN or t.endswith((".", " ")) or GERAETE.match(t) \
+                or any(c in t for c in '<>:"|?*'):
             raise AblageFehler("Das löscht die Werkstatt nicht: %s" % rel[:80])
         try:
             da = t in os.listdir(p)
@@ -1133,34 +1136,65 @@ def papierkorb_pruefen(rel, projekt_ordner, offene=()):
         if innen in _VORTRAG_KERN:
             raise AblageFehler("Diese Datei gehört zum offenen Vortrag „%s“ - erst seinen Reiter schließen." % name)
     ordner = os.path.isdir(p)
-    zahl, mehr = 0 if ordner else 1, False
+    zahl, vortraege, versteckt, fehlt = 0 if ordner else 1, 0, False, []
     if ordner:
-        for wurzel, unter, namen in os.walk(p):
+        # Mit dieser Vorsilbe zaehlen auch Pfade, die fuer Windows sonst zu lang sind
+        start = "\\\\?\\" + p if os.name == "nt" else p
+        for wurzel, unter, namen in os.walk(start, onerror=fehlt.append):
+            versteckt = versteckt or any(u.startswith(".") and u != ".slidewright" for u in unter)
             unter[:] = [u for u in unter if not ist_verweis(os.path.join(wurzel, u))]
+            if wurzel != start and "index.html" in namen and "folien.js" in namen:
+                vortraege += 1
             zahl += len(namen)
             if zahl > ZAEHLEN_MAX:
-                mehr = True
                 break
-    return {"ziel": p, "rel": rel, "ordner": ordner, "dateien": min(zahl, ZAEHLEN_MAX), "mehr": mehr,
-            "vortrag": ordner and ist_vortrag(p)}
+    s = os.lstat(p)
+    # mehr: „ueber n Dateien“ - auch, wenn ein Ordner sich nicht lesen liess
+    return {"ziel": p, "rel": rel, "ordner": ordner, "dateien": min(zahl, ZAEHLEN_MAX),
+            "mehr": zahl > ZAEHLEN_MAX or bool(fehlt), "vortrag": ordner and ist_vortrag(p),
+            "vortraege": vortraege, "versteckt": versteckt, "stand": (s.st_ino, s.st_mtime_ns, s.st_size, zahl)}
 
 
-def in_den_papierkorb(rel, projekt_ordner, offene=()):
-    """Verschiebt projekt/rel in den Papierkorb - dieselbe Pruefung noch einmal."""
-    was = papierkorb_pruefen(rel, projekt_ordner, offene)
+def in_den_papierkorb(was, fenster=None):
+    """Verschiebt, was papierkorb_pruefen() gerade geprueft hat, in den
+    Papierkorb. fenster: davor fragt Windows, wenn etwas nicht hineinpasst."""
     ziel = was["ziel"]
     if PRUEF_PAPIERKORB:
         shutil.move(ziel, os.path.join(tempfile.mkdtemp(dir=PRUEF_PAPIERKORB), os.path.basename(ziel)))
         return was
     if os.name != "nt":
         raise AblageFehler("Löschen geht hier nur unter Windows - sonst im Dateimanager.")
-    _windows_papierkorb(ziel)
+    _windows_papierkorb(ziel, fenster)
     if os.path.lexists(ziel):
         raise AblageFehler("Nicht gelöscht - vielleicht ist noch etwas davon in einem anderen Programm offen.")
     return was
 
 
-def _windows_papierkorb(ziel):
+def _papierkorb_aus(laufwerk):
+    """Loescht Windows auf diesem Laufwerk sofort? (Eigenschaften des
+    Papierkorbs oder eine Richtlinie der Schule) - nur gelesen."""
+    import ctypes
+    import winreg
+
+    def wert(wurzel, pfad, name):
+        try:
+            with winreg.OpenKey(wurzel, pfad) as k:
+                return winreg.QueryValueEx(k, name)[0] == 1
+        except OSError:
+            return False
+    regeln = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+    if any(wert(w, regeln, "NoRecycleFiles") for w in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)):
+        return True
+    puffer = ctypes.create_unicode_buffer(64)
+    if not ctypes.WinDLL("kernel32").GetVolumeNameForVolumeMountPointW(
+            ctypes.c_wchar_p(laufwerk + "\\"), puffer, 64):
+        return False
+    m = re.search(r"\{[0-9a-fA-F-]+\}", puffer.value)
+    eimer = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume"
+    return bool(m) and wert(winreg.HKEY_CURRENT_USER, eimer + "\\" + m.group(0), "NukeOnDelete")
+
+
+def _windows_papierkorb(ziel, fenster=None):
     """SHFileOperation wie im Explorer. Ein Laufwerk ohne Papierkorb
     (USB-Stick, Netzlaufwerk) loeschte endgueltig - dort wird abgelehnt; passt
     etwas nicht in den Papierkorb, fragt Windows selbst (WANTNUKEWARNING)."""
@@ -1178,8 +1212,11 @@ def _windows_papierkorb(ziel):
     if art(os.path.splitdrive(ziel)[0] + "\\") != 3:                # DRIVE_FIXED
         raise AblageFehler("Dieses Laufwerk hat keinen Papierkorb - dort löscht die Werkstatt nichts. "
                            "Im Explorer geht es, endgültig.")
+    if _papierkorb_aus(os.path.splitdrive(ziel)[0]):
+        raise AblageFehler("Der Papierkorb ist auf diesem Rechner abgeschaltet - die Werkstatt löscht nichts "
+                           "endgültig. Im Explorer geht es.")
     von = ctypes.create_unicode_buffer(ziel + "\x00")                # zwei NUL am Ende
-    a = _Auftrag(wFunc=3, pFrom=ctypes.cast(von, ctypes.c_void_p),   # FO_DELETE
+    a = _Auftrag(hwnd=fenster, wFunc=3, pFrom=ctypes.cast(von, ctypes.c_void_p),   # FO_DELETE
                  # ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI | WANTNUKEWARNING
                  fFlags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
     ole = ctypes.WinDLL("ole32")

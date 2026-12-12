@@ -197,7 +197,79 @@ def main():
     pruefe("ODT: Ueberschrift, Leerzeichen, Auszeichnung, Tabelle ohne 16 000 leere Spalten",
            "## Listen\nKnoten  und Zeiger." in t and "\nO(1)\n" in t and len(t) < 120, t)
 
+    print("== Angriffe (sicherheits-pruefer, 0.19.0)")
+    def gepackt(art, inhalt):
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", art) as z:
+            z.writestr("word/document.xml", inhalt)
+        return puffer.getvalue()
+    t0 = time.time()
+    scheitert("bzip2: 200 MB Nullen in ein paar Bytes", gepackt(zipfile.ZIP_BZIP2, b"\0" * 200_000_000), ".docx",
+              "unzulaessig gepackt")
+    pruefe("... sofort", time.time() - t0 < 10, time.time() - t0)
+    scheitert("55 MB winzige Elemente: an der Speichergrenze, nicht am Rechner",
+              gepackt(zipfile.ZIP_DEFLATED, b"<a>" + b"<a/>" * 14_000_000 + b"</a>"), ".docx", "")
+    zelle = "<b:table-cell b:number-columns-repeated='200'><t:p>%s</t:p></b:table-cell>" % ("x" * 100_000)
+    t, _ = A.auszug(zip_bytes({"content.xml": "<o:d xmlns:o='o' xmlns:t='t' xmlns:b='b'><o:body><b:table>%s</b:table>"
+                               "</o:body></o:d>" % (("<b:table-row>%s</b:table-row>" % zelle) * 100)}), ".ods")
+    pruefe("wiederholte Riesenzellen bleiben unter der Grenze", len(t) <= A.TEXT_MAX, len(t))
+    t, _ = A.auszug(word_bytes("<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>GEHEIM</w:t></w:r><w:r><w:t>offen</w:t></w:r></w:p>"),
+                    ".docx")
+    pruefe("ausgeblendeter Text in Word geht nicht mit", "offen" in t and "GEHEIM" not in t, t)
+    with zipfile.ZipFile(io.BytesIO(excel_bytes())) as z:
+        teile = {n: z.read(n).decode() for n in z.namelist()}
+    teile["xl/workbook.xml"] = teile["xl/workbook.xml"].replace('name="Messung"', 'name="Messung" state="veryHidden"')
+    pruefe("ein ausgeblendetes Blatt ist gekennzeichnet", "(ausgeblendet) ---" in A.auszug(zip_bytes(teile), ".xlsx")[0])
+    # Ein PDF mit JBIG2-Filter, jbig2dec.bat im Arbeitsordner und im PATH: Sie darf nie laufen
+    falle = tempfile.mkdtemp(prefix="slidewright-falle-")
+    vorher, umgebung = os.getcwd(), dict(os.environ)
+    try:
+        spur = os.path.join(falle, "spur.txt")
+        with open(os.path.join(falle, "jbig2dec.bat"), "w") as f:
+            f.write("@echo gelaufen > \"%s\"\r\n@echo jbig2dec 0.20\r\n" % spur)
+        os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
+        os.environ["PATH"] = falle + os.pathsep + os.environ.get("PATH", "")
+        os.chdir(falle)
+        roh = pdf_bytes(["x"]).replace(b"<< /Length", b"<< /Filter /JBIG2Decode /Length")
+        if os.name == "nt":
+            # Die Falle selbst pruefen: ohne unsere Vorkehrungen laeuft sie wirklich
+            import subprocess
+            subprocess.run([sys.executable, "-c", "import io,sys,pypdf\n"
+                            "try: pypdf.PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages[0].extract_text()\n"
+                            "except Exception: pass"], input=roh, capture_output=True)
+            pruefe("die Falle schnappt ohne Schutz zu (sonst prueft das hier nichts)", os.path.exists(spur))
+            if os.path.exists(spur):
+                os.remove(spur)
+        try:
+            A.auszug(roh, ".pdf")
+        except A.AuszugFehler:
+            pass
+        pruefe("jbig2dec.bat aus dem Projekt laeuft nie", not os.path.exists(spur))
+        import ki_abo as KA
+        for n in ("claude", "codex", "agy"):
+            with open(os.path.join(falle, n + ".bat"), "w") as f:
+                f.write("@echo off\r\n")
+        os.environ["PATH"] = "." + os.pathsep + os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32")
+        pruefe("claude.bat, codex.bat, agy.bat im Arbeitsordner werden nicht gefunden, auch mit . im PATH",
+               [KA.finden(n) for n in ("claude", "codex", "agy")] == [None] * 3)
+    finally:
+        os.chdir(vorher)
+        os.environ.clear()
+        os.environ.update(umgebung)
+        shutil.rmtree(falle, ignore_errors=True)
+    os.environ["SW_GEHEIM_TEST"] = "x"
+    pruefe("das Kind erbt keine fremden Variablen", "SW_GEHEIM_TEST" not in A._umgebung() and
+           not any("KEY" in k or "TOKEN" in k for k in A._umgebung()))
+
     print("== Grenzen")
+    lang = pdf_bytes(["Zeile\n" * 60] * 3000)
+    t0 = time.time()
+    try:
+        A.auszug(lang, ".pdf", halt=lambda: time.time() - t0 > 1)
+        pruefe("Stopp beendet das Auslesen", False)
+    except A.AuszugFehler as e:
+        pruefe("Stopp beendet das Auslesen gleich (%.1f s)" % (time.time() - t0),
+               "angehalten" in str(e) and time.time() - t0 < 4, e)
     scheitert("fremdes Format", b"x", ".exe", "nicht gelesen")
     scheitert("Zeitgrenze beendet den Prozess", pdf_bytes(["x"] * 3), ".pdf", "dauert zu lange", 0.01)
 
@@ -233,6 +305,7 @@ def main():
         alt, L.SUCHE_DOKUMENTE_MAX = L.SUCHE_DOKUMENTE_MAX, 1
         t = le.ausfuehren("suchen", {"text": "gibtesnicht"})
         L.SUCHE_DOKUMENTE_MAX = alt
+        pruefe("... und nennt Dokumente ohne Text", "scan.pdf (kein Text im PDF" in le.ausfuehren("suchen", {"text": "stack"}))
         pruefe("... und sagt, wenn Dokumente nicht durchsucht wurden", "2 von 3 Dokumenten" in t, t)
         eng = L.Leser(p, obergrenze=20)
         pruefe("die Obergrenze gilt auch fuer Dokumente", "Obergrenze" in eng.ausfuehren("lesen", {"pfad": "listen.pdf"})

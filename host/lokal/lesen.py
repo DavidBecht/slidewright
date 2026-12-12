@@ -204,7 +204,13 @@ def ist_dokument(name):
     return os.path.splitext(name)[1].lower() in AZ.ENDUNGEN
 
 
-def _dokument_text(echt, frist=AZ.FRIST):
+def auszuege_leeren():
+    """Projekt gewechselt oder Freigabe entzogen: kein Text bleibt liegen."""
+    with _AUSZUEGE_SPERRE:
+        _AUSZUEGE.clear()
+
+
+def _dokument_text(echt, frist=AZ.FRIST, halt=None):
     """(text, hinweis) eines schon geprueften Dokuments - oder Abgelehnt."""
     try:
         s = os.stat(echt)
@@ -220,7 +226,7 @@ def _dokument_text(echt, frist=AZ.FRIST):
     if len(roh) > AZ.BYTES_MAX:
         raise Abgelehnt("zu gross")
     try:
-        erg = AZ.auszug(roh, os.path.splitext(echt)[1].lower(), frist)
+        erg = AZ.auszug(roh, os.path.splitext(echt)[1].lower(), frist, halt)
     except AZ.AuszugFehler as e:
         raise Abgelehnt(str(e))
     with _AUSZUEGE_SPERRE:
@@ -250,6 +256,7 @@ class Leser:
         self.gelesen = 0
         self.protokoll = protokoll or (lambda e: None)
         self.halt = threading.Event()          # Stopp aus der Oberflaeche
+        self.halt_fragen = None                # der MCP-Server fragt nach seiner Halt-Datei
 
     # -------------------------------------------------------------- Pfade
 
@@ -316,8 +323,13 @@ class Leser:
         except Exception:                       # noqa: BLE001 - die Anzeige darf nicht stoeren
             pass
 
+    def angehalten(self):
+        if self.halt_fragen and self.halt_fragen():
+            self.halt.set()
+        return self.halt.is_set()
+
     def _darf(self, zeichen):
-        if self.halt.is_set():
+        if self.angehalten():
             raise Abgelehnt("angehalten")
         if self.obergrenze is not None and self.gelesen + zeichen > self.obergrenze:
             raise Abgelehnt("Obergrenze dieser Runde erreicht (%d Zeichen)" % self.obergrenze)
@@ -418,7 +430,7 @@ class Leser:
         if endung in AZ.ENDUNGEN:
             try:
                 self._darf(0)                       # angehalten? Dann gar nicht erst auslesen
-                text, hinweis = _dokument_text(echt)
+                text, hinweis = _dokument_text(echt, halt=self.angehalten)
             except Abgelehnt as e:
                 self._abgelehnt("lesen", rel, str(e))
         else:
@@ -523,19 +535,27 @@ class Leser:
                 treffer.append("… (Suche abgebrochen: zu viele Dateien)")
                 break
         ende = time.monotonic() + SUCHE_DOKUMENTE_FRIST
+        offen = []                                  # Dokumente ohne (ganzen) Text, mit Grund
         for i, p in enumerate(dokumente):
             if len(treffer) >= TREFFER_MAX:
                 break
             rest = ende - time.monotonic()
-            if i >= SUCHE_DOKUMENTE_MAX or rest < 1 or self.halt.is_set():
+            if i >= SUCHE_DOKUMENTE_MAX or rest < 2 or self.angehalten():
                 # Nie still: „keine Fundstelle“ hiesse sonst, es stehe nirgends
                 treffer.append("… (%d von %d Dokumenten (PDF, Word …) nicht durchsucht - in einem "
                                "Unterordner suchen oder einzeln lesen)" % (len(dokumente) - i, len(dokumente)))
                 break
+            name = os.path.relpath(p, self.projekt).replace(os.sep, "/")
             try:
-                zeilen_suchen(p, _dokument_text(p, min(rest, AZ.FRIST))[0])
-            except Abgelehnt:
-                continue                            # wie eine Binaerdatei: kein Text
+                inhalt, hinweis = _dokument_text(p, min(rest, AZ.FRIST), self.angehalten)
+                zeilen_suchen(p, inhalt)
+                if hinweis:
+                    offen.append("%s (%s)" % (name, hinweis))
+            except Abgelehnt as e:
+                offen.append("%s (%s)" % (name, e))
+        if offen:
+            treffer.append("… nicht oder nicht ganz durchsucht: " + ", ".join(offen[:10]) +
+                           (" und %d weitere" % (len(offen) - 10) if len(offen) > 10 else ""))
         aus = "\n".join(treffer) or "(keine Fundstelle)"
         # Die Treffer sind woertliche Zeilen aus diesen Dateien - sie stehen
         # deshalb mit im Ereignis, nicht nur der Suchtext (Regel 6)

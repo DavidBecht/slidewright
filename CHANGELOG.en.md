@@ -3,7 +3,16 @@
 English since the project went public (0.13.0). Older versions are only in
 German: [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased
+## 0.19.0 — 12 December 2026
+
+### Security
+
+- **Please update.** Opening a talk someone sent you by double-clicking its
+  `.slidewright` file could start a foreign program: if the same folder held a
+  file such as `claude.bat`, Windows took it instead of the real Claude Code,
+  before the question whether you trust the folder. Slidewright now never
+  looks for programs in a talk's folder. Found in our own review; we know of no
+  case where this was used.
 
 ### New
 

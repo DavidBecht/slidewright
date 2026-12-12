@@ -674,14 +674,18 @@ def main():
         schreiben(os.path.join(projekt, ".git", "config"), "x")
         schreiben(os.path.join(tmp, "draussen2", "wichtig.txt"), "bleibt")
         offen = ["vortraege/pipelining"]
-        weg = lambda rel, o=offen: A.in_den_papierkorb(rel, projekt, o)
+
+        def weg(rel, o=offen):
+            was = A.papierkorb_pruefen(rel, projekt, o)
+            A.in_den_papierkorb(was)
+            return was
         was = A.papierkorb_pruefen("alt2", projekt, offen)
         pruefe("die Rueckfrage zaehlt die Dateien und loescht nichts", was["ordner"] and was["dateien"] == 3 and
                not was["vortrag"] and os.path.isfile(os.path.join(projekt, "alt2", "a.md")), was)
         for rel, grund in (("", "Kein Pfad"), (".", "nicht"), ("..", "nicht"), ("../draussen2", "nicht"),
                            ("alt2/../skript", "nicht"), ("alt2/", "nicht"), ("alt2//a.md", "nicht"),
-                           ("alt2\\a.md", "Kein Pfad"), ("ALT2", "gibt es nicht"), ("alt2/a.md ", "gibt es nicht"),
-                           ("alt2/a.md.", "gibt es nicht"), ("alt2/a.md::$DATA", "gibt es nicht"),
+                           ("alt2\\a.md", "Kein Pfad"), ("ALT2", "gibt es nicht"), ("alt2/a.md ", "nicht"),
+                           ("alt2/a.md.", "nicht"), ("alt2/a.md::$DATA", "nicht"),
                            ("alt2/LANGER~1.TXT", "gibt es nicht"), (".git", "nicht"), (".git/config", "nicht"),
                            ("vortraege/pipelining/kern", "nicht"), (tmp.replace("\\", "/"), "nicht"), (None, "Kein Pfad")):
             abgelehnt("Papierkorb %r: abgelehnt" % (rel,), lambda: weg(rel), grund)
@@ -701,6 +705,23 @@ def main():
         abgelehnt("ein Ordner, in dem das Programm liegt", lambda: weg("alt2"), "Programm")
         abgelehnt("... und das Programm selbst", lambda: weg("alt2/tief"), "Programm")
         A.sperren_setzen([])
+        if os.name == "nt":
+            # Ein Name, den nur die Vorsilbe anlegen kann: geloescht wuerde sein Nachbar (N1)
+            vor = "\\\\?\\"
+            io.open(vor + os.path.join(projekt, "alt2", "a.md."), "w").close()
+            abgelehnt("„a.md.“ gibt es wirklich - trotzdem abgelehnt", lambda: weg("alt2/a.md."), "nicht")
+            os.remove(vor + os.path.join(projekt, "alt2", "a.md."))
+            lang = vor + os.path.join(projekt, "lang", *["x" * 60] * 5)
+            os.makedirs(lang)
+            io.open(os.path.join(lang, "tief.txt"), "w").close()
+            pruefe("zu lange Pfade zaehlen mit", A.papierkorb_pruefen("lang", projekt, offen)["dateien"] == 1)
+            shutil.rmtree(vor + os.path.join(projekt, "lang"))
+            pruefe("ob der Papierkorb abgeschaltet ist, laesst sich lesen",
+                   A._papierkorb_aus(os.path.splitdrive(projekt)[0]) is False)
+        schreiben(os.path.join(projekt, "alt", ".git", "config"), "x")
+        was = A.papierkorb_pruefen("alt", projekt, offen)
+        pruefe("die Rueckfrage nennt Vortraege und versteckte Ordner darin",
+               was["vortraege"] == 1 and was["versteckt"] and not was["vortrag"], was)
         pruefe("bis hierher ist nichts geloescht", not os.listdir(korb) and
                os.path.isfile(os.path.join(tmp, "draussen2", "wichtig.txt")))
         weg("alt2/a.md")
