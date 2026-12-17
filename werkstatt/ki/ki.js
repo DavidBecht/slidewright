@@ -48,13 +48,18 @@
       },
       weitere: {
         type: 'array',
-        description: 'Andere Folien, die der Wunsch ebenfalls ändert - je Nummer (wie in der ' +
-          'Gliederung) und das vollständige neue Objekt. Leer, wenn nur diese Folie. Nur bei ' +
-          'aendern und nichts.',
+        description: 'Was der Wunsch sonst noch an Folien ändert, einfügt oder löscht - je Nummer ' +
+          '(wie in der Gliederung, vor jeder Änderung), art und Objekt. Leer, wenn nur diese Folie.',
         items: {
           type: 'object',
-          properties: { nr: { type: 'integer' }, folie: { type: 'string' } },
-          required: ['nr', 'folie'],
+          properties: {
+            nr: { type: 'integer' },
+            art: { type: 'string', enum: ['aendern', 'einfuegen', 'loeschen'],
+                   description: 'aendern: Folie nr ersetzen. einfuegen: eine neue Folie nach Folie nr ' +
+                     '(0: ganz vorn). loeschen: Folie nr entfernen.' },
+            folie: { type: 'string', description: 'Das vollständige Objekt von { bis }; leer bei loeschen.' }
+          },
+          required: ['nr', 'art', 'folie'],
           additionalProperties: false
         }
       }
@@ -64,8 +69,10 @@
   };
 
   // Mehrere Folien in einer Anfrage (Nutzer, 28. November 2026: „ich wollte
-  // über den Chat mehrere Folien ändern“). Die genannten Folien gehen ganz mit.
-  var WEITERE_MAX = 8;
+  // über den Chat mehrere Folien ändern“). Die genannten Folien gehen ganz mit. Seit
+  // 17. Dezember 2026 auch einfuegen und loeschen, gemischt (Nutzer: „mach
+  // dieses limit weg, dass nur eine einzelne folie bearbeitet werden kann“)
+  var WEITERE_MAX = 16;
   var GRENZE_WEITERE = 40000;   // Quelltext der genannten Folien zusammen
 
   /** Welche Folien der Wunsch nennt (nullbasiert, ohne die aktuelle):
@@ -341,10 +348,11 @@
       'Du bist der Editor in Slidewright. Slidewright macht Vorträge, die ' +
       'Webseiten sind: Jede Folie ist ein Objekt in folien.js, die Engine ' +
       'setzt es auf eine feste Bühne von 1280 x 720 Pixeln. Du änderst ' +
-      'die Folie aus <folie-K>, fügst direkt nach ihr eine neue ein oder löschst ' +
-      'sie - so, wie der Wunsch es verlangt, nicht mehr. Nennt der Wunsch auch ' +
-      'andere Folien („Folie 3 …, Folie 5 …“, „alle Folien“), änderst du die ' +
-      'über `weitere` mit, statt den Nutzer auf einzelne Anfragen zu verweisen.',
+      'die Folie aus <folie-K>, fügst neue ein oder löschst - so, wie der Wunsch ' +
+      'es verlangt, nicht mehr. Braucht der Wunsch mehrere Schritte („ändere ' +
+      'diese und füge danach eine Titelfolie ein“, „Folie 3 …, Folie 5 …“, ' +
+      '„alle Folien“), machst du alle in einer Antwort - über `weitere` -, statt ' +
+      'den Nutzer auf weitere Anfragen zu verweisen.',
       '',
       '## Antwortform',
       'Du antwortest als JSON nach dem vorgegebenen Schema.',
@@ -359,11 +367,15 @@
       'bei `einfuegen` das der neuen Folie - beginnend mit `{` und endend ' +
       'mit `}`, ohne `folien.push(` davor und ohne `);` danach. Ein leerer ' +
       'String bei `loeschen` und `nichts`.',
-      '- `weitere`: andere Folien, die der Wunsch ändert - je `nr` (die Nummer ' +
-      'aus der Gliederung) und `folie` (das vollständige neue Objekt, wie oben). ' +
-      'Höchstens ' + WEITERE_MAX + ', nur bei `aendern` und `nichts`; einfügen und ' +
-      'löschen gibt es nur für diese Folie. Ihr jetziger Quelltext steht in ' +
-      '<weitere-K> (oder in folien.js). Leer, wenn nur diese Folie.',
+      '- `weitere`: was sonst noch geschieht, höchstens ' + WEITERE_MAX + ' Einträge, je ' +
+      '`nr`, `art` und `folie`: `aendern` ersetzt Folie `nr`, `einfuegen` setzt eine neue ' +
+      'Folie nach Folie `nr` (0: ganz vorn; mehrere nach derselben Nummer in dieser ' +
+      'Reihenfolge), `loeschen` entfernt Folie `nr` (`folie` leer). Alle Nummern sind die ' +
+      'aus der Gliederung, vor jeder Änderung - auch wenn davor etwas eingefügt oder ' +
+      'gelöscht wird. Was `art` und `folie` für diese Folie tun, gehört nicht noch einmal ' +
+      'hinein. Der jetzige Quelltext genannter Folien steht in <weitere-K> (oder in ' +
+      'folien.js). Leer, wenn nur diese Folie. Eine neue Folie probierst du über `folie` ' +
+      'von `ausprobieren` aus.',
       '- Alles, was der Wunsch nicht betrifft, bleibt Zeichen für Zeichen ' +
       'stehen: Felder, Reihenfolge, Einrückung, Kommentare, Sprechzettel.',
       '',
@@ -382,8 +394,8 @@
       'ist ein Ganzes. Halte dich an ihren Aufbau - dieselben Klassen ' +
       '(buehnenbild, spalten, karten …), dieselbe Anordnung von Kopf, Inhalt und ' +
       'Fußzeile, derselbe Ton -, besonders wenn der Wunsch „wie die anderen“ ' +
-      'sagt. Ändern darfst du die Folie aus <folie-K> und - über `weitere` - ' +
-      'die anderen Folien, die der Wunsch nennt; keine sonst.'
+      'sagt. Ändern, einfügen und löschen darfst du, was der Wunsch verlangt - ' +
+      'die Folie aus <folie-K> und, über `weitere`, andere; keine sonst.'
     ].concat(lesen ? [
       '9. Du darfst im Projektordner nachsehen, mit den Werkzeugen `liste`, ' +
       '`lesen` und `suchen` - Skripten, Notizen, Messdaten, aus denen der ' +
@@ -750,10 +762,16 @@
     return weg.replace(/\n$/, '');
   }
 
-  /** Wie antwortPruefenEins, dazu `weitere`: andere Folien, je mit
-      denselben Pruefungen wie diese (nur der Block dieser Folie aendert sich,
-      dieselbe Folienzahl, Inhalt). CSS wird zuletzt geprueft - eine neue
-      Klasse darf in allen geaenderten Folien stehen, in keiner anderen. */
+  /** Wie antwortPruefenEins, dazu `weitere`: andere Folien aendern, neue
+      einfuegen, Folien loeschen - gemischt, in einer Antwort. Jeder Schritt
+      geht durch dieselbe Pruefung wie eine einzelne Folie (nur sein Block
+      aendert sich, ein Block mehr oder weniger, Inhalt). Die Nummern sind die
+      von vorher; angewandt wird von hinten nach vorn, so stimmt jede, ohne
+      umzurechnen. CSS zuletzt - eine neue Klasse darf in allen geaenderten und
+      neuen Folien stehen, in keiner anderen.
+
+      Liefert zusaetzlich: folien (Stellen danach, die zu zeigen sind),
+      umnummern (alte Stelle -> neue, -1 fuer geloescht) und schritte. */
   function antwortPruefen(antwort, o) {
     var weitere = antwort && Array.isArray(antwort.weitere) ? antwort.weitere : [];
     if (!weitere.length) return antwortPruefenEins(antwort, o);
@@ -763,45 +781,116 @@
     var satz = antwort.antwort.trim();
     var art = antwort.art === undefined ? (antwort.folie.trim() ? 'aendern' : 'nichts') : antwort.art;
     var ab = function (grund) { return { aendert: true, art: 'aendern', fehler: grund, antwort: satz }; };
-    if (art !== 'aendern' && art !== 'nichts') {
-      return ab('Weitere Folien gehen nur mit aendern oder nichts - einfügen und löschen nur für diese Folie.');
-    }
-    if (weitere.length > WEITERE_MAX) return ab('Höchstens ' + WEITERE_MAX + ' weitere Folien je Anfrage.');
+    if (ARTEN.indexOf(art) < 0) return ab('Die Antwort hat nicht die verabredete Form.');
+    if (weitere.length > WEITERE_MAX) return ab('Höchstens ' + WEITERE_MAX + ' weitere Schritte je Anfrage.');
     var css = typeof antwort.css === 'string' ? antwort.css.trim() : '';
     var anzahl = FQ.bloecke(o.quelltext).length;
-    var text = o.quelltext, diff = [], hinweise = [], nrs = [];
-    if (art === 'aendern') {
-      var g = antwortPruefenEins({ antwort: satz, art: 'aendern', folie: antwort.folie, css: '' }, o);
-      if (g.fehler) return ab('Folie ' + (o.folieNr + 1) + ': ' + g.fehler);
-      text = g.neuText;
-      diff.push({ art: '@', text: 'Folie ' + (o.folieNr + 1) });
-      diff = diff.concat(g.diff);
-      hinweise = hinweise.concat(g.hinweise || []);
-      nrs.push(o.folieNr);
-    } else if (antwort.folie.trim()) {
-      return ab('Die Antwort ist widersprüchlich: nichts, aber mit einer Folie dazu.');
+
+    // Alle Schritte als eine Liste, Nummern einsbasiert wie in der Gliederung;
+    // einfuegen nach nr (0: vor der ersten)
+    var schritte = [];
+    if (art === 'nichts') {
+      if (antwort.folie.trim()) return ab('Die Antwort ist widersprüchlich: nichts, aber mit einer Folie dazu.');
+    } else {
+      schritte.push({ nr: o.folieNr + 1, art: art, folie: antwort.folie, diese: true });
     }
-    var gesehen = {};
+    var belegt = {};
+    if (art === 'aendern' || art === 'loeschen') belegt[o.folieNr + 1] = art;
     for (var i = 0; i < weitere.length; i++) {
       var w = weitere[i] || {};
+      var wart = w.art === undefined ? 'aendern' : w.art;
       var nr = w.nr;
-      if (typeof nr !== 'number' || nr % 1 || nr < 1 || nr > anzahl) return ab('Weitere Folie ' + nr + ' gibt es nicht.');
-      if (nr - 1 === o.folieNr) return ab('Diese Folie gehört ins Feld folie, nicht in weitere.');
-      if (gesehen[nr]) return ab('Folie ' + nr + ' steht zweimal in weitere.');
-      gesehen[nr] = true;
-      if (typeof w.folie !== 'string' || !w.folie.trim()) return ab('Für Folie ' + nr + ' fehlt das Objekt.');
-      var gw = antwortPruefenEins({ antwort: satz, art: 'aendern', folie: w.folie, css: '' },
-                                  Object.assign({}, o, { quelltext: text, folieNr: nr - 1 }));
-      if (gw.fehler) return ab('Folie ' + nr + ': ' + gw.fehler);
-      text = gw.neuText;
-      diff.push({ art: '@', text: 'Folie ' + nr });
-      diff = diff.concat(gw.diff);
-      (gw.hinweise || []).forEach(function (h) { hinweise.push('Folie ' + nr + ': ' + h); });
-      nrs.push(nr - 1);
+      if (['aendern', 'einfuegen', 'loeschen'].indexOf(wart) < 0) return ab('Unbekannte art in weitere: ' + String(wart).slice(0, 20) + '.');
+      if (typeof nr !== 'number' || nr % 1 || nr < (wart === 'einfuegen' ? 0 : 1) || nr > anzahl) {
+        return ab('Weitere Folie ' + nr + ' gibt es nicht.');
+      }
+      if (wart !== 'einfuegen') {
+        if (nr - 1 === o.folieNr && art !== 'nichts' && art !== 'einfuegen') {
+          return ab('Diese Folie gehört ins Feld folie, nicht in weitere.');
+        }
+        if (belegt[nr]) return ab('Folie ' + nr + ' steht zweimal in weitere (' + belegt[nr] + ' und ' + wart + ').');
+        belegt[nr] = wart;
+      }
+      if (typeof w.folie !== 'string') return ab('Für Folie ' + nr + ' fehlt das Objekt.');
+      if (wart === 'loeschen' && w.folie.trim()) return ab('Folie ' + nr + ': löschen, aber mit einer Folie dazu.');
+      if (wart !== 'loeschen' && !w.folie.trim()) {
+        return ab(wart === 'einfuegen' ? 'Für die neue Folie nach Folie ' + nr + ' fehlt das Objekt.' : 'Für Folie ' + nr + ' fehlt das Objekt.');
+      }
+      schritte.push({ nr: nr, art: wart, folie: w.folie, reihe: i });
     }
+    var bleiben = anzahl - Object.keys(belegt).filter(function (k) { return belegt[k] === 'loeschen'; }).length;
+    var neu = schritte.filter(function (s) { return s.art === 'einfuegen'; }).length;
+    if (bleiben + neu < 1) return ab('Danach bliebe keine Folie übrig.');
+
+    // Von hinten nach vorn. Bei derselben Nummer erst die Einfuegungen dahinter
+    // (umgekehrt, damit sie in ihrer Reihenfolge stehen), dann die Folie selbst
+    var folge = schritte.map(function (s, j) { return { s: s, j: j }; }).sort(function (a, b) {
+      if (a.s.nr !== b.s.nr) return b.s.nr - a.s.nr;
+      var ae = a.s.art === 'einfuegen', be = b.s.art === 'einfuegen';
+      if (ae !== be) return ae ? -1 : 1;
+      return b.j - a.j;
+    });
+    var text = o.quelltext, hinweise = [];
+    for (var k = 0; k < folge.length; k++) {
+      var s = folge[k].s;
+      var g = antwortPruefenEins({ antwort: satz, art: s.art, folie: s.folie, css: '' },
+                                 Object.assign({}, o, { quelltext: text, folieNr: s.nr - 1 }));
+      var name = s.art === 'einfuegen' ? (s.nr ? 'Neue Folie nach Folie ' + s.nr : 'Neue Folie ganz vorn')
+        : s.art === 'loeschen' ? 'Folie ' + s.nr + ' löschen' : 'Folie ' + s.nr;
+      if (g.fehler) return ab(name + ': ' + g.fehler);
+      text = g.neuText;
+      s.name = name;
+      s.diff = g.diff;
+      (g.hinweise || []).forEach(function (h) { hinweise.push(name + ': ' + h); });
+    }
+
+    // Wo jede alte Folie danach steht, und wo die neuen
+    var weg = function (idx) { return belegt[idx + 1] === 'loeschen'; };
+    var davor = function (idx) {        // geloeschte vor idx, Einfuegungen vor idx
+      var n = 0;
+      for (var a = 0; a < idx; a++) if (weg(a)) n--;
+      schritte.forEach(function (x) { if (x.art === 'einfuegen' && x.nr <= idx) n++; });
+      return n;
+    };
+    var umnummern = [];
+    for (var m = 0; m < anzahl; m++) umnummern.push(weg(m) ? -1 : m + davor(m));
+    schritte.forEach(function (x) {
+      if (x.art !== 'einfuegen') return;
+      var vorher = schritte.filter(function (y) { return y.art === 'einfuegen' && y.nr === x.nr && schritte.indexOf(y) < schritte.indexOf(x); }).length;
+      x.nach = x.nr + davor(x.nr) - schritte.filter(function (y) { return y.art === 'einfuegen' && y.nr === x.nr; }).length + vorher;
+    });
+    var zeigen = [];
+    schritte.forEach(function (x) {
+      if (x.art === 'einfuegen') zeigen.push(x.nach);
+      else if (x.art === 'aendern') zeigen.push(umnummern[x.nr - 1]);
+    });
+    var erwartet = bleiben + neu;
+    var diese = schritte.filter(function (x) { return x.diese; })[0];
+    var ziel = diese ? (diese.art === 'einfuegen' ? diese.nach : diese.art === 'aendern' ? umnummern[o.folieNr]
+      : Math.min(Math.max(0, o.folieNr + davor(o.folieNr)), erwartet - 1)) : zeigen.length ? zeigen[0]
+      : (function () {                // nur geloescht: die Folie, die an die erste Luecke rueckt
+        var erste = schritte.reduce(function (n, x) { return Math.min(n, x.nr - 1); }, anzahl);
+        return Math.min(Math.max(0, erste + davor(erste)), erwartet - 1);
+      })();
+    var nrs = zeigen.slice();          // geaendert oder neu - dort darf eine neue Klasse stehen
+    if (!zeigen.length) zeigen = [Math.min(ziel, erwartet - 1)];   // nur geloescht: die, die nachrueckt
+    else if (zeigen.indexOf(ziel) > 0) zeigen = [ziel].concat(zeigen.filter(function (n) { return n !== ziel; }));
+
+    // Der Diff in der Reihenfolge des Vortrags, ein Kopf je Schritt
+    var diff = [];
+    schritte.slice().sort(function (a, b) {
+      return a.nr - b.nr || (a.art === 'einfuegen') - (b.art === 'einfuegen') ||
+        (a.reihe === undefined ? -1 : a.reihe) - (b.reihe === undefined ? -1 : b.reihe);
+    }).forEach(function (x) {
+      diff.push({ art: '@', text: x.name });
+      diff = diff.concat(x.diff);
+    });
+    var nurAendern = schritte.every(function (x) { return x.art === 'aendern'; });
     var aus = {
-      aendert: true, art: 'aendern', antwort: satz, neuText: text, erwartet: anzahl,
-      zielNr: nrs[0], folien: nrs, weitere: nrs.filter(function (n) { return n !== o.folieNr; }),
+      aendert: true, art: nurAendern ? 'aendern' : 'mehrere', antwort: satz, neuText: text, erwartet: erwartet,
+      zielNr: ziel, folien: zeigen, weitere: zeigen.filter(function (n) { return n !== ziel; }),
+      umnummern: nurAendern ? null : umnummern,
+      schritte: schritte.map(function (x) { return { nr: x.nr, art: x.art }; }),
       diff: diff, hinweise: hinweise, css: ''
     };
     if (css) {
@@ -886,7 +975,8 @@
 
     if (art === 'einfuegen') {
       var alle = FQ.bloecke(o.quelltext);
-      if (!alle[o.folieNr]) return ab('Die Folie steht nicht mehr im Quelltext.');
+      // folieNr -1: ganz vorn (nur ueber weitere, nr 0)
+      if (!alle[o.folieNr] && !(o.folieNr === -1 && alle.length)) return ab('Die Folie steht nicht mehr im Quelltext.');
       var mit;
       // FQ.einfuegen prueft selbst: ein Block mehr, genau dieses Objekt,
       // alles andere byte-gleich - ein Objekt, das sich schliesst und Code

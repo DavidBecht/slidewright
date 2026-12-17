@@ -2771,6 +2771,11 @@
     var kopf = document.createElement('div');
     kopf.className = 'wer';
     kopf.textContent = !g.aendert ? 'Slidewright'
+      : g.art === 'mehrere' && g.schritte ? T('w.ab.vorschlag_mehr', { liste: g.schritte.slice().sort(function (a, b) {
+          return a.nr - b.nr; }).map(function (s) {
+          return s.art === 'einfuegen' ? (s.nr ? T('w.ab.teil_neu', { n: s.nr }) : T('w.ab.teil_vorn'))
+            : s.art === 'loeschen' ? T('w.ab.teil_weg', { n: s.nr }) : T('w.ab.teil_aendern', { n: s.nr });
+        }).join(', ') })
       : g.art === 'einfuegen' ? T('w.ab.neue_folie_nach', { n: lage.folieNr + 1 })
       : g.art === 'loeschen' ? T('w.ab.folie_loeschen', { n: lage.folieNr + 1 })
       : g.folien && g.folien.length > 1 ? T('w.ab.vorschlag_folien', { liste:
@@ -2896,7 +2901,11 @@
                                  zeilen: g.diff.filter(function (z) { return z.art !== ' '; }).length });
             // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
             var nr = lage.folieNr;
-            if (g.art === 'einfuegen') {
+            if (g.umnummern) {
+              // Mehrere Schritte auf einmal (17. Dezember 2026): jede alte Stelle hat ihre neue
+              chatNummern(function (n) { return n < g.umnummern.length ? g.umnummern[n] : n; });
+              gehe(Math.min(g.zielNr, folien.length - 1), 0);
+            } else if (g.art === 'einfuegen') {
               chatNummern(function (n) { return n > nr ? n + 1 : n; });
               gehe(nr + 1, 0);
             } else if (g.art === 'loeschen') {
