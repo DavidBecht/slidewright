@@ -208,6 +208,16 @@ def eigene_vorlagen():
                  " window.__da = e.data.folie; }); document.getElementById('b-thema-weiter').click()")
             b.warte("window.__da === 2", 20)
             pruefe("die Vorschau der eigenen laeuft und blaettert mit", True)
+            # ... und zeigt ihre Farben - gefragt im Rahmen selbst (vorher kam das
+            # CSS nie an, und sie sah aus wie die mitgelieferte erste)
+            farben = []
+            for z in b.ruf("Target.getTargets")["targetInfos"]:
+                if z.get("type") == "iframe" and "themaschau.html" in z.get("url", ""):
+                    s = b.ruf("Target.attachToTarget", targetId=z["targetId"], flatten=True)["sessionId"]
+                    farben.append(b.ruf("Runtime.evaluate", _sitzung=s, expression="H.F.primaer",
+                                        returnByValue=True)["result"].get("value"))
+                    b.ruf("Target.detachFromTarget", sessionId=s)
+            pruefe("... in ihren eigenen Farben", sorted(farben) == ["#0b5394", "#1d4d68", "#4b3fd4", "#86cdf5"], farben)
             b.ruhe(0.8)
             b.bild(os.path.join(tempfile.gettempdir(), "slidewright-eigene-vorlagen.png"))
             # Ein Vortrag damit, zurueck im Kurs

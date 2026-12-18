@@ -5264,13 +5264,15 @@
         var name = e.wahl;
         var karte = box.appendChild(el('label', 'themakarte' + (e.fehler ? ' kaputt' : '')));
         var bild = karte.appendChild(el('span', 'themabild'));
-        var rahmen = bild.appendChild(el('iframe'));
+        var rahmen = el('iframe');
         rahmen.setAttribute('sandbox', 'allow-scripts');
         rahmen.setAttribute('tabindex', '-1');
         rahmen.setAttribute('aria-hidden', 'true');
         // Eine eigene reist als Name des Rahmens mit: Ihr CSS ist im Dienst
-        // geprueft, und nur CSS - der Code ihrer Folien laeuft hier nie
+        // geprueft, und nur CSS - der Code ihrer Folien laeuft hier nie. Der
+        // Name gilt nur, wenn er vor dem Einhaengen dasteht
         if (e.css) rahmen.name = e.css;
+        bild.appendChild(rahmen);
         if (!e.fehler) {
           rahmen.src = 'themaschau.html?thema=' + (e.eigen ? 'eigen' : encodeURIComponent(name)) + '&sprache=' + window.SPRACHE;
         }
