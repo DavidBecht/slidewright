@@ -1293,8 +1293,17 @@ def vorlagen_namen():
         namen = sorted(os.listdir(ordner), key=str.lower)[:200]
     except OSError:
         return []
-    return [n for n in namen if name_taugt(n) and not ist_verweis(os.path.join(ordner, n))
-            and ist_vortrag(os.path.join(ordner, n)) and os.path.isfile(os.path.join(ordner, n, "thema.css"))][:30]
+    aus = []
+    for n in namen:
+        o = os.path.join(ordner, n)
+        # Erst lstat, dann oeffnen: Ein Verweis auf \\\\host\\share baute sonst beim
+        # blossen Auflisten eine Verbindung auf (sicherheits-pruefer, N7)
+        if not name_taugt(n) or ist_verweis(o) or \
+                any(ist_verweis(os.path.join(o, d)) for d in ("index.html", "folien.js", "thema.css")):
+            continue
+        if ist_vortrag(o) and os.path.isfile(os.path.join(o, "thema.css")):
+            aus.append(n)
+    return aus[:30]
 
 
 def vorlage_lesen(name, datei, hoechstens):

@@ -106,8 +106,39 @@ def pruefen(anhang, bekannt):
     return fehler[:8]
 
 
+def ohne_kommentare(css):
+    """Derselbe Text, Kommentare durch Leerzeichen ersetzt - gleich lang, jede
+    Stelle bleibt, wo sie war. Liest wie ein Browser: Ein /* in einer
+    Zeichenkette ist kein Kommentar, eine Zeichenkette endet spaetestens am
+    Zeilenende, ein offener Kommentar reicht bis zum Schluss. Einmal durch,
+    nie quadratisch (sicherheits-pruefer, Scheibe 3: M1, M3)."""
+    aus, i, n = [], 0, len(css)
+    while i < n:
+        m = _ANFANG.search(css, i)
+        if not m:
+            aus.append(css[i:])
+            break
+        a = m.start()
+        aus.append(css[i:a])
+        if css[a] == "/":
+            e = css.find("*/", a + 2)
+            e = n if e < 0 else e + 2
+            aus.append(re.sub(r"[^\n]", " ", css[a:e]))
+        else:
+            e = a + 1
+            while e < n and css[e] != css[a] and css[e] != "\n":
+                e += 2 if css[e] == "\\" else 1
+            e = min(e + 1, n)
+            aus.append(css[a:e])
+        i = e
+    return "".join(aus)
+
+
+_ANFANG = re.compile(r"/\*|[\"']")
+
+
 def _ohne_kommentare(s):
-    return re.sub(r"/\*.*?\*/", " ", s, flags=re.S)
+    return ohne_kommentare(s)
 
 
 def _selektor(s):

@@ -1497,7 +1497,39 @@ def main():
             pruefe("der alte Stand liegt im Verlauf", len(stand) == 1, stand)
             b.js("HOST.verlaufZurueck(%s)" % json.dumps(stand[0][:-4]))
             pruefe("... und laesst sich zuruecknehmen, Byte fuer Byte", io.open(tpfad, encoding="utf-8", newline="").read() == thema0)
-            # Zurueck fuer die folgenden Faelle
+            # Aussehen und Folie zusammen, und folien.js aendert sich nebenher (M4)
+            b.js("document.querySelectorAll('#folienliste li')[1].click()")
+            b.ruhe(0.5)
+            # Mit CRLF auf der Platte: gerechnet wird trotzdem (N4)
+            io.open(tpfad, "w", encoding="utf-8", newline="").write(thema0.replace("\n", "\r\n"))
+            b.oeffnen(b.js("location.href"))
+            b.warte("document.readyState === 'complete' && window.HOST", 20)
+            b.warte("document.querySelectorAll('#folienliste li').length > 3", 20)
+            b.js("document.querySelector('.reiter[data-seite=\"chat\"]') && "
+                 "document.querySelector('.reiter[data-seite=\"chat\"]').click()")
+            b.warte("/Gestaltungsvorlage/.test(document.getElementById('sendezeile').textContent)", 30)
+            b.js("document.querySelectorAll('#folienliste li')[1].click()")
+            b.ruhe(0.5)
+            neu2 = stand_obj().replace("titel:", "kicker: 'Teilweise',\n    titel:", 1)
+            welt.antworten("Beides.", neu2, "aendern", "", [], {"werte": [{"name": "primaer", "wert": "#0b7051"}], "regeln": ""})
+            k = chat_vorschlag("Aussehen und Folie")
+            io.open(quelle, "w", encoding="utf-8", newline="").write(text0 + "\n// von aussen\n")
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("/Nur teilweise/.test(%s.textContent)" % k, 20)
+            pruefe("folien.js von aussen geaendert: die Karte sagt, dass nur das Aussehen geschrieben ist",
+                   "#0b7051" in io.open(tpfad, encoding="utf-8").read() and
+                   "Teilweise" not in io.open(quelle, encoding="utf-8").read() and
+                   not b.js(k + ".querySelector('.knoepfe .speichern').disabled"))
+            io.open(quelle, "w", encoding="utf-8", newline="").write(text0)
+            b.js(k + ".querySelector('.knoepfe .speichern').click()")
+            b.warte("%s.querySelector('.erledigt') !== null" % k, 20)
+            pruefe("... der zweite Klick macht bei der Folie weiter, ohne am Aussehen zu scheitern",
+                   "Teilweise" in io.open(quelle, encoding="utf-8").read())
+            roh = [n for n in os.listdir(os.path.join(welt.vortrag, ".slidewright", "verlauf")) if n.endswith("-thema.css")]
+            pruefe("... der Stand davor liegt Byte fuer Byte im Verlauf, mit CRLF",
+                   io.open(os.path.join(welt.vortrag, ".slidewright", "verlauf", sorted(roh)[-1]), encoding="utf-8",
+                           newline="").read() == thema0.replace("\n", "\r\n"))
+            # Zurueck fuer die folgenden Faelle (folien.js bleibt, wie die Oberflaeche sie kennt)
             os.remove(tpfad)
             io.open(index, "w", encoding="utf-8", newline="").write(index0)
             welt.antworten("Fertig.", "", "nichts")

@@ -190,7 +190,7 @@ def eigene_vorlagen():
             io.open(os.path.join(v, "thema.css"), "w", encoding="utf-8", newline="").write(css)
             io.open(os.path.join(v, "eigen.css"), "a", encoding="utf-8", newline="").write("\n.schul-raster { gap: 9px; }\n")
             # Daneben: eine kaputte, eine mit nachladendem CSS, ein Ordner ohne Vorlage
-            for name, t, e in (("Kaputt", css.replace("--lead:", "--laed:"), ""), ("Laedt", css, ".a { background: url(https://x.example/a.png) }")):
+            for name, t, e in (("Kaputt", css.replace("--lead:", "--laed:"), ""), ("Laedt", css, ".a { background: \\\\75rl(https://x.example/a.png) }")):
                 shutil.copytree(v, os.path.join(ordner, name))
                 io.open(os.path.join(ordner, name, "thema.css"), "w", encoding="utf-8", newline="").write(t)
                 io.open(os.path.join(ordner, name, "eigen.css"), "w", encoding="utf-8", newline="").write(e)
@@ -245,6 +245,13 @@ def eigene_vorlagen():
                    sorted(os.listdir(os.path.dirname(ordner))) == ["Vorlagen"])
             r = ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau"})
             pruefe("aendern oeffnet sie wieder", "adresse" in r, r)
+            # Liegt dort etwas, dem nie vertraut wurde: erst fragen (N5)
+            ruf({"tun": "oeffnen", "pfad": projekt})
+            ruf({"tun": "vergessen", "pfad": os.path.realpath(ordner)})
+            r = ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau"})
+            pruefe("nicht vertraut: eine Rueckfrage, die sagt, was der Klick bedeutet",
+                   "Code der Vorlagen" in r.get("rueckfrage", "") and "adresse" not in r, r)
+            pruefe("... bestaetigt: offen", "adresse" in ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau", "bestaetigt": True}))
             pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
     finally:
         dienst.kill()

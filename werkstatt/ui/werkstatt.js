@@ -2889,10 +2889,14 @@
         s.textContent = text;
         knoepfe.appendChild(s);
       };
+      // Was von einem Vorschlag schon auf der Platte steht: Aussehen, eigen.css
+      // und Folie sind drei Dateien nacheinander. Scheitert eine spaetere, sagt
+      // die Karte das, und ein zweiter Klick macht dort weiter (M4)
+      var getan = {};
       nein.addEventListener('click', function () {
         if (runde) { runde.ergebnis = 'verworfen'; chatSpeichern(); }
         protokoll('karte', { ergebnis: 'verworfen', aenderung: g.art, css: !!g.css });
-        erledigt('Verworfen.');
+        erledigt(getan.thema || getan.css ? T('w.ab.verworfen_teil') : 'Verworfen.');
       });
       ja.addEventListener('click', function () {
         if (quelltext !== lage.quelltext) {
@@ -2904,12 +2908,17 @@
         // Erst die neuen Klassen, dann die Folie: Scheitert die Folie, bleibt
         // eine ungenutzte Klasse - harmlos (sie gilt nur fuer neue Namen)
         ja.disabled = true;
-        var vorher = (g.thema ? HOST.themaAendern(g.thema, themaRechnung.summe).then(themaLaden) : Promise.resolve())
-          .then(function () {
-            if (!g.css) return null;
-            if (!lage.cssStand) throw new Error('eigen.css ist hier nicht bekannt.');
-            return HOST.cssAnhaengen(g.css, lage.cssStand.summe).then(cssLaden);
+        var vorher = (g.thema && !getan.thema ? HOST.themaAendern(g.thema, themaRechnung.summe).then(function () {
+          getan.thema = true;
+          return themaLaden();
+        }) : Promise.resolve()).then(function () {
+          if (!g.css || getan.css) return null;
+          if (!lage.cssStand) throw new Error('eigen.css ist hier nicht bekannt.');
+          return HOST.cssAnhaengen(g.css, lage.cssStand.summe).then(function () {
+            getan.css = true;
+            return cssLaden();
           });
+        });
         vorher.then(function () {
           if (g.art === 'thema') { vorschauLaden(); melden(T('w.ab.aussehen_uebernommen'), 'gut'); return true; }
           return anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen' + (g.css ? ' (mit neuen Klassen in eigen.css)' : ''),
@@ -2918,7 +2927,15 @@
           melden('Nicht übernommen: ' + String(e && e.message || e), 'schlecht');
           return false;
         }).then(function (ok) {
-          if (!ok) ja.disabled = false;
+          if (!ok) {
+            ja.disabled = false;
+            if (getan.thema || getan.css) {
+              befund.className = 'befund schlecht';
+              befund.textContent = T(getan.thema ? 'w.ab.teil_aussehen' : 'w.ab.teil_css');
+              vorschauLaden();
+              verlaufLaden();
+            }
+          }
           if (ok) {
             if (runde) runde.ergebnis = 'übernommen';
             protokoll('karte', { ergebnis: 'uebernommen', aenderung: g.art, css: !!g.css,
@@ -5434,7 +5451,8 @@
         E('rueckfeld').hidden = false;
         E('b-rueck-ja').onclick = function () {
           E('rueckfeld').hidden = true;
-          projektTun({ tun: 'oeffnen', pfad: r.pfad, bestaetigt: true });
+          projektTun(/^vorlage_/.test(daten.tun) ? Object.assign({}, daten, { bestaetigt: true })
+            : { tun: 'oeffnen', pfad: r.pfad, bestaetigt: true });
         };
         E('b-rueck-ja').focus();
         return;

@@ -211,7 +211,18 @@
      den Faellen aus css_faelle.js geprueft): Regel fuer Regel ersetzt ein
      Selektor, der genau einmal oben in eigen.css steht, dessen Angaben;
      sonst wird die Regel angehaengt. */
-  function cssOhneKommentare(s) { return String(s).replace(/\/\*[\s\S]*?\*\//g, ' '); }
+  // Mit indexOf statt eines Ausdrucks: viele offene /* waren quadratisch
+  function cssOhneKommentare(s) {
+    s = String(s);
+    var aus = '', i = 0, a;
+    while ((a = s.indexOf('/*', i)) >= 0) {
+      var e = s.indexOf('*/', a + 2);
+      aus += s.slice(i, a) + ' ';
+      if (e < 0) return aus;
+      i = e + 2;
+    }
+    return aus + s.slice(i);
+  }
   function cssSelektor(s) {
     return cssOhneKommentare(s).split(',').map(function (t) {
       return t.split(/\s+/).filter(Boolean).join(' ').replace(/\s*>\s*/g, '>');

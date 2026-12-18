@@ -1087,6 +1087,21 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
     `eigen.css` und `folien.js` (als Muster, nur Text). Die Auswahl zeigt sie
     mit den mitgelieferten Musterfolien; ihr CSS reist als Name des Rahmens,
     der Code ihrer Folien läuft dort nie.
+  - **Vom `sicherheits-pruefer` geprüft** (18. Dezember 2026): kein hoher
+    Befund, vier mittlere, sieben niedrige, nachgebessert. **M1:** Eine fremde
+    Vorlage lud beim Öffnen des Blatts aus dem Netz (`\75rl(`, ein `/*` in
+    einer Zeichenkette) und nahm das in veröffentlichte Vorträge mit. Jetzt
+    `thema.LAEDT` auf dem ganzen Text, **kein Backslash in Vorlagen-CSS**, und
+    `themaschau.html` mit CSP ohne Netz. **M2/M3:** ein leerer Trenner im
+    Selektor und offene Kommentare hielten den Dienst an — Kommentare entfernt
+    nur noch `css_regeln.ohne_kommentare` (einmal durch, gleich lang, kennt
+    Zeichenketten). **M4:** Aussehen, eigen.css und Folie sind drei Dateien;
+    scheitert eine spätere, sagt die Karte „nur teilweise“, und der zweite
+    Klick macht dort weiter. Ein unbekannter Vorlagenordner fragt vor dem
+    Vertrauen nach.
+  - **Offen:** Wird das Zip erst nach dem Anlegen eigener Vorlagen nach
+    `%USERPROFILE%\Slidewright` ausgepackt, stehen sie nicht mehr in der
+    Auswahl (die Dateien bleiben).
   - **Offen:** Scheibe 4 (bestehenden Vortrag umstellen, alle Folien messen),
     Teilen fremder Vorlagen, „aus diesem Vortrag eine Vorlage machen“.
     Arbeitsblätter bleiben ohne Vorlage.

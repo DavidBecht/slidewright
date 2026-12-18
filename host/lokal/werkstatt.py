@@ -273,6 +273,13 @@ PROBE_CSP = ("default-src 'none'; "
 # Die zwei Betrachter der Werkstatt (Nutzer, 30. November 2026). Beide
 # laufen gerahmt mit sandbox="allow-scripts" ohne allow-same-origin.
 ANSICHT_CSP = {
+    # Eine Gestaltungsvorlage ansehen: Code nur von der Werkstatt, das CSS kann
+    # von einer fremden Vorlage sein - es laedt nichts (sicherheits-pruefer, M1)
+    "/werkstatt/ui/themaschau.html": (
+        "sandbox allow-scripts; "
+        "default-src 'none'; script-src http://127.0.0.1:%(port)d 'unsafe-inline'; "
+        "style-src http://127.0.0.1:%(port)d 'unsafe-inline'; connect-src 'none'; "
+        "form-action 'none'; base-uri 'none'; frame-ancestors 'self'"),
     # pdf.js vom Hauptport, sein Worker als Blob dieser Seite, die Bytes per
     # postMessage - keine Verbindung, kein Bild von draussen
     "/werkstatt/ui/pdfansicht.html": (
@@ -718,7 +725,7 @@ def runde_starten(daten, kennung):
                 thema = None
                 if v:
                     try:
-                        thema = A.lesen(v["ablage"], "thema.css", TH.GROESSE) or None
+                        thema = thema_lesen(v["ablage"])[1] or None
                     except Exception:            # noqa: BLE001 - dann eben ohne
                         thema = None
                 originale = daten.get("probe_originale")
@@ -1474,6 +1481,13 @@ def css_stand(ordner, marke):
 THEMA_OHNE = "Dieser Vortrag hat keine Gestaltungsvorlage (thema.css)."
 
 
+def thema_lesen(ordner):
+    """(Text, wie er auf der Platte steht, und mit einheitlichen Zeilenenden).
+    Gerechnet wird mit dem zweiten, aufgehoben der erste (N4)."""
+    roh = A.lesen(ordner, "thema.css", TH.GROESSE)
+    return roh, roh.replace("\r\n", "\n")
+
+
 def thema_schnappschuss(ordner, alt):
     """Der Stand von thema.css vor einer Aenderung - zuruecknehmbar (Regel 7)."""
     marke = "%s-%03d-thema" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
@@ -1507,7 +1521,7 @@ def eigene_vorlage(name):
     fehler = TH.form_pruefen(css) or ["Die Schrift ist kaum zu lesen: " + x for x in TH.werte_lesbar(css)]
     if fehler:
         raise TH.ThemaFehler("thema.css: " + fehler[0])
-    if re.search(r"url\s*\(|@import|image-set|src\s*:|\\\\", eigen, re.I):
+    if TH.LAEDT.search(eigen):
         raise TH.ThemaFehler("Die eigen.css der Vorlage lädt etwas nach.")
     return {"css": css, "muster": folien, "eigen": eigen}
 
@@ -2396,8 +2410,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             pfad = urllib.parse.urlparse(self.path).path
             # Dazu die Spielflaeche der Bauteilbibliothek: nur Code der
             # Werkstatt, gerahmt mit sandbox ohne allow-same-origin
-            eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html",
-                             "/werkstatt/ui/themaschau.html") and not probe
+            eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html") and not probe
             if pfad in ANSICHT_CSP and not probe:
                 # Die Betrachter fuer PDF und HTML von Slidewright (30.11.):
                 # gerahmt ohne Herkunft, nichts aus dem Netz, keine Verbindung
@@ -2915,6 +2928,20 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 # Eine eigene Gestaltungsvorlage ist ein Vortrag im Projekt
                 # „Vorlagen“ (Scheibe 3): Der Klick oeffnet dieses Projekt
                 name = str(daten.get("name") or "").strip()
+                sperren_setzen()
+                ordner = A.vorlagen_ordner()
+                nicht_im_programm(ordner)
+                # Liegt dort schon etwas, dem noch nie vertraut wurde, kann es von
+                # jemand anderem sein: sagen, was der Klick bedeutet (N5)
+                try:
+                    da = bool(os.listdir(ordner))
+                except OSError:
+                    da = False
+                if da and not PJ.vertraut(ordner) and daten.get("bestaetigt") is not True:
+                    return self._json({"rueckfrage": PJ.pruefen(ordner) or
+                                       "Das öffnet den Ordner „%s“ als Projekt: Der Code der Vorlagen darin läuft in der "
+                                       "Vorschau, und das Modell darf darin lesen. Vorlagen von anderen vorher ansehen."
+                                       % ordner})
                 if tun == "vorlage_neu":
                     try:
                         thema = thema_waehlen(daten.get("thema"))
@@ -2922,16 +2949,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                         return self._json({"fehler": str(e)})
                     if "/" in name or "\\" in name:
                         raise A.AblageFehler("Der Name einer Vorlage ist ein einzelner Ordnername.")
-                    ordner = A.vorlagen_ordner_anlegen()
+                    A.vorlagen_ordner_anlegen()
                     PJ.pruefen(ordner)
-                    nicht_im_programm(ordner)
                     A.neuer_vortrag(name, WURZEL, ordner, thema=dict(thema, folien=thema["muster"]))
                 elif name not in A.vorlagen_namen():
                     raise A.AblageFehler("Diese Vorlage gibt es nicht.")
-                else:
-                    ordner = A.vorlagen_ordner()
-                    PJ.pruefen(ordner)
-                    nicht_im_programm(ordner)
                 return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ordner), name)})
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
@@ -3527,8 +3549,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 PR.ereignis("schreiben", ziel="blatt", grund="zurueck")
                 return self._json({"verlauf": V.liste(ordner)})
             if marke.endswith("-thema"):
-                alt = thema_stand(ordner, marke).replace("\r\n", "\n")
-                if TH.form_pruefen(alt):
+                alt = thema_stand(ordner, marke)
+                if TH.form_pruefen(alt.replace("\r\n", "\n")):
                     raise ValueError("Dieser Stand hat nicht die Form einer thema.css.")
                 jetzt = A.lesen(ordner, "thema.css", TH.GROESSE)
                 if not jetzt:
@@ -3964,7 +3986,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         """Die thema.css des Vortrags - text "" ohne Gestaltungsvorlage."""
         try:
             ordner = vortragsordner(self._vortrag())
-            text = A.lesen(ordner, "thema.css", TH.GROESSE)
+            text = thema_lesen(ordner)[1]
         except Exception as e:
             return self._json({"fehler": str(e)})
         return self._json({"text": text, "summe": platten_summe(os.path.join(ordner, "thema.css")) if text else ""})
@@ -3982,10 +4004,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             d = json.loads(self.rfile.read(laenge).decode("utf-8"))
             if not isinstance(d, dict):
                 raise ValueError("Erwartet: {werte, regeln}.")
-            alt = A.lesen(ordner, "thema.css", TH.GROESSE)
+            roh, alt = thema_lesen(ordner)
             if not alt:
                 return self._json({"ok": False, "fehler": [THEMA_OHNE]})
-            alt = alt.replace("\r\n", "\n")
             nur = d.get("nur") is True
             if not nur:
                 basis = (self.headers.get("X-Basis") or "").strip().lower()
@@ -4002,7 +4023,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if nur:
                 return self._json({"ok": True, "alt": alt, "text": neu, "schwach": TH.zu_schwach(neu),
                                    "summe": platten_summe(os.path.join(ordner, "thema.css"))})
-            thema_schnappschuss(ordner, alt)
+            thema_schnappschuss(ordner, roh)
             A.schreiben(ordner, "thema.css", neu)
             PR.ereignis("schreiben", ziel="thema", grund="ki")
         except Exception as e:
