@@ -708,16 +708,16 @@ def main():
                               % (t, "".join("<p>Zeile %d</p>" % k for k in range(9)), t, t))
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
                 "warte": 1.5,
-                "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining", "folien": [
-                    {"titel": "Pipelining", "kernaussage": "Worum es geht.", "quellen": []},
+                "gliederung": {"antwort": "Vier Folien aus kapitel.md.", "titel": "Pipelining",
+                               "titelfolie": {"untertitel": "Worum es geht.", "notizen": "Willkommen."}, "folien": [
                     {"titel": "Fuenf Stufen", "kernaussage": "Die Stufen.",
                      "quellen": ["skript/kapitel.md (Zeilen 2-3)"]},
                     {"titel": "Kaputt", "kernaussage": "Diese scheitert.", "quellen": []},
                     {"titel": "Schluss", "kernaussage": "Merken.", "quellen": []}]},
                 "folien": {
                     # mit einer Regel fuer eigen.css (18. Dezember 2026: CSS auch beim Bau)
-                    "1": {"antwort": "Titel.", "folie": f("Pipelining"), "quellen": [],
-                          "css": ".f1-bau { gap: 12px; }"},
+                    # (Folie 1, die Titelfolie, wird nie gefragt - ihre Antwort waere falsch)
+                    "1": {"antwort": "Titel.", "folie": f("Vom Modell"), "quellen": []},
                     # zu hoch, und der zweite Versuch scheitert: der erste bleibt, mit Befund
                     "2": {"antwort": "Stufen.", "folie": hoch("Fuenf Stufen: IF ID EX MEM WB"),
                           "quellen": ["skript/kapitel.md"]},
@@ -725,7 +725,8 @@ def main():
                     "3": {"antwort": "Kaputt.", "folie": "{ titel: 'x', inhalt: H.erfunden() }", "quellen": []},
                     # ragt in den unteren Rand, der zweite Versuch passt
                     "4": {"antwort": "Schluss.", "folie": rand("Schluss"), "quellen": []},
-                    "4+": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": []}}}))
+                    "4+": {"antwort": "Schluss.", "folie": f("Schluss"), "quellen": [],
+                           "css": ".f1-bau { gap: 12px; }"}}}))
             welt.nachschlagen([{"name": "lesen", "eingabe": {"pfad": "skript/kapitel.md"}},
                                {"name": "lesen", "eingabe": {"pfad": "folien.js"}}])
             # Ein ganzer Vortrag entsteht nur noch in einem leeren Vortrag (nach
@@ -861,9 +862,13 @@ def main():
             pruefe("geschrieben: drei Folien, im schlichten Rahmen",
                    neu_text.count("folien.push(") == 3 and "Fuenf Stufen" in neu_text and "Kaputt" not in neu_text
                    and "window.FOLIEN = folien" in neu_text and "Teil 1" not in neu_text, neu_text[:300])
+            pruefe("die Titelfolie kommt von Slidewright: dunkel, mittig, mit Untertitel - ohne Anfrage",
+                   "klasse: 'nacht mitte titelfolie'" in neu_text and "Worum es geht." in neu_text and "Willkommen." in neu_text
+                   and "Vom Modell" not in neu_text and not os.path.exists(welt.mitschrift + ".1"), neu_text[:900])
             pruefe("die Werkstatt zeigt drei Folien", b.js("document.querySelectorAll('#folienliste li').length") == 3)
             eigen_nach = io.open(os.path.join(welt.vortrag, "eigen.css"), encoding="utf-8").read()
-            pruefe("das CSS der Folien steht in eigen.css (CSS beim Bau)", ".f1-bau { gap: 12px; }" in eigen_nach,
+            pruefe("das CSS der Folien steht in eigen.css (CSS beim Bau)", ".f1-bau { gap: 12px; }" in eigen_nach
+                   and ".titel-unter" in eigen_nach,
                    eigen_nach[-200:])
             # Nach dem Bau ist der Vortrag nicht mehr leer - der Knopf hiess vorher weiter
             # „Vortrag bauen“ (gesehen in den Bildern der Anleitung, 9. Dezember 2026)
@@ -936,7 +941,7 @@ def main():
                      " return %s.test(x.textContent); })[0]")
             io.open(welt.bau, "w", encoding="utf-8").write(json.dumps({
                 "warte": 0.5,
-                "gliederung": {"antwort": "Vier.", "titel": "Fehlerfest", "folien": [
+                "gliederung": {"antwort": "Vier.", "titel": "Eins", "folien": [
                     {"titel": "Eins", "kernaussage": "a", "quellen": []}, {"titel": "Zwei", "kernaussage": "b", "quellen": []},
                     {"titel": "Drei", "kernaussage": "c", "quellen": []}, {"titel": "Vier", "kernaussage": "d", "quellen": []}]},
                 "folien": {"1": {"antwort": "1.", "folie": f("Eins"), "quellen": []},
