@@ -448,7 +448,7 @@ def main():
             pr = W.probierer("kenn", "folien.push(" + M + ");", 1, ereignisse.append, halt)
             text, bild = pr({"folie": "{ titel: 'Probe' }"})
             pruefe("der Entwurf steht an der Marke, die Probe gehoert zum Vortrag",
-                   gesehen[0], (("kenn", "folien.push({ titel: 'Probe' });", None), 1))
+                   gesehen[0], (("kenn", "folien.push({ titel: 'Probe' });", None, None), 1))
             pruefe("... und ist danach weg", any(v and v[0] == "kenn" for v in W.PROBEN.values()), False)
             pruefe("der Befund: Fehler, Ueberstand, Ragen - Zahlen als Zahlen, Unsinn faellt weg",
                    ("wirft: ReferenceError" in text, "12 px unten" in text, "3 px in Titel" in text,
@@ -499,6 +499,20 @@ def main():
             pruefe("ohne Originale: weitere geht nicht", "einsetzen" in pr5({"folie": "{}", "weitere": [{"nr": 3, "folie": "{}"}]})[0], True)
             pruefe("... und das steht als abgelehnt in der Liste",
                    any(e["art"] == "abgelehnt" and "hoechstens" in e.get("grund", "") for e in ereignisse), True)
+            # Das Aussehen ausprobieren (18. Dezember 2026, Scheibe 3)
+            tafel = W.TH.css("tafel")
+            pt = W.probierer("kenn", R, 2, ereignisse.append, halt, None, orig, tafel)
+            gesehen.clear()
+            text, bild = pt({"thema": {"werte": [{"name": "primaer", "wert": "#86f5a0"}], "regeln": ""}})
+            pruefe("nur thema: diese Folie, wie sie ist, mit der neuen thema.css",
+                   ("Zwei" in gesehen[0][0][1], "--primaer: #86f5a0;" in gesehen[0][0][3], gesehen[0][1]), (True, True, 2))
+            text, _ = pt({"thema": {"werte": [{"name": "leise", "wert": "#5b625c"}]}})
+            pruefe("... zu wenig Kontrast steht im Befund", "Zu wenig Kontrast" in text and "leise auf papier" in text, True)
+            for t, satz in (({"werte": [{"name": "primaer", "wert": "rot"}]}, "geht so nicht"),
+                            ({"werte": 7}, "verabredete Form"), ({"regeln": "@import x;"}, "Form")):
+                pruefe("thema %s: nicht ausprobiert, mit Satz" % json.dumps(t)[:40], satz in pt({"thema": t})[0], True)
+            pruefe("ohne Vorlage im Vortrag: ein Satz",
+                   "keine Gestaltungsvorlage" in pr4({"thema": {"werte": [{"name": "primaer", "wert": "#000000"}]}})[0], True)
             pr2 = W.probierer("kenn", M, 1, ereignisse.append, halt)
             pruefe("ohne folie: nicht ausprobiert", pr2({})[0].startswith("Nicht ausprobiert"), True)
             pruefe("zu lange folie: nicht ausprobiert", pr2({"folie": "x" * 60001})[0].startswith("Nicht ausprobiert"), True)

@@ -5,7 +5,10 @@ window.THEMASCHAU = (function () {
   'use strict';
   var frage = new URLSearchParams(location.search);
   var thema = frage.get('thema') || '';
-  if (/^[a-z]{1,40}$/.test(thema)) {
+  if (thema === 'eigen') {
+    // Eine eigene Vorlage: ihre gepruefte thema.css steht im Namen des Rahmens
+    if (window.name.indexOf('<') < 0) document.write('<style>' + window.name + '</style>');
+  } else if (/^[a-z]{1,40}$/.test(thema)) {
     document.write('<link rel="stylesheet" href="../themen/' + thema + '.css">');
   }
   return {

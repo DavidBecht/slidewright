@@ -12,6 +12,8 @@ import io
 import os
 import re
 
+import css_regeln as CSS
+
 HIER = os.path.dirname(os.path.abspath(__file__))
 ORDNER = os.path.join(os.path.dirname(os.path.dirname(HIER)), "werkstatt", "themen")
 
@@ -93,6 +95,109 @@ def form_pruefen(text):
         if name not in FARBEN + UEBRIGE:
             fehler.append("--%s kennt kern/ nicht" % name)
     return fehler
+
+
+# --------------------------------------------- Aendern (Scheibe 3, 18.12.)
+
+WERTE_MAX = 60
+_LAENGE = re.compile(r"(?:[0-9]|[1-3][0-9]|40)px")
+# Schriften: Namen des Systems, am Ende eine allgemeine - nie eine Datei
+_SCHRIFT = re.compile(r"(?:(?:\"[A-Za-z0-9 -]{1,40}\"|[A-Za-z][A-Za-z0-9-]{0,40})\s*,\s*){0,8}"
+                      r"(?:serif|sans-serif|monospace)")
+_SCHATTEN = re.compile(r"none|(?:-?[0-9]{1,3}(?:px)? ){2,4}(?:#[0-9a-fA-F]{6}|"
+                       r"rgba\([0-9]{1,3}, ?[0-9]{1,3}, ?[0-9]{1,3}, ?(?:0|1|0?\.[0-9]{1,3})\))")
+_FORM = {"serifenlos": _SCHRIFT, "fest": _SCHRIFT, "radius": _LAENGE, "knopf-radius": _LAENGE,
+         "schatten": _SCHATTEN, "nacht-hauch": _HEX, "nacht-karte": _HEX, "nacht-linie": _HEX,
+         "nacht-minikarte": re.compile("none")}
+# Klassen wie in eigen.css, dazu eine Ueberschrift oder ein Absatz darin
+_SELEKTOR = re.compile(r"(?:\.[a-z][a-z0-9-]{0,40})+(?::hover)?"
+                       r"(?:\s*>?\s*(?:(?:\.[a-z][a-z0-9-]{0,40})+|h1|h2|h3|p|b)(?::hover)?){0,3}")
+
+
+def _regeln_pruefen(alt, regeln):
+    """Was an den Regeln nicht geht. Ein Selektor ist erlaubt, wenn er genau so
+    schon in der Vorlage steht (Knoepfe, Regler) oder aus Klassen besteht; die
+    Angaben gehen durch dieselbe Pruefung wie in eigen.css."""
+    t = regeln.strip()
+    if len(t) > CSS.ANHANG_MAX:
+        return ["Zu viel CSS."]
+    if CSS.STEUER.search(t) or "/*" in t:
+        return ["Keine Kommentare und keine unsichtbaren Zeichen im CSS."]
+    treffer = list(CSS.REGEL.finditer(t))
+    if not treffer or CSS.REGEL.sub("", t).strip():
+        return ["Die Regeln haben nicht die Form .klasse { eigenschaft: wert; }."]
+    if len(treffer) > CSS.REGELN_MAX:
+        return ["Zu viele Regeln."]
+    vorhanden = {CSS._selektor(b[0]) for b in CSS.bloecke(alt)}
+    fehler = []
+    for r in treffer:
+        sel = r.group(1).strip()
+        if CSS._selektor(sel) == ":root":
+            fehler.append("Die Werte aus :root gehören ins Feld werte.")
+        elif CSS._selektor(sel) not in vorhanden and not all(
+                _SELEKTOR.fullmatch(" ".join(x.split())) for x in sel.split(",")):
+            fehler.append("„%s“: nur Klassen, oder ein Selektor, der schon in der Vorlage steht." % sel[:60])
+        fehler += CSS.pruefen(".x {" + r.group(2) + "}", set())
+    return fehler
+
+
+def anwenden(alt, werte, regeln):
+    """(neue thema.css, [Fehler]). werte: [{name, wert}] fuer :root, regeln:
+    CSS - derselbe Selektor ersetzt, sonst wird angehaengt. Bei einem Fehler
+    ist der Text None; geschrieben wird hier nichts."""
+    fehler = []
+    if not isinstance(werte, list) or not isinstance(regeln, str) or len(werte) > WERTE_MAX:
+        return None, ["Die Änderung der Vorlage hat nicht die verabredete Form."]
+    if not werte and not regeln.strip():
+        return None, ["Die Änderung ist leer."]
+    text = alt
+    gesehen = set()
+    for w in werte:
+        name = w.get("name") if isinstance(w, dict) else None
+        wert = w.get("wert") if isinstance(w, dict) else None
+        if not isinstance(name, str) or not isinstance(wert, str):
+            return None, ["Jeder Wert braucht name und wert."]
+        name, wert = re.sub("^--", "", name.strip()), wert.strip()
+        form = _HEX if name in FARBEN else _FORM.get(name)
+        if form is None:
+            fehler.append("--%s gibt es nicht." % name[:40])
+        elif name in gesehen:
+            fehler.append("--%s steht zweimal da." % name)
+        elif len(wert) > 300 or not form.fullmatch(wert):
+            fehler.append("--%s: „%s“ geht so nicht." % (name, wert[:60]))
+        else:
+            gesehen.add(name)
+            text = _wert_setzen(text, name, wert)
+    if regeln.strip():
+        fehler += _regeln_pruefen(alt, regeln)
+    if fehler:
+        return None, fehler[:8]
+    if regeln.strip():
+        text = CSS.einarbeiten(text, regeln)
+    fehler = form_pruefen(text)
+    if not fehler:
+        w = werte_lesbar(text)
+        fehler = ["Die Schrift wäre kaum zu lesen: " + x for x in w]
+    return (None, fehler[:8]) if fehler else (text, [])
+
+
+def _wert_setzen(text, name, wert):
+    block = next(b for b in CSS.bloecke(text) if CSS._selektor(b[0]) == ":root")
+    auf, zu = block[1] + 1, block[2]
+    rumpf = text[auf:zu]
+    m = re.search(r"(?m)^([ \t]*--%s[ \t]*:)[^;]*;" % re.escape(name), rumpf)
+    if m:
+        rumpf = rumpf[:m.start()] + m.group(1) + " " + wert + ";" + rumpf[m.end():]
+    else:
+        rumpf = rumpf.rstrip() + "\n  --%s: %s;\n" % (name, wert)
+    return text[:auf] + rumpf + text[zu:]
+
+
+def werte_lesbar(text):
+    """Was gar nicht geht: Fliesstext unter 3:1. Alles darueber ist ein Hinweis
+    (zu_schwach), kein Verbot."""
+    return ["%s auf %s %.1f" % (v, h, kontrast(a, b)) for v, h, a, b, _ in paare(text)
+            if v in ("tinte", "nacht-tinte") and h in ("papier", "karte", "nacht") and kontrast(a, b) < 3]
 
 
 def kontrast(a, b):

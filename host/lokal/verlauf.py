@@ -73,6 +73,9 @@ def liste(vortragsordner):
         elif name.endswith("-css.css"):
             # Stand von eigen.css vor einem Anhang (28.11., sicherheits-pruefer M2)
             marke, art = name[:-4], "css"
+        elif name.endswith("-thema.css"):
+            # Stand der Gestaltungsvorlage (thema.css) vor einer Aenderung
+            marke, art = name[:-4], "thema"
         elif name.endswith("-blatt.txt"):
             # Stand von blatt.js vor einer Aenderung (sicherheits-pruefer 0.8.0, N3)
             marke, art = name[:-4], "blatt"
@@ -122,7 +125,7 @@ def schnappschuss(vortragsordner, grund="hand"):
             pass
 
     grund = (re.sub(r"[^a-z]", "", (grund or "hand").lower()) or "hand")[:20]
-    if grund in ("kern", "css"):
+    if grund in ("kern", "css", "thema"):
         grund = "hand"            # "-kern"/"-css" heissen: ein Stand von kern/ bzw. eigen.css
     jetzt = time.localtime()
     marke = "%s-%03d-%s" % (time.strftime("%Y%m%d-%H%M%S", jetzt),

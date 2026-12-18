@@ -2118,4 +2118,10 @@ body.praesentieren #buehne { margin-top: 0; }
                     transform-origin: 0 0; pointer-events: none; }
 .themazeile { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--tinte); }
 .themazeile input { accent-color: var(--primaer); margin: 0; }
+.themazeile button { margin-left: auto; }
+.themakarte.kaputt { cursor: default; opacity: 0.75; }
+#vorlagenfeld { margin-top: 12px; }
+#vorlagenfeld summary { cursor: pointer; color: var(--tinte-weich); }
+.vorlagenzeile { display: flex; gap: 8px; margin-top: 8px; }
+.vorlagenzeile button { flex: none; }
 .blatt .themakarte .hinweis { display: block; margin-top: 4px; }

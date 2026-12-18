@@ -11,6 +11,16 @@
   Zeichnungen der Bauteile folgen der Vorlage. Der Vortrag bekommt eine Kopie
   (`thema.css`), und das Modell sieht beim Bauen die Musterfolien. Bestehende
   Vorträge bleiben, wie sie sind.
+- **Das Aussehen im Chat ändern.** „Mach die Vorlage grüner“, „rundere Knöpfe“:
+  In einem Vortrag mit Gestaltungsvorlage ändert der Chat jetzt auch deren
+  Farben, Schrift, Titelfolie, Knöpfe und Regler, für alle Folien auf einmal.
+  Die Karte zeigt den Unterschied, der Probelauf misst jede Folie, und zu
+  schwacher Kontrast steht dabei. Zurücknehmen geht über den Verlauf.
+- **Eigene Gestaltungsvorlagen.** Im Blatt *Neuer Vortrag* legt *Eigene Vorlage
+  anlegen* eine Kopie der gewählten Vorlage an. Sie öffnet sich mit sieben
+  Musterfolien im Projekt *Vorlagen* (in deinem Benutzerordner unter
+  `Slidewright\Vorlagen`) und lässt sich dort wie ein Vortrag bearbeiten.
+  Danach steht sie bei jedem neuen Vortrag zur Auswahl.
 - **Mehrere Schritte in einer Antwort.** Der Chat kann jetzt in einer Antwort
   Folien ändern, neue einfügen (auch ganz vorn) und Folien löschen, gemischt,
   bis zu 16 Schritte — etwa „ändere diese Folie und füge danach eine

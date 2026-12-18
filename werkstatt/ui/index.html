@@ -426,6 +426,14 @@
         </span>
       </div>
       <div id="themenwahl" role="radiogroup" aria-labelledby="themenname"></div>
+      <details id="vorlagenfeld">
+        <summary data-t="w.vorlagenfeld.summary">Eigene Vorlage anlegen</summary>
+        <p class="hinweis"><span data-t="w.vorlagenfeld.p">Eine Kopie der gewählten Vorlage, mit sieben Musterfolien. Sie öffnet sich im Projekt „Vorlagen“; dort sagst du im Chat, was anders aussehen soll. Danach steht sie hier zur Auswahl. Ordner:</span> <code id="vorlagenort"></code></p>
+        <div class="vorlagenzeile">
+          <input id="vorlagenname" type="text" spellcheck="false" autocomplete="off" placeholder="Name der Vorlage" data-t-placeholder="w.vorlagenname.placeholder" aria-label="Name der Vorlage" data-t-aria-label="w.vorlagenname.placeholder">
+          <button id="b-vorlage-neu" type="button" data-t="w.b-vorlage-neu">Vorlage anlegen</button>
+        </div>
+      </details>
     </div>
     <p class="hinweis" data-t-html="w.vortragfeld.p">Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer
       Titelfolie und eine <code>.slidewright</code>-Datei; fehlende Ordner auf dem Weg entstehen mit.

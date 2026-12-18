@@ -715,6 +715,12 @@ def runde_starten(daten, kennung):
                         eigen = A.lesen(v["ablage"], "eigen.css", CSS_GROESSE) or ""
                     except Exception:            # noqa: BLE001 - dann eben ohne CSS
                         eigen = None
+                thema = None
+                if v:
+                    try:
+                        thema = A.lesen(v["ablage"], "thema.css", TH.GROESSE) or None
+                    except Exception:            # noqa: BLE001 - dann eben ohne
+                        thema = None
                 originale = daten.get("probe_originale")
                 if not (isinstance(originale, dict) and len(originale) <= 500 and
                         all(isinstance(k, str) and isinstance(v, str) for k, v in originale.items()) and
@@ -724,7 +730,7 @@ def runde_starten(daten, kennung):
                     pr = blattprobierer(r["kennung"], ereignis, r["halt"])
                 else:
                     pr = probierer(r["kennung"], daten.get("probe_rahmen"), daten.get("probe_folie"),
-                                   ereignis, r["halt"], eigen, originale)
+                                   ereignis, r["halt"], eigen, originale, thema)
                 if pr:
                     mehr["probieren"] = probieren_gemessen(pr, r["messung"])
             ergebnis = weg.anfragen(daten.get("system"), daten.get("nachricht"),
@@ -1007,7 +1013,7 @@ def probe_befund(erg, folie):
     return "Probelauf: " + "; ".join(teile) + ". Das Bild zeigt alle Schritte."
 
 
-def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None):
+def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None, thema=None):
     """Das Werkzeug ausprobieren fuer eine Runde - oder None, wenn der
     Rahmen nicht taugt (genau eine Marke, Groessen begrenzt)."""
     if (not isinstance(rahmen, str) or rahmen.count(PROBE_MARKE) != 1 or len(rahmen) > 5_000_000
@@ -1027,8 +1033,11 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
                     % grenze), None
         entwurf = eingabe.get("folie")
         weitere = eingabe.get("weitere") if isinstance(eingabe.get("weitere"), list) else []
-        if (not isinstance(entwurf, str) or not entwurf.strip()) and weitere:
-            # Nur andere Folien geaendert: diese bleibt, wie sie ist
+        aussehen = eingabe.get("thema")
+        if not isinstance(aussehen, dict) or not (aussehen.get("werte") or aussehen.get("regeln")):
+            aussehen = None
+        if (not isinstance(entwurf, str) or not entwurf.strip()) and (weitere or aussehen):
+            # Nur andere Folien oder das Aussehen geaendert: diese bleibt, wie sie ist
             entwurf = (originale or {}).get(str(folie))
         if not isinstance(entwurf, str) or not entwurf.strip() or len(entwurf) > 60000:
             return "Nicht ausprobiert: folie fehlt oder ist laenger als 60 000 Zeichen.", None
@@ -1042,6 +1051,14 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
             if fehler:
                 return "Nicht ausprobiert, das CSS geht so nicht: " + " ".join(fehler), None
             css = CSS.einarbeiten(eigen, anhang)
+        thema_neu, schwach = None, []
+        if aussehen:
+            if not thema:
+                return "Nicht ausprobiert: Dieser Vortrag hat keine Gestaltungsvorlage (thema.css).", None
+            thema_neu, fehler = TH.anwenden(thema, aussehen.get("werte") or [], aussehen.get("regeln") or "")
+            if fehler:
+                return "Nicht ausprobiert, das Aussehen geht so nicht: " + " ".join(fehler), None
+            schwach = TH.zu_schwach(thema_neu)
         text = rahmen.replace(PROBE_MARKE, entwurf, 1)
         # Weitere Folien (28. November 2026): ihr jetziges Objekt kommt von der
         # Oberflaeche und wird nur ersetzt, wenn es genau einmal dasteht
@@ -1060,7 +1077,7 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
             text = text.replace(orig, obj, 1)
             nrs.append(n)
         nr = secrets.token_urlsafe(9)
-        PROBEN[nr] = (kennung, text, css)
+        PROBEN[nr] = (kennung, text, css, thema_neu)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
         saetze, bilder = [], []
@@ -1082,6 +1099,8 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
             PROBEN.pop(nr, None)
         if not saetze:
             return "Nicht ausprobiert: angehalten.", None
+        if schwach:
+            saetze.append("Zu wenig Kontrast (Schrift braucht 4,5, Knopfrand 3): " + "; ".join(schwach[:10]) + ".")
         # Ein Bild wie bisher; mehrere als Liste (je Folie, in derselben Reihenfolge)
         return "\n".join(saetze), (bilder[0] if len(bilder) == 1 and not nrs else bilder or None)
 
@@ -1452,6 +1471,68 @@ def css_stand(ordner, marke):
     return A.lesen(ordner, rel, CSS_GROESSE)
 
 
+THEMA_OHNE = "Dieser Vortrag hat keine Gestaltungsvorlage (thema.css)."
+
+
+def thema_schnappschuss(ordner, alt):
+    """Der Stand von thema.css vor einer Aenderung - zuruecknehmbar (Regel 7)."""
+    marke = "%s-%03d-thema" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
+    A.schreiben(ordner, ".slidewright/verlauf/%s.css" % marke, alt)
+    V.aufraeumen(ordner)
+
+
+def thema_stand(ordner, marke):
+    """Der Text eines Stands von thema.css - Marke wie selbst erzeugt."""
+    if not V.MARKE.match(marke or "") or not marke.endswith("-thema"):
+        raise ValueError("Unzulaessige Marke.")
+    if not os.path.isfile(os.path.join(ordner, ".slidewright", "verlauf", marke + ".css")):
+        raise ValueError("Diesen Stand gibt es nicht.")
+    return A.lesen(ordner, ".slidewright/verlauf/%s.css" % marke, TH.GROESSE)
+
+
+EIGEN = "eigen:"
+
+
+def eigene_vorlage(name):
+    """Eine eigene Vorlage, wie sie in einen Vortrag kommt: {css, muster, eigen}.
+    ThemaFehler mit Satz, wenn sie nicht taugt - dann steht sie mit dem Grund
+    in der Auswahl. Ihr Ordner kann von jemand anderem stammen: thema.css muss
+    die strenge Form haben, eigen.css darf nichts nachladen."""
+    try:
+        css = A.vorlage_lesen(name, "thema.css", TH.GROESSE).replace("\r\n", "\n")
+        eigen = A.vorlage_lesen(name, "eigen.css", CSS_GROESSE)
+        folien = A.vorlage_lesen(name, "folien.js", A.MUSTER_GROESSE)
+    except (A.AblageFehler, OSError) as e:
+        raise TH.ThemaFehler(str(e))
+    fehler = TH.form_pruefen(css) or ["Die Schrift ist kaum zu lesen: " + x for x in TH.werte_lesbar(css)]
+    if fehler:
+        raise TH.ThemaFehler("thema.css: " + fehler[0])
+    if re.search(r"url\s*\(|@import|image-set|src\s*:|\\\\", eigen, re.I):
+        raise TH.ThemaFehler("Die eigen.css der Vorlage lädt etwas nach.")
+    return {"css": css, "muster": folien, "eigen": eigen}
+
+
+def thema_waehlen(name):
+    """Was zu einem Namen aus der Auswahl gehoert - mitgeliefert oder eigen."""
+    if isinstance(name, str) and name.startswith(EIGEN):
+        return eigene_vorlage(name[len(EIGEN):])
+    return {"css": TH.css(name), "muster": TH.muster(sprache_jetzt())}
+
+
+def themen_lage():
+    """Die Auswahl beim neuen Vortrag."""
+    eigene = []
+    for name in A.vorlagen_namen():
+        try:
+            eigene.append({"name": name, "css": eigene_vorlage(name)["css"]})
+        except TH.ThemaFehler as e:
+            eigene.append({"name": name, "fehler": str(e)})
+    zuletzt = einstellungen_datei().get("thema")
+    moeglich = list(TH.NAMEN) + [EIGEN + e["name"] for e in eigene if "css" in e]
+    return {"namen": list(TH.NAMEN), "eigene": eigene, "ordner": A.vorlagen_ordner(),
+            "gewaehlt": zuletzt if zuletzt in moeglich else TH.NAMEN[0]}
+
+
 def blatt_stand(ordner, marke):
     """Der Text eines Stands von blatt.js - Marke wie selbst erzeugt."""
     if not V.MARKE.match(marke or "") or not marke.endswith("-blatt"):
@@ -1467,6 +1548,14 @@ def probe_css(nr):
     if not eintrag or len(eintrag) < 3 or eintrag[2] is None or not PROJEKT or eintrag[0] not in OFFEN:
         return None
     return eintrag[2]
+
+
+def probe_thema(nr):
+    """Die thema.css einer Probe - oder None, wenn sie keine mitbringt."""
+    eintrag = PROBEN.get(nr)
+    if not eintrag or len(eintrag) < 4 or eintrag[3] is None or not PROJEKT or eintrag[0] not in OFFEN:
+        return None
+    return eintrag[3]
 
 
 def probe_gilt(nr, kennung=None):
@@ -2383,7 +2472,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(daten)
             return
         if pfad.endswith("/eigen.css") and probe_css((frage.get("probe") or [""])[0]) is not None:
-            return self._probe_css_liefern(frage)
+            return self._probe_css_liefern(probe_css((frage.get("probe") or [""])[0]))
+        if pfad.endswith("/thema.css") and probe_thema((frage.get("probe") or [""])[0]) is not None:
+            return self._probe_css_liefern(probe_thema((frage.get("probe") or [""])[0]))
         if pfad.endswith("/index.html") and frage.get("probe"):
             return self._probe_seite()
 
@@ -2403,9 +2494,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(einstellungen_antwort())
             if pfad == "/api/themen":
                 # Die Gestaltungsvorlagen fuer einen neuen Vortrag, dazu die zuletzt gewaehlte
-                zuletzt = einstellungen_datei().get("thema")
-                return self._json({"namen": list(TH.NAMEN),
-                                   "gewaehlt": zuletzt if zuletzt in TH.NAMEN else TH.NAMEN[0]})
+                return self._json(themen_lage())
+            if pfad == "/api/thema":
+                return self._thema_lesen()
             if pfad == "/api/codex":
                 if not KC.programm():
                     self.send_error(404, "Codex ist nicht installiert")
@@ -2820,6 +2911,28 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 # Aus dem Projektbaum in den Papierkorb (Nutzer, 12.12.): der erste
                 # Klick fragt und nennt, was es ist - erst der zweite tut es
                 return self._json(loeschen(daten.get("rel"), daten.get("marke"), FE.griff()))
+            if tun in ("vorlage_neu", "vorlage_oeffnen"):
+                # Eine eigene Gestaltungsvorlage ist ein Vortrag im Projekt
+                # „Vorlagen“ (Scheibe 3): Der Klick oeffnet dieses Projekt
+                name = str(daten.get("name") or "").strip()
+                if tun == "vorlage_neu":
+                    try:
+                        thema = thema_waehlen(daten.get("thema"))
+                    except TH.ThemaFehler as e:
+                        return self._json({"fehler": str(e)})
+                    if "/" in name or "\\" in name:
+                        raise A.AblageFehler("Der Name einer Vorlage ist ein einzelner Ordnername.")
+                    ordner = A.vorlagen_ordner_anlegen()
+                    PJ.pruefen(ordner)
+                    nicht_im_programm(ordner)
+                    A.neuer_vortrag(name, WURZEL, ordner, thema=dict(thema, folien=thema["muster"]))
+                elif name not in A.vorlagen_namen():
+                    raise A.AblageFehler("Diese Vorlage gibt es nicht.")
+                else:
+                    ordner = A.vorlagen_ordner()
+                    PJ.pruefen(ordner)
+                    nicht_im_programm(ordner)
+                return self._json({"adresse": projekt_wechseln(PJ.vertrauen(ordner), name)})
             if tun in ("vortrag_oeffnen", "vortrag_neu"):
                 if not PROJEKT:
                     raise PJ.ProjektFehler("Kein Projekt offen.")
@@ -2832,7 +2945,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     thema = None
                     if name is not None:
                         try:
-                            thema = {"css": TH.css(name), "muster": TH.muster(sprache_jetzt())}
+                            thema = thema_waehlen(name)
                         except TH.ThemaFehler as e:
                             return self._json({"fehler": str(e)})
                     ziel = A.neuer_vortrag(rel, WURZEL, titel=str(titel)[:200] if titel is not None else None,
@@ -3370,6 +3483,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 jetzt = (A.lesen(ordner, "blatt.js", A.BLATT_GROESSE) or "").splitlines(keepends=True)
                 return self._json({"marke": marke, "art": "blatt", "unterschied": [
                     z.rstrip("\n") for z in difflib.unified_diff(alt, jetzt, fromfile=marke, tofile="jetzt", n=3)]})
+            if marke.endswith("-thema"):
+                alt = thema_stand(ordner, marke).splitlines(keepends=True)
+                jetzt = A.lesen(ordner, "thema.css", TH.GROESSE).splitlines(keepends=True)
+                return self._json({"marke": marke, "art": "thema", "unterschied": [
+                    z.rstrip("\n") for z in difflib.unified_diff(alt, jetzt, fromfile=marke, tofile="jetzt", n=3)]})
             if marke.endswith("-css"):
                 alt = css_stand(ordner, marke).splitlines(keepends=True)
                 jetzt = (A.lesen(ordner, "eigen.css", CSS_GROESSE) or "").splitlines(keepends=True)
@@ -3407,6 +3525,17 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                     A.schreiben(ordner, ".slidewright/verlauf/%s.txt" % neu, jetzt)
                 A.schreiben(ordner, "blatt.js", alt)
                 PR.ereignis("schreiben", ziel="blatt", grund="zurueck")
+                return self._json({"verlauf": V.liste(ordner)})
+            if marke.endswith("-thema"):
+                alt = thema_stand(ordner, marke).replace("\r\n", "\n")
+                if TH.form_pruefen(alt):
+                    raise ValueError("Dieser Stand hat nicht die Form einer thema.css.")
+                jetzt = A.lesen(ordner, "thema.css", TH.GROESSE)
+                if not jetzt:
+                    raise ValueError(THEMA_OHNE)
+                thema_schnappschuss(ordner, jetzt)
+                A.schreiben(ordner, "thema.css", alt)
+                PR.ereignis("schreiben", ziel="thema", grund="zurueck")
                 return self._json({"verlauf": V.liste(ordner)})
             if marke.endswith("-css"):
                 alt = css_stand(ordner, marke)
@@ -3682,21 +3811,23 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if laenge > 5_000_000:
                 raise ValueError("Zu gross fuer eine Probe.")
             text = self.rfile.read(laenge).decode("utf-8")
-            css = None
-            # Mit neuen Klassen: {folien, css} - css ist die ganze eigen.css
-            # der Probe (alt + Anhang); sie gilt nur fuer diese Probe
+            css = thema = None
+            # Mit neuen Klassen: {folien, css, thema} - je die ganze eigen.css
+            # bzw. thema.css der Probe; sie gelten nur fuer diese Probe
             if (self.headers.get("Content-Type") or "").startswith("application/json"):
                 d = json.loads(text)
-                text, css = d.get("folien"), d.get("css")
-                if not isinstance(text, str) or not isinstance(css, str):
-                    raise ValueError("Probe: folien und css als Text.")
+                text, css, thema = d.get("folien"), d.get("css"), d.get("thema")
+                if not isinstance(text, str) or not all(x is None or isinstance(x, str) for x in (css, thema)):
+                    raise ValueError("Probe: folien, css und thema als Text.")
+                if thema is not None and TH.form_pruefen(thema):
+                    raise ValueError("Probe: thema.css hat nicht die verabredete Form.")
         except Exception as e:
             self.send_error(400, str(e))
             return
         nr = secrets.token_urlsafe(9)
         # Die Probe gehoert zum Projekt dieser Anfrage. Kommt sie erst nach
         # einem Wechsel an, gilt sie im neuen Projekt nicht (probe_gilt)
-        PROBEN[nr] = (vortrag, text, css)
+        PROBEN[nr] = (vortrag, text, css, thema)
         while len(PROBEN) > PROBEN_MAX:
             PROBEN.pop(next(iter(PROBEN)))
         self._json({"probe": nr, "url": self._probe_adresse(vortrag, nr)})
@@ -3763,9 +3894,9 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(daten)
 
-    def _probe_css_liefern(self, frage):
-        """Die eigen.css einer Probe, die neue Klassen mitbringt."""
-        daten = (probe_css((frage.get("probe") or [""])[0]) or "").encode("utf-8")
+    def _probe_css_liefern(self, text):
+        """Die eigen.css oder thema.css, die eine Probe mitbringt."""
+        daten = (text or "").encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/css; charset=utf-8")
         self.send_header("Content-Length", str(len(daten)))
@@ -3828,6 +3959,56 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._json({"fehler": str(e)})
         return self._json({"text": text, "summe": platten_summe(os.path.join(ordner, "eigen.css")),
                            "klassen": sorted(css_bekannt(text))})
+
+    def _thema_lesen(self):
+        """Die thema.css des Vortrags - text "" ohne Gestaltungsvorlage."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            text = A.lesen(ordner, "thema.css", TH.GROESSE)
+        except Exception as e:
+            return self._json({"fehler": str(e)})
+        return self._json({"text": text, "summe": platten_summe(os.path.join(ordner, "thema.css")) if text else ""})
+
+    def _thema_aendern(self):
+        """Die Gestaltungsvorlage dieses Vortrags aendern: {werte, regeln}.
+        Mit nur: true wird nur gerechnet - {text, fehler, schwach} fuer Diff
+        und Probelauf. Sonst geschrieben, auf dem Stand aus X-Basis, mit
+        Schnappschuss davor (Regel 7). Gerechnet wird beide Male hier."""
+        try:
+            ordner = vortragsordner(self._vortrag())
+            laenge = int(self.headers.get("Content-Length") or 0)
+            if laenge > 60_000:
+                raise ValueError("Zu gross.")
+            d = json.loads(self.rfile.read(laenge).decode("utf-8"))
+            if not isinstance(d, dict):
+                raise ValueError("Erwartet: {werte, regeln}.")
+            alt = A.lesen(ordner, "thema.css", TH.GROESSE)
+            if not alt:
+                return self._json({"ok": False, "fehler": [THEMA_OHNE]})
+            alt = alt.replace("\r\n", "\n")
+            nur = d.get("nur") is True
+            if not nur:
+                basis = (self.headers.get("X-Basis") or "").strip().lower()
+                if not basis or not secrets.compare_digest(basis, platten_summe(os.path.join(ordner, "thema.css"))):
+                    self.send_error(409, "thema.css wurde inzwischen geaendert - bitte neu fragen; nichts geschrieben.")
+                    return
+            formfehler = TH.form_pruefen(alt)
+            if formfehler:
+                return self._json({"ok": False, "fehler": ["Die jetzige thema.css hat nicht die erwartete Form: "
+                                                           + formfehler[0]]})
+            neu, fehler = TH.anwenden(alt, d.get("werte"), d.get("regeln"))
+            if fehler:
+                return self._json({"ok": False, "fehler": fehler})
+            if nur:
+                return self._json({"ok": True, "alt": alt, "text": neu, "schwach": TH.zu_schwach(neu),
+                                   "summe": platten_summe(os.path.join(ordner, "thema.css"))})
+            thema_schnappschuss(ordner, alt)
+            A.schreiben(ordner, "thema.css", neu)
+            PR.ereignis("schreiben", ziel="thema", grund="ki")
+        except Exception as e:
+            self.send_error(400, str(e))
+            return
+        return self._json({"ok": True})
 
     def _css_anhaengen(self):
         """Regeln in eigen.css einarbeiten - geprueft (css_regeln.py), auf dem
@@ -3962,6 +4143,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             return self._extern()
         if pfad == "/api/css":
             return self._css_anhaengen()
+        if pfad == "/api/thema":
+            return self._thema_aendern()
         if pfad == "/api/fenster":
             return self._fenster()
         if pfad == "/api/protokoll":

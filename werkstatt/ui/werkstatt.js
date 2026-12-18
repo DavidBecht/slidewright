@@ -1681,8 +1681,17 @@
                            function () { cssStand = null; return null; });
   }
 
+  // Die Gestaltungsvorlage des Vortrags (thema.css): {text, summe} - text leer ohne
+  var themaStand = null;
+  function themaLaden() {
+    if (!HOST.thema) { themaStand = null; return Promise.resolve(null); }
+    return HOST.thema().then(function (d) { themaStand = d; return d; },
+                             function () { themaStand = null; return null; });
+  }
+
   function kiAnfrage(wunsch) {
     return KI.anfrageBauen({
+      thema: themaStand ? themaStand.text : '',
       eigenCss: cssStand ? cssStand.text : undefined,
       quelltext: quelltext,
       folieNr: jetzt,
@@ -1912,7 +1921,7 @@
 
   // Die Beschriftungen der Sendezeile kommen deutsch aus werkstatt/ki/ - beim
   // Anzeigen Wort fuer Wort uebersetzt (laengste zuerst: „Vorige Folie“ vor „Folie“)
-  var TEILE = {"Anleitung Arbeitsblatt": "anleitung_blatt", "Anleitung Prüfung": "anleitung_pruefung", "Anleitung": "anleitung", "Bauteile": "bauteile", "Gliederung": "gliederung", "Titel": "titel", "Dateikopf": "dateikopf", "gekürzt": "gekuerzt", "Nachbarfolien": "nachbarfolien", "Genannte Folien": "genannte", "Vorige Folie": "vorige", "Vorbilder": "vorbilder", "Auswahl": "auswahl", "Bisher": "bisher", "Quellen": "quellen", "Wunsch": "wunsch", "Auftrag": "auftrag", "Rahmen": "rahmen", "Folientexte": "folientexte", "Gespeichertes Blatt": "gespeichert", "Angezeigter Vorschlag": "angezeigt", "Prüfhinweise": "pruefhinweise", "Vortrag": "vortrag", "Folien": "folien", "Folie": "folie", "Blatt": "blatt"};
+  var TEILE = {"Anleitung Arbeitsblatt": "anleitung_blatt", "Anleitung Prüfung": "anleitung_pruefung", "Anleitung": "anleitung", "Bauteile": "bauteile", "Gliederung": "gliederung", "Titel": "titel", "Dateikopf": "dateikopf", "gekürzt": "gekuerzt", "Nachbarfolien": "nachbarfolien", "Genannte Folien": "genannte", "Vorige Folie": "vorige", "Vorbilder": "vorbilder", "Gestaltungsvorlage": "gestaltung", "Musterfolien": "musterfolien", "Auswahl": "auswahl", "Bisher": "bisher", "Quellen": "quellen", "Wunsch": "wunsch", "Auftrag": "auftrag", "Rahmen": "rahmen", "Folientexte": "folientexte", "Gespeichertes Blatt": "gespeichert", "Angezeigter Vorschlag": "angezeigt", "Prüfhinweise": "pruefhinweise", "Vortrag": "vortrag", "Folien": "folien", "Folie": "folie", "Blatt": "blatt"};
   var teilMuster = null;
   function teilName(was) {
     if (window.SPRACHE === 'de' || !window.SPRACHE) return was;
@@ -2609,7 +2618,8 @@
       quelltext: quelltext, folieNr: folieNr, wunsch: wunsch,
       helfer: vorschauNamen('H'), bilder: vorschauNamen('BILD'), bauteile: bauteileFuerKi(),
       // Neue Klassen: nur, wenn das Gehaeuse eigen.css kennt - sonst lehnt die Pruefung ab
-      cssKlassen: cssStand ? cssStand.klassen : null, cssStand: cssStand
+      cssKlassen: cssStand ? cssStand.klassen : null, cssStand: cssStand,
+      thema: themaStand ? themaStand.text : ''
     };
   }
 
@@ -2780,6 +2790,7 @@
           return s.art === 'einfuegen' ? (s.nr ? T('w.ab.teil_neu', { n: s.nr }) : T('w.ab.teil_vorn'))
             : s.art === 'loeschen' ? T('w.ab.teil_weg', { n: s.nr }) : T('w.ab.teil_aendern', { n: s.nr });
         }).join(', ') })
+      : g.art === 'thema' ? T('w.ab.vorschlag_aussehen')
       : g.art === 'einfuegen' ? T('w.ab.neue_folie_nach', { n: lage.folieNr + 1 })
       : g.art === 'loeschen' ? T('w.ab.folie_loeschen', { n: lage.folieNr + 1 })
       : g.folien && g.folien.length > 1 ? T('w.ab.vorschlag_folien', { liste:
@@ -2838,7 +2849,8 @@
         zeile.textContent = z.art === '@' ? '── ' + z.text + ' ──' : z.art + ' ' + z.text;
         diff.appendChild(zeile);
       });
-      k.appendChild(diff);
+      if (g.diff.length) k.appendChild(diff);
+      var themaPlatz = g.thema ? k.appendChild(document.createElement('div')) : null;
       if (g.css) {
         // Was an eigen.css angehaengt wird - ganz Plus, nichts sonst
         var cssKopf = document.createElement('div');
@@ -2891,16 +2903,22 @@
         }
         // Erst die neuen Klassen, dann die Folie: Scheitert die Folie, bleibt
         // eine ungenutzte Klasse - harmlos (sie gilt nur fuer neue Namen)
-        var vorher = g.css && lage.cssStand
-          ? HOST.cssAnhaengen(g.css, lage.cssStand.summe).then(cssLaden)
-          : g.css ? Promise.reject(new Error('eigen.css ist hier nicht bekannt.')) : Promise.resolve();
+        ja.disabled = true;
+        var vorher = (g.thema ? HOST.themaAendern(g.thema, themaRechnung.summe).then(themaLaden) : Promise.resolve())
+          .then(function () {
+            if (!g.css) return null;
+            if (!lage.cssStand) throw new Error('eigen.css ist hier nicht bekannt.');
+            return HOST.cssAnhaengen(g.css, lage.cssStand.summe).then(cssLaden);
+          });
         vorher.then(function () {
+          if (g.art === 'thema') { vorschauLaden(); melden(T('w.ab.aussehen_uebernommen'), 'gut'); return true; }
           return anwenden(g.neuText, 'ki', 'KI-Vorschlag übernommen' + (g.css ? ' (mit neuen Klassen in eigen.css)' : ''),
                           g.erwartet);
         }, function (e) {
           melden('Nicht übernommen: ' + String(e && e.message || e), 'schlecht');
           return false;
         }).then(function (ok) {
+          if (!ok) ja.disabled = false;
           if (ok) {
             if (runde) runde.ergebnis = 'übernommen';
             protokoll('karte', { ergebnis: 'uebernommen', aenderung: g.art, css: !!g.css,
@@ -2926,12 +2944,41 @@
       });
 
       // Gerendert wird die neue Folie, beim Loeschen die, die nachrueckt
-      probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
-        : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : g.folien ? g.folien[0] : lage.folieNr,
-        befund, bild, ja, g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined,
-        (g.folien ? g.folien.slice(1) : []).concat((g.cssAuch || []).filter(function (n) {
-          return !g.folien || g.folien.indexOf(n) < 0;
-        })));
+      var probieren = function (thema) {
+        probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
+          : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : g.folien ? g.folien[0] : lage.folieNr,
+          befund, bild, ja, g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined,
+          (g.folien ? g.folien.slice(1) : []).concat((g.cssAuch || []).filter(function (n) {
+            return !g.folien || g.folien.indexOf(n) < 0;
+          })), thema);
+      };
+      // Das Aussehen rechnet das Gehaeuse (thema.py): Diff und Kontrast kommen
+      // von dort, und der Probelauf misst damit alle Folien
+      var themaRechnung = null;
+      if (!g.thema) probieren();
+      else HOST.themaRechnen(g.thema).then(function (t) {
+        if (!t.ok) {
+          befund.className = 'befund schlecht';
+          befund.textContent = T('w.ab.aussehen_geht_nicht', { grund: (t.fehler || []).join(' ') });
+          nachpruefKnoepfe(k, runde, r, true);
+          return;
+        }
+        themaRechnung = t;
+        themaPlatz.appendChild(el('div', 'kidiffkopf', T('w.ab.aussehen_kopf')));
+        var td = themaPlatz.appendChild(el('pre', 'kidiff'));
+        var zeilen = KI.zeilenDiff(t.alt, t.text);
+        zeilen.forEach(function (z, i) {
+          if (z.art === ' ' && !zeilen.slice(Math.max(0, i - 1), i + 2).some(function (x) { return x.art !== ' '; })) return;
+          td.appendChild(el('div', z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '', z.art + ' ' + z.text));
+        });
+        if (t.schwach.length) {
+          themaPlatz.appendChild(el('div', 'befund warn', T('w.ab.aussehen_schwach', { liste: t.schwach.slice(0, 6).join(' · ') })));
+        }
+        probieren(t.text);
+      }).catch(function (e) {
+        befund.className = 'befund schlecht';
+        befund.textContent = 'Probelauf nicht möglich: ' + e;
+      });
     }
 
     var fuss = document.createElement('div');
@@ -2962,7 +3009,7 @@
     return teile;
   }
 
-  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css, weitere) {
+  function probePruefen(neuText, folieNr, befund, bild, ja, erwartet, css, weitere, thema) {
     weitere = weitere || [];
     befund.textContent = 'Probelauf im Gehäuse, ohne Netz …';
     var bildDazu = function (r, nr) {
@@ -2974,7 +3021,7 @@
       bild.appendChild(img);
       if (bild.parentNode && bild.parentNode.tagName === 'DETAILS') bild.parentNode.hidden = false;
     };
-    probeSicher(neuText, folieNr + 1, css).then(function (r) {
+    probeSicher(neuText, folieNr + 1, css, thema).then(function (r) {
       bildDazu(r, folieNr);
       var fehler = (r.fehler || []).map(String);
       if (!r.ok || !r.befunde) {
@@ -2996,21 +3043,29 @@
       }
       var teile = [];
       if (fehler.length) teile.push('wirft unterwegs: ' + fehler.join(' · '));
+      // Neues Aussehen trifft jede Folie: alle zaehlen, im Bild zusaetzlich
+      // die erste (Titel) und eine weitere
+      var zaehlen = weitere;
+      if (thema) {
+        zaehlen = r.befunde.map(function (_, n) { return n; }).filter(function (n) { return n !== folieNr; });
+        weitere = weitere.concat(zaehlen.filter(function (n) { return weitere.indexOf(n) < 0; })
+          .slice(0, Math.max(0, 2 - weitere.length)));
+      }
       // Mehrere Folien: der Befund jeder geaenderten (ein Probelauf misst alle)
-      [folieNr].concat(weitere).forEach(function (n) {
+      [folieNr].concat(zaehlen).forEach(function (n) {
         var t = befundTeile(r.befunde[n] || { leer: true });
-        teile.push.apply(teile, weitere.length ? t.map(function (x) { return 'Folie ' + (n + 1) + ' ' + x; }) : t);
+        teile.push.apply(teile, zaehlen.length ? t.map(function (x) { return 'Folie ' + (n + 1) + ' ' + x; }) : t);
       });
       // Die Bilder der weiteren Folien, nacheinander
       weitere.reduce(function (kette, n) {
-        return kette.then(function () { return probeSicher(neuText, n + 1, css).then(function (r2) { bildDazu(r2, n); }); });
+        return kette.then(function () { return probeSicher(neuText, n + 1, css, thema).then(function (r2) { bildDazu(r2, n); }); });
       }, Promise.resolve()).catch(function () { /* ohne Bild - der Befund steht */ });
       befund.className = 'befund ' + (teile.length ? 'warn' : 'gut');
       // Der Befund kommt von der Folienseite selbst - eine Folie koennte ihn
       // faelschen. Was zaehlt, ist der Unterschied darunter.
       befund.textContent = teile.length
         ? 'Probelauf: ' + teile.join(' · ') + '.'
-        : weitere.length ? T('w.ab.probe_gut_alle', { n: weitere.length + 1 }) : T('w.ab.probe_gut');
+        : zaehlen.length ? T('w.ab.probe_gut_alle', { n: zaehlen.length + 1 }) : T('w.ab.probe_gut');
       befund.title = 'So meldet es die Folienseite selbst. Maßgeblich ist der Unterschied darunter.';
       ja.disabled = false;
     }).catch(function (e) {
@@ -3052,7 +3107,7 @@
       zeit.textContent = e.zeit;
       var grund = document.createElement('span');
       grund.className = 'zahl';
-      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : e.art === 'blatt' ? 'Arbeitsblatt'
+      grund.textContent = e.art === 'kern' ? 'kern/' : e.art === 'css' ? 'eigen.css' : e.art === 'thema' ? T('w.ab.aussehen') : e.art === 'blatt' ? 'Arbeitsblatt'
         : (e.grund || '—');
       li.appendChild(zeit);
       li.appendChild(grund);
@@ -3102,15 +3157,16 @@
     if (!verlaufWahl) return;
     // Wie kern/ aktualisieren: nie unter einer laufenden Frage (sicherheits-pruefer, 0.7.0)
     if (kiLaeuft) { melden('Erst, wenn die laufende Anfrage fertig ist.', 'warn'); return; }
-    var kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl), blatt = /-blatt$/.test(verlaufWahl);
+    var thema = /-thema$/.test(verlaufWahl), kern = /-kern$/.test(verlaufWahl), css = /-css$/.test(verlaufWahl), blatt = /-blatt$/.test(verlaufWahl);
     HOST.verlaufZurueck(verlaufWahl).then(function (e) {
       letzterVerlauf = e;
       verlaufWahl = null;
       verlauffeld(false);
-      melden((kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : blatt ? 'Arbeitsblatt wiederhergestellt.'
+      melden((thema ? T('w.ab.aussehen_zurueck') : kern ? 'kern/ wiederhergestellt.' : css ? 'eigen.css wiederhergestellt.' : blatt ? 'Arbeitsblatt wiederhergestellt.'
         : 'Stand wiederhergestellt.') + ' Auch das lässt sich zurücknehmen.', 'gut');
       if (blatt) return blattOffen() ? blattAuf() : null;
       if (css) return cssLaden().then(vorschauLaden);
+      if (thema) return themaLaden().then(vorschauLaden);
       if (!kern) return neuLesen().then(vorschauLaden);
       // kern/ und index.html geaendert: Stand neu fragen, Vorschau neu laden
       return (HOST.lage ? HOST.lage().then(function (l) {
@@ -5198,29 +5254,64 @@
       themaFolie = 1;
       var box = E('themenwahl');
       box.innerHTML = '';
-      t.namen.forEach(function (name) {
-        var karte = box.appendChild(el('label', 'themakarte'));
+      var alle = t.namen.map(function (n) {
+        return { wahl: n, titel: T('w.thema.' + n), hinweis: T('w.thema.' + n + '.fuer') };
+      }).concat((t.eigene || []).map(function (e) {
+        return { wahl: 'eigen:' + e.name, titel: e.name, eigen: e.name, css: e.css, fehler: e.fehler,
+                 hinweis: e.fehler || T('w.thema.eigen') };
+      }));
+      alle.forEach(function (e) {
+        var name = e.wahl;
+        var karte = box.appendChild(el('label', 'themakarte' + (e.fehler ? ' kaputt' : '')));
         var bild = karte.appendChild(el('span', 'themabild'));
         var rahmen = bild.appendChild(el('iframe'));
         rahmen.setAttribute('sandbox', 'allow-scripts');
         rahmen.setAttribute('tabindex', '-1');
         rahmen.setAttribute('aria-hidden', 'true');
-        rahmen.src = 'themaschau.html?thema=' + encodeURIComponent(name) + '&sprache=' + window.SPRACHE;
+        // Eine eigene reist als Name des Rahmens mit: Ihr CSS ist im Dienst
+        // geprueft, und nur CSS - der Code ihrer Folien laeuft hier nie
+        if (e.css) rahmen.name = e.css;
+        if (!e.fehler) {
+          rahmen.src = 'themaschau.html?thema=' + (e.eigen ? 'eigen' : encodeURIComponent(name)) + '&sprache=' + window.SPRACHE;
+        }
         var zeile = karte.appendChild(el('span', 'themazeile'));
         var wahl = zeile.appendChild(el('input'));
         wahl.type = 'radio';
         wahl.name = 'thema';
         wahl.value = name;
         wahl.checked = name === themaGewaehlt;
+        wahl.disabled = !!e.fehler;
         wahl.addEventListener('change', function () { themaGewaehlt = name; });
-        zeile.appendChild(el('b', '', T('w.thema.' + name)));
-        karte.appendChild(el('span', 'hinweis', T('w.thema.' + name + '.fuer')));
+        zeile.appendChild(el('b', '', e.titel));
+        if (e.eigen) {
+          var auf = zeile.appendChild(knopf(T('w.thema.aendern'), 'klein', function (ev) {
+            ev.preventDefault();
+            vorlageTun({ tun: 'vorlage_oeffnen', name: e.eigen });
+          }));
+          auf.type = 'button';
+        }
+        karte.appendChild(el('span', 'hinweis', e.hinweis));
       });
       E('themenfeld').hidden = false;
+      E('vorlagenname').value = '';
+      E('vorlagenort').textContent = t.ordner || '';
       E('vortragfeld').querySelector('.blatt').classList.add('mit-themen');
       themenEinpassen();
       themaBlaettern(0);
     }).catch(function () { /* dann ohne Auswahl, wie frueher */ });
+  }
+
+  /** Eine eigene Vorlage ist ein Vortrag im Projekt „Vorlagen“ - anlegen und
+      aendern oeffnen dieses Projekt. */
+  function vorlageTun(daten) {
+    vortragfeld(false);
+    projektTun(daten);
+  }
+
+  function vorlageAnlegen() {
+    var name = E('vorlagenname').value.trim();
+    if (!name) { melden(T('w.thema.name_fehlt'), 'schlecht'); E('vorlagenname').focus(); return; }
+    vorlageTun({ tun: 'vorlage_neu', name: name, thema: themaGewaehlt });
   }
 
   function themenEinpassen() {
@@ -5323,7 +5414,8 @@
       melden('Es gibt noch ungespeicherte Änderungen — kurz warten, dann noch einmal.', 'schlecht');
       return Promise.resolve();
     }
-    var wechsel = daten.tun === 'oeffnen' || daten.tun === 'neu' || daten.tun === 'schliessen';
+    var wechsel = daten.tun === 'oeffnen' || daten.tun === 'neu' || daten.tun === 'schliessen' ||
+      daten.tun === 'vorlage_neu' || daten.tun === 'vorlage_oeffnen';
     // In der Huelle schliesst ein Projektwechsel alle Reiter - vorher fragen,
     // ob in einem anderen noch etwas ungespeichert ist oder arbeitet
     var frei = EINGEBETTET && wechsel ? huelleFragen('wechsel?') : Promise.resolve({ frei: true });
@@ -5388,6 +5480,7 @@
   E('b-vortrag-anlegen').addEventListener('click', vortragAnlegen);
   E('b-vortrag-zu').addEventListener('click', function () { vortragfeld(false); });
   if (E('themenfeld')) {
+    E('b-vorlage-neu').addEventListener('click', vorlageAnlegen);
     E('b-thema-zurueck').addEventListener('click', function () { themaBlaettern(-1); });
     E('b-thema-weiter').addEventListener('click', function () { themaBlaettern(1); });
   }
@@ -5978,12 +6071,12 @@
       einmal wiederholt: Dann hat sich Chrome unter Last nicht rechtzeitig
       gemeldet, die Folie ist nicht schuld (gesehen 28.11. beim Bau mit drei
       Folien zugleich - eine gute Folie galt als gescheitert). */
-  function probeSicher(text, folie, css) {
+  function probeSicher(text, folie, css, thema) {
     var leer = function (r) { return r && r.ok && !r.befunde && !(r.fehler || []).length; };
-    return HOST.probe(text, folie, css).then(function (r) {
+    return HOST.probe(text, folie, css, thema).then(function (r) {
       if (!leer(r)) return r;
       return new Promise(function (fertig) { setTimeout(fertig, 1000); }).then(function () {
-        return HOST.probe(text, folie, css);
+        return HOST.probe(text, folie, css, thema);
       });
     });
   }
@@ -6287,6 +6380,7 @@
       }) : [];
       musterText = typeof l.muster === 'string' ? l.muster : '';
       cssLaden();
+      themaLaden();
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);
       kernHinweisZeigen();

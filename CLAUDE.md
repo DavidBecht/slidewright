@@ -1072,11 +1072,24 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
     jede Klasse in `eigen.css` gewinnt.
   - Beim Bau geht `<muster-K>` mit (Material, höchstens 12 000 Zeichen, ohne
     Titelfolie).
-  - **Offen:** Scheibe 3 (Vorlagen im Chat ändern und neu anlegen; Ablage in
-    `%USERPROFILE%\Slidewright\Vorlagen`, nie neben dem Schlüssel; vorher
-    `sicherheits-pruefer`), Scheibe 4 (bestehenden Vortrag umstellen, alle
-    Folien messen). Teilen fremder Vorlagen erst danach. Arbeitsblätter
-    bleiben ohne Vorlage.
+  - **Scheibe 3 steht** (18. Dezember 2026): Die Antwort hat ein Feld `thema`
+    (`werte` für `:root`, `regeln`), auch mit `art: nichts`. Gerechnet und
+    geprüft wird **nur im Dienst** (`thema.anwenden`, `POST /api/thema`, mit
+    `nur: true` ohne Schreiben für Diff und Probelauf) — keine zweite Fassung
+    in JavaScript. Farben nur `#rrggbb` für benannte Werte, in Regeln nur
+    `var(--…)`; ein Selektor mit Elementen nur, wenn er schon in der Datei
+    steht. Kontrast unter 4,5 ist ein Hinweis, Fließtext unter 3 eine Sperre.
+    Der alte Stand liegt als `<marke>-thema.css` im Verlauf.
+  - **Eine eigene Vorlage ist ein Vortragsordner** im Projekt *Vorlagen*
+    (`ablage.vorlagen_ordner`: `%USERPROFILE%\Slidewright\Vorlagen`; liegt
+    dort das Programm, `Slidewright-Vorlagen`). Deshalb gehen Chat, Verlauf und
+    Papierkorb ohne eigenen Weg. In einen Vortrag kommen Kopien von `thema.css`,
+    `eigen.css` und `folien.js` (als Muster, nur Text). Die Auswahl zeigt sie
+    mit den mitgelieferten Musterfolien; ihr CSS reist als Name des Rahmens,
+    der Code ihrer Folien läuft dort nie.
+  - **Offen:** Scheibe 4 (bestehenden Vortrag umstellen, alle Folien messen),
+    Teilen fremder Vorlagen, „aus diesem Vortrag eine Vorlage machen“.
+    Arbeitsblätter bleiben ohne Vorlage.
 - **Vom `sicherheits-pruefer` geprüft** (27. November 2026): kein hoher,
   kein mittlerer Befund; sieben niedrige, alle nachgebessert. Baum und
   `liste` lösen Verweise nicht mehr auf (nur `lstat` — ein Symlink auf
