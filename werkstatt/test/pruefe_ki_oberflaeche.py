@@ -1326,8 +1326,13 @@ def main():
                      "document.getElementById('b-chat').click()" % json.dumps(wunsch))
                 b.warte("document.querySelectorAll('.karte-ki').length > %d" % vorher, 30)
                 k = "document.querySelectorAll('.karte-ki')[%d]" % vorher
-                b.warte("!%s.querySelector('.knoepfe .speichern') || !%s.querySelector('.knoepfe .speichern').disabled"
-                        % (k, k), 60)
+                try:
+                    b.warte("!%s.querySelector('.knoepfe .speichern') || !%s.querySelector('.knoepfe .speichern').disabled"
+                            % (k, k), 60)
+                except TimeoutError:
+                    # Einmal in drei Laeufen gesehen (18. Dezember 2026), ohne den Grund zu kennen
+                    print("     Karte: " + b.js(k + ".textContent")[:900])
+                    raise
                 return k
 
             b.js("document.querySelectorAll('#folienliste li')[1].click()")
