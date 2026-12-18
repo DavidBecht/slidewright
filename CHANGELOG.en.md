@@ -7,6 +7,13 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 ### New
 
+- **Three looks for new talks.** When you create a talk you choose how it
+  looks: *Slidewright* (light, dark title slide), *Blackboard* (dark
+  throughout) or *Script* (white with serif titles). ‹ and › page through the
+  sample slides of all three. Colours, fonts, buttons, sliders and the drawings
+  of the components follow the look. The talk gets a copy (`thema.css`), and
+  the model sees the sample slides when building. Existing talks stay as they
+  are.
 - **Several steps in one answer.** The chat can now change slides, insert new
   ones (also at the very start) and delete slides in one answer, mixed, up to
   16 steps – for example “change this slide and add a title slide after it”.
@@ -24,6 +31,9 @@ German: [CHANGELOG.md](CHANGELOG.md).
   itself from the title and subtitle – dark and centred, without a request to
   the model. Before, the first slide was often white and looked like any other.
   You can rename or remove it in the outline.
+- New talks no longer load web fonts but use the fonts of the system – so they
+  look the same while editing as when published. In the *Slidewright* look,
+  green, red and orange are darker so that they are readable.
 - Named slides and neighbouring slides go to the model in full, without a
   character limit.
 - **New folder in the project tree.** At the top and on every folder there is

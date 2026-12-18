@@ -51,7 +51,7 @@ PFAD_MAX = 120                        # Zeichen je Pfad im Zip (Explorer: 260 sa
 DATEIEN_MAX = 300                     # vorher 3552 - fast alles aus anthropic
 
 # Was aus dem Repository mitgeht - und was nie
-MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "werkstatt/texte/", "werkstatt/fremd/",
+MIT = ("host/lokal/", "werkstatt/ui/", "werkstatt/kern/", "werkstatt/ki/", "werkstatt/vorlagen/", "werkstatt/themen/", "werkstatt/texte/", "werkstatt/fremd/",
        "kern/", "vorlage/",
        "galerie/", "docs/vortrag-bauen.md", "LICENSE", "README.md")
 NIE = re.compile(r"(^|/)(pruefe_[^/]*|\.[^/]*|werkstatt\.json|__pycache__)(/|$)")
@@ -361,12 +361,14 @@ def pruefen(zipdatei):
                 fehler.append("ein neues Projekt laesst sich nicht anlegen: %s" % antwort)
             # 6a: Das Projekt ist ein leerer Ordner, der Vortrag entsteht darin
             code, roh = holen_("/api/projekt?t=" + token,
-                               json.dumps({"tun": "vortrag_neu", "rel": "vortraege/Erster"}).encode())
+                               json.dumps({"tun": "vortrag_neu", "rel": "vortraege/Erster", "thema": "tafel"}).encode())
             antwort = json.loads(roh) if code == 200 else {}
             neu = os.path.join(arbeit, "Probe", "vortraege", "Erster")
             melden("Neuer Vortrag im Projekt: %s" % ("ok" if antwort.get("adresse") else antwort))
             # Seit 0.12.0 ohne eigenes kern/, mit <Name>.slidewright - das kern/
             # kommt aus dem Programm, ueber die Vorschau
+            if not os.path.isfile(os.path.join(neu, "thema.css")):
+                fehler.append("die Gestaltungsvorlage fehlt im neuen Vortrag")
             if "vortrag=" not in (antwort.get("adresse") or "") or \
                     os.path.exists(os.path.join(neu, "kern")) or \
                     not os.path.isfile(os.path.join(neu, "Erster.slidewright")):

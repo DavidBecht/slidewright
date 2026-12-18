@@ -150,6 +150,15 @@ TEXTE_SETZEN('en', {
  "w.vortragfeld.p": {
   "html": "This creates <code>index.html</code>, <code>folien.js</code> with a title slide and a <code>.slidewright</code> file; missing folders on the way are created too. Then say in the chat what the talk should show – the workbench builds all of it, from the sources you mark with ◎ in the tree and from the rest of the project."
  },
+ "w.themenname": "Look",
+ "w.b-thema-zurueck.aria-label": "Previous sample slide",
+ "w.b-thema-weiter.aria-label": "Next sample slide",
+ "w.thema.slidewright": "Slidewright",
+ "w.thema.slidewright.fuer": "Light with a dark title slide. Fits almost always.",
+ "w.thema.tafel": "Blackboard",
+ "w.thema.tafel.fuer": "Dark throughout. For dimmed rooms and code.",
+ "w.thema.skript": "Script",
+ "w.thema.skript.fuer": "White with serif titles. For a lot of text and for printing.",
  "w.b-vortrag-anlegen": "Create",
  "w.b-vortrag-zu": "Cancel",
  "w.verbindungsfeld.h2": "Connection to the model",

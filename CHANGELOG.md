@@ -4,6 +4,13 @@
 
 ### Neu
 
+- **Drei Gestaltungsvorlagen für neue Vorträge.** Beim Anlegen wählst du das
+  Aussehen: *Slidewright* (hell, dunkle Titelfolie), *Tafel* (durchgehend
+  dunkel) oder *Skript* (weiß mit Serifen). ‹ und › blättern durch die
+  Musterfolien aller drei. Farben, Schrift, Knöpfe, Regler und auch die
+  Zeichnungen der Bauteile folgen der Vorlage. Der Vortrag bekommt eine Kopie
+  (`thema.css`), und das Modell sieht beim Bauen die Musterfolien. Bestehende
+  Vorträge bleiben, wie sie sind.
 - **Mehrere Schritte in einer Antwort.** Der Chat kann jetzt in einer Antwort
   Folien ändern, neue einfügen (auch ganz vorn) und Folien löschen, gemischt,
   bis zu 16 Schritte — etwa „ändere diese Folie und füge danach eine
@@ -21,6 +28,9 @@
   sie jetzt selbst aus Titel und Untertitel — dunkel und mittig, ohne Anfrage an
   das Modell. Vorher war die erste Folie oft weiß und sah aus wie jede andere.
   In der Gliederung lässt sie sich umbenennen oder streichen.
+- Neue Vorträge laden keine Webschriften mehr, sondern nehmen die Schriften des
+  Systems — so sehen sie beim Bearbeiten aus wie veröffentlicht. In der Vorlage
+  *Slidewright* sind Grün, Rot und Orange dunkler, damit sie lesbar sind.
 - Genannte Folien und die Nachbarfolien gehen ganz an das Modell, ohne
   Zeichengrenze.
 - **Neuer Ordner im Projektbaum.** Oben und an jedem Ordner gibt es einen

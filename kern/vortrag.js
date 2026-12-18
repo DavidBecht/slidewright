@@ -1,6 +1,6 @@
 /* Slidewright - Ablaufsteuerung.
    MIT-Lizenz, (c) 2026 David Bechtold. Siehe LICENSE.
-   kern-fassung: 4
+   kern-fassung: 5
    (Steigt, sobald kern/ neue oeffentliche Flaeche bekommt - Bauteil, Option,
    H.*, CSS-Klasse, Feld. Weggenommen wird nie etwas: Ein Vortrag ohne eigenes
    kern/ laeuft mit dem der Werkstatt, geprueft von pruefe_kern_kompat.py.)

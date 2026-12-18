@@ -61,6 +61,7 @@ import verlauf as V                                           # noqa: E402
 import ki as K                                                # noqa: E402
 import probelauf as P                                         # noqa: E402
 import css_regeln as CSS                                       # noqa: E402
+import thema as TH                                            # noqa: E402
 import protokoll as PR                                         # noqa: E402
 import fenster as FE                                           # noqa: E402
 import ki_abo as KA                                           # noqa: E402
@@ -1423,6 +1424,15 @@ def css_bekannt(eigen):
     return bekannt
 
 
+def muster_lage(ordner):
+    """Die Musterfolien des Vortrags - "" ohne oder wenn sie sich nicht lesen
+    lassen: Ohne sie baut die Werkstatt wie frueher."""
+    try:
+        return A.muster_lesen(ordner)
+    except (A.AblageFehler, OSError):
+        return ""
+
+
 def css_schnappschuss(ordner, alt):
     """Der Stand von eigen.css vor einer Aenderung, im Verlauf als „eigen.css“
     - zuruecknehmbar wie jeder andere Stand (Regel 7)."""
@@ -2297,7 +2307,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             pfad = urllib.parse.urlparse(self.path).path
             # Dazu die Spielflaeche der Bauteilbibliothek: nur Code der
             # Werkstatt, gerahmt mit sandbox ohne allow-same-origin
-            eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html") and not probe
+            eigen = pfad in ("/werkstatt/ui/index.html", "/werkstatt/ui/schaufenster.html",
+                             "/werkstatt/ui/themaschau.html") and not probe
             if pfad in ANSICHT_CSP and not probe:
                 # Die Betrachter fuer PDF und HTML von Slidewright (30.11.):
                 # gerahmt ohne Herkunft, nichts aus dem Netz, keine Verbindung
@@ -2390,6 +2401,11 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 return self._json(modellstand())
             if pfad == "/api/einstellungen":
                 return self._json(einstellungen_antwort())
+            if pfad == "/api/themen":
+                # Die Gestaltungsvorlagen fuer einen neuen Vortrag, dazu die zuletzt gewaehlte
+                zuletzt = einstellungen_datei().get("thema")
+                return self._json({"namen": list(TH.NAMEN),
+                                   "gewaehlt": zuletzt if zuletzt in TH.NAMEN else TH.NAMEN[0]})
             if pfad == "/api/codex":
                 if not KC.programm():
                     self.send_error(404, "Codex ist nicht installiert")
@@ -2811,7 +2827,18 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                 if tun == "vortrag_neu":
                     # Mit titel: eine Titelfolie statt der Beispiele - den Rest baut der Chat
                     titel = daten.get("titel")
-                    ziel = A.neuer_vortrag(rel, WURZEL, titel=str(titel)[:200] if titel is not None else None)
+                    # Mit thema: eine Kopie der gewaehlten Gestaltungsvorlage (18. Dezember 2026)
+                    name = daten.get("thema")
+                    thema = None
+                    if name is not None:
+                        try:
+                            thema = {"css": TH.css(name), "muster": TH.muster(sprache_jetzt())}
+                        except TH.ThemaFehler as e:
+                            return self._json({"fehler": str(e)})
+                    ziel = A.neuer_vortrag(rel, WURZEL, titel=str(titel)[:200] if titel is not None else None,
+                                           thema=thema)
+                    if name is not None:
+                        einstellung_setzen({"thema": name})
                     # So, wie er auf der Platte heisst - die Suche findet ihn so
                     rel = os.path.relpath(os.path.realpath(ziel),
                                           os.path.realpath(PROJEKT["ordner"])).replace(os.sep, "/")
@@ -3436,6 +3463,8 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             "blaetter": andere_blaetter(v.get("vortrag")),
             # Gelungene Folien des Nutzers als Vorbild fuer die Form (5.12.2026)
             "vorbilder": vorbilder_lesen(),
+            # Die Musterfolien der Gestaltungsvorlage (18. Dezember 2026)
+            "muster": muster_lage(ordner),
         })
 
     def _schluessel_setzen(self):

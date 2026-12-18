@@ -56,7 +56,7 @@ window.BAUTEIL = (function () {
 
   var STIL = [
     '.bauteil { width: 100%; background: var(--karte); border: 1px solid var(--linie);',
-    '  border-radius: 14px; padding: 14px 18px 12px; color: var(--tinte); box-sizing: border-box; }',
+    '  border-radius: var(--radius, 14px); padding: 14px 18px 12px; color: var(--tinte); box-sizing: border-box; }',
     '.bauteil svg { display: block; width: 100%; height: auto; max-height: 330px; }',
     '.bauteil svg text { font-family: var(--serifenlos); }',
     // stil.css setzt fuer jedes SVG-text fill und font-size (13 px) - CSS
@@ -79,7 +79,8 @@ window.BAUTEIL = (function () {
     '.bt-urteil.warn { color: var(--warn); }',
     '.bt-bedienung { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }',
     '.bt-bedienung button { font-family: var(--fest); font-size: 16px; min-width: 36px; padding: 4px 10px;',
-    '  border: 1px solid var(--linie); border-radius: 8px; background: var(--papier); color: var(--tinte);',
+    '  border: 1px solid var(--knopf-rand, var(--linie)); border-radius: var(--knopf-radius, 8px);',
+    '  background: var(--knopf-grund, var(--papier)); color: var(--knopf-tinte, var(--tinte));',
     '  cursor: pointer; }',
     '.bt-bedienung button:hover { border-color: var(--primaer); color: var(--primaer); }',
     '.bauteil svg [role="button"] { cursor: pointer; outline: none; }',

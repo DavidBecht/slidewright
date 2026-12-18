@@ -4682,6 +4682,7 @@
   var projektName = '';          // aus HOST.lage(); die Kennung ist kein Name
   var lageErwartet = false, lageGeladen = false;
   var ablagePfad = null;         // aus HOST.lage(): wo der Vortrag im Projekt liegt
+  var musterText = '';           // aus HOST.lage(): die Musterfolien der Gestaltungsvorlage
   var folienVorbilder = [];      // aus HOST.lage(): gelungene Folien als Vorbild (Benutzerordner)
 
   function projekteLaden() {
@@ -5168,7 +5169,7 @@
 
   function vortragfeld(auf, basis) {
     E('vortragfeld').hidden = !auf;
-    if (!auf) return;
+    if (!auf) { if (E('themenwahl')) E('themenwahl').innerHTML = ''; return; }
     ortVonHand = false;
     // Ohne ausdrücklichen Ort wie seit 6a: vortraege/<Name>. Den im Baum
     // gewählten Ordner nimmt nur das „+“ des Baums - ein bloß aufgeklappter
@@ -5179,7 +5180,77 @@
     E('vortragneuort').placeholder = (vortragBasis ? vortragBasis + '/' : '') + 'Pipelining';
     E('vortragfeldort').textContent = vortragBasis ? 'in „' + vortragBasis + '“' : 'in der Projektwurzel';
     E('vortragneuname').focus();
+    themenZeigen();
   }
+
+  /* Die Gestaltungsvorlagen (Nutzer, 18. Dezember 2026): drei Karten, jede
+     mit derselben Musterfolie; ‹ › blaettert alle zugleich - so vergleicht
+     man. Der Vortrag bekommt eine Kopie. */
+  var MUSTERFOLIEN = 7;
+  var themaGewaehlt = null;
+  var themaFolie = 1;
+
+  function themenZeigen() {
+    if (!HOST.themen || !E('themenfeld')) return;
+    HOST.themen().then(function (t) {
+      if (E('vortragfeld').hidden || !t || !Array.isArray(t.namen)) return;
+      themaGewaehlt = t.gewaehlt;
+      themaFolie = 1;
+      var box = E('themenwahl');
+      box.innerHTML = '';
+      t.namen.forEach(function (name) {
+        var karte = box.appendChild(el('label', 'themakarte'));
+        var bild = karte.appendChild(el('span', 'themabild'));
+        var rahmen = bild.appendChild(el('iframe'));
+        rahmen.setAttribute('sandbox', 'allow-scripts');
+        rahmen.setAttribute('tabindex', '-1');
+        rahmen.setAttribute('aria-hidden', 'true');
+        rahmen.src = 'themaschau.html?thema=' + encodeURIComponent(name) + '&sprache=' + window.SPRACHE;
+        var zeile = karte.appendChild(el('span', 'themazeile'));
+        var wahl = zeile.appendChild(el('input'));
+        wahl.type = 'radio';
+        wahl.name = 'thema';
+        wahl.value = name;
+        wahl.checked = name === themaGewaehlt;
+        wahl.addEventListener('change', function () { themaGewaehlt = name; });
+        zeile.appendChild(el('b', '', T('w.thema.' + name)));
+        karte.appendChild(el('span', 'hinweis', T('w.thema.' + name + '.fuer')));
+      });
+      E('themenfeld').hidden = false;
+      E('vortragfeld').querySelector('.blatt').classList.add('mit-themen');
+      themenEinpassen();
+      themaBlaettern(0);
+    }).catch(function () { /* dann ohne Auswahl, wie frueher */ });
+  }
+
+  function themenEinpassen() {
+    Array.prototype.forEach.call(E('themenwahl').querySelectorAll('.themabild'), function (b) {
+      if (b.clientWidth) b.firstChild.style.transform = 'scale(' + b.clientWidth / 1280 + ')';
+    });
+  }
+  window.addEventListener('resize', function () { if (E('themenwahl')) themenEinpassen(); });
+
+  function themaBlaettern(um) {
+    themaFolie = (themaFolie - 1 + um + MUSTERFOLIEN) % MUSTERFOLIEN + 1;
+    E('themafolie').textContent = themaFolie + ' / ' + MUSTERFOLIEN;
+    Array.prototype.forEach.call(E('themenwahl').querySelectorAll('iframe'), function (r) {
+      if (um) themaStellen(r);
+    });
+  }
+
+  /** Der Rahmen hat keine Herkunft (sandbox), also '*' - es steht nur eine Nummer darin. */
+  function themaStellen(rahmen) {
+    rahmen.contentWindow.postMessage({ sw: 'gehe', folie: themaFolie }, '*');
+  }
+
+  // Wer blaettert, bevor ein Rahmen geladen ist, dessen Nachricht hoert noch
+  // niemand - deshalb stellt sich jeder, sobald er bereit ist
+  window.addEventListener('message', function (e) {
+    if (!e.data || e.data.sw !== 'bereit' || !E('themenwahl')) return;
+    Array.prototype.forEach.call(E('themenwahl').querySelectorAll('iframe'), function (r) {
+      if (r.contentWindow === e.source && themaFolie !== 1) themaStellen(r);
+    });
+  });
 
   function vortragAnlegen() {
     var ort = E('vortragneuort').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -5187,7 +5258,7 @@
     // Der Name wird die Titelfolie - der Rest entsteht im Chat
     var titel = E('vortragneuname').value.trim() || ort.split('/').pop();
     vortragfeld(false);
-    projektTun({ tun: 'vortrag_neu', rel: ort, titel: titel, reiter: EINGEBETTET || undefined });
+    projektTun({ tun: 'vortrag_neu', rel: ort, titel: titel, thema: themaGewaehlt || undefined, reiter: EINGEBETTET || undefined });
   }
 
   function listeZeichnen(ul, liste, hier) {
@@ -5316,6 +5387,10 @@
   E('b-start-vortrag').addEventListener('click', function () { vortragfeld(true); });
   E('b-vortrag-anlegen').addEventListener('click', vortragAnlegen);
   E('b-vortrag-zu').addEventListener('click', function () { vortragfeld(false); });
+  if (E('themenfeld')) {
+    E('b-thema-zurueck').addEventListener('click', function () { themaBlaettern(-1); });
+    E('b-thema-weiter').addEventListener('click', function () { themaBlaettern(1); });
+  }
   E('vortragneuname').addEventListener('input', function () {
     var n = E('vortragneuname').value.trim();
     if (!ortVonHand) E('vortragneuort').value = n ? (vortragBasis ? vortragBasis + '/' : '') + n : '';
@@ -5736,7 +5811,7 @@
     var ort = bauOrt();
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
-                                     bauteile: ort.bauteile, quellen: quellen, vorbilder: folienVorbilder,
+                                     bauteile: ort.bauteile, quellen: quellen, vorbilder: folienVorbilder, muster: musterText,
                                      lesen: lesenAn(), probieren: kannProbieren(), bisher: bisher || '',
                                      eigenCss: cssStand ? cssStand.text : undefined });
     sendezeileAus(anfrage, true);
@@ -6210,6 +6285,7 @@
       folienVorbilder = Array.isArray(l.vorbilder) ? l.vorbilder.filter(function (x) {
         return x && typeof x.name === 'string' && typeof x.text === 'string';
       }) : [];
+      musterText = typeof l.muster === 'string' ? l.muster : '';
       cssLaden();
       bauteileStand = typeof l.bauteile === 'string' ? l.bauteile : '';
       kernLageSetzen(l);

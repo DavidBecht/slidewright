@@ -1,0 +1,75 @@
+/* slidewright:thema 1 slidewright */
+/* Das gewohnte Aussehen: helles Violettgrau, dunkle Titelfolie, runde Karten.
+   Gruen, Rot und Orange sind dunkler als in kern/stil.css, damit sie als
+   Schrift lesbar sind (4,5:1). */
+:root {
+  --thema: 1;
+  --papier: #f4f2fa;
+  --karte: #ffffff;
+  --tinte: #15131f;
+  --leise: #625e78;
+  --lead: #3a3650;
+  --linie: #e2defa;
+  --primaer: #4b3fd4;
+  --primaer-weich: #ebe8fd;
+  --auf-primaer: #ffffff;
+  --gut: #0b7051;
+  --gut-weich: #e2f4ee;
+  --schlecht: #bd2b47;
+  --schlecht-weich: #fce9ec;
+  --warn: #8f5505;
+  --warn-weich: #fdf1dd;
+  --nacht: #141228;
+  --nacht-tinte: #f2f0ff;
+  --nacht-leise: #9d96c4;
+  --nacht-akzent: #a99cff;
+  --serifenlos: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fest: "Cascadia Mono", Consolas, ui-monospace, "Courier New", monospace;
+  --radius: 14px;
+  --knopf-grund: #ffffff;
+  --knopf-tinte: #15131f;
+  --knopf-rand: #857dab;
+  --knopf-radius: 8px;
+  --code-grund: #1b1930;
+  --code-tinte: #e8e5ff;
+  --code-kom: #9a93c4;
+  --code-schl: #ff9ec2;
+  --code-zahl: #9ad8b4;
+  --code-txt: #ffd9a0;
+  --code-reg: #8fd4ff;
+}
+
+.titelfolie .lead { margin-top: 36px; font-size: 22px; }
+.nacht .gut { color: #4ccb9d; }
+.nacht .schlecht { color: #ff8ea3; }
+.nacht .warn { color: #f0ab4a; }
+
+/* Knoepfe und Regler, die eine Folie selbst baut. :where() hat kein Gewicht:
+   Eine Klasse in eigen.css gewinnt immer. */
+:where(.folie) button {
+  font: 600 16px/1.2 var(--fest);
+  padding: 8px 16px;
+  color: var(--knopf-tinte);
+  background: var(--knopf-grund);
+  border: 1px solid var(--knopf-rand);
+  border-radius: var(--knopf-radius);
+  cursor: pointer;
+}
+:where(.folie) button:hover { border-color: var(--primaer); color: var(--primaer); }
+:where(.folie) button[aria-pressed="true"] { background: var(--primaer); border-color: var(--primaer); color: var(--auf-primaer); }
+:where(.folie) select {
+  font: 600 15px/1.2 var(--fest);
+  padding: 4px 8px;
+  color: var(--knopf-tinte);
+  background: var(--knopf-grund);
+  border: 1px solid var(--knopf-rand);
+  border-radius: var(--knopf-radius);
+}
+:where(.folie input[type="range"]) { appearance: none; height: 18px; background: none; cursor: pointer; }
+:where(.folie input[type="range"])::-webkit-slider-runnable-track { height: 6px; border-radius: var(--knopf-radius); background: var(--knopf-rand); }
+:where(.folie input[type="range"])::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; margin-top: calc((6px - 18px) / 2);
+  border: 0; border-radius: 50%; background: var(--primaer);
+}
+:where(.folie input[type="range"])::-moz-range-track { height: 6px; border-radius: var(--knopf-radius); background: var(--knopf-rand); }
+:where(.folie input[type="range"])::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--primaer); }

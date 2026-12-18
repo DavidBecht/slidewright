@@ -191,7 +191,7 @@ def main():
             def warte_ohne_vortrag(name):
                 b.warte("document.getElementById('startprojektname').textContent === %s" % json.dumps(name), 20)
 
-            def vortrag_anlegen(knopf, name, ort=None):
+            def vortrag_anlegen(knopf, name, ort=None, thema=None):
                 b.js("document.getElementById('%s').click()" % knopf)
                 b.warte("!document.getElementById('vortragfeld').hidden", 5)
                 b.js("var f=document.getElementById('vortragneuname'); f.value=%s;"
@@ -199,6 +199,9 @@ def main():
                 if ort is not None:
                     b.js("var o=document.getElementById('vortragneuort'); o.value=%s;"
                          "o.dispatchEvent(new Event('input'))" % json.dumps(ort))
+                b.warte("document.querySelectorAll('#themenwahl input').length === 3", 10)
+                if thema:
+                    b.js("document.querySelector('#themenwahl input[value=%s]').click()" % thema)
                 vorschlag = b.js("document.getElementById('vortragneuort').value")
                 b.js("document.getElementById('b-vortrag-anlegen').click()")
                 return vorschlag
@@ -222,16 +225,61 @@ def main():
             io.open(os.path.join(projekt, "skript", "kapitel3.md"), "w", encoding="utf-8").write("# Pipelining\n")
 
             print("== Neuer Vortrag im Projekt")
-            vorschlag = vortrag_anlegen("b-start-vortrag", "Pipelining")
+            # Die Auswahl der Gestaltungsvorlage (18. Dezember 2026)
+            b.js("document.getElementById('b-start-vortrag').click()")
+            b.warte("document.querySelectorAll('#themenwahl input').length === 3", 10)
+            pruefe("drei Vorlagen, die erste gewaehlt, jede ohne Herkunft gerahmt",
+                   b.js("document.querySelector('#themenwahl input:checked').value") == "slidewright" and
+                   b.js("Array.prototype.every.call(document.querySelectorAll('#themenwahl iframe'),"
+                        "function (r) { return r.getAttribute('sandbox') === 'allow-scripts'; })"))
+            # Wo jeder Rahmen gerade steht - gefragt, nicht aus der Anzeige geschlossen
+            b.js("window.__steht = {}; window.addEventListener('message', function (e) {"
+                 " if (!e.data || e.data.sw !== 'stand') return;"
+                 " Array.prototype.forEach.call(document.querySelectorAll('#themenwahl iframe'), function (r, i) {"
+                 "  if (r.contentWindow === e.source) window.__steht[i] = e.data.folie; }); })")
+            alle_auf = lambda n: ("[0, 1, 2].every(function (i) { return window.__steht[i] === %d; })" % n)
+            b.js("document.getElementById('b-thema-zurueck').click()")
+            pruefe("‹ auf der ersten geht zur letzten Musterfolie",
+                   b.js("document.getElementById('themafolie').textContent") == "7 / 7")
+            # Geklickt, vielleicht bevor die Rahmen geladen waren: Sie stellen sich
+            # trotzdem (vorher stand „2 / 7“ da und Folie 1 im Bild)
+            for wohin in (7, 4):
+                for _ in range((wohin - 7) % 7):
+                    b.js("document.getElementById('b-thema-weiter').click()")
+                try:
+                    b.warte(alle_auf(wohin), 20)
+                    gut = True
+                except TimeoutError:
+                    gut = False
+                pruefe("... alle drei Rahmen zeigen Folie %d" % wohin, gut, b.js("JSON.stringify(window.__steht)"))
+            b.ruhe(0.8)
+            b.bild(os.path.join(tempfile.gettempdir(), "slidewright-themenwahl.png"))
+            b.js("document.getElementById('b-vortrag-zu').click()")
+            pruefe("Abbrechen raeumt die Rahmen weg", b.js("document.querySelectorAll('#themenwahl iframe').length") == 0)
+            vorschlag = vortrag_anlegen("b-start-vortrag", "Pipelining", thema="tafel")
             pruefe("der Ort wird vorgeschlagen: vortraege/<Name>", vorschlag == "vortraege/Pipelining", vorschlag)
             warte_projekt("Rechnerarchitektur")
             erster = os.path.join(projekt, "vortraege", "Pipelining")
             pruefe("der Vortrag ist entstanden, ohne eigenes kern/, auch vortraege/ dazu",
                    os.path.isfile(os.path.join(erster, "index.html")) and
                    not os.path.lexists(os.path.join(erster, "kern")))
+            pruefe("die gewaehlte Vorlage liegt als Kopie im Vortrag, mit den Musterfolien",
+                   "slidewright:thema 1 tafel" in io.open(os.path.join(erster, "thema.css"), encoding="utf-8").read() and
+                   os.path.isfile(os.path.join(erster, ".slidewright", "muster.js")))
+            t = json.loads(urllib.request.urlopen(basis + "/api/themen?t=%s&vortrag=" % token).read())
+            pruefe("... und ist beim naechsten Mal vorgewaehlt", t["gewaehlt"] == "tafel", t)
+            antwort = json.loads(urllib.request.urlopen(urllib.request.Request(
+                basis + "/api/projekt?t=%s&vortrag=" % token,
+                data=json.dumps({"tun": "vortrag_neu", "rel": "vortraege/boese", "thema": "../skript"}).encode(),
+                headers={"Content-Type": "application/json", "Origin": basis})).read())
+            pruefe("ein unbekannter Name: abgelehnt, nichts angelegt",
+                   "gibt es nicht" in antwort.get("fehler", "") and
+                   not os.path.exists(os.path.join(projekt, "vortraege", "boese")), antwort)
             pruefe("die Unterlagen sind unberuehrt",
                    os.listdir(os.path.join(projekt, "skript")) == ["kapitel3.md"])
             b.warte_rahmen("document.querySelector('.folie.aktiv')", 20)
+            pruefe("die Vorschau zeigt die Vorlage", b.js_rahmen("window.H.F.primaer") == "#86cdf5",
+                   b.js_rahmen("window.H.F.primaer"))
             pruefe("die Vorschau laeuft (mit dem kern/ der Werkstatt), ohne die Hinweisseite",
                    b.js_rahmen("getComputedStyle(document.getElementById('ohne-slidewright')).display") == "none")
             k1 = kennung()

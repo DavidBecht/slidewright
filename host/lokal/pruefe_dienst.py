@@ -204,6 +204,12 @@ def main():
         with urllib.request.urlopen(d.basis + "/werkstatt/ui/schaufenster.html?bauteil=automat", timeout=10) as a:
             csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
         pruefe("die Spielflaeche laesst sich nur von der Werkstatt einbetten", "frame-ancestors 'self'" in csp, True)
+        # Gestaltungsvorlagen (18. Dezember 2026)
+        with urllib.request.urlopen(d.basis + "/werkstatt/ui/themaschau.html?thema=tafel", timeout=10) as a:
+            csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
+        pruefe("die Vorschau einer Gestaltungsvorlage: nur von der Werkstatt einzubetten", "frame-ancestors 'self'" in csp, True)
+        pruefe("... ihre Dateien kommen", [d.roh("/werkstatt/themen/" + n)[0] for n in
+                                            ("slidewright.css", "tafel.css", "skript.css", "muster.de.js", "muster.en.js")], [200] * 5)
         # Die Betrachter (30. November 2026): gerahmt ohne Herkunft, nichts
         # aus dem Netz, keine Verbindung; pdf.js mit CORS, sonst nichts
         for seite in ("/werkstatt/ui/pdfansicht.html", "/werkstatt/ui/htmlansicht.html"):

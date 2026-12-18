@@ -71,7 +71,8 @@ Ein Klick darauf öffnet die Wahl:
 ## 5 · Einen Vortrag bauen und ändern
 
 *Datei → Neuer Vortrag* legt im Projekt `vortraege/<Name>` an, mit einer
-Titelfolie. Schreib in den Chat, was entstehen soll — etwa „15 Minuten zu
+Titelfolie. Dabei wählst du das Aussehen: *Slidewright*, *Tafel* oder *Skript*;
+mit ‹ und › siehst du die Musterfolien. Schreib in den Chat, was entstehen soll — etwa „15 Minuten zu
 Kapitel 3 aus skript/kapitel-3.md, für Einsteiger“. Slidewright macht eine
 Gliederung, die du bearbeiten kannst, baut Folie für Folie, probiert jede auf
 der Bühne aus und zeigt dir den ganzen Vortrag zum Durchblättern. Erst

@@ -71,7 +71,8 @@ click opens the choice:
 ## 5 · Build and change a talk
 
 *File → New talk* creates `vortraege/<name>` in the project, with a title
-slide. Write in the chat what it should become — for example "15 minutes on
+slide. You choose how it looks: *Slidewright*, *Blackboard* or *Script*; ‹ and ›
+show the sample slides. Write in the chat what it should become — for example "15 minutes on
 chapter 3 from script/chapter-3.md, for beginners". Slidewright drafts an
 outline you can edit, builds slide by slide, tries each one on the stage and
 shows you the whole talk to page through. Only *Apply all* writes.

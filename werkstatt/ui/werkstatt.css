@@ -2098,3 +2098,24 @@ body.praesentieren #buehne { margin-top: 0; }
 
 .aufgabenhinweis { display: inline-flex; align-items: center; gap: 6px; border-color: var(--primaer-rand); }
 .aufgabenhinweis[hidden] { display: none; }
+
+/* --------------------------------- Gestaltungsvorlage beim neuen Vortrag */
+
+.blatt.mit-themen { width: 820px; }
+.blatt.mit-themen input[type="text"] { width: 100%; box-sizing: border-box; }
+.themenblaettern button { min-width: 30px; }
+.themenkopf { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.themenblaettern { display: flex; align-items: center; gap: 8px; }
+#themenwahl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.themakarte { display: block; padding: 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--feld);
+              cursor: pointer; }
+.themakarte:hover { border-color: var(--leise); }
+.themakarte:has(input:checked) { border-color: var(--primaer); background: var(--hebung); }
+.themakarte:has(input:focus-visible) { outline: 2px solid var(--primaer); outline-offset: 2px; }
+.themabild { display: block; position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; }
+/* Wie #sf-rahmen: fest 1280 x 720, eingepasst per transform. Ein Klick darauf waehlt die Karte. */
+.themabild iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0;
+                    transform-origin: 0 0; pointer-events: none; }
+.themazeile { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--tinte); }
+.themazeile input { accent-color: var(--primaer); margin: 0; }
+.blatt .themakarte .hinweis { display: block; margin-top: 4px; }

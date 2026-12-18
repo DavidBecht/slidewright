@@ -752,8 +752,20 @@
              r.d.children.length === 2, r.fehler || r.d.innerHTML);
     });
     pruefe('... Emoji mit Darstellungszeichen und Bidi: gueltig', !laeuft({ titel: 'Herz \u2764\uFE0F', kernaussage: 'a\u202Eb' }).fehler);
+    // Musterfolien der Gestaltungsvorlage
+    var mt = "(function () {\n  var folien = [];\n  folien.push({ klasse: 'nacht mitte titelfolie', inhalt: 'A' });\n" +
+      "  folien.push({ titel: 'Muster B' });\n  folien.push({ titel: 'Muster C' });\n  window.FOLIEN = folien;\n})();\n";
+    pruefe('Muster: ohne die Titelfolie', BAU.musterZerlegen(mt).join('|') === "{ titel: 'Muster B' }|{ titel: 'Muster C' }",
+           BAU.musterZerlegen(mt).join('|'));
+    pruefe('... leer, Unsinn, zu gross: keine', !BAU.musterZerlegen('').length && !BAU.musterZerlegen(null).length &&
+           !BAU.musterZerlegen('kaputt {').length &&
+           !BAU.musterZerlegen(mt.replace('Muster B', new Array(12001).join('x'))).length);
+    var fm = BAU.folieAnfrage({ gliederung: g, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [], muster: mt });
+    pruefe('... als eigener Abschnitt und Teil der Sendezeile, mit Regel', fm.nachricht.indexOf('<muster-' + fm.kennung + '>\n{ titel: \'Muster B\'') > 0 &&
+           fm.teile.some(function (t) { return t.was === 'Musterfolien (2)'; }) && /Musterfolien: <muster-K>/.test(fm.system));
     var fnach = BAU.folieAnfrage({ gliederung: g, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
     pruefe('... die uebrigen Folien wissen, dass sie schon steht', /1\. Pipelining .*Titelfolie - steht schon/.test(fnach.nachricht));
+    pruefe('... ohne Muster: weder Abschnitt noch Regel', fnach.nachricht.indexOf('<muster-') < 0 && !/Musterfolien:/.test(fnach.system));
     pruefe('... Schema und Prompt: titelfolie ist Pflicht, keine in folien', BAU.SCHEMA_GLIEDERUNG.required.indexOf('titelfolie') > 0 &&
            a.system.indexOf('Keine Titelfolie darin') > 0);
     var ohne = BAU.gliederungPruefen({ antwort: '', titel: '', folien: [

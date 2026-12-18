@@ -11,6 +11,7 @@ Pruefung haelt die oeffentliche Flaeche gegen werkstatt/test/kompat/flaeche.json
 - window.H (Schluessel), jedes BAUTEIL mit seinen Optionen (BAUTEIL.flaeche),
   die Felder von blatt.js (BLATT.flaeche), die Felder eines Folienobjekts,
   die vortrag.js liest, und die CSS-Klassen aus stil.css und arbeitsblatt.css.
+- Die Namen, die eine Gestaltungsvorlage setzen darf (--papier, --radius …).
 - Faellt etwas weg: rot. Kommt etwas dazu, muss die kern-fassung im Kopf von
   kern/vortrag.js hoeher sein als in flaeche.json - dann mit --aktualisieren
   die Flaeche neu schreiben (das geht nur, wenn nichts wegfiel).
@@ -55,6 +56,17 @@ def css_klassen(text):
     return sorted(klassen)
 
 
+def thema_namen():
+    """Jede CSS-Variable, die kern/ liest oder setzt - eine thema.css in einem
+    Vortrag baut darauf (kern-fassung 5)."""
+    namen = set()
+    for n in ("stil.css", "bauteile.js"):
+        with io.open(os.path.join(KERN, n), encoding="utf-8") as f:
+            text = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+        namen.update(re.findall(r"(--[a-z][a-z-]*)\s*[:,)]", text))
+    return sorted(namen)
+
+
 def folien_felder(text):
     """Was vortrag.js an einem Folienobjekt liest (f.xyz)."""
     return sorted(set(re.findall(r"\bf\.([A-Za-z_]\w*)", text)) - {"length"})
@@ -90,6 +102,7 @@ def flaeche_jetzt():
         with io.open(os.path.join(KERN, n), encoding="utf-8") as f:
             css += css_klassen(f.read())
     js["css"] = sorted(set(css))
+    js["thema"] = thema_namen()
     return js
 
 
