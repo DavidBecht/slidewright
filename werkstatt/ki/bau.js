@@ -353,7 +353,8 @@
       objekt: "{\n    klasse: 'nacht mitte titelfolie',\n    kurz: 'Titel',\n    inhalt: " +
         html('<p class="riesig">', titel) +
         (unter ? ' +\n      ' + html('<p class="lead' + (css ? ' titel-unter' : '') + '">', unter) : '') +
-        ",\n    notizen: " + titelText(notizen) + "\n  }",
+        ",\n    notizen: " + titelText(notizen) + ",\n    material: " +
+        titelText((eintrag.quellen || []).map(quelleText).join(', ') || '–') + "\n  }",
       css: css ? TITEL_CSS : ''
     };
   }

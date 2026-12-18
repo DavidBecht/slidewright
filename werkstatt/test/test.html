@@ -736,7 +736,9 @@
     pruefe('Titelfolie: dunkel, mittig, Titel gross, Untertitel darunter', !tn.fehler && tn.o.klasse === 'nacht mitte titelfolie' &&
            tn.d.querySelector('.riesig').textContent === 'Pipelining' &&
            tn.d.querySelector('.lead.titel-unter').textContent === 'Fünf Stufen' && /titel-unter/.test(tn.css) &&
-           tn.o.notizen === 'Pipelining – Fünf Stufen', tn.fehler);
+           tn.o.notizen === 'Pipelining – Fünf Stufen' && tn.o.material === '–', tn.fehler);
+    var tq = laeuft({ titel: 'T', kernaussage: '', quellen: [{ pfad: "a/it's.md", von: 2, bis: 9 }] });
+    pruefe('... material nennt die Quellen', !tq.fehler && tq.o.material === "a/it's.md (Zeilen 2-9)", tq.fehler);
     var tl = laeuft({ titel: 'Nur Titel', kernaussage: '', notizen: 'n' });
     pruefe('... ohne Untertitel: kein leerer Absatz, kein CSS', !tl.fehler && tl.d.children.length === 1 && tl.css === '', tl.fehler);
     var tc = laeuft({ titel: 'T', kernaussage: 'U' }, false);
