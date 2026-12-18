@@ -627,6 +627,12 @@ def main():
         pruefe("nur agy: api und agy", [w["weg"] for w in s["wege"]], ["api", "agy"])
         pruefe("nur agy: gewaehlt heisst agy, Anmeldung unter agy", (s["weg"], s.get("agy", {}).get("rahmen")),
                ("agy", 70))
+        # Nicht gewaehlt: Die Uebersicht (jeder Start) fragt agy nie (18. Dezember 2026)
+        gefragt = []
+        KY.anmeldestand = (lambda *a, **k: gefragt.append(1) or {"angemeldet": True})
+        W.MODELLWEG = W.K
+        s = W.modellstand()
+        pruefe("agy da, aber nicht gewaehlt: kein Aufruf beim Start", (gefragt, "agy" in s), ([], True))
         W.MODELLWEG = W.K
         KY.stand, KY.anmeldestand = gemerkt_agy
         KY.programm = echtes_agy

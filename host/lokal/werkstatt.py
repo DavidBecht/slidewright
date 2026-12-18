@@ -236,8 +236,9 @@ def modellstand():
         if modul.programm():
             s["wege"].append({"weg": name, "name": titel})
             # Die Oberflaeche zeigt jeden Weg, auch den nicht gewaehlten
-            # agy fragt fuer seinen Stand bei Google nach - fuer die Uebersicht nie warten
-            s[name] = (s.get("anmeldung") if MODELLWEG is modul else None) or                 (modul.anmeldestand_bald() if modul is KY else modul.anmeldestand())
+            # agy fragt fuer seinen Stand bei Google nach - fuer die Uebersicht nur, was bekannt ist
+            s[name] = (s.get("anmeldung") if MODELLWEG is modul else None) or \
+                (modul.anmeldestand_bekannt() if modul is KY else modul.anmeldestand())
     return s
 
 # Die Vorschau kommt von einem zweiten Port, also einer anderen Herkunft.
