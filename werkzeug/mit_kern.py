@@ -44,7 +44,7 @@ def ordner_zum_oeffnen(ordner):
     # Nur die Dateien eines Vortrags, nie Verweise - eine Wurzel-Ablage hat
     # daneben Unterlagen, die nicht in %TEMP% gehoeren (sicherheits-pruefer 0.12.0, N8)
     os.makedirs(ziel)
-    for name in ("index.html", "folien.js", "bilder.js", "eigen.css", "blatt.js", "blatt.html"):
+    for name in ("index.html", "folien.js", "bilder.js", "eigen.css", "thema.css", "blatt.js", "blatt.html"):
         quelle = os.path.join(ordner, name)
         if os.path.isfile(quelle) and not os.path.islink(quelle):
             shutil.copyfile(quelle, os.path.join(ziel, name))

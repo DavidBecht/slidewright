@@ -11,8 +11,8 @@
 window.H = (function () {
   'use strict';
 
-  /* Dieselben Werte wie in stil.css. SVG-Attribute koennen keine
-     CSS-Variablen lesen, deshalb stehen sie hier ein zweites Mal. */
+  /* Dieselben Werte wie in stil.css. Sie stehen hier ein zweites Mal, weil
+     Folien H.F als Hexwerte in ihre Zeichnungen schreiben. */
   var F = {
     primaer: '#4b3fd4',
     primaerWeich: '#ebe8fd',
@@ -28,6 +28,21 @@ window.H = (function () {
     tinte: '#15131f',
     nachtAkzent: '#a99cff'
   };
+
+  /* Mit einer Gestaltungsvorlage (thema.css, --thema: 1) kommen die Farben
+     von dort - einmal beim Laden, weil Folien sie beim Laden einsetzen. Nur
+     mit der Marke: linie weicht hier seit jeher von stil.css ab, und ein
+     Vortrag, der :root in seiner eigen.css aendert, soll bleiben, wie er ist. */
+  (function () {
+    if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return;
+    var s = getComputedStyle(document.documentElement);
+    if (s.getPropertyValue('--thema').trim() !== '1') return;
+    Object.keys(F).forEach(function (rolle) {
+      var name = '--' + rolle.replace(/[A-Z]/g, function (z) { return '-' + z.toLowerCase(); });
+      var wert = s.getPropertyValue(name).trim();
+      if (/^#[0-9a-f]{6}$/i.test(wert)) F[rolle] = wert;
+    });
+  })();
 
   /** Der blasse Ton zu einer der Signalfarben. */
   function weich(farbe) {
@@ -322,7 +337,7 @@ window.H = (function () {
       var x = (i % 2) * (zb + luft);
       var y = Math.floor(i / 2) * (zh + luft);
       t.push('<rect x="' + x + '" y="' + y + '" width="' + zb + '" height="' + zh +
-        '" rx="6" fill="' + (an ? F.schlechtWeich : '#ffffff') + '" stroke="' +
+        '" rx="6" fill="' + (an ? F.schlechtWeich : F.karte) + '" stroke="' +
         (an ? F.schlecht : F.linie) + '" stroke-width="' + (an ? 1.8 : 1.2) + '"/>');
       t.push('<text x="' + (x + zb / 2) + '" y="' + (y + zh / 2 + 3.5) +
         '" text-anchor="middle" font-size="8.5" font-weight="' + (an ? '600' : '400') +

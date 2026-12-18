@@ -123,7 +123,12 @@ def _ohne_fremde_elemente(seite):
     return "".join(aus)
 
 # Was aus der Vorlage in einen neuen Vortrag kommt (dazu kern/)
-VORLAGE_DATEIEN = ("index.html", "folien.js", "bilder.js", "eigen.css")
+# thema.css liegt nicht in der Vorlage, sondern kommt aus werkstatt/themen/
+VORLAGE_DATEIEN = ("index.html", "folien.js", "bilder.js", "eigen.css", "thema.css")
+
+# Die Musterfolien der gewaehlten Gestaltungsvorlage - nur beim Anlegen geschrieben
+MUSTER = ".slidewright/muster.js"
+MUSTER_GROESSE = 40_000
 
 GERAETE = re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\.|$)",
                      re.I)
@@ -443,6 +448,11 @@ def lesen(ablage, rel, hoechstens):
     hoechstens so viele Bytes. Liefert "" fuer eine Datei, die es nicht
     gibt; wirft AblageFehler fuer eine, die nicht gelesen wird."""
     ablage, ziel = _ziel(ablage, rel)
+    return _datei_lesen(ziel, ablage, hoechstens)
+
+
+def _datei_lesen(ziel, ablage, hoechstens):
+    _kein_verweis_bis(ablage, ziel)
     if not os.path.lexists(ziel):
         return ""
     if ist_verweis(ziel) or not os.path.isfile(ziel):
@@ -1086,7 +1096,7 @@ def ordner_anlegen(rel, projekt_ordner=None):
 # verschoben wird. Der Dienst setzt ihn nur mit --pruefmodus.
 PRUEF_PAPIERKORB = None
 # Was ein offener Vortrag braucht - weg damit heisst: erst den Reiter schliessen
-_VORTRAG_KERN = {"index.html", "folien.js", "bilder.js", "eigen.css", "blatt.js", "blatt.html"}
+_VORTRAG_KERN = {"index.html", "folien.js", "bilder.js", "eigen.css", "thema.css", "blatt.js", "blatt.html"}
 ZAEHLEN_MAX = 10_000
 
 
@@ -1232,12 +1242,36 @@ def _windows_papierkorb(ziel, fenster=None):
         raise AblageFehler("Nicht gelöscht - vielleicht ist die Datei in einem anderen Programm offen.")
 
 
-def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
+_EIGEN_LINK = '<link rel="stylesheet" href="eigen.css">\n'
+_FREMDE_SCHRIFT = re.compile(r'<link [^>\n]{0,400}https://fonts\.(?:googleapis|gstatic)\.com[^>\n]{0,400}>\n')
+
+
+def thema_einhaengen(seite):
+    """Die index.html mit thema.css zwischen stil.css und eigen.css. Die
+    Webschriften der Vorlage fallen weg: Eine Gestaltungsvorlage nennt nur
+    Schriften des Systems, und so sieht der Vortrag beim Bearbeiten aus wie
+    veroeffentlicht (der Export nimmt sie ohnehin heraus)."""
+    if "thema.css" in seite or seite.count(_EIGEN_LINK) != 1:
+        raise AblageFehler("Die index.html hat nicht die erwartete Form.")
+    return _FREMDE_SCHRIFT.sub("", seite).replace(
+        _EIGEN_LINK, '<link rel="stylesheet" href="thema.css">\n' + _EIGEN_LINK)
+
+
+def muster_lesen(ablage):
+    """Die Musterfolien eines Vortrags als Text - "" ohne. Material fuers
+    Modell, mit denselben Pruefungen wie lesen()."""
+    return _datei_lesen(os.path.join(ablage, *MUSTER.split("/")), ablage, MUSTER_GROESSE)
+
+
+def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None, thema=None):
     """Legt projekt/rel als neuen Vortrag an: Dateien der Vorlage, eine
     Kopie von kern/, index.html laedt kern/ statt ../kern/.
 
     Mit titel: statt der Beispielfolien der Vorlage nur eine Titelfolie
     (leere_folien) - den Rest baut der Chat (Nutzer, 27. November 2026).
+
+    Mit thema: {"css": …, "muster": …} - die Gestaltungsvorlage (thema.py),
+    als Kopie in den Vortrag (Nutzer, 18. Dezember 2026).
 
     rel ist relativ zum Projekt, mit / getrennt (etwa "vortraege/pipelining").
     Fehlende Zwischenordner entstehen mit, das Ziel darf es nicht geben. Liefert den
@@ -1303,6 +1337,13 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None):
         with open(index, encoding="utf-8", newline="") as f:
             text = f.read()
         text = text.replace("'../kern/", "'kern/").replace('"../kern/', '"kern/')
+        if thema is not None:
+            text = thema_einhaengen(text.replace("\r\n", "\n"))
+            with open(os.path.join(ziel, "thema.css"), "w", encoding="utf-8", newline="") as f:
+                f.write(thema["css"])
+            os.mkdir(os.path.join(ziel, ".slidewright"))
+            with open(os.path.join(ziel, *MUSTER.split("/")), "w", encoding="utf-8", newline="") as f:
+                f.write(thema["muster"])
         with open(index, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         if titel is not None:

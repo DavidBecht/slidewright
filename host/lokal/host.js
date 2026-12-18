@@ -277,6 +277,10 @@
                               body: rumpf }).then(function () {}, function () {});
     },
 
+    /** Die Gestaltungsvorlagen: {namen, gewaehlt}. Angelegt wird mit
+        projektTun({tun: 'vortrag_neu', …, thema: name}). */
+    themen: function () { return api('themen').then(alsJson); },
+
     einstellungenSetzen: function (daten) {
       return api('einstellungen', '', {
         method: 'POST',

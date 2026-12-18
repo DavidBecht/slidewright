@@ -1047,6 +1047,36 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   Modell doch eine mit, wird sie zu dieser. Sie ist nie Vorbild für die
   übrigen. Die Klasse `titelfolie` ist der Griff für spätere
   Gestaltungsvorlagen und darf nicht umbenannt werden.
+- **Gestaltungsvorlagen** (Nutzer, 18. Dezember 2026: „templates anlegen
+  (titelfolie, normalefolie und designs für die buttons und slider) … beim
+  erstellen eines neuen vortrages wird das template das ausgewählt wurde
+  mitgeliefert“; entworfen vom `architekt`). Scheibe 2 steht: drei
+  mitgelieferte in `werkstatt/themen/<name>.css` (*Slidewright*, *Tafel*,
+  *Skript*), Musterfolien in `muster.de.js`/`muster.en.js`, Auswahl im Blatt
+  *Neuer Vortrag* (`themaschau.html`, `/api/themen`, zuletzt gewählte in
+  `einstellungen.json`).
+  - Der Vortrag bekommt **Kopien**: `thema.css` (zwischen `stil.css` und
+    `eigen.css`, nur beim Anlegen geschrieben, `ablage.thema_einhaengen`) und
+    `.slidewright/muster.js`. Ohne `thema` entsteht er wie vorher.
+  - **kern-fassung 5:** `kern/` liest Namen wie `--radius`, `--knopf-rand`,
+    `--code-grund`, jeder mit dem alten Wert als Rückfall; `H.F` kommt mit
+    `--thema: 1` aus der CSS. Ohne diese Marke bleibt jeder Vortrag Pixel für
+    Pixel gleich (geprüft an Vorlage, Galerie und Tour). Die Namen stehen in
+    `flaeche.json` (`thema`) und werden **nie umbenannt**.
+  - `nacht` heißt „die abgesetzte Folie“, nicht dunkel (*Skript* ist hell).
+    Wer in `kern/` eine feste Farbe schreibt, bricht *Tafel* — neue Farben nur
+    über einen Namen mit Rückfall.
+  - `host/lokal/thema.py` prüft Form und Kontrast (Schrift 4,5:1, Regler und
+    Knopfrand 3:1), `pruefe_thema.py` jede Vorlage mit jeder Musterfolie und
+    jedem Bauteil. Regeln für Knöpfe und Regler stehen in `:where()`, damit
+    jede Klasse in `eigen.css` gewinnt.
+  - Beim Bau geht `<muster-K>` mit (Material, höchstens 12 000 Zeichen, ohne
+    Titelfolie).
+  - **Offen:** Scheibe 3 (Vorlagen im Chat ändern und neu anlegen; Ablage in
+    `%USERPROFILE%\Slidewright\Vorlagen`, nie neben dem Schlüssel; vorher
+    `sicherheits-pruefer`), Scheibe 4 (bestehenden Vortrag umstellen, alle
+    Folien messen). Teilen fremder Vorlagen erst danach. Arbeitsblätter
+    bleiben ohne Vorlage.
 - **Vom `sicherheits-pruefer` geprüft** (27. November 2026): kein hoher,
   kein mittlerer Befund; sieben niedrige, alle nachgebessert. Baum und
   `liste` lösen Verweise nicht mehr auf (nur `lstat` — ein Symlink auf

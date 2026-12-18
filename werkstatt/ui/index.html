@@ -415,6 +415,18 @@
     <input id="vortragneuname" type="text" spellcheck="false" autocomplete="off" placeholder="z. B. Pipelining" data-t-placeholder="w.vortragneuname.placeholder">
     <label for="vortragneuort" class="feldname" data-t="w.vortragfeld.label.2">Ordner im Projekt</label>
     <input id="vortragneuort" type="text" spellcheck="false" autocomplete="off" placeholder="vortraege/Pipelining" data-t-placeholder="w.vortragneuort.placeholder">
+    <!-- Gestaltungsvorlage (18. Dezember 2026) - nur, wenn das Gehaeuse HOST.themen kann -->
+    <div id="themenfeld" hidden>
+      <div class="themenkopf">
+        <span class="feldname" id="themenname" data-t="w.themenname">Aussehen</span>
+        <span class="themenblaettern">
+          <button id="b-thema-zurueck" type="button" class="klein" data-t-aria-label="w.b-thema-zurueck.aria-label" aria-label="Vorige Musterfolie">‹</button>
+          <span id="themafolie" class="zahl"></span>
+          <button id="b-thema-weiter" type="button" class="klein" data-t-aria-label="w.b-thema-weiter.aria-label" aria-label="Nächste Musterfolie">›</button>
+        </span>
+      </div>
+      <div id="themenwahl" role="radiogroup" aria-labelledby="themenname"></div>
+    </div>
     <p class="hinweis" data-t-html="w.vortragfeld.p">Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer
       Titelfolie und eine <code>.slidewright</code>-Datei; fehlende Ordner auf dem Weg entstehen mit.
       Danach im Chat sagen, was der Vortrag zeigen soll — die Werkstatt baut ihn ganz, aus den

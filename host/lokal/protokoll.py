@@ -108,7 +108,7 @@ def aufraeumen(heute=None):
 # Dateinamen, die zur Werkstatt selbst gehoeren und lesbar bleiben duerfen
 # (Stapel, eigene Meldungen) - jeder andere Name mit Endung wird <datei>
 EIGENE_DATEIEN = {
-    "folien.js", "eigen.css", "index.html", "bilder.js", "readme.md", "stil.css", "vortrag.js", "helfer.js",
+    "folien.js", "eigen.css", "thema.css", "index.html", "bilder.js", "readme.md", "stil.css", "vortrag.js", "helfer.js",
     "bauteile.js", "werkstatt.js", "host.js", "ki.js", "bau.js", "protokoll.js", "huelle.js", "huelle.html",
     "folien_quelle.js", "schaufenster.html", "einstellungen.json", "chat.json", "quellen.json",
     "projekte.json", "werkstatt.json", "werkstatt.log",

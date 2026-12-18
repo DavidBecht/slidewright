@@ -150,6 +150,15 @@ TEXTE_SETZEN('de', {
  "w.vortragfeld.p": {
   "html": "Darin entstehen <code>index.html</code>, <code>folien.js</code> mit einer Titelfolie und eine <code>.slidewright</code>-Datei; fehlende Ordner auf dem Weg entstehen mit. Danach im Chat sagen, was der Vortrag zeigen soll — die Werkstatt baut ihn ganz, aus den Quellen, die du im Baum mit ◎ markierst, und aus dem übrigen Projekt."
  },
+ "w.themenname": "Aussehen",
+ "w.b-thema-zurueck.aria-label": "Vorige Musterfolie",
+ "w.b-thema-weiter.aria-label": "Nächste Musterfolie",
+ "w.thema.slidewright": "Slidewright",
+ "w.thema.slidewright.fuer": "Hell, dunkle Titelfolie. Passt fast immer.",
+ "w.thema.tafel": "Tafel",
+ "w.thema.tafel.fuer": "Durchgehend dunkel. Für abgedunkelte Räume und Code.",
+ "w.thema.skript": "Skript",
+ "w.thema.skript.fuer": "Weiß mit Serifen. Für viel Text und zum Drucken.",
  "w.b-vortrag-anlegen": "Anlegen",
  "w.b-vortrag-zu": "Abbrechen",
  "w.verbindungsfeld.h2": "Verbindung zum Modell",

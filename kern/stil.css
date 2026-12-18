@@ -4,7 +4,18 @@
 
    Hier steht das Geruest und der Satz an Mustern, der in fast jedem Vortrag
    vorkommt. Was nur ein einzelner Vortrag braucht, gehoert in seine eigen.css;
-   diese Datei wird nicht je Vortrag angepasst. */
+   diese Datei wird nicht je Vortrag angepasst.
+
+   Gestaltungsvorlagen (kern-fassung 5, 18. Dezember 2026): Eine thema.css
+   neben der index.html setzt die Namen aus :root neu, dazu diese - jeder mit
+   dem Wert von hier als Rueckfall, also ohne Vorlage alles wie immer:
+     --lead  --auf-primaer  --radius  --schatten
+     --knopf-grund  --knopf-tinte  --knopf-rand  --knopf-radius
+     --code-grund  --code-tinte  --code-kom  --code-schl  --code-zahl
+     --code-txt  --code-reg
+     --nacht-hauch  --nacht-karte  --nacht-linie  --nacht-minikarte
+   Mit --thema: 1 nimmt helfer.js auch die Farben der Zeichnungen (H.F)
+   daraus. Diese Namen sind zugesagt und werden nie umbenannt. */
 
 :root {
   --papier: #f4f2fa;
@@ -124,7 +135,7 @@ h1 {
 .lead {
   font-size: 19px;
   line-height: 1.55;
-  color: #3a3650;
+  color: var(--lead, #3a3650);
   margin: 0 0 8px;
   max-width: 920px;
 }
@@ -163,7 +174,7 @@ mark {
   border-radius: 4px;
 }
 
-.nacht mark { background: rgba(169, 156, 255, 0.18); color: var(--nacht-akzent); }
+.nacht mark { background: var(--nacht-hauch, rgba(169, 156, 255, 0.18)); color: var(--nacht-akzent); }
 
 .buehnenbild {
   flex: 1;
@@ -219,7 +230,7 @@ mark {
 .karte {
   background: var(--karte);
   border: 1px solid var(--linie);
-  border-radius: 14px;
+  border-radius: var(--radius, 14px);
   padding: 22px 24px;
   /* Karten lesen sich linksbuendig besser, auch wenn sie in einem
      zentrierten Buehnenbild stehen. */
@@ -227,8 +238,8 @@ mark {
 }
 
 .nacht .karte {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: var(--nacht-karte, rgba(255, 255, 255, 0.04));
+  border-color: var(--nacht-linie, rgba(255, 255, 255, 0.1));
 }
 
 .spalten {
@@ -269,7 +280,7 @@ mark {
 
 .karte.betont {
   border-color: var(--primaer);
-  box-shadow: 0 14px 34px rgba(75, 63, 212, 0.16);
+  box-shadow: var(--schatten, 0 14px 34px rgba(75, 63, 212, 0.16));
 }
 
 .karte.gut-rand { border-color: var(--gut); }
@@ -313,21 +324,21 @@ pre.code {
   font-family: var(--fest);
   font-size: 18px;
   line-height: 1.7;
-  background: #1b1930;
-  color: #e8e5ff;
-  border-radius: 12px;
+  background: var(--code-grund, #1b1930);
+  color: var(--code-tinte, #e8e5ff);
+  border-radius: var(--radius, 12px);
   padding: 22px 26px;
   margin: 0;
   text-align: left;
   overflow: hidden;
 }
 
-pre.code .kom { color: #8d86b8; }
-pre.code .schl { color: #ff9ec2; }
-pre.code .zahl { color: #9ad8b4; }
-pre.code .txt { color: #ffd9a0; }
-pre.code .reg { color: #8fd4ff; }
-pre.code b { color: #fff; font-weight: 600; }
+pre.code .kom { color: var(--code-kom, #8d86b8); }
+pre.code .schl { color: var(--code-schl, #ff9ec2); }
+pre.code .zahl { color: var(--code-zahl, #9ad8b4); }
+pre.code .txt { color: var(--code-txt, #ffd9a0); }
+pre.code .reg { color: var(--code-reg, #8fd4ff); }
+pre.code b { color: var(--code-tinte, #fff); font-weight: 600; }
 
 pre.code.mini { font-size: 13px; line-height: 1.6; padding: 10px 12px; margin: 12px 0 10px; }
 pre.code.klein { font-size: 15px; line-height: 1.6; padding: 16px 20px; }
@@ -342,7 +353,7 @@ pre.code.gross-code { font-size: 21px; }
 
 .formel .teil { transition: color 0.4s, background 0.4s; padding: 2px 6px; border-radius: 6px; }
 .formel .teil.an { background: var(--primaer-weich); color: var(--primaer); }
-.nacht .formel .teil.an { background: rgba(169, 156, 255, 0.2); color: var(--nacht-akzent); }
+.nacht .formel .teil.an { background: var(--nacht-hauch, rgba(169, 156, 255, 0.2)); color: var(--nacht-akzent); }
 
 /* ------------------------------------------------------------------- SVG */
 
@@ -367,7 +378,7 @@ text.zahl { font-size: 15px; }
   stroke-width: 2;
 }
 
-.nacht .kasten { fill: rgba(255, 255, 255, 0.05); }
+.nacht .kasten { fill: var(--nacht-karte, rgba(255, 255, 255, 0.05)); }
 
 .linie-weich { stroke: var(--linie); stroke-width: 1.5; fill: none; }
 
@@ -409,12 +420,12 @@ text.zahl { font-size: 15px; }
 }
 
 #steuerung:hover button { opacity: 1; }
-#steuerung button:hover { background: var(--primaer); border-color: var(--primaer); color: #fff; }
-#steuerung button.letzte { background: var(--primaer); border-color: var(--primaer); color: #fff; opacity: 0.85; }
+#steuerung button:hover { background: var(--primaer); border-color: var(--primaer); color: var(--auf-primaer, #fff); }
+#steuerung button.letzte { background: var(--primaer); border-color: var(--primaer); color: var(--auf-primaer, #fff); opacity: 0.85; }
 
 .nacht-chrome #steuerung button {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--nacht-karte, rgba(255, 255, 255, 0.07));
+  border-color: var(--nacht-linie, rgba(255, 255, 255, 0.14));
   color: var(--nacht-tinte);
 }
 
@@ -431,7 +442,7 @@ text.zahl { font-size: 15px; }
 
 #minikarte.da { opacity: 1; }
 
-.nacht-chrome #minikarte { filter: invert(1) hue-rotate(180deg) saturate(1.4); }
+.nacht-chrome #minikarte { filter: var(--nacht-minikarte, invert(1) hue-rotate(180deg) saturate(1.4)); }
 
 /* Sitzt die Landkarte oben rechts, darf der Kopf nicht darunter laufen. */
 #buehne.hat-karte .folie:not(.mitte) .kicker,
@@ -630,7 +641,7 @@ text.zahl { font-size: 15px; }
 .zeitknopf {
   margin-top: 30px;
   padding: 14px 30px;
-  border-radius: 12px;
+  border-radius: var(--knopf-radius, 12px);
   border: 2px solid var(--primaer);
   background: var(--karte);
   color: var(--primaer);
@@ -640,7 +651,7 @@ text.zahl { font-size: 15px; }
   cursor: pointer;
 }
 
-.zeitknopf.laeuft { background: var(--primaer); color: #fff; font-size: 26px; }
+.zeitknopf.laeuft { background: var(--primaer); color: var(--auf-primaer, #fff); font-size: 26px; }
 
 
 /* ====================================================== Wiederkehrende Muster
@@ -746,7 +757,7 @@ text.zahl { font-size: 15px; }
   flex: 1;
   background: var(--karte);
   border: 1px solid var(--linie);
-  border-radius: 12px;
+  border-radius: var(--radius, 12px);
   padding: 16px 12px;
   text-align: center;
 }
@@ -766,7 +777,7 @@ text.zahl { font-size: 15px; }
   font-family: var(--fest);
   font-size: 15px;
   color: var(--nacht-akzent);
-  border: 1px solid rgba(169, 156, 255, 0.4);
+  border: 1px solid var(--nacht-linie, rgba(169, 156, 255, 0.4));
   border-radius: 999px;
   padding: 8px 20px;
   margin-top: 30px;
@@ -796,8 +807,8 @@ text.zahl { font-size: 15px; }
   height: 400px;
   border-radius: 16px;
   border: 2px solid var(--linie);
-  background: #1b1930;
-  color: #fff;
+  background: var(--code-grund, #1b1930);
+  color: var(--code-tinte, #fff);
   display: grid;
   place-content: center;
   gap: 10px;
@@ -833,7 +844,7 @@ text.zahl { font-size: 15px; }
   display: block;
   background: var(--karte);
   border: 1px solid var(--linie);
-  border-radius: 12px;
+  border-radius: var(--radius, 12px);
   padding: 10px 14px;
   text-align: left;
 }
