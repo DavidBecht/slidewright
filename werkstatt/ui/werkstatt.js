@@ -5728,7 +5728,7 @@
                                            gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });
       if (p.fehler) return fehlschlag(p.fehler);
-      if (p.css && !cssStand) return fehlschlag('eigen.css lässt sich hier nicht ändern - ohne CSS bauen.');
+      if (p.css && !HOST.css) return fehlschlag('eigen.css lässt sich hier nicht ändern - ohne CSS bauen.');
       return probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1, bauCss([p.css])).then(function (pr) {
         var befund = probeBefund(pr, 0);
         if (befund.art === 'schlecht') return fehlschlag('Probelauf: ' + befund.text);
@@ -5841,7 +5841,7 @@
       Regeln dieser Folien eingearbeitet - undefined, wenn keine dazukommt. */
   function bauCss(teile) {
     var css = (teile || []).map(function (t) { return (t || '').trim(); }).filter(Boolean).join('\n');
-    return css && cssStand ? KI.cssAnhaengen(cssStand.text, css) : undefined;
+    return css ? KI.cssAnhaengen(cssStand && typeof cssStand.text === 'string' ? cssStand.text : '', css) : undefined;
   }
 
   /** HOST.probe, aber ein Probelauf ohne Befund und ohne Fehler wird
@@ -6014,7 +6014,7 @@
     // Das CSS aller Folien, in ihrer Reihenfolge - der Dienst arbeitet es
     // Regel fuer Regel ein, genau wie bauCss fuer den Probelauf
     var gesamtCss = gewaehlt.map(function (f) { return (f.css || '').trim(); }).filter(Boolean).join('\n');
-    if (gesamtCss && !cssStand) { melden('eigen.css lässt sich hier nicht ändern.', 'schlecht'); return; }
+    if (gesamtCss && !HOST.css) { melden('eigen.css lässt sich hier nicht ändern.', 'schlecht'); return; }
     var text;
     try { text = BAU.satzBauen(bau.titel, bau.dauer, objekte); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
@@ -6031,10 +6031,11 @@
           (r.befunde ? r.befunde.length + ' statt ' + objekte.length + ' Folien' : 'baut sich nicht auf')));
       }
       // Erst eigen.css, dann folien.js - scheitert die Folie, bleiben ungenutzte Regeln
-      return (gesamtCss ? HOST.cssAnhaengen(gesamtCss, cssStand.summe).then(function (d) {
-        if (d && d.ok === false) throw new Error('eigen.css: ' + (d.fehler || []).join(' '));
-        return cssLaden();
-      }) : Promise.resolve()).then(function () { return HOST.schreiben(text, 'bau', quelltext); });
+      // Mit dem Stand von jetzt: eigen.css kann sich seit dem Laden geaendert haben
+      return (gesamtCss ? cssLaden().then(function (d) {
+        if (!d || typeof d.summe !== 'string') throw new Error('eigen.css lässt sich nicht lesen' + (d && d.fehler ? ': ' + d.fehler : '.'));
+        return HOST.cssAnhaengen(gesamtCss, d.summe);
+      }).then(cssLaden) : Promise.resolve()).then(function () { return HOST.schreiben(text, 'bau', quelltext); });
     }).then(function () {
       quelltext = text;
       folien = FQ.lesen(quelltext);

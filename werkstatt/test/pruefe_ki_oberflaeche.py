@@ -366,8 +366,13 @@ def main():
             b.ruhe(1)
             pruefe("neu geprüft und übernommen: beide Änderungen stehen in der Datei",
                    "/* von Hand */" in welt.text() and "Eine ganz neue Einleitung." in welt.text())
-            chat = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"), encoding="utf-8"))
-            runden = chat.get("chat") if isinstance(chat, dict) else chat
+            # Gespeichert wird nach dem Klick - unter Last spaeter als 1 s: auf den Stand warten
+            for _ in range(50):
+                chat = json.load(io.open(os.path.join(welt.vortrag, ".slidewright", "chat.json"), encoding="utf-8"))
+                runden = chat.get("chat") if isinstance(chat, dict) else chat
+                if not any("roh" in r and "ganz neue Einleitung" in r["roh"] for r in runden):
+                    break
+                time.sleep(0.2)
             pruefe("im Chatverlauf: die abgelehnte Antwort roh aufgehoben, die übernommene nicht",
                    any("roh" in r and "H.zeitstrahl" in r["roh"] for r in runden) and
                    not any("roh" in r and "ganz neue Einleitung" in r["roh"] for r in runden),
@@ -523,6 +528,10 @@ def main():
             b.oeffnen(adresse)
             b.warte("document.querySelectorAll('#folienliste li').length > 0", 20)
             b.warte("document.querySelector('#chatverlauf .geladen')", 10)
+            try:
+                b.warte("document.querySelectorAll('#chatverlauf .nachricht.alt').length >= %d" % (2 * (karten - ohne_runde)), 15)
+            except TimeoutError:
+                pass
             gleich("nach dem Neuladen steht der Verlauf da",
                    b.js("document.querySelectorAll('#chatverlauf .nachricht.alt').length"), 2 * (karten - ohne_runde))
             pruefe("eine abgelehnte Runde laesst sich auch nach dem Neuladen neu pruefen",
