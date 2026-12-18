@@ -1088,6 +1088,18 @@ def main():
             b.ruhe(0.5)
             pruefe("ein Klick auf das Kreuz fragt nur", b.js("document.querySelectorAll('#folienliste li').length") == n0 + 1
                    and b.js(weg + ".textContent") == "Löschen?")
+            # Laedt die Vorschau gerade neu, bleibt die Rueckfrage stehen. Geklickt wird bei
+            # ihrer ersten Meldung, gelesen nach der letzten - ohne feste Wartezeit
+            stand = b.js("new Promise(function (f) { var bereit = false; window.addEventListener('message', function h(e) {"
+                         " if (!e.data || !/^(bereit|stand)$/.test(e.data.sw)) return;"
+                         " if (!h.da) { h.da = true; if (!" + weg + ".dataset.sicher) " + weg + ".click(); }"
+                         " if (e.data.sw === 'bereit') { bereit = true; return; } if (!bereit) return;"
+                         " window.removeEventListener('message', h, true);"
+                         " setTimeout(function () { f(" + weg + ".textContent); }, 0); }, true);"
+                         " var v = document.getElementById('vorschau'), u = new URL(v.src);"
+                         " u.searchParams.set('w', 'neu' + Math.random()); v.src = u.href; })")
+            pruefe("... auch wenn die Vorschau sich gerade dann meldet", stand == "Löschen?", stand)
+            b.js("if (!" + weg + ".dataset.sicher) " + weg + ".click()")
             b.js(weg + ".click()")
             b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
             pruefe("der zweite loescht: folien.js wieder Byte fuer Byte wie vorher",
@@ -1170,7 +1182,7 @@ def main():
             b.ruhe(1)
             weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
             b.js(weg + ".click()")
-            b.ruhe(0.3)
+            b.warte(weg + ".textContent === 'Löschen?'", 5)
             b.js(weg + ".click()")
             b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
             pruefe("... wieder geloescht, Byte fuer Byte wie vorher",
@@ -1303,7 +1315,7 @@ def main():
                    not any(r.get("folie") == "abc" for r in chat3), fremd3)
             weg = "document.querySelectorAll('#folienliste li')[1].querySelector('[data-weg]')"
             b.js(weg + ".click()")
-            b.ruhe(0.3)
+            b.warte(weg + ".textContent === 'Löschen?'", 5)
             b.js(weg + ".click()")
             b.warte("document.querySelectorAll('#folienliste li').length === %d" % n0, 15)
             pruefe("... wieder geloescht, Byte fuer Byte wie vorher",

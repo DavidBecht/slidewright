@@ -540,7 +540,7 @@
 
     } else if (d.sw === 'bereit') {
       vorschauLaedt = false;
-      if (typeof d.anzahl === 'number') { vorschauAnzahl = d.anzahl; zeichneListe(); }
+      if (typeof d.anzahl === 'number') { vorschauAnzahl = d.anzahl; listenHinweis(); }
       clearTimeout(ladeUhr);
       anVorschau({ sw: 'gehe', folie: jetzt + 1, schritt: schritt });
       if (wahlAn) anVorschau({ sw: 'wahlmodus', an: true });
@@ -559,7 +559,7 @@
       E('schrittanzeige').textContent =
         T('w.js.schrittanzeige', { folie: d.folie, anzahl: d.anzahl }) +
         (d.schritte ? T('w.js.schrittanzeige.schritt', { schritt: d.schritt, schritte: d.schritte }) : '');
-      zeichneListe();
+      listeMarkieren();
       if (!offeneFelder()) { zeichneFelder(); zettelSetzen(); }
       sendezeileSetzen();
       if (gewaehlt) { wahlRahmen = d.wahlRahmen || null; wahlLeisteSetzen(); }
@@ -870,6 +870,21 @@
       });
       ol.appendChild(li);
     });
+    listenHinweis();
+  }
+
+  /** Nur die Markierung der aktuellen Folie. Die Vorschau meldet sich nach
+      jedem Laden mehrmals; entstuende die Liste dabei neu, waere ein „Löschen?“
+      am Knopf weg, und der zweite Klick fragte wieder nur (gesehen auf einem
+      GitHub-Laeufer, 18. Dezember 2026). */
+  function listeMarkieren() {
+    var zeilen = E('folienliste').children;
+    if (zeilen.length !== folien.length) { zeichneListe(); return; }
+    Array.prototype.forEach.call(zeilen, function (li, i) { li.className = i === jetzt ? 'hier' : ''; });
+  }
+
+  /** Der Satz unter der Liste - er haengt auch davon ab, was die Vorschau zaehlt. */
+  function listenHinweis() {
     var zh = zaehlungHindernis();
     E('listehinweis').textContent = zh || (folien.length
       ? T('w.js.liste.hinweis')
