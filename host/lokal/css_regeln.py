@@ -1,10 +1,13 @@
-"""css_regeln.py -- Was das Modell an eigen.css anhaengen darf.
+"""css_regeln.py -- Was das Modell in eigen.css schreiben darf.
 
 Entschieden am 28. November 2026 (Nutzer, nach dem Vergleich mit Claude
 Code und dem Urteil des architekt): Benannte Klassen in der eigen.css eines
 Vortrags sind Vokabular und erlaubt (Regel 4) - Pixelkoordinaten nicht.
-Das Modell darf mit einer Folie neue Klassen **anhaengen**, nie bestehende
-Regeln aendern.
+Seit 18. Dezember 2026 (Nutzer: „mach … weg“) darf das Modell auch
+**bestehende** Regeln aendern: Eine Regel mit demselben Selektor wie eine in
+eigen.css ersetzt deren Angaben (`einarbeiten`), jede andere wird angehaengt.
+Was eine Regel auf anderen Folien bewirkt, nennt die Karte und misst der
+Probelauf - die Grenze ist nicht mehr „nur neue Klassen“, sondern der Diff.
 
 Dieselbe Pruefung steht in werkstatt/ki/ki.js (cssPruefen) - die
 Oberflaeche sagt es gleich auf der Karte, hier ist das zweite Netz beim
@@ -12,10 +15,9 @@ Schreiben. Aendert sich eine, aendert sich die andere mit (beide werden in
 den Pruefungen mit denselben Faellen gefuettert).
 
 Streng mit Absicht:
-- nur Klassen als Selektor, kleingeschrieben, mit > + ~ oder Leerzeichen
-  dazwischen und einer Handvoll Zustaende; jeder Selektor braucht eine
-  **neue** Klasse (nicht in stil.css, nicht schon in eigen.css) - so wirkt
-  die Regel nachweislich auf keine andere Folie;
+- nur Klassen als Selektor, kleingeschrieben, mit > oder Leerzeichen
+  dazwischen und einer Handvoll Zustaende (kein + und ~: alle Folien sind
+  Geschwister);
 - keine Anfuehrungszeichen, kein #, kein !, kein @, kein Backslash, keine
   Kommentare; als Funktionen nur var calc minmax repeat min max clamp
   fit-content - also kein url(), keine Farbe ausser den Rollen var(--...);
@@ -25,8 +27,8 @@ Streng mit Absicht:
 
 import re
 
-ANHANG_MAX = 4000
-REGELN_MAX = 15
+ANHANG_MAX = 20000
+REGELN_MAX = 80
 
 _KLASSE = r"\.[a-z][a-z0-9-]{0,40}"
 _ZUSTAND = r"(?::(?:hover|focus|first-child|last-child|nth-child\((?:\d{1,3}|odd|even)\)))?"
@@ -81,9 +83,6 @@ def pruefen(anhang, bekannt):
             if not SELEKTOR.match(sel):
                 fehler.append("„%s“: nur Klassen als Selektor (kleingeschrieben), keine Elemente, ids oder *." % sel[:60])
                 continue
-            neu = [k for k in re.findall(r"\.([a-z][a-z0-9-]*)", sel) if k not in bekannt]
-            if not neu:
-                fehler.append("„%s“: braucht eine neue Klasse - bestehende Regeln ändert das Modell nicht." % sel[:60])
         for d in r.group(2).split(";"):
             if not d.strip():
                 continue
@@ -107,7 +106,68 @@ def pruefen(anhang, bekannt):
     return fehler[:8]
 
 
+def _ohne_kommentare(s):
+    return re.sub(r"/\*.*?\*/", " ", s, flags=re.S)
+
+
+def _selektor(s):
+    """Ein Selektor zum Vergleichen: ohne Kommentare, Leerraum vereinheitlicht."""
+    return ",".join(re.sub(r"\s*>\s*", ">", " ".join(t.split())) for t in _ohne_kommentare(s).split(","))
+
+
+def bloecke(css):
+    """Die Regeln auf oberster Ebene: [(selektor, auf, zu)] - auf/zu sind die
+    Stellen von { und }. @-Bloecke (media …) werden uebersprungen, ihr Inhalt
+    nie angefasst. Kommentare und Zeichenketten zaehlen keine Klammern."""
+    aus, i, n, tiefe, anfang, auf = [], 0, len(css), 0, 0, -1
+    while i < n:
+        c = css[i]
+        if css.startswith("/*", i):
+            e = css.find("*/", i + 2)
+            i = n if e < 0 else e + 2
+            continue
+        if c in "\"'":
+            e = i + 1
+            while e < n and css[e] != c:
+                e += 2 if css[e] == "\\" else 1
+            i = e + 1
+            continue
+        if c == "{":
+            if tiefe == 0:
+                auf = i
+            tiefe += 1
+        elif c == "}" and tiefe:
+            tiefe -= 1
+            if tiefe == 0:
+                sel = css[anfang:auf]
+                if not _ohne_kommentare(sel).strip().startswith("@"):
+                    aus.append((sel, auf, i))
+                anfang = i + 1
+        elif c == ";" and tiefe == 0:
+            anfang = i + 1
+        i += 1
+    return aus
+
+
+def einarbeiten(alt, anhang):
+    """Die neue eigen.css: Regel fuer Regel aus dem Anhang - steht derselbe
+    Selektor genau einmal oben in der alten, werden dort die Angaben ersetzt
+    (eine bestehende Regel aendern); sonst wird die Regel angehaengt.
+    Regel fuer Regel, damit zweimal einarbeiten dasselbe ergibt wie einmal mit
+    beidem (der Bau eines Vortrags schickt alle Folien zusammen)."""
+    text = alt or ""
+    for r in REGEL.finditer((anhang or "").strip()):
+        sel, dekl = " ".join(r.group(1).split()), r.group(2).strip()
+        rumpf = "{ %s }" % dekl if dekl else "{ }"
+        treffer = [b for b in bloecke(text) if _selektor(b[0]) == _selektor(sel)]
+        if len(treffer) == 1:
+            _, auf, zu = treffer[0]
+            text = text[:auf] + rumpf + text[zu + 1:]
+        else:
+            text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + sel + " " + rumpf + "\n"
+    return text
+
+
 def anhaengen(alt, anhang):
-    """Die neue eigen.css: die alte unveraendert, dann der Anhang."""
-    alt = alt or ""
-    return (alt.rstrip("\n") + "\n\n" if alt.strip() else "") + anhang.strip() + "\n"
+    """Frueherer Name - heute einarbeiten (ersetzt, was schon da ist)."""
+    return einarbeiten(alt, anhang)

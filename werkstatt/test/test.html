@@ -737,6 +737,14 @@
     pruefe('leere Folie: Fehler mit Satz', /keine Folie/.test(BAU.foliePruefen({ antwort: 'Nein.', folie: '', quellen: [] }, po).fehler));
     pruefe('kein Objekt', !!BAU.foliePruefen({ antwort: '', folie: '[1]', quellen: [] }, po).fehler);
     pruefe('falsche Form', !!BAU.foliePruefen({ antwort: '' }, po).fehler);
+    var fcss = BAU.foliePruefen({ antwort: '', folie: obj, quellen: [], css: ' .f2-raster { gap: 4px } ' }, po);
+    pruefe('Bau mit CSS: geprüft und mitgegeben', !fcss.fehler && fcss.css === '.f2-raster { gap: 4px }', fcss.fehler);
+    pruefe('... Pixelposition beim Bau: abgelehnt',
+           /position/.test(BAU.foliePruefen({ antwort: '', folie: obj, quellen: [], css: '.f2 { position: absolute }' }, po).fehler || ''));
+    var fcssA = BAU.folieAnfrage({ gliederung: g, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [], eigenCss: '.alt { gap: 1px }' });
+    pruefe('... die Anfrage beim Bau: Regel, eigen.css, Feld css im Schema',
+           /Regeln für eigen.css/.test(fcssA.system) && /<eigencss-\w+>\n\.alt \{ gap: 1px \}/.test(fcssA.nachricht) &&
+           fcssA.schema.required.indexOf('css') >= 0);
     var schmuggel = "{ titel: 'a' }); fetch('http://x'); folien.push({ titel: 'b' }";
     pruefe('Einschmuggeln hinter dem Objekt: abgelehnt',
            !!BAU.foliePruefen({ antwort: '', folie: schmuggel, quellen: [] }, po).fehler);
@@ -995,7 +1003,8 @@
     r = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: "{\n    titel: '<p class=\"t-zwei\">1</p>'\n  }", css: '.t-zwei { gap: 2px }',
                             weitere: [{ nr: 3, folie: "{\n    titel: 'x'\n  }" }] },
                           Object.assign({}, lage, { quelltext: quelle.replace("'T2'", "'<b class=\"t-zwei\">'") }));
-    pruefe('... aber nicht, wenn eine ungeänderte Folie sie schon benutzt', /andere[nr]? Folie/.test(r.fehler || ''), r.fehler);
+    pruefe('... benutzt eine ungeänderte Folie sie: erlaubt, Hinweis und mitgemessen',
+           !r.fehler && r.cssAuch.join() === '1' && r.hinweise.some(function (h) { return /wirkt auch auf Folie 2/.test(h); }), r.fehler || r.hinweise);
     var a = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Folie 3 kürzer', anleitung: '', helfer: [], bilder: [],
                               vortrag: 'v', kennung: 'ww', probieren: true });
     pruefe('genannte Folien gehen ganz mit, als eigener Teil',
@@ -1016,12 +1025,17 @@
              f.ok ? m.length === 0 : m.some(function (x) { return x.indexOf(f.meldet) >= 0; }), m.join(' | '));
     });
     pruefe('es gibt Faelle', (window.CSS_FAELLE || []).length > 20);
-    pruefe('eine neue Klasse, die schon eine andere Folie benutzt: abgelehnt',
-           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zwei\">' });").length === 1);
-    pruefe('... ein Name, der nur darin steckt, zaehlt nicht',
-           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zweite\">' });").length === 0);
+    pruefe('eine Klasse, die schon eine andere Folie benutzt: erlaubt (seit 18.12., die Karte nennt die Folie)',
+           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zwei\">' });").length === 0);
     pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
     pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
+    var einFalsch = (window.CSS_EINARBEITEN || []).filter(function (x) { return KI.cssAnhaengen(x.alt, x.anhang) !== x.neu; });
+    pruefe('einarbeiten: alle Fälle wie css_regeln.py', (window.CSS_EINARBEITEN || []).length > 5 && !einFalsch.length,
+           einFalsch.map(function (x) { return x.anhang; }));
+    var dreiF = "(function () {\n  var folien = [];\n  folien.push({ inhalt: '<p class=\"spalten\">' });\n" +
+      "  folien.push({ inhalt: 'x' });\n  folien.push({ inhalt: '<b class=\"spalten zwei\">' });\n  window.FOLIEN = folien;\n})();\n";
+    pruefe('cssWirkung: welche anderen Folien eine Klasse benutzen', KI.cssWirkung(dreiF, '.spalten { gap: 1px }', [0]).join() === '2' &&
+           KI.cssWirkung(dreiF, '.neu-x { gap: 1px }', []).length === 0);
 
     // Vorbilder (5. Dezember 2026): Form, nicht Inhalt - als eigener Teil der Sendezeile
     var vbq = "folien.push({ titel: 'A' });";
@@ -1070,9 +1084,14 @@
     var g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu,
                                 css: '.eins-raster { display: grid; gap: 12px; }' }, lage);
     pruefe('aendern mit CSS: angenommen, mit Diff fuer eigen.css', !g.fehler && g.css && g.cssDiff.length === 1 &&
-           g.cssDiff[0].art === '+', g.fehler);
+           g.cssDiff[0].art === '+', g.fehler || g.cssDiff);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.alt-regel { gap: 9px }' },
+                          Object.assign({}, lage, { cssStand: { text: '.alt-regel { gap: 1px }\n.b { gap: 2px }\n' } }));
+    pruefe('... eine bestehende Regel ändern: Diff mit - und + an ihrer Stelle', !g.fehler &&
+           g.cssDiff.map(function (z) { return z.art + z.text; }).join('|') === '-.alt-regel { gap: 1px }|+.alt-regel { gap: 9px }| .b { gap: 2px }',
+           g.fehler || g.cssDiff);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.karte { gap: 1px }' }, lage);
-    pruefe('... eine bestehende Klasse aendern: abgelehnt', /neue Klasse/.test(g.fehler || ''), g.fehler);
+    pruefe('... eine Klasse aus stil.css ändern: erlaubt', !g.fehler && g.css, g.fehler);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.eins-raster { position: absolute }' }, lage);
     pruefe('... Pixelposition: abgelehnt', /position/.test(g.fehler || ''), g.fehler);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'loeschen', folie: '', css: '.x { gap: 1px }' }, lage);
@@ -1276,7 +1295,7 @@
     pruefe('Nachbarn: zwei davor, zwei danach, in Reihenfolge, die ferneren nicht',
            /Folie 2: F2[\s\S]*Folie 3: F3[\s\S]*Folie 5: F5[\s\S]*Folie 6: F6/.test(nbv) &&
            nbv.indexOf('Folie 1: F1') < 0 && nbv.indexOf('Folie 7: F7') < 0 && nbv.indexOf("'i4'") < 0, nbv.slice(0, 400));
-    pruefe('... eine lange Nachbarfolie wird gekuerzt', /x{3000}[\s\S]{0,40}… gekürzt/.test(nbv) && nbv.length < 12000);
+    pruefe('... eine lange Nachbarfolie geht ganz mit (keine Grenze seit 18.12.)', /x{3000}/.test(nbv) && nbv.indexOf('gekürzt') < 0);
     var erste = KI.anfrageBauen({ quelltext: viele, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
                                   vortrag: 'v', kennung: 'nn' });
     pruefe('... bei der ersten Folie nur danach', erste.teile.some(function (x) { return x.was === 'Nachbarfolien (2)'; }));

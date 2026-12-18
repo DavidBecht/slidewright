@@ -404,7 +404,7 @@ def main():
         import css_regeln as C
         roh = io.open(os.path.join(os.path.dirname(os.path.dirname(HIER)), "werkstatt", "test", "css_faelle.js"),
                       encoding="utf-8").read()
-        faelle = json.loads(roh[roh.index("= [") + 2:roh.rindex("]") + 1])
+        faelle = json.loads(roh[roh.index("= [") + 2:roh.index("];") + 1])
         bekannt = {"buehnenbild", "karte", "spalten"}
         falsch = []
         for f in faelle:
@@ -414,6 +414,12 @@ def main():
         pruefe("alle %d Faelle wie in der Oberflaeche" % len(faelle), falsch, [])
         pruefe("anhaengen: alt, Leerzeile, neu", C.anhaengen(".a { }\n\n\n", " .b { } "), ".a { }\n\n.b { }\n")
         pruefe("anhaengen an Leeres: nur neu", C.anhaengen("", ".b { }"), ".b { }\n")
+        ein = json.loads(roh[roh.index("CSS_EINARBEITEN = [") + len("CSS_EINARBEITEN = "):roh.rindex("]") + 1])
+        pruefe("einarbeiten: alle %d Faelle wie in der Oberflaeche" % len(ein),
+               [x["anhang"] for x in ein if C.einarbeiten(x["alt"], x["anhang"]) != x["neu"]], [])
+        pruefe("einarbeiten zweimal = einmal mit beidem (der Bau schickt alles zusammen)",
+               C.einarbeiten(C.einarbeiten(".a { gap: 1px }", ".a { gap: 2px }"), ".b { gap: 1px }"),
+               C.einarbeiten(".a { gap: 1px }", ".a { gap: 2px } .b { gap: 1px }"))
         pruefe("Steuerzeichen: abgelehnt", bool(C.pruefen(".neu { gap: 1px;" + chr(0x202E) + " }", set())), True)
         pruefe("bekannt: stil.css und Bauteile der Werkstatt",
                {"buehnenbild", "bauteil"} <= W.css_bekannt(""), True)

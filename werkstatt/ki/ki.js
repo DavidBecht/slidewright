@@ -73,7 +73,8 @@
   // 17. Dezember 2026 auch einfuegen und loeschen, gemischt (Nutzer: „mach
   // dieses limit weg, dass nur eine einzelne folie bearbeitet werden kann“)
   var WEITERE_MAX = 16;
-  var GRENZE_WEITERE = 40000;   // Quelltext der genannten Folien zusammen
+  // Keine Grenze mehr fuer den Quelltext der genannten Folien und der
+  // Nachbarn (Nutzer, 18. Dezember 2026) - was der Wunsch nennt, geht ganz mit
 
   /** Welche Folien der Wunsch nennt (nullbasiert, ohne die aktuelle):
       „Folie 3“, „Folien 2, 4 und 6“, „Folie 2-4“, „alle Folien“. */
@@ -112,7 +113,7 @@
   /* Neue Klassen in eigen.css (28. November 2026, Nutzer: benannte Klassen
      sind Vokabular, Pixelkoordinaten nicht). Dieselbe Pruefung steht in
      host/lokal/css_regeln.py - beide werden mit denselben Faellen geprueft. */
-  var CSS_MAX = 4000, CSS_REGELN_MAX = 15;
+  var CSS_MAX = 20000, CSS_REGELN_MAX = 80;
   var CSS_TEIL = '(?:\\.[a-z][a-z0-9-]{0,40})+(?::(?:hover|focus|first-child|last-child|nth-child\\((?:\\d{1,3}|odd|even)\\)))?';
   var CSS_SELEKTOR = new RegExp('^' + CSS_TEIL + '(?:\\s*>\\s*' + CSS_TEIL + '|\\s+' + CSS_TEIL + '){0,4}$');
   var CSS_FUNKTIONEN = ['var', 'calc', 'minmax', 'repeat', 'min', 'max', 'clamp', 'fit-content'];
@@ -126,15 +127,14 @@
     return aus;
   }
 
-  /** Was an einem CSS-Anhang nicht erlaubt ist - [] heisst in Ordnung.
-      bekannt: Klassen, die es schon gibt; anderswo: der Quelltext ausser
-      der geaenderten Folie - eine neue Klasse darf dort nicht vorkommen,
-      sonst wirkte die Regel auch auf eine andere Folie. */
+  /** Was an CSS fuer eigen.css nicht erlaubt ist - [] heisst in Ordnung.
+      Seit 18. Dezember 2026 darf eine Regel auch eine bestehende Klasse
+      treffen (Nutzer: „mach … weg“): Was sie auf anderen Folien bewirkt,
+      nennt die Karte (cssWirkung) und misst der Probelauf. bekannt und
+      anderswo bleiben als Argumente fuer alte Aufrufer, zaehlen nicht mehr. */
   function cssPruefen(anhang, bekannt, anderswo) {
     var t = String(anhang || '').trim();
     if (!t) return [];
-    var kennt = {};
-    (bekannt || []).forEach(function (k) { kennt[k] = true; });
     if (t.length > CSS_MAX) return ['Höchstens ' + CSS_MAX + ' Zeichen CSS je Änderung.'];
     if (/[\p{Cc}\p{Cf}ᅟᅠㅤﾠ︀-️]/u.test(t.replace(/[\n\r\t]/g, ' '))) {
       return ['Das CSS enthält unsichtbare Steuerzeichen.'];
@@ -161,19 +161,6 @@
           fehler.push('„' + sel.slice(0, 60) + '“: nur Klassen als Selektor (kleingeschrieben), keine Elemente, ids oder *.');
           return;
         }
-        var neu = (sel.match(/\.([a-z][a-z0-9-]*)/g) || []).map(function (k) { return k.slice(1); })
-          .filter(function (k) { return !kennt[k]; });
-        if (!neu.length) {
-          fehler.push('„' + sel.slice(0, 60) + '“: braucht eine neue Klasse - bestehende Regeln ändert das Modell nicht.');
-          return;
-        }
-        // Nur in dieser Folie: sonst wirkte die Regel auch anderswo
-        var fremd = neu.filter(function (k) {
-          return new RegExp('(^|[^A-Za-z0-9_-])' + k + '($|[^A-Za-z0-9_-])').test(anderswo || '');
-        });
-        if (fremd.length) {
-          fehler.push('Die Klasse „' + fremd[0] + '“ kommt schon in einer anderen Folie vor - neue Klassen nur für diese Folie.');
-        }
       });
       r[1].split(';').forEach(function (d) {
         if (!d.trim()) return;
@@ -199,18 +186,96 @@
     return fehler.slice(0, 8);
   }
 
-  /** Wie css_regeln.anhaengen: die alte eigen.css, dann der Anhang. */
+  /* Wie css_regeln.einarbeiten - Zeichen fuer Zeichen dasselbe (beide mit
+     den Faellen aus css_faelle.js geprueft): Regel fuer Regel ersetzt ein
+     Selektor, der genau einmal oben in eigen.css steht, dessen Angaben;
+     sonst wird die Regel angehaengt. */
+  function cssOhneKommentare(s) { return String(s).replace(/\/\*[\s\S]*?\*\//g, ' '); }
+  function cssSelektor(s) {
+    return cssOhneKommentare(s).split(',').map(function (t) {
+      return t.split(/\s+/).filter(Boolean).join(' ').replace(/\s*>\s*/g, '>');
+    }).join(',');
+  }
+  function cssBloecke(css) {
+    var aus = [], i = 0, n = css.length, tiefe = 0, anfang = 0, auf = -1;
+    while (i < n) {
+      var c = css[i];
+      if (css.substr(i, 2) === '/*') { var e = css.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'") {
+        var e2 = i + 1;
+        while (e2 < n && css[e2] !== c) e2 += css[e2] === '\\' ? 2 : 1;
+        i = e2 + 1;
+        continue;
+      }
+      if (c === '{') { if (tiefe === 0) auf = i; tiefe++; }
+      else if (c === '}' && tiefe) {
+        tiefe--;
+        if (tiefe === 0) {
+          var sel = css.slice(anfang, auf);
+          if (cssOhneKommentare(sel).trim()[0] !== '@') aus.push([sel, auf, i]);
+          anfang = i + 1;
+        }
+      } else if (c === ';' && tiefe === 0) anfang = i + 1;
+      i++;
+    }
+    return aus;
+  }
   function cssAnhaengen(alt, anhang) {
-    alt = String(alt || '');
-    return (alt.trim() ? alt.replace(/\n+$/, '') + '\n\n' : '') + String(anhang).trim() + '\n';
+    var text = String(alt || ''), m, re = /([^{}]{1,400})\{([^{}]{0,1500})\}/g, rein = String(anhang || '').trim();
+    while ((m = re.exec(rein))) {
+      var sel = m[1].split(/\s+/).filter(Boolean).join(' '), dekl = m[2].trim();
+      var rumpf = dekl ? '{ ' + dekl + ' }' : '{ }';
+      var treffer = cssBloecke(text).filter(function (b) { return cssSelektor(b[0]) === cssSelektor(sel); });
+      if (treffer.length === 1) text = text.slice(0, treffer[0][1]) + rumpf + text.slice(treffer[0][2] + 1);
+      else text = (text.trim() ? text.replace(/\n+$/, '') + '\n\n' : '') + sel + ' ' + rumpf + '\n';
+    }
+    return text;
+  }
+
+  /** Welche Folien (Stellen in text) eine Klasse aus den Selektoren von css
+      benutzen - ausser denen, die ohnehin geaendert werden. */
+  function cssWirkung(text, css, ausser) {
+    var klassen = [];
+    String(css || '').replace(/([^{}]{1,400})\{[^{}]*\}/g, function (_, sel) {
+      (sel.match(/\.([a-z][a-z0-9-]*)/g) || []).forEach(function (k) {
+        if (klassen.indexOf(k.slice(1)) < 0) klassen.push(k.slice(1));
+      });
+      return _;
+    });
+    if (!klassen.length) return [];
+    var muster = new RegExp('(^|[^A-Za-z0-9_-])(' + klassen.join('|') + ')($|[^A-Za-z0-9_-])');
+    var aus = [];
+    FQ.bloecke(text).forEach(function (b, i) {
+      if ((ausser || []).indexOf(i) < 0 && muster.test(text.slice(b.start, b.ende + 1))) aus.push(i);
+    });
+    return aus;
+  }
+
+  /** CSS-Teil einer Karte: Diff der ganzen eigen.css und wo es sonst wirkt. */
+  function cssKarte(css, o, neuText, geaendert) {
+    if (!Array.isArray(o.cssKlassen)) return { fehler: 'eigen.css lässt sich in diesem Gehäuse nicht ändern.' };
+    var fehler = cssPruefen(css, o.cssKlassen, '');
+    if (fehler.length) return { fehler: 'Das CSS für eigen.css geht so nicht: ' + fehler.join(' ') };
+    var alt = o.cssStand && typeof o.cssStand.text === 'string' ? o.cssStand.text : '';
+    var auch = cssWirkung(neuText, css, geaendert);
+    return {
+      css: css,
+      cssDiff: alt.trim() ? zeilenDiff(alt.replace(/\n$/, ''), cssAnhaengen(alt, css).replace(/\n$/, ''))
+        : cssAnhaengen('', css).replace(/\n$/, '').split('\n').map(function (z) { return { art: '+', text: z }; }),
+      cssAuch: auch,
+      hinweis: auch.length ? 'eigen.css wirkt auch auf Folie' + (auch.length > 1 ? 'n ' : ' ') +
+        auch.map(function (n) { return n + 1; }).join(', ') + ' - im Probelauf mitgemessen.' : ''
+    };
   }
 
   function cssRegel(nr) {
     return nr + '. Braucht die Folie eine Anordnung, die es mit den vorhandenen Klassen nicht ' +
       'gibt (eine eigene Spaltenaufteilung, eine Breite, ein Abstand), schreib dafür im Feld `css` ' +
-      'neue Klassen für eigen.css - sie werden angehängt, bestehende änderst du nie. Regeln: nur ' +
-      'Klassen als Selektor, kleingeschrieben, jede mit einem neuen Namen, der nur auf dieser Folie ' +
-      'vorkommt (etwa `folie2-code`); keine Elemente, ids, * oder :not; keine Pixelpositionen - ' +
+      'Regeln für eigen.css. Eine Regel mit demselben Selektor wie eine bestehende in eigen.css ' +
+      'ersetzt deren Angaben (so änderst du sie), jede andere wird angehängt. Eine Klasse, die ' +
+      'andere Folien auch benutzen, ändert auch die - das zeigt die Karte, und der Probelauf misst ' +
+      'sie mit; für nur eine Folie nimm lieber einen neuen Namen (etwa `folie2-code`). Regeln: nur ' +
+      'Klassen als Selektor, kleingeschrieben; keine Elemente, ids, * oder :not; keine Pixelpositionen - ' +
       'kein position absolute/fixed, kein top/left/right/bottom/inset, kein transform; keine ' +
       'Farben als Wert, nur die Rollen var(--…); kein @, kein url(), keine Anführungszeichen, ' +
       'keine Kommentare, kein !important. Lieber erst die vorhandenen Klassen nutzen (siehe ' +
@@ -231,8 +296,6 @@
       'Werkstatt; sie sagt es dir, wenn es reicht.';
   }
 
-  var GRENZE_NACHBAR = 3500;    // je Nachbarfolie
-  var GRENZE_NACHBARN = 10000;  // alle zusammen
 
   /** Aus docs/vortrag-bauen.md nur das, was für eine Folie zaehlt. */
   function anleitungAusschnitt(md) {
@@ -446,8 +509,6 @@
     [nr - 1, nr + 1, nr - 2, nr + 2].forEach(function (j) {
       if (j < 0 || j >= bl.length) return;
       var t = quelltext.slice(bl[j].start, bl[j].ende + 1);
-      if (t.length > GRENZE_NACHBAR) t = t.slice(0, GRENZE_NACHBAR) + '\n/* … gekürzt */';
-      if (summe + t.length > GRENZE_NACHBARN) return;
       summe += t.length;
       gewaehlt.push({ nr: j, text: t });
     });
@@ -509,7 +570,7 @@
     dazu('Dateikopf' + (kopfGekuerzt ? ' (gekürzt)' : ''),
          abschnitt('dateikopf', kopf + (kopfGekuerzt ? '\n/* … gekürzt */' : '')));
     if (typeof o.eigenCss === 'string') {
-      dazu('eigen.css', abschnitt('eigencss', o.eigenCss.trim() ? o.eigenCss.slice(0, 20000) : '(leer)'));
+      dazu('eigen.css', abschnitt('eigencss', o.eigenCss.trim() ? o.eigenCss : '(leer)'));
     }
     var nachbarn = nachbarnBauen(o.quelltext, bl, folien, o.folieNr);
     if (nachbarn.text) {
@@ -520,7 +581,6 @@
     var genannt = genannteFolien(o.wunsch, bl.length, o.folieNr), wtext = [], wnrs = [], wlaenge = 0;
     genannt.forEach(function (i) {
       var t = '// Folie ' + (i + 1) + '\n' + o.quelltext.slice(bl[i].start, bl[i].ende + 1);
-      if (wlaenge + t.length > GRENZE_WEITERE) return;
       wtext.push(t);
       wnrs.push(i + 1);
       wlaenge += t.length;
@@ -894,15 +954,12 @@
       diff: diff, hinweise: hinweise, css: ''
     };
     if (css) {
-      if (!Array.isArray(o.cssKlassen)) return ab('eigen.css lässt sich in diesem Gehäuse nicht ändern.');
-      var bl3 = FQ.bloecke(text);
-      var anderswo = bl3.reduce(function (t, x, j) {
-        return nrs.indexOf(j) >= 0 ? t : t + text.slice(x.start, x.ende + 1) + '\n';
-      }, text.slice(0, bl3.length ? bl3[0].start : text.length));
-      var cf = cssPruefen(css, o.cssKlassen, anderswo);
-      if (cf.length) return ab('Das CSS für eigen.css geht so nicht: ' + cf.join(' '));
-      aus.css = css;
-      aus.cssDiff = css.split('\n').map(function (z) { return { art: '+', text: z }; });
+      var ck = cssKarte(css, o, text, nrs);
+      if (ck.fehler) return ab(ck.fehler);
+      aus.css = ck.css;
+      aus.cssDiff = ck.cssDiff;
+      aus.cssAuch = ck.cssAuch;
+      if (ck.hinweis) aus.hinweise.push(ck.hinweis);
     }
     return aus;
   }
@@ -926,13 +983,7 @@
     // Neue Klassen fuer eigen.css: nur mit einer Folie, die sie benutzt
     var cssTeil = function (neuText, zielNr) {
       if (!css) return { css: '' };
-      // Ohne die Klassen, die es schon gibt, laesst sich „neu“ nicht pruefen
-      if (!Array.isArray(o.cssKlassen)) return { fehler: 'eigen.css lässt sich in diesem Gehäuse nicht ändern.' };
-      var bl3 = FQ.bloecke(neuText), z = bl3[zielNr];
-      var anderswo = z ? neuText.slice(0, z.start) + neuText.slice(z.ende + 1) : neuText;
-      var fehler = cssPruefen(css, o.cssKlassen || [], anderswo);
-      if (fehler.length) return { fehler: 'Das CSS für eigen.css geht so nicht: ' + fehler.join(' ') };
-      return { css: css, cssDiff: css.split('\n').map(function (z2) { return { art: '+', text: z2 }; }) };
+      return cssKarte(css, o, neuText, [zielNr]);
     };
 
     if (art === 'loeschen') {
@@ -998,8 +1049,8 @@
       return {
         aendert: true, art: art, antwort: satz, neuText: mit, erwartet: alle.length + 1, zielNr: o.folieNr + 1,
         diff: mit.slice(nb.start, nb.ende + 1).split('\n').map(function (z) { return { art: '+', text: z }; }),
-        css: ce.css, cssDiff: ce.cssDiff,
-        hinweise: neuHinweise.concat(netzHinweise(f, ''))
+        css: ce.css, cssDiff: ce.cssDiff, cssAuch: ce.cssAuch,
+        hinweise: neuHinweise.concat(netzHinweise(f, '')).concat(ce.hinweis ? [ce.hinweis] : [])
       };
     }
 
@@ -1046,10 +1097,12 @@
     hinweise = hinweise.concat(netzHinweise(f, altObj));
     var ca = cssTeil(neuText, o.folieNr);
     if (ca.fehler) return ab(ca.fehler);
+    if (ca.hinweis) hinweise.push(ca.hinweis);
 
     return {
       css: ca.css,
       cssDiff: ca.cssDiff,
+      cssAuch: ca.cssAuch,
       aendert: true,
       art: 'aendern',
       erwartet: bl.length,
@@ -1067,6 +1120,8 @@
     cssPruefen: cssPruefen,
     cssAnhaengen: cssAnhaengen,
     cssKlassen: cssKlassen,
+    cssWirkung: cssWirkung,
+    cssRegel: cssRegel,
     PROBE_MARKE: PROBE_MARKE,
     probierRegel: probierRegel,
     SCHEMA: SCHEMA,

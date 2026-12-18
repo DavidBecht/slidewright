@@ -706,7 +706,9 @@ def main():
                     {"titel": "Kaputt", "kernaussage": "Diese scheitert.", "quellen": []},
                     {"titel": "Schluss", "kernaussage": "Merken.", "quellen": []}]},
                 "folien": {
-                    "1": {"antwort": "Titel.", "folie": f("Pipelining"), "quellen": []},
+                    # mit einer Regel fuer eigen.css (18. Dezember 2026: CSS auch beim Bau)
+                    "1": {"antwort": "Titel.", "folie": f("Pipelining"), "quellen": [],
+                          "css": ".f1-bau { gap: 12px; }"},
                     # zu hoch, und der zweite Versuch scheitert: der erste bleibt, mit Befund
                     "2": {"antwort": "Stufen.", "folie": hoch("Fuenf Stufen: IF ID EX MEM WB"),
                           "quellen": ["skript/kapitel.md"]},
@@ -851,6 +853,9 @@ def main():
                    neu_text.count("folien.push(") == 3 and "Fuenf Stufen" in neu_text and "Kaputt" not in neu_text
                    and "window.FOLIEN = folien" in neu_text and "Teil 1" not in neu_text, neu_text[:300])
             pruefe("die Werkstatt zeigt drei Folien", b.js("document.querySelectorAll('#folienliste li').length") == 3)
+            eigen_nach = io.open(os.path.join(welt.vortrag, "eigen.css"), encoding="utf-8").read()
+            pruefe("das CSS der Folien steht in eigen.css (CSS beim Bau)", ".f1-bau { gap: 12px; }" in eigen_nach,
+                   eigen_nach[-200:])
             # Nach dem Bau ist der Vortrag nicht mehr leer - der Knopf hiess vorher weiter
             # „Vortrag bauen“ (gesehen in den Bildern der Anleitung, 9. Dezember 2026)
             pruefe("danach heisst der Knopf „Senden“, nicht mehr „Vortrag bauen“",
@@ -1351,9 +1356,13 @@ def main():
             neu2 = alt2.replace("titel:", "kicker: '<span class=\\\"probe-raster\\\">R</span>',\n    titel:", 1)
             welt.antworten("Mit eigenem Raster.", neu2, "aendern", ".karte { gap: 1px; }")
             k = chat_vorschlag("Ordne es in einem eigenen Raster an")
-            pruefe("eine bestehende Klasse aendern: abgelehnt mit Grund, kein Knopf",
-                   "neue Klasse" in b.js(k + ".textContent") and not b.js("!!" + k + ".querySelector('.knoepfe .speichern')"),
-                   b.js(k + ".textContent")[:300])
+            # Seit 18. Dezember 2026 erlaubt: Die Karte nennt die Folien, die die Klasse
+            # auch benutzen, und der Probelauf misst sie mit (Verwerfen - nichts geschrieben)
+            b.warte("!" + k + ".querySelector('.knoepfe .speichern').disabled", 60)
+            pruefe("eine bestehende Klasse aendern: Vorschlag mit den mitbetroffenen Folien",
+                   "wirkt auch auf Folie" in b.js(k + ".textContent"), b.js(k + ".textContent")[:300])
+            b.js("Array.prototype.filter.call(" + k + ".querySelectorAll('.knoepfe button'), function (x) {"
+                 " return x.textContent === 'Verwerfen'; })[0].click()")
             welt.antworten("Mit eigenem Raster.", neu2, "aendern", ".probe-raster { display: grid; gap: 31px; }")
             k = chat_vorschlag("Ordne es in einem eigenen Raster an")
             mit = json.load(io.open(welt.mitschrift, encoding="utf-8"))
