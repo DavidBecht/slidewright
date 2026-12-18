@@ -33,6 +33,8 @@ TEXTE_SETZEN('de', {
  "w.b-vortrag-neu.aria-label": "Neuer Vortrag",
  "w.b-baum-klapp.title": "Projektbaum ein- oder ausklappen",
  "w.b-baum-klapp": "Projekt",
+ "w.b-baum-ordner.title": "Neuer Ordner im gewählten Ordner",
+ "w.b-baum-ordner.aria-label": "Neuer Ordner",
  "w.b-baum-vortrag.title": "Neuer Vortrag im gewählten Ordner",
  "w.b-baum-vortrag.aria-label": "Neuer Vortrag",
  "w.b-baum-neu.title": "Dateien neu einlesen",
@@ -336,6 +338,7 @@ TEXTE_SETZEN('de', {
   "mehr": "{n} Quellen markiert — das Modell liest sie für diesen Vortrag zuerst."
  },
  "w.js.baum.hinweis": "Eine Datei mit ◎ markieren: Das Modell liest sie für diesen Vortrag zuerst. Den Rest des Projekts darf es auch lesen.",
+ "w.js.baum.ordner_hier": "Neuer Ordner in „{ordner}“",
  "w.js.baum.weg": "In den Papierkorb",
  "w.js.baum.weg.datei": "„{name}“ in den Papierkorb verschieben?",
  "w.js.baum.weg.ordner": {

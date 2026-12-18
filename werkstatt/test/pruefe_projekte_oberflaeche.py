@@ -297,6 +297,27 @@ def main():
                        b.js("document.getElementById('sendezeile').textContent"))
             b.js("var f=document.getElementById('chateingabe'); f.value=''; f.dispatchEvent(new Event('input'))")
 
+            print("== Neuer Ordner im Baum (18. Dezember 2026)")
+            pruefe("oben im Baum: ein Knopf fuer einen Ordner und einer fuer einen Vortrag, mit eigenen Zeichen",
+                   b.js("!!document.getElementById('b-baum-ordner') && document.getElementById('b-baum-ordner').innerHTML !== "
+                        "document.getElementById('b-baum-vortrag').innerHTML"))
+            b.js("document.querySelector('#baum .bzeile[data-rel=\"skript\"] .bordner').click()")
+            b.warte("!document.getElementById('ordnerfeld').hidden", 10)
+            pruefe("der Ordner-Knopf an „skript“ schlaegt skript/ vor",
+                   b.js("document.getElementById('ordnerneuort').value") == "skript/",
+                   b.js("document.getElementById('ordnerneuort').value"))
+            b.js("var f = document.getElementById('ordnerneuort'); f.value = 'skript/bilder'; "
+                 "document.getElementById('b-ordner-anlegen').click()")
+            b.warte("document.querySelector('#baum .bzeile[data-rel=\"skript/bilder\"]')", 10)
+            neu_ordner = os.path.join(projekt, "skript", "bilder")
+            pruefe("angelegt: ein leerer Ordner, kein Vortrag, und er steht im Baum",
+                   os.path.isdir(neu_ordner) and os.listdir(neu_ordner) == [] and
+                   not b.js("document.querySelector('#baum .bzeile[data-rel=\"skript/bilder\"]').classList.contains('vortrag')"),
+                   os.listdir(neu_ordner) if os.path.isdir(neu_ordner) else None)
+            os.rmdir(neu_ordner)
+            b.js("document.getElementById('b-baum-neu').click()")
+            b.warte("!document.querySelector('#baum .bzeile[data-rel=\"skript/bilder\"]')", 10)
+
             print("== Loeschen im Baum (12. Dezember 2026)")
             pruefe("keine Dateigroessen im Baum",
                    not b.js("document.querySelectorAll('#baum .bgroesse').length") and
