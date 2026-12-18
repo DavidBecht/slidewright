@@ -5423,7 +5423,8 @@
       nr: bau.nr, wunsch: bau.wunsch, titel: bau.titel, dauer: bau.dauer, zeit: bau.zeit,
       gliederung: bau.gliederungStand || null,
       folien: bau.folien.map(function (f) {
-        return { titel: f.titel, kernaussage: f.kernaussage, quellen: f.quellen, status: f.status === 'laeuft' ? 'offen' : f.status,
+        return { titel: f.titel, kernaussage: f.kernaussage, quellen: f.quellen, titelfolie: !!f.titelfolie,
+                 notizen: f.notizen || '', status: f.status === 'laeuft' ? 'offen' : f.status,
                  objekt: f.objekt || '', css: f.css || '', antwort: f.antwort || '', hinweise: f.hinweise || [],
                  befund: f.befund || '', befundArt: f.befundArt || '', gelesen: f.gelesen || [],
                  nutzung: f.nutzung || null, ms: f.ms || 0 };
@@ -5434,6 +5435,7 @@
 
   function bauFolieNeu(f) {
     return { titel: f.titel, kernaussage: f.kernaussage || '', quellen: f.quellen || [], status: f.status || 'offen',
+             titelfolie: f.titelfolie === true, notizen: f.notizen || '',
              objekt: f.objekt || '', css: f.css || '', antwort: f.antwort || '', hinweise: f.hinweise || [], befund: f.befund || '',
              befundArt: f.befundArt || '', gelesen: f.gelesen || [], bild: '',
              nutzung: f.nutzung || null, ms: f.ms || 0 };
@@ -5547,7 +5549,15 @@
     var titel = kopf.appendChild(el('input', 'bautitel'));
     titel.value = bau.titel;
     titel.setAttribute('aria-label', 'Titel des Vortrags');
-    titel.addEventListener('input', function () { bau.titel = titel.value; });
+    titel.addEventListener('input', function () {
+      // Die Titelfolie heisst wie der Vortrag - solange sie niemand umbenannt hat
+      bau.folien.forEach(function (f, i) {
+        if (!f.titelfolie || f.titel !== bau.titel) return;
+        f.titel = titel.value;
+        box.querySelectorAll('.gtitel')[i].value = titel.value;
+      });
+      bau.titel = titel.value;
+    });
     var dauer = kopf.appendChild(el('input', 'baudauer'));
     dauer.type = 'number'; dauer.min = '1'; dauer.max = '600'; dauer.value = String(bau.dauer);
     dauer.setAttribute('aria-label', T('w.ab.dauer_label'));
@@ -5565,8 +5575,8 @@
       k.value = f.kernaussage;
       k.setAttribute('aria-label', T('w.ab.kern_label', { n: i + 1 }));
       k.addEventListener('input', function () { f.kernaussage = k.value; });
-      var q = li.appendChild(el('span', 'gquellen', quellenText(f)));
-      q.title = T('w.ab.quellen_title');
+      var q = li.appendChild(el('span', 'gquellen', f.titelfolie ? T('w.ab.titelfolie') : quellenText(f)));
+      q.title = f.titelfolie ? T('w.ab.titelfolie_title') : T('w.ab.quellen_title');
       var tasten = li.appendChild(el('span', 'gtasten'));
       tasten.appendChild(knopf('↑', 'klein', function () {
         if (i > 0) { bau.folien.splice(i - 1, 0, bau.folien.splice(i, 1)[0]); gliederungZeigen(); }
@@ -5620,7 +5630,8 @@
     // und Aufbau der übrigen (sie bekommen die nächste fertige davor als
     // <vorige>). Danach BAU_ZUGLEICH auf einmal: so viele Runden lässt der
     // Dienst zu (RUNDEN_ZUGLEICH, wegen der sechs Verbindungen je Herkunft).
-    var naechste = 0, laufend = 0;
+    // Die Titelfolie setzt Slidewright selbst, sie ist kein Vorbild.
+    var naechste = 0, laufend = 0, inhaltBegonnen = false;
     function eins(i) {
       laufend++;
       folieBauen(i, 0).then(function () {
@@ -5650,9 +5661,12 @@
       // Allein nur, solange es noch kein Vorbild gibt - beim Fortsetzen
       // ist schon eine fertig, dann gleich BAU_ZUGLEICH (Nutzer, 27.11.:
       // „es war nur ein Kreis“)
-      var vorbild = bau.folien.some(function (f) { return f.status === 'fertig'; });
-      var grenze = naechste === 0 && !vorbild ? 1 : BAU_ZUGLEICH;
-      while (laufend < grenze && naechste < offen.length && !bau.stopp) eins(offen[naechste++]);
+      var vorbild = bau.folien.some(function (f) { return f.status === 'fertig' && !f.titelfolie; });
+      var grenze = !inhaltBegonnen && !vorbild ? 1 : BAU_ZUGLEICH;
+      while (laufend < grenze && naechste < offen.length && !bau.stopp) {
+        if (!bau.folien[offen[naechste]].titelfolie) inhaltBegonnen = true;
+        eins(offen[naechste++]);
+      }
     }
     weiter();
   }
@@ -5687,13 +5701,38 @@
       bau.folien.length + ' …';
   }
 
+  /** Die Titelfolie: ohne Anfrage ans Modell, aber durch dieselbe Pruefung
+      und denselben Probelauf wie jede andere. */
+  function titelfolieBauen(f) {
+    var ort = bauOrt();
+    var t = BAU.titelFolie(f, !!HOST.css);
+    var schlecht = function (grund) { f.status = 'fehler'; f.befund = grund; f.befundArt = 'schlecht'; };
+    var p = BAU.foliePruefen({ antwort: '', folie: t.objekt, quellen: [], css: t.css },
+                             { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
+                               gliederung: { folien: [] }, nr: 0 });
+    if (p.fehler) { schlecht(p.fehler); return Promise.resolve(); }
+    return probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1, bauCss([p.css])).then(function (r) {
+      var b = probeBefund(r, 0);
+      if (b.art === 'schlecht') { schlecht('Probelauf: ' + b.text); return; }
+      f.status = 'fertig';
+      f.objekt = p.objekt;
+      f.css = p.css;
+      f.antwort = '';
+      f.hinweise = [];
+      f.befund = b.text;
+      f.befundArt = b.art;
+      f.bild = r.bild || '';
+    }).catch(function (e) { schlecht('Das Gehäuse antwortet nicht: ' + e); });
+  }
+
   function folieBauen(i, versuch, bisher) {
     var f = bau.folien[i];
     f.status = 'laeuft';
     bauKopfLaufend();
     bauUebersicht();
+    if (f.titelfolie) return titelfolieBauen(f);
     var vorige = '';
-    for (var j = i - 1; j >= 0; j--) if (bau.folien[j].status === 'fertig') { vorige = bau.folien[j].objekt; break; }
+    for (var j = i - 1; j >= 0; j--) if (bau.folien[j].status === 'fertig' && !bau.folien[j].titelfolie) { vorige = bau.folien[j].objekt; break; }
     var ort = bauOrt();
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
@@ -6115,7 +6154,8 @@
                     return aus;
                   }).filter(function (q) { return BAU.quelleTaugt(q.pfad); }).slice(0, 8),
                   status: f.status === 'weg' ? 'weg' : 'offen', objekt: typeof f.objekt === 'string' ? f.objekt : '',
-                  css: typeof f.css === 'string' ? f.css : ''
+                  css: typeof f.css === 'string' ? f.css : '',
+                  titelfolie: f.titelfolie === true, notizen: BAU.sauber(f.notizen, 1200)
                 });
                 neu.warFertig = f.status === 'fertig' && !!neu.objekt;
                 return neu;

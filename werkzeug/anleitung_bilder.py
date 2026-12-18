@@ -46,10 +46,10 @@ im_rahmen = D.im_rahmen
 GLIEDERUNG = {
     "antwort": "Vier Folien: ein Einstieg mit der Frage, die drei Schritte vor der ersten Zeile, "
                "die Wartezeit zum Drehen und eine Übung zum Schluss.",
-    "titel": "Verbindungen",
+    "titel": "Was passiert, bevor die Seite lädt?",
+    # Die Titelfolie setzt die Werkstatt selbst daraus - ihr Plan unten wird nie gefragt
+    "titelfolie": {"untertitel": "Vor der ersten Zeile laufen drei Schritte.", "notizen": "Mit der Frage einsteigen."},
     "folien": [
-        {"titel": "Was passiert, bevor die Seite lädt?", "kernaussage": "Vor der ersten Zeile laufen drei Schritte.",
-         "quellen": ["skript/kapitel-3.md (Zeilen 1-6)"]},
         {"titel": "Drei Schritte vor der ersten Zeile", "kernaussage": "DNS, TCP und TLS kommen vor der Anfrage.",
          "quellen": ["skript/kapitel-3.md (Zeilen 3-6)"]},
         {"titel": "Warum die erste Anfrage dreimal so lange dauert",
@@ -159,10 +159,9 @@ UEBUNG_EN = """# Exercise 3
 GLIEDERUNG_EN = {
     "antwort": "Four slides: an opening question, the three steps before the first line, the waiting time "
                "to play with, and an exercise at the end.",
-    "titel": "Connections",
+    "titel": "What happens before the page loads?",
+    "titelfolie": {"untertitel": "Three steps run before the first line.", "notizen": "Open with the question."},
     "folien": [
-        {"titel": "What happens before the page loads?", "kernaussage": "Three steps run before the first line.",
-         "quellen": ["notes/chapter-3.md (lines 1-6)"]},
         {"titel": "Three steps before the first line", "kernaussage": "DNS, TCP and TLS come before the request.",
          "quellen": ["notes/chapter-3.md (lines 3-6)"]},
         {"titel": "Why the first request takes three times as long",

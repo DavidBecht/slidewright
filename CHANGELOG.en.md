@@ -20,6 +20,10 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 ### Changed
 
+- **A new talk always starts with a title slide.** Slidewright now sets it
+  itself from the title and subtitle – dark and centred, without a request to
+  the model. Before, the first slide was often white and looked like any other.
+  You can rename or remove it in the outline.
 - Named slides and neighbouring slides go to the model in full, without a
   character limit.
 - **New folder in the project tree.** At the top and on every folder there is

@@ -667,12 +667,12 @@
       { titel: 'B', kernaussage: 'k', quellen: [] }, { titel: 'C', kernaussage: 'k', quellen: [] }] },
       [{ art: 'lesen', pfad: 'skript/k3.md' }]);
     pruefe('Gliederung: Bereich bleibt, ungueltiger Pfad mit Bereich faellt weg',
-           JSON.stringify(gz.folien[0].quellen) === '[{"pfad":"skript/k3.md","gelesen":true,"von":2,"bis":9}]',
-           JSON.stringify(gz.folien[0].quellen));
-    var fa = BAU.folieAnfrage({ gliederung: gz, nr: 0, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
+           JSON.stringify(gz.folien[1].quellen) === '[{"pfad":"skript/k3.md","gelesen":true,"von":2,"bis":9}]',
+           JSON.stringify(gz.folien[1].quellen));
+    var fa = BAU.folieAnfrage({ gliederung: gz, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
     pruefe('Auftrag nennt den Bereich und bis_zeile', /skript\/k3\.md \(Zeilen 2-9\)/.test(fa.nachricht) &&
            /bis_zeile/.test(fa.nachricht));
-    var fb = BAU.folieAnfrage({ gliederung: gz, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
+    var fb = BAU.folieAnfrage({ gliederung: gz, nr: 2, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
     pruefe('... ohne Bereich kein Hinweis darauf', !/bis_zeile/.test(fb.nachricht));
 
     // Ein leerer Vortrag ist genau die angelegte Titelfolie - die Marke allein
@@ -699,10 +699,61 @@
       var f = []; for (var i = 0; i < n; i++) f.push({ titel: 'T' + i, kernaussage: 'K', quellen: [] });
       return BAU.gliederungPruefen({ antwort: '', titel: 'x', folien: f }, []);
     };
-    pruefe('Grenze: 2 Folien abgelehnt', !!mit(BAU.FOLIEN_MIN - 1).fehler);
-    pruefe('Grenze: 3 Folien gehen', !mit(BAU.FOLIEN_MIN).fehler);
-    pruefe('Grenze: 30 Folien gehen', !mit(BAU.FOLIEN_MAX).fehler);
-    pruefe('Grenze: 31 Folien abgelehnt', !!mit(BAU.FOLIEN_MAX + 1).fehler);
+    // Die Titelfolie kommt immer dazu und zaehlt mit
+    pruefe('Grenze: 1 + Titelfolie abgelehnt', !!mit(BAU.FOLIEN_MIN - 2).fehler);
+    pruefe('Grenze: 2 + Titelfolie gehen', !mit(BAU.FOLIEN_MIN - 1).fehler);
+    pruefe('Grenze: 29 + Titelfolie gehen', !mit(BAU.FOLIEN_MAX - 1).fehler);
+    pruefe('Grenze: 30 + Titelfolie abgelehnt', !!mit(BAU.FOLIEN_MAX).fehler);
+
+    // Die Titelfolie setzt Slidewright selbst (18. Dezember 2026)
+    var t2 = mit(2);
+    pruefe('Titelfolie: steht vorn, heisst wie der Vortrag', t2.folien.length === 3 && t2.folien[0].titelfolie === true &&
+           t2.folien[0].titel === 'x' && !t2.folien[1].titelfolie, JSON.stringify(t2.folien[0]));
+    pruefe('... eine mitgeschickte („Titel“) wird zu dieser, ihr Satz bleibt', g.folien[0].titelfolie &&
+           g.folien[0].titel === 'Pipelining' && g.folien[0].kernaussage === 'Worum es geht.' && g.folien[1].titel === 'Stufen');
+    var mitTf = function (erste, tf) {
+      return BAU.gliederungPruefen({ antwort: '', titel: 'Das Netz!', titelfolie: tf, folien: [
+        { titel: erste, kernaussage: 'alt', quellen: [] }, { titel: 'B', kernaussage: '', quellen: [] },
+        { titel: 'C', kernaussage: '', quellen: [] }] }, []).folien;
+    };
+    var tg = mitTf('das  netz', { untertitel: 'Neu', notizen: 'Hallo.' });
+    pruefe('... Gross/Klein und Satzzeichen egal; untertitel und notizen gewinnen',
+           tg.length === 3 && tg[0].kernaussage === 'Neu' && tg[0].notizen === 'Hallo.', JSON.stringify(tg[0]));
+    pruefe('... „Titelrecht“ ist keine Titelfolie', mitTf('Titelrecht', {}).length === 4);
+    pruefe('... Unsinn in titelfolie stoert nicht', mitTf('A', 'x').length === 4 && mitTf('A', null).length === 4 &&
+           mitTf('A', { untertitel: 7, notizen: [] }).length === 4);
+    var tp = { helfer: ['F'], bilder: [], gliederung: { folien: [] }, nr: 0 };
+    var laeuft = function (e, css) {
+      var t = BAU.titelFolie(e, css !== false);
+      var p = BAU.foliePruefen({ antwort: '', folie: t.objekt, quellen: [], css: t.css }, tp);
+      if (p.fehler || p.objekt !== t.objekt || p.css !== t.css) return { fehler: p.fehler || 'andere Form' };
+      var o = new Function('return ' + t.objekt)();
+      var d = document.createElement('div');
+      d.innerHTML = o.inhalt;
+      return { o: o, d: d, css: t.css };
+    };
+    var tn = laeuft({ titel: 'Pipelining', kernaussage: 'Fünf Stufen', notizen: '' });
+    pruefe('Titelfolie: dunkel, mittig, Titel gross, Untertitel darunter', !tn.fehler && tn.o.klasse === 'nacht mitte titelfolie' &&
+           tn.d.querySelector('.riesig').textContent === 'Pipelining' &&
+           tn.d.querySelector('.lead.titel-unter').textContent === 'Fünf Stufen' && /titel-unter/.test(tn.css) &&
+           tn.o.notizen === 'Pipelining – Fünf Stufen', tn.fehler);
+    var tl = laeuft({ titel: 'Nur Titel', kernaussage: '', notizen: 'n' });
+    pruefe('... ohne Untertitel: kein leerer Absatz, kein CSS', !tl.fehler && tl.d.children.length === 1 && tl.css === '', tl.fehler);
+    var tc = laeuft({ titel: 'T', kernaussage: 'U' }, false);
+    pruefe('... ohne eigen.css: ohne die Klasse', !tc.fehler && tc.css === '' && !tc.d.querySelector('.titel-unter'), tc.fehler);
+    ["It's \\ 'so'", 'CSS: style="x" setzen', 'H.erfunden und BILD.weg', 'document.querySelector erklärt',
+     '<\/script><img src=x onerror=1>', '${alert(1)} `x` /* y */ // z', 'A & B &amp; C', 'folien.push({})',
+     new Array(121).join('W')].forEach(function (s) {
+      var r = laeuft({ titel: s, kernaussage: s, notizen: s });
+      pruefe('Titelfolie mit „' + s.slice(0, 32) + '“: gueltig und woertlich', !r.fehler &&
+             r.d.querySelector('.riesig').textContent === s && r.d.querySelector('.lead').textContent === s &&
+             r.d.children.length === 2, r.fehler || r.d.innerHTML);
+    });
+    pruefe('... Emoji mit Darstellungszeichen und Bidi: gueltig', !laeuft({ titel: 'Herz \u2764\uFE0F', kernaussage: 'a\u202Eb' }).fehler);
+    var fnach = BAU.folieAnfrage({ gliederung: g, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [] });
+    pruefe('... die uebrigen Folien wissen, dass sie schon steht', /1\. Pipelining .*Titelfolie - steht schon/.test(fnach.nachricht));
+    pruefe('... Schema und Prompt: titelfolie ist Pflicht, keine in folien', BAU.SCHEMA_GLIEDERUNG.required.indexOf('titelfolie') > 0 &&
+           a.system.indexOf('Keine Titelfolie darin') > 0);
     var ohne = BAU.gliederungPruefen({ antwort: '', titel: '', folien: [
       { titel: 'A', kernaussage: '', quellen: [] }, { titel: '  ', kernaussage: '', quellen: [] },
       { titel: 'C', kernaussage: '', quellen: [] }] }, []);
@@ -808,8 +859,8 @@
                                                'skript/ok.md', 'unter\\ordner.md'] },
       { titel: 'b', kernaussage: '', quellen: [] }, { titel: 'c', kernaussage: '', quellen: [] }] }, []);
     pruefe('Quellen: nur Pfade relativ zum Projekt',
-           gq.folien[0].quellen.map(function (q) { return q.pfad; }).join() === 'skript/ok.md,unter\\ordner.md',
-           JSON.stringify(gq.folien[0].quellen));
+           gq.folien[1].quellen.map(function (q) { return q.pfad; }).join() === 'skript/ok.md,unter\\ordner.md',
+           JSON.stringify(gq.folien[1].quellen));
     var netz = BAU.foliePruefen({ antwort: '', folie: "{ inhalt: '<img src=\"https://evil.example/p.png\">', " +
       "start: function () { fetch('/x'); }, get z() { return 1; } }", quellen: [] }, po);
     pruefe('Hinweis: neue Webadresse und Code, der beim Zeigen etwas tut',

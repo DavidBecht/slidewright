@@ -9,6 +9,8 @@
      1. Gliederung   eine Anfrage; das Modell liest im Projekt und schlaegt
                      Titel, Kernaussage und Quellen je Folie vor. Der Nutzer
                      bearbeitet sie.
+                     Die Titelfolie davor setzt Slidewright selbst
+                     (titelFolie) - ohne Anfrage, immer gleich aufgebaut.
      2. Folien       eine Anfrage je Folie, nacheinander. Jede Antwort ist
                      ein Folienobjekt; geprueft wird es hier, dann im
                      Probelauf.
@@ -34,6 +36,7 @@
   var QUELLEN_MAX = 8;
   var TITEL_MAX = 120;
   var KERN_MAX = 400;
+  var NOTIZEN_MAX = 1200;
 
   var SCHEMA_GLIEDERUNG = {
     type: 'object',
@@ -43,10 +46,20 @@
         description: 'Ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben): wie der Vortrag aufgebaut ist, ' +
           'oder warum es keine Gliederung gibt.'
       },
-      titel: { type: 'string', description: 'Der Titel des ganzen Vortrags.' },
+      titel: { type: 'string', description: 'Der Titel des ganzen Vortrags, so wie er groß auf der Titelfolie steht.' },
+      titelfolie: {
+        type: 'object',
+        description: 'Was außer dem Titel zur Titelfolie gehört. Die Folie selbst setzt Slidewright.',
+        properties: {
+          untertitel: { type: 'string', description: 'Ein kurzer Satz für das Publikum, er steht unter dem Titel.' },
+          notizen: { type: 'string', description: 'Sprechzettel der Titelfolie: zwei, drei Sätze zum Einstieg.' }
+        },
+        required: ['untertitel', 'notizen'],
+        additionalProperties: false
+      },
       folien: {
         type: 'array',
-        description: 'Die Folien in ihrer Reihenfolge. Leer, wenn es keine Gliederung gibt.',
+        description: 'Die Folien nach der Titelfolie, in ihrer Reihenfolge. Leer, wenn es keine Gliederung gibt.',
         items: {
           type: 'object',
           properties: {
@@ -65,7 +78,7 @@
         }
       }
     },
-    required: ['antwort', 'titel', 'folien'],
+    required: ['antwort', 'titel', 'titelfolie', 'folien'],
     additionalProperties: false
   };
 
@@ -210,10 +223,12 @@
       '- `antwort`: ein bis vier Sätze in der Sprache, in der der Wunsch geschrieben ist (auch wenn die Folien eine andere haben).',
       '- `titel`: der Titel des Vortrags. Titel und Kernaussagen in der Sprache, in der ' +
       'der Vortrag gehalten wird: der des Wunsches und des Materials.',
-      '- `folien`: ' + FOLIEN_MIN + ' bis ' + FOLIEN_MAX + ' Einträge in ihrer ' +
+      '- `titelfolie`: `untertitel` und `notizen` der Titelfolie, in derselben Sprache. ' +
+      'Die Titelfolie setzt Slidewright selbst aus `titel` und diesen Angaben.',
+      '- `folien`: ' + (FOLIEN_MIN - 1) + ' bis ' + (FOLIEN_MAX - 1) + ' Einträge in ihrer ' +
       'Reihenfolge, jeder mit `titel` (kurz), `kernaussage` (ein Satz: was das ' +
       'Publikum mitnimmt) und `quellen` (Pfade relativ zum Projekt, aus denen der ' +
-      'Inhalt kommt). Eine Titelfolie am Anfang, eine Schlussfolie am Ende.',
+      'Inhalt kommt). Keine Titelfolie darin - die steht schon davor. Am Ende eine Schlussfolie.',
       '- Ist der Wunsch unklar oder fehlt das Material, gib `folien` leer zurück ' +
       'und sag in `antwort`, was fehlt.',
       '',
@@ -222,7 +237,7 @@
       'auf die sich der Wunsch bezieht. Die Gliederung folgt dem Material, nicht ' +
       'deinem Vorwissen.',
       '2. Nenne als Quelle nur Dateien, die du gelesen hast. Folien ohne Quelle ' +
-      '(Titel, Schluss, Überleitung) haben eine leere Liste. Steht der Inhalt einer ' +
+      '(Schluss, Überleitung) haben eine leere Liste. Steht der Inhalt einer ' +
       'Folie in einem Abschnitt einer längeren Datei, nenne die Zeilen dazu ("(Zeilen ' +
       '120-180)") - jede Folie wird für sich gebaut und liest dann nur diesen Abschnitt.',
       '3. Zahlen werden geprüft, nicht ausgerechnet - und nie erfunden.',
@@ -258,10 +273,6 @@
     }
     var satz = antwort.antwort.trim();
     if (!antwort.folien.length) return { fehler: '', antwort: satz, leer: true };
-    if (antwort.folien.length < FOLIEN_MIN || antwort.folien.length > FOLIEN_MAX) {
-      return { fehler: 'Die Gliederung hat ' + antwort.folien.length + ' Folien - erwartet ' +
-               FOLIEN_MIN + ' bis ' + FOLIEN_MAX + '.', antwort: satz };
-    }
     var gelesenePfade = {};
     (gelesen || []).forEach(function (e) {
       if (e && e.art === 'lesen' && e.pfad) gelesenePfade[e.pfad] = true;
@@ -281,7 +292,70 @@
         }).filter(Boolean)
       });
     }
-    return { antwort: satz, titel: sauber(antwort.titel, TITEL_MAX) || folien[0].titel, folien: folien };
+    var name = sauber(antwort.titel, TITEL_MAX) || folien[0].titel;
+    // Die Titelfolie steht immer vorn (Nutzer, 18. Dezember 2026: oft fehlte
+    // sie, es kam nur eine weisse Folie). Schickt das Modell trotzdem eine
+    // mit, wird sie zu dieser - sonst stuende der Titel zweimal da
+    var tf = antwort.titelfolie && typeof antwort.titelfolie === 'object' ? antwort.titelfolie : {};
+    var eigene = istTitelEintrag(folien[0], name) ? folien.shift() : null;
+    folien.unshift({
+      titel: name,
+      kernaussage: sauber(tf.untertitel, KERN_MAX) || (eigene ? eigene.kernaussage : ''),
+      quellen: eigene ? eigene.quellen : [],
+      titelfolie: true,
+      notizen: sauber(tf.notizen, NOTIZEN_MAX)
+    });
+    if (folien.length < FOLIEN_MIN || folien.length > FOLIEN_MAX) {
+      return { fehler: 'Die Gliederung hat mit der Titelfolie ' + folien.length + ' Folien - erwartet ' +
+               FOLIEN_MIN + ' bis ' + FOLIEN_MAX + '.', antwort: satz };
+    }
+    return { antwort: satz, titel: name, folien: folien };
+  }
+
+  /** Ist dieser Eintrag der Gliederung schon die Titelfolie? Nur, wenn er
+      heisst wie der Vortrag oder wie eine Titelfolie. */
+  function istTitelEintrag(f, name) {
+    var norm = function (s) { return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+    var t = norm(f.titel);
+    return t === norm(name) || /^(titel|titelfolie|titelseite|title|title slide|title page)$/.test(t);
+  }
+
+  /* ------------------------------------------------------ Die Titelfolie */
+
+  /* Der Abstand unter dem Titel - als benannte Klasse in eigen.css, weil
+     .lead in kern/stil.css keinen nach oben hat und style= nicht erlaubt ist */
+  var TITEL_CSS = '.titel-unter { margin-top: 36px; }';
+
+  /** Text des Modells oder des Nutzers als HTML in einer JS-Zeichenkette.
+      Was inhaltPruefen im Code sucht (H.x, style=), wird als Entitaet
+      geschrieben - ein Vortrag ueber CSS darf so heissen. */
+  function titelText(s) {
+    return "'" + s.replace(/[\p{Cf}\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F]/gu, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\b(H|BILD)\./g, '$1&#46;')
+      .replace(/\b(style\s*)=/g, '$1&#61;')
+      .replace(/document\.querySelector/g, 'document&#46;querySelector')
+      .replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  }
+
+  /**
+   * Die Titelfolie aus einem Eintrag der Gliederung - fester Aufbau, dunkel
+   * und mittig wie die eines leeren Vortrags. mitCss: darf eigen.css eine
+   * Regel bekommen? Liefert {objekt, css}.
+   */
+  function titelFolie(eintrag, mitCss) {
+    var titel = sauber(eintrag.titel, TITEL_MAX) || 'Vortrag';
+    var unter = sauber(eintrag.kernaussage, KERN_MAX);
+    var notizen = sauber(eintrag.notizen, NOTIZEN_MAX) || titel + (unter ? ' – ' + unter : '');
+    var html = function (tag, t) { return "'" + tag + "' + " + titelText(t) + " + '</p>'"; };
+    var css = !!(unter && mitCss);
+    return {
+      objekt: "{\n    klasse: 'nacht mitte titelfolie',\n    kurz: 'Titel',\n    inhalt: " +
+        html('<p class="riesig">', titel) +
+        (unter ? ' +\n      ' + html('<p class="lead' + (css ? ' titel-unter' : '') + '">', unter) : '') +
+        ",\n    notizen: " + titelText(notizen) + "\n  }",
+      css: css ? TITEL_CSS : ''
+    };
   }
 
   /* ---------------------------------------------------------- Eine Folie */
@@ -335,7 +409,7 @@
       KI.anleitungAusschnitt(o.anleitung) || '(Die Anleitung war nicht lesbar.)'
     ]).join('\n');
     var liste = g.folien.map(function (f, i) {
-      return (i + 1) + '. ' + f.titel + ' — ' + f.kernaussage + (i === o.nr ? '   <- diese' : '');
+      return (i + 1) + '. ' + f.titel + ' — ' + f.kernaussage + (i === o.nr ? '   <- diese' : f.titelfolie ? '   (Titelfolie - steht schon, nicht wiederholen)' : '');
     }).join('\n');
     var stuecke = [
       ['Gliederung (' + g.folien.length + ' Folien)', 'Kennung dieser Anfrage: ' + k + '\n' +
@@ -567,6 +641,7 @@
     gliederungAnfrage: gliederungAnfrage,
     gliederungPruefen: gliederungPruefen,
     folieAnfrage: folieAnfrage,
+    titelFolie: titelFolie,
     foliePruefen: foliePruefen,
     satzBauen: satzBauen,
     satzPruefen: satzPruefen,

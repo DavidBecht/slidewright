@@ -1039,6 +1039,14 @@ per Mail, Moodle oder Stick weiter. Ohne Werkstatt:
   gibt, öffnet sich unten der Chat, der Knopf heißt „Vortrag bauen“, und
   Senden startet den Bau des ganzen Vortrags (Gliederung → Folie für
   Folie → „Alle übernehmen“, das eine `folien.js` ohne Marke schreibt).
+- **Die Titelfolie setzt Slidewright selbst** (Nutzer, 18. Dezember 2026:
+  „macht er oft keine titelfolie mehr, sondern nur eine weiße folie“).
+  Die Gliederung liefert `titel` und `titelfolie` (`untertitel`, `notizen`),
+  `BAU.titelFolie` baut daraus ohne Anfrage immer dieselbe Folie (`nacht mitte
+  titelfolie`); Prüfung und Probelauf wie bei jeder anderen. Schickt das
+  Modell doch eine mit, wird sie zu dieser. Sie ist nie Vorbild für die
+  übrigen. Die Klasse `titelfolie` ist der Griff für spätere
+  Gestaltungsvorlagen und darf nicht umbenannt werden.
 - **Vom `sicherheits-pruefer` geprüft** (27. November 2026): kein hoher,
   kein mittlerer Befund; sieben niedrige, alle nachgebessert. Baum und
   `liste` lösen Verweise nicht mehr auf (nur `lstat` — ein Symlink auf

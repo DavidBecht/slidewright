@@ -17,6 +17,10 @@
 
 ### Geändert
 
+- **Ein neuer Vortrag beginnt immer mit einer Titelfolie.** Slidewright setzt
+  sie jetzt selbst aus Titel und Untertitel — dunkel und mittig, ohne Anfrage an
+  das Modell. Vorher war die erste Folie oft weiß und sah aus wie jede andere.
+  In der Gliederung lässt sie sich umbenennen oder streichen.
 - Genannte Folien und die Nachbarfolien gehen ganz an das Modell, ohne
   Zeichengrenze.
 - **Neuer Ordner im Projektbaum.** Oben und an jedem Ordner gibt es einen
