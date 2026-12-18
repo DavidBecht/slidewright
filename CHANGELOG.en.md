@@ -3,6 +3,26 @@
 English since the project went public (0.13.0). Older versions are only in
 German: [CHANGELOG.md](CHANGELOG.md).
 
+## Unreleased
+
+### New
+
+- **Several steps in one answer.** The chat can now change slides, insert new
+  ones (also at the very start) and delete slides in one answer, mixed, up to
+  16 steps – for example “change this slide and add a title slide after it”.
+  The card names every step, with a diff per slide.
+- **Change existing rules in eigen.css.** The model no longer only appends new
+  classes: a rule with the same selector replaces the old one. If other slides
+  use the class too, the card names them and the test run measures them. The
+  diff shows the whole eigen.css.
+- **CSS when building a whole talk.** Every slide may bring its own rules for
+  eigen.css; they are written with *Accept all*.
+
+### Changed
+
+- Named slides and neighbouring slides go to the model in full, without a
+  character limit.
+
 ## 0.19.0 — 12 December 2026
 
 ### Security

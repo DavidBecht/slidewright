@@ -2667,12 +2667,19 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   Reiter zu, Proben weg, Startseite.
 - **Mehrere Folien in einer Anfrage** (Nutzer, 28. November 2026: „ich
   wollte über den Chat mehrere Folien ändern, das hat er nicht
-  zugelassen“). Die Antwort hat `weitere: [{nr, folie}]` (Pflicht, meist
-  leer; höchstens 8, nur mit `aendern` oder `nichts` — einfügen und
-  löschen nur für die aktuelle Folie). Folien, die der Wunsch nennt
+  zugelassen“). Die Antwort hat `weitere: [{nr, art, folie}]` (Pflicht, meist
+  leer; höchstens 16). **Seit 17. Dezember 2026 gemischt** (Nutzer: „mach
+  dieses limit weg, dass nur eine einzelne folie bearbeitet werden kann“):
+  `art` ist `aendern`, `einfuegen` (nach Folie `nr`, 0 ganz vorn) oder
+  `loeschen`, auch zusammen mit `einfuegen`/`loeschen` der aktuellen Folie.
+  Alle Nummern sind die von vorher; `antwortPruefen` wendet von hinten nach
+  vorn an (dann stimmt jede ohne Umrechnen), jeder Schritt durch
+  `antwortPruefenEins`, und liefert `umnummern` (alt → neu, -1 gelöscht) für
+  den Chatverlauf und `folien` (was zu zeigen ist). Geprüft mit 300
+  zufälligen Mischungen gegen ein Nachspielen am Array (`test.html`). Folien, die der Wunsch nennt
   („Folie 3 …“, „Folien 2, 4 und 6“, „Folie 2-4“, „alle Folien“,
-  `KI.genannteFolien`), gehen ganz mit, als `<weitere-K>` (zusammen
-  höchstens 40 000 Zeichen, sonst steht der Rest in folien.js). Jede
+  `KI.genannteFolien`), gehen ganz mit, als `<weitere-K>` (seit 18.
+  Dezember 2026 ohne Zeichengrenze). Jede
   weitere Folie geht durch dieselbe Prüfung wie die aktuelle
   (`antwortPruefenEins`: nur ihr Block ändert sich, Folienzahl, Inhalt);
   eine neue CSS-Klasse darf in allen geänderten Folien stehen, in keiner
@@ -2709,8 +2716,16 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   den Anhang als eigenen Diff. *Übernehmen* hängt erst an (`POST
   /api/css`, mit `X-Basis`, Schnappschuss `<marke>-css.css`), dann wird
   die Folie geschrieben — scheitert die, bleibt eine unbenutzte Klasse.
-  Bestehende Regeln ändert das Modell nie; der Bau ganzer Vorträge hat
-  das Feld noch nicht. Der alte Stand steht im Verlauf als „eigen.css“,
+  **Seit 18. Dezember 2026** (Nutzer) ändert das Modell auch bestehende
+  Regeln: `einarbeiten` (JS `cssAnhaengen`, Python `css_regeln.einarbeiten`,
+  dieselben Fälle in `css_faelle.js`) ersetzt Regel für Regel die Angaben
+  eines Selektors, der genau einmal oben in eigen.css steht, sonst hängt es
+  an; die Pflicht zur neuen, nur hier benutzten Klasse ist weg. Dafür nennt
+  die Karte die anderen Folien mit dieser Klasse (`cssWirkung`), der
+  Probelauf misst sie mit, und der Diff zeigt die ganze eigen.css. Der Bau
+  ganzer Vorträge hat das Feld jetzt auch (`SCHEMA_FOLIE.css`, Probelauf mit
+  `bauCss`, geschrieben bei *Alle übernehmen* vor `folien.js`). Grenzen:
+  20 000 Zeichen und 80 Regeln je Änderung. Der alte Stand steht im Verlauf als „eigen.css“,
   mit Diff, und lässt sich zurücknehmen (selbst wieder mit Stand). Kein
   `+` und `~` im Selektor: Alle Folien sind Geschwister, `.neu ~ .folie`
   träfe jede spätere (sicherheits-pruefer, 0.6.8, M1/M2). Im Vergleich
@@ -2767,7 +2782,7 @@ hält, wer signiert, und die Abo-Frage mit Anthropic.
   bei den anderen folien anordnen“ — das Modell antwortete, es sehe nur
   Folie 2 und finde die anderen nicht). Jede Anfrage zu einer Folie
   bekommt jetzt `<nachbarn-K>`: den Quelltext von bis zu zwei Folien
-  davor und danach (je höchstens 3 500, zusammen 10 000 Zeichen), als
+  davor und danach (seit 18. Dezember 2026 ganz, ohne Zeichengrenze), als
   Vorbild für Aufbau und Anordnung, eigener Teil in der Sendezeile; und
   mit Lesen den Pfad der `folien.js` im Projekt (`lage().ablage`).
   Geändert wird weiter nur die eine Folie.

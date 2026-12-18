@@ -1040,7 +1040,7 @@ def probierer(kennung, rahmen, folie, ereignis, halt, eigen=None, originale=None
             fehler = CSS.pruefen(anhang, css_bekannt(eigen))
             if fehler:
                 return "Nicht ausprobiert, das CSS geht so nicht: " + " ".join(fehler), None
-            css = CSS.anhaengen(eigen, anhang)
+            css = CSS.einarbeiten(eigen, anhang)
         text = rahmen.replace(PROBE_MARKE, entwurf, 1)
         # Weitere Folien (28. November 2026): ihr jetziges Objekt kommt von der
         # Oberflaeche und wird nur ersetzt, wenn es genau einmal dasteht
@@ -3801,13 +3801,13 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
                            "klassen": sorted(css_bekannt(text))})
 
     def _css_anhaengen(self):
-        """Neue Klassen an eigen.css anhaengen - geprueft (css_regeln.py),
-        auf dem Stand, der auf der Platte steht, mit Schnappschuss davor.
-        Nie eine bestehende Regel aendern."""
+        """Regeln in eigen.css einarbeiten - geprueft (css_regeln.py), auf dem
+        Stand, der auf der Platte steht, mit Schnappschuss davor. Derselbe
+        Selektor ersetzt eine bestehende Regel, sonst wird angehaengt."""
         try:
             ordner = vortragsordner(self._vortrag())
             laenge = int(self.headers.get("Content-Length") or 0)
-            if laenge > 20_000:
+            if laenge > 60_000:
                 raise ValueError("Zu viel CSS.")
             anhang = self.rfile.read(laenge).decode("utf-8")
             ziel = os.path.join(ordner, "eigen.css")
@@ -3820,7 +3820,7 @@ class Dienst(http.server.SimpleHTTPRequestHandler):
             if fehler or not anhang.strip():
                 return self._json({"ok": False, "fehler": fehler or ["Leerer Anhang."]})
             css_schnappschuss(ordner, alt)
-            A.schreiben(ordner, "eigen.css", CSS.anhaengen(alt, anhang))
+            A.schreiben(ordner, "eigen.css", CSS.einarbeiten(alt, anhang))
             PR.ereignis("schreiben", ziel="css", grund="ki")
         except Exception as e:
             self.send_error(400, str(e))

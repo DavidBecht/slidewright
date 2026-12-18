@@ -1,5 +1,25 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+### Neu
+
+- **Mehrere Schritte in einer Antwort.** Der Chat kann jetzt in einer Antwort
+  Folien ändern, neue einfügen (auch ganz vorn) und Folien löschen, gemischt,
+  bis zu 16 Schritte — etwa „ändere diese Folie und füge danach eine
+  Titelfolie ein“. Die Karte nennt jeden Schritt, mit einem Diff je Folie.
+- **Bestehende Regeln in eigen.css ändern.** Das Modell darf nicht mehr nur
+  neue Klassen anhängen: Eine Regel mit demselben Selektor ersetzt die alte.
+  Benutzen andere Folien die Klasse auch, nennt die Karte sie, und der
+  Probelauf misst sie mit. Der Diff zeigt die ganze eigen.css.
+- **CSS auch beim Bau eines ganzen Vortrags.** Jede Folie darf eigene Regeln
+  für eigen.css mitbringen; geschrieben wird mit *Alle übernehmen*.
+
+### Geändert
+
+- Genannte Folien und die Nachbarfolien gehen ganz an das Modell, ohne
+  Zeichengrenze.
+
 ## 0.19.0 — 12. Dezember 2026
 
 ### Sicherheit

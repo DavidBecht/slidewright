@@ -737,6 +737,14 @@
     pruefe('leere Folie: Fehler mit Satz', /keine Folie/.test(BAU.foliePruefen({ antwort: 'Nein.', folie: '', quellen: [] }, po).fehler));
     pruefe('kein Objekt', !!BAU.foliePruefen({ antwort: '', folie: '[1]', quellen: [] }, po).fehler);
     pruefe('falsche Form', !!BAU.foliePruefen({ antwort: '' }, po).fehler);
+    var fcss = BAU.foliePruefen({ antwort: '', folie: obj, quellen: [], css: ' .f2-raster { gap: 4px } ' }, po);
+    pruefe('Bau mit CSS: geprüft und mitgegeben', !fcss.fehler && fcss.css === '.f2-raster { gap: 4px }', fcss.fehler);
+    pruefe('... Pixelposition beim Bau: abgelehnt',
+           /position/.test(BAU.foliePruefen({ antwort: '', folie: obj, quellen: [], css: '.f2 { position: absolute }' }, po).fehler || ''));
+    var fcssA = BAU.folieAnfrage({ gliederung: g, nr: 1, wunsch: 'x', anleitung: '', helfer: ['F'], bilder: [], eigenCss: '.alt { gap: 1px }' });
+    pruefe('... die Anfrage beim Bau: Regel, eigen.css, Feld css im Schema',
+           /Regeln für eigen.css/.test(fcssA.system) && /<eigencss-\w+>\n\.alt \{ gap: 1px \}/.test(fcssA.nachricht) &&
+           fcssA.schema.required.indexOf('css') >= 0);
     var schmuggel = "{ titel: 'a' }); fetch('http://x'); folien.push({ titel: 'b' }";
     pruefe('Einschmuggeln hinter dem Objekt: abgelehnt',
            !!BAU.foliePruefen({ antwort: '', folie: schmuggel, quellen: [] }, po).fehler);
@@ -901,12 +909,89 @@
     r = ant('nichts', '', [{ nr: 2, folie: "{\n    titel: 'Nur2'\n  }" }]);
     pruefe('nichts + weitere: nur die andere Folie, Vorschlag für Folie 2',
            !r.fehler && r.aendert && r.folien.join() === '1' && /Nur2/.test(r.neuText) && /'T1'/.test(r.neuText), r.fehler);
-    pruefe('weitere mit dieser Folie: abgelehnt', /ins Feld folie/.test(ant('nichts', '', [{ nr: 1, folie: '{ titel: 1 }' }]).fehler || ''));
+    pruefe('weitere mit dieser Folie, die schon geändert wird: abgelehnt', /ins Feld folie/.test(ant('aendern', "{ titel: 'a' }", [{ nr: 1, folie: '{ titel: 1 }' }]).fehler || ''));
     pruefe('weitere doppelt: abgelehnt', /zweimal/.test(ant('nichts', '', [{ nr: 2, folie: "{ titel: 'a' }" },
                                                                         { nr: 2, folie: "{ titel: 'b' }" }]).fehler || ''));
     pruefe('weitere: Folie 9 gibt es nicht', /gibt es nicht/.test(ant('nichts', '', [{ nr: 9, folie: '{}' }]).fehler || ''));
     pruefe('weitere: nr als Text: abgelehnt', /gibt es nicht/.test(ant('nichts', '', [{ nr: '2', folie: '{}' }]).fehler || ''));
-    pruefe('weitere mit einfuegen: abgelehnt', /nur mit aendern/.test(ant('einfuegen', '{}', [{ nr: 2, folie: '{}' }]).fehler || ''));
+    // Gemischt (17. Dezember 2026): aendern, einfuegen, loeschen in einer Antwort
+    var titelVon = function (text) {
+      return FQ.bloecke(text).map(function (b) { return (/titel: '([^']*)'/.exec(text.slice(b.start, b.ende + 1)) || [])[1]; });
+    };
+    var obj = function (t) { return "{\n    titel: '" + t + "'\n  }"; };
+    r = ant('aendern', obj('Neu1'), [{ nr: 1, art: 'einfuegen', folie: obj('Titel2') }]);
+    pruefe('diese Folie ändern und danach eine neue einfügen (der Fall aus dem Chat)',
+           !r.fehler && titelVon(r.neuText).join() === 'Neu1,Titel2,T2,T3' && r.erwartet === 4 &&
+           r.folien.join() === '0,1' && r.zielNr === 0 && r.umnummern.join() === '0,2,3' && r.art === 'mehrere', r.fehler || r);
+    r = ant('einfuegen', obj('NachEins'), [{ nr: 3, art: 'loeschen', folie: '' }, { nr: 0, art: 'einfuegen', folie: obj('Vorn') }]);
+    pruefe('einfügen hier, ganz vorn einfügen, hinten löschen',
+           !r.fehler && titelVon(r.neuText).join() === 'Vorn,T1,NachEins,T2' && r.umnummern.join() === '1,3,-1' &&
+           r.zielNr === 2 && r.folien.slice().sort().join() === '0,2', r.fehler || r);
+    r = ant('loeschen', '', [{ nr: 2, art: 'aendern', folie: obj('Zwei') }]);
+    pruefe('diese löschen und eine andere ändern', !r.fehler && titelVon(r.neuText).join() === 'Zwei,T3' &&
+           r.umnummern.join() === '-1,0,1' && r.folien.join() === '0', r.fehler || r);
+    r = ant('nichts', '', [{ nr: 2, art: 'loeschen', folie: '' }]);
+    pruefe('nur löschen über weitere: gezeigt wird, was nachrückt', !r.fehler && titelVon(r.neuText).join() === 'T1,T3' &&
+           r.folien.join() === '1' && r.erwartet === 2, r.fehler || r);
+    r = ant('nichts', '', [{ nr: 3, art: 'einfuegen', folie: obj('A') }, { nr: 3, art: 'einfuegen', folie: obj('B') }]);
+    pruefe('zwei nach derselben Folie: in ihrer Reihenfolge', !r.fehler && titelVon(r.neuText).join() === 'T1,T2,T3,A,B' &&
+           r.folien.join() === '3,4', r.fehler || r);
+    pruefe('weitere ohne art gilt als aendern (ältere Antworten im Verlauf)',
+           titelVon(ant('nichts', '', [{ nr: 2, folie: obj('X') }]).neuText || '').join() === 'T1,X,T3');
+    pruefe('zweimal dieselbe Folie (ändern und löschen): abgelehnt',
+           /zweimal/.test(ant('nichts', '', [{ nr: 2, art: 'aendern', folie: obj('x') }, { nr: 2, art: 'loeschen', folie: '' }]).fehler || ''));
+    pruefe('löschen mit Objekt: abgelehnt', /löschen, aber/.test(ant('nichts', '', [{ nr: 2, art: 'loeschen', folie: obj('x') }]).fehler || ''));
+    pruefe('einfügen ohne Objekt: abgelehnt', /neue Folie nach Folie 2 fehlt/.test(ant('nichts', '', [{ nr: 2, art: 'einfuegen', folie: '' }]).fehler || ''));
+    pruefe('ändern ganz vorn (0) gibt es nicht', /gibt es nicht/.test(ant('nichts', '', [{ nr: 0, art: 'aendern', folie: obj('x') }]).fehler || ''));
+    pruefe('unbekannte art: abgelehnt', /Unbekannte art/.test(ant('nichts', '', [{ nr: 2, art: 'tauschen', folie: obj('x') }]).fehler || ''));
+    pruefe('alles löschen: abgelehnt', /keine Folie/.test(ant('loeschen', '', [{ nr: 2, art: 'loeschen', folie: '' }, { nr: 3, art: 'loeschen', folie: '' }]).fehler || ''));
+    pruefe('eine neue Folie, die ausbricht: abgelehnt mit Namen',
+           /^Neue Folie nach Folie 2: /.test(ant('nichts', '', [{ nr: 2, art: 'einfuegen', folie: "{ titel: 'x' }), fetch('/x'), ({" }]).fehler || ''));
+    // Alle Mischungen auf fünf Folien gegen ein einfaches Nachspielen mit einem Array
+    var fuenf = "(function () {\n  var folien = [];\n" + [1, 2, 3, 4, 5].map(function (n) {
+      return "  folien.push({\n    titel: 'T" + n + "'\n  });\n"; }).join('') + "  window.FOLIEN = folien;\n})();\n";
+    var saat = 7, zufall = function (n) { saat = (saat * 1103515245 + 12345) % 2147483648; return saat % n; };
+    var falsch = [];
+    for (var lauf = 0; lauf < 300; lauf++) {
+      var diese = zufall(5), hauptArt = ['aendern', 'einfuegen', 'loeschen', 'nichts'][zufall(4)];
+      var w = [], belegt = {}; if (hauptArt === 'aendern' || hauptArt === 'loeschen') belegt[diese + 1] = 1;
+      for (var z = zufall(4); z > 0; z--) {
+        var wa = ['aendern', 'einfuegen', 'loeschen'][zufall(3)], wn = wa === 'einfuegen' ? zufall(6) : 1 + zufall(5);
+        if (wa !== 'einfuegen' && belegt[wn]) continue;
+        if (wa !== 'einfuegen') belegt[wn] = 1;
+        w.push({ nr: wn, art: wa, folie: wa === 'loeschen' ? '' : obj('W' + lauf + '_' + z) });
+      }
+      if (!w.length) continue;
+      var lg = { quelltext: fuenf, folieNr: diese, wunsch: 'x', helfer: [], bilder: [], cssKlassen: [] };
+      var hf = hauptArt === 'aendern' || hauptArt === 'einfuegen' ? obj('H' + lauf) : '';
+      var e = KI.antwortPruefen({ antwort: 'ok', art: hauptArt, folie: hf, css: '', weitere: w }, lg);
+      // Nachspielen: jede alte Folie mit ihren Einfuegungen dahinter
+      var vorn = [], nach = [[], [], [], [], []], ersatz = {};
+      if (hauptArt === 'einfuegen') nach[diese].push('H' + lauf);
+      if (hauptArt === 'aendern') ersatz[diese] = 'H' + lauf;
+      if (hauptArt === 'loeschen') ersatz[diese] = null;
+      w.forEach(function (x) {
+        var t = (/'([^']*)'/.exec(x.folie) || [])[1];
+        if (x.art === 'einfuegen') (x.nr ? nach[x.nr - 1] : vorn).push(t);
+        else ersatz[x.nr - 1] = x.art === 'loeschen' ? null : t;
+      });
+      var soll = vorn.slice();
+      for (var q = 0; q < 5; q++) {
+        if (ersatz[q] !== null) soll.push(ersatz[q] === undefined ? 'T' + (q + 1) : ersatz[q]);
+        soll = soll.concat(nach[q]);
+      }
+      if (!soll.length) { if (!e.fehler) falsch.push(lauf + ': leer ohne Fehler'); continue; }
+      if (e.fehler) { falsch.push(lauf + ': ' + e.fehler); continue; }
+      var ist = titelVon(e.neuText);
+      var neuGezeigt = e.folien.every(function (n) { return n >= 0 && n < ist.length; });
+      var alteRichtig = e.umnummern.every(function (n, q) { return n === -1 ? ersatz[q] === null : ist[n] === (ersatz[q] || 'T' + (q + 1)); });
+      var geaendert = ist.filter(function (t) { return !/^T\d$/.test(t); }).length;
+      if (ist.join() !== soll.join() || e.erwartet !== soll.length || !neuGezeigt || !alteRichtig ||
+          (geaendert && e.folien.length !== geaendert) || e.folien.indexOf(e.zielNr) !== 0) {
+        falsch.push(lauf + ': ' + ist.join() + ' statt ' + soll.join() + ' / ' + e.umnummern + ' / ' + e.folien);
+      }
+    }
+    pruefe('300 zufällige Mischungen: Reihenfolge, Zahl, Umnummerung und gezeigte Folien stimmen', !falsch.length, falsch.slice(0, 3));
     pruefe('weitere ohne Objekt: abgelehnt', /fehlt das Objekt/.test(ant('nichts', '', [{ nr: 2, folie: ' ' }]).fehler || ''));
     pruefe('weitere, das aus dem Block ausbricht: abgelehnt mit Nummer',
            /^Folie 2: /.test(ant('nichts', '', [{ nr: 2, folie: "{ titel: 'x' }), fetch('/x'), ({" }]).fehler || ''));
@@ -918,13 +1003,14 @@
     r = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: "{\n    titel: '<p class=\"t-zwei\">1</p>'\n  }", css: '.t-zwei { gap: 2px }',
                             weitere: [{ nr: 3, folie: "{\n    titel: 'x'\n  }" }] },
                           Object.assign({}, lage, { quelltext: quelle.replace("'T2'", "'<b class=\"t-zwei\">'") }));
-    pruefe('... aber nicht, wenn eine ungeänderte Folie sie schon benutzt', /andere[nr]? Folie/.test(r.fehler || ''), r.fehler);
+    pruefe('... benutzt eine ungeänderte Folie sie: erlaubt, Hinweis und mitgemessen',
+           !r.fehler && r.cssAuch.join() === '1' && r.hinweise.some(function (h) { return /wirkt auch auf Folie 2/.test(h); }), r.fehler || r.hinweise);
     var a = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'Folie 3 kürzer', anleitung: '', helfer: [], bilder: [],
                               vortrag: 'v', kennung: 'ww', probieren: true });
     pruefe('genannte Folien gehen ganz mit, als eigener Teil',
            /<weitere-ww>\n\/\/ Folie 3\n\s*folien\.push\(\{\n    titel: 'T3'/.test(a.nachricht) &&
            a.teile.some(function (x) { return x.was === 'Genannte Folien (3)'; }));
-    pruefe('... und der Prompt erlaubt sie über weitere', /über `weitere` mit/.test(a.system));
+    pruefe('... und der Prompt erlaubt sie über weitere, auch einfügen und löschen', /alle in einer Antwort - über `weitere`/.test(a.system) && /`einfuegen` setzt eine neue/.test(a.system));
     pruefe('fürs Ausprobieren: das jetzige Objekt jeder Folie',
            a.probeOriginale && a.probeOriginale['3'] === "{\n    titel: 'T3'\n  }" && Object.keys(a.probeOriginale).length === 3);
   }
@@ -939,12 +1025,17 @@
              f.ok ? m.length === 0 : m.some(function (x) { return x.indexOf(f.meldet) >= 0; }), m.join(' | '));
     });
     pruefe('es gibt Faelle', (window.CSS_FAELLE || []).length > 20);
-    pruefe('eine neue Klasse, die schon eine andere Folie benutzt: abgelehnt',
-           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zwei\">' });").length === 1);
-    pruefe('... ein Name, der nur darin steckt, zaehlt nicht',
-           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zweite\">' });").length === 0);
+    pruefe('eine Klasse, die schon eine andere Folie benutzt: erlaubt (seit 18.12., die Karte nennt die Folie)',
+           KI.cssPruefen('.zwei { gap: 1px }', [], "folien.push({ inhalt: '<p class=\"zwei\">' });").length === 0);
     pruefe('anhaengen: alt, Leerzeile, neu', KI.cssAnhaengen('.a { }\n\n\n', ' .b { } ') === '.a { }\n\n.b { }\n');
     pruefe('anhaengen an Leeres: nur neu', KI.cssAnhaengen('', '.b { }') === '.b { }\n');
+    var einFalsch = (window.CSS_EINARBEITEN || []).filter(function (x) { return KI.cssAnhaengen(x.alt, x.anhang) !== x.neu; });
+    pruefe('einarbeiten: alle Fälle wie css_regeln.py', (window.CSS_EINARBEITEN || []).length > 5 && !einFalsch.length,
+           einFalsch.map(function (x) { return x.anhang; }));
+    var dreiF = "(function () {\n  var folien = [];\n  folien.push({ inhalt: '<p class=\"spalten\">' });\n" +
+      "  folien.push({ inhalt: 'x' });\n  folien.push({ inhalt: '<b class=\"spalten zwei\">' });\n  window.FOLIEN = folien;\n})();\n";
+    pruefe('cssWirkung: welche anderen Folien eine Klasse benutzen', KI.cssWirkung(dreiF, '.spalten { gap: 1px }', [0]).join() === '2' &&
+           KI.cssWirkung(dreiF, '.neu-x { gap: 1px }', []).length === 0);
 
     // Vorbilder (5. Dezember 2026): Form, nicht Inhalt - als eigener Teil der Sendezeile
     var vbq = "folien.push({ titel: 'A' });";
@@ -993,9 +1084,14 @@
     var g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu,
                                 css: '.eins-raster { display: grid; gap: 12px; }' }, lage);
     pruefe('aendern mit CSS: angenommen, mit Diff fuer eigen.css', !g.fehler && g.css && g.cssDiff.length === 1 &&
-           g.cssDiff[0].art === '+', g.fehler);
+           g.cssDiff[0].art === '+', g.fehler || g.cssDiff);
+    g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.alt-regel { gap: 9px }' },
+                          Object.assign({}, lage, { cssStand: { text: '.alt-regel { gap: 1px }\n.b { gap: 2px }\n' } }));
+    pruefe('... eine bestehende Regel ändern: Diff mit - und + an ihrer Stelle', !g.fehler &&
+           g.cssDiff.map(function (z) { return z.art + z.text; }).join('|') === '-.alt-regel { gap: 1px }|+.alt-regel { gap: 9px }| .b { gap: 2px }',
+           g.fehler || g.cssDiff);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.karte { gap: 1px }' }, lage);
-    pruefe('... eine bestehende Klasse aendern: abgelehnt', /neue Klasse/.test(g.fehler || ''), g.fehler);
+    pruefe('... eine Klasse aus stil.css ändern: erlaubt', !g.fehler && g.css, g.fehler);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu, css: '.eins-raster { position: absolute }' }, lage);
     pruefe('... Pixelposition: abgelehnt', /position/.test(g.fehler || ''), g.fehler);
     g = KI.antwortPruefen({ antwort: 'ok', art: 'loeschen', folie: '', css: '.x { gap: 1px }' }, lage);
@@ -1160,7 +1256,7 @@
            a.nachricht.split("inhalt: '<p>Hallo").length === 2, nb);
     pruefe('Nachbarn stehen vor der Folie', a.nachricht.indexOf('<nachbarn-kk>') < a.nachricht.indexOf('<folie-kk'));
     pruefe('System: Nachbarn sind Vorbild, geaendert wird nur <folie>',
-           /<nachbarn-K> zeigt die Folien davor und danach/.test(a.system) && /Ändern darfst du die Folie aus <folie-K> und - über `weitere` -/.test(a.system));
+           /<nachbarn-K> zeigt die Folien davor und danach/.test(a.system) && /Ändern, einfügen und löschen darfst du, was der Wunsch verlangt - die Folie aus <folie-K> und, über `weitere`, andere; keine sonst/.test(a.system));
     pruefe('Gliederung markiert die Folie', /2\. Zweite\s+<- diese/.test(a.nachricht), a.nachricht);
     pruefe('Dateikopf ist dabei', a.nachricht.indexOf('var TEILE = 1') >= 0);
     pruefe('Auswahl ist dabei', a.nachricht.indexOf('Element: p.lead') >= 0);
@@ -1199,7 +1295,7 @@
     pruefe('Nachbarn: zwei davor, zwei danach, in Reihenfolge, die ferneren nicht',
            /Folie 2: F2[\s\S]*Folie 3: F3[\s\S]*Folie 5: F5[\s\S]*Folie 6: F6/.test(nbv) &&
            nbv.indexOf('Folie 1: F1') < 0 && nbv.indexOf('Folie 7: F7') < 0 && nbv.indexOf("'i4'") < 0, nbv.slice(0, 400));
-    pruefe('... eine lange Nachbarfolie wird gekuerzt', /x{3000}[\s\S]{0,40}… gekürzt/.test(nbv) && nbv.length < 12000);
+    pruefe('... eine lange Nachbarfolie geht ganz mit (keine Grenze seit 18.12.)', /x{3000}/.test(nbv) && nbv.indexOf('gekürzt') < 0);
     var erste = KI.anfrageBauen({ quelltext: viele, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [],
                                   vortrag: 'v', kennung: 'nn' });
     pruefe('... bei der ersten Folie nur danach', erste.teile.some(function (x) { return x.was === 'Nachbarfolien (2)'; }));

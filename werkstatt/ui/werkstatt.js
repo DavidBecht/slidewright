@@ -2771,6 +2771,11 @@
     var kopf = document.createElement('div');
     kopf.className = 'wer';
     kopf.textContent = !g.aendert ? 'Slidewright'
+      : g.art === 'mehrere' && g.schritte ? T('w.ab.vorschlag_mehr', { liste: g.schritte.slice().sort(function (a, b) {
+          return a.nr - b.nr; }).map(function (s) {
+          return s.art === 'einfuegen' ? (s.nr ? T('w.ab.teil_neu', { n: s.nr }) : T('w.ab.teil_vorn'))
+            : s.art === 'loeschen' ? T('w.ab.teil_weg', { n: s.nr }) : T('w.ab.teil_aendern', { n: s.nr });
+        }).join(', ') })
       : g.art === 'einfuegen' ? T('w.ab.neue_folie_nach', { n: lage.folieNr + 1 })
       : g.art === 'loeschen' ? T('w.ab.folie_loeschen', { n: lage.folieNr + 1 })
       : g.folien && g.folien.length > 1 ? T('w.ab.vorschlag_folien', { liste:
@@ -2834,14 +2839,16 @@
         // Was an eigen.css angehaengt wird - ganz Plus, nichts sonst
         var cssKopf = document.createElement('div');
         cssKopf.className = 'kidiffkopf';
-        cssKopf.textContent = 'eigen.css · neue Klassen, angehängt';
+        cssKopf.textContent = 'eigen.css';
         k.appendChild(cssKopf);
         var cssDiff = document.createElement('pre');
         cssDiff.className = 'kidiff';
-        g.cssDiff.forEach(function (z) {
+        g.cssDiff.forEach(function (z, i) {
+          var nah = g.cssDiff.slice(Math.max(0, i - 2), i + 3).some(function (x) { return x.art !== ' '; });
+          if (z.art === ' ' && !nah) return;
           var zeile = document.createElement('div');
-          zeile.className = 'dazu';
-          zeile.textContent = '+ ' + z.text;
+          zeile.className = z.art === '+' ? 'dazu' : z.art === '-' ? 'weg' : '';
+          zeile.textContent = z.art + ' ' + z.text;
           cssDiff.appendChild(zeile);
         });
         k.appendChild(cssDiff);
@@ -2896,7 +2903,11 @@
                                  zeilen: g.diff.filter(function (z) { return z.art !== ' '; }).length });
             // Einfuegen und Loeschen verschieben die Nummern dahinter (6c)
             var nr = lage.folieNr;
-            if (g.art === 'einfuegen') {
+            if (g.umnummern) {
+              // Mehrere Schritte auf einmal (17. Dezember 2026): jede alte Stelle hat ihre neue
+              chatNummern(function (n) { return n < g.umnummern.length ? g.umnummern[n] : n; });
+              gehe(Math.min(g.zielNr, folien.length - 1), 0);
+            } else if (g.art === 'einfuegen') {
               chatNummern(function (n) { return n > nr ? n + 1 : n; });
               gehe(nr + 1, 0);
             } else if (g.art === 'loeschen') {
@@ -2914,7 +2925,9 @@
       probePruefen(g.neuText, g.art === 'einfuegen' ? lage.folieNr + 1
         : g.art === 'loeschen' ? Math.min(lage.folieNr, g.erwartet - 1) : g.folien ? g.folien[0] : lage.folieNr,
         befund, bild, ja, g.erwartet, g.css && lage.cssStand ? KI.cssAnhaengen(lage.cssStand.text, g.css) : undefined,
-        g.folien ? g.folien.slice(1) : []);
+        (g.folien ? g.folien.slice(1) : []).concat((g.cssAuch || []).filter(function (n) {
+          return !g.folien || g.folien.indexOf(n) < 0;
+        })));
     }
 
     var fuss = document.createElement('div');
@@ -5395,7 +5408,7 @@
       gliederung: bau.gliederungStand || null,
       folien: bau.folien.map(function (f) {
         return { titel: f.titel, kernaussage: f.kernaussage, quellen: f.quellen, status: f.status === 'laeuft' ? 'offen' : f.status,
-                 objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [],
+                 objekt: f.objekt || '', css: f.css || '', antwort: f.antwort || '', hinweise: f.hinweise || [],
                  befund: f.befund || '', befundArt: f.befundArt || '', gelesen: f.gelesen || [],
                  nutzung: f.nutzung || null, ms: f.ms || 0 };
       })
@@ -5405,7 +5418,7 @@
 
   function bauFolieNeu(f) {
     return { titel: f.titel, kernaussage: f.kernaussage || '', quellen: f.quellen || [], status: f.status || 'offen',
-             objekt: f.objekt || '', antwort: f.antwort || '', hinweise: f.hinweise || [], befund: f.befund || '',
+             objekt: f.objekt || '', css: f.css || '', antwort: f.antwort || '', hinweise: f.hinweise || [], befund: f.befund || '',
              befundArt: f.befundArt || '', gelesen: f.gelesen || [], bild: '',
              nutzung: f.nutzung || null, ms: f.ms || 0 };
   }
@@ -5669,7 +5682,8 @@
     var anfrage = BAU.folieAnfrage({ gliederung: bau, nr: i, vorige: vorige, wunsch: bau.wunsch,
                                      anleitung: anleitungMd, helfer: ort.helfer, bilder: ort.bilder,
                                      bauteile: ort.bauteile, quellen: quellen, vorbilder: folienVorbilder,
-                                     lesen: lesenAn(), probieren: kannProbieren(), bisher: bisher || '' });
+                                     lesen: lesenAn(), probieren: kannProbieren(), bisher: bisher || '',
+                                     eigenCss: cssStand ? cssStand.text : undefined });
     sendezeileAus(anfrage, true);
     // Je laufende Folie eine Wartezeile - mehrere laufen zugleich
     var warte = bau.lauf.appendChild(el('div', 'wartet'));
@@ -5714,7 +5728,8 @@
                                            gliederung: bau, nr: i,
                                            wunsch: bau.wunsch, gelesen: r.gelesen || [] });
       if (p.fehler) return fehlschlag(p.fehler);
-      return probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1).then(function (pr) {
+      if (p.css && !HOST.css) return fehlschlag('eigen.css lässt sich hier nicht ändern - ohne CSS bauen.');
+      return probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [p.objekt]), 1, bauCss([p.css])).then(function (pr) {
         var befund = probeBefund(pr, 0);
         if (befund.art === 'schlecht') return fehlschlag('Probelauf: ' + befund.text);
         // Ein Bauteil mit falschen Optionen zeigt einen Befund statt sich selbst -
@@ -5723,6 +5738,7 @@
         if (btFehler.length && versuch === 0) return fehlschlag('Probelauf: ' + btFehler.join(' · '));
         var ergebnis = {
           objekt: p.objekt,
+          css: p.css || '',
           antwort: p.antwort,
           hinweise: p.hinweise,
           quellen: p.quellen.length ? p.quellen.map(function (q) {
@@ -5784,6 +5800,7 @@
       delete f.rueckfall;
       f.status = 'fertig';
       f.objekt = e.objekt;
+      f.css = e.css || '';
       f.antwort = e.antwort;
       f.hinweise = e.hinweise;
       f.quellen = e.quellen;
@@ -5818,6 +5835,13 @@
     if (b.ueberFuss > 0) t.push('ragt ' + b.ueberFuss + ' px in die Fußzeile');
     if (b.ueberRand > 0) t.push(T('w.ab.ragt_rand', { px: b.ueberRand }));
     return t;
+  }
+
+  /** Die eigen.css fuer einen Probelauf beim Bau: die jetzige, darin die
+      Regeln dieser Folien eingearbeitet - undefined, wenn keine dazukommt. */
+  function bauCss(teile) {
+    var css = (teile || []).map(function (t) { return (t || '').trim(); }).filter(Boolean).join('\n');
+    return css ? KI.cssAnhaengen(cssStand && typeof cssStand.text === 'string' ? cssStand.text : '', css) : undefined;
   }
 
   /** HOST.probe, aber ein Probelauf ohne Befund und ohne Fehler wird
@@ -5950,7 +5974,7 @@
 
   function bildNeu(i) {
     var f = bau.folien[i];
-    probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [f.objekt]), 1).then(function (r) {
+    probeSicher(BAU.satzBauen(bau.titel, bau.dauer, [f.objekt]), 1, bauCss([f.css])).then(function (r) {
       f.bild = r.bild || '';
       bauUebersicht();
     }).catch(function (e) { melden('Kein Bild: ' + e, 'schlecht'); });
@@ -5969,10 +5993,10 @@
       return;
     }
     var durchgefallen = gewaehlt.filter(function (f) {
-      var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
+      var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [], css: f.css || '' },
                                { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
                                  gliederung: bau, nr: 0, wunsch: '' });
-      if (p.fehler || p.objekt !== f.objekt) {
+      if (p.fehler || p.objekt !== f.objekt || p.css !== (f.css || '').trim()) {
         f.status = 'fehler';
         f.befund = p.fehler || 'Das Objekt hat nicht die geprüfte Form.';
         f.befundArt = 'schlecht';
@@ -5987,6 +6011,10 @@
       return;
     }
     var objekte = gewaehlt.map(function (f) { return f.objekt; });
+    // Das CSS aller Folien, in ihrer Reihenfolge - der Dienst arbeitet es
+    // Regel fuer Regel ein, genau wie bauCss fuer den Probelauf
+    var gesamtCss = gewaehlt.map(function (f) { return (f.css || '').trim(); }).filter(Boolean).join('\n');
+    if (gesamtCss && !HOST.css) { melden('eigen.css lässt sich hier nicht ändern.', 'schlecht'); return; }
     var text;
     try { text = BAU.satzBauen(bau.titel, bau.dauer, objekte); }
     catch (e) { melden(String(e.message || e), 'schlecht'); return; }
@@ -5996,13 +6024,18 @@
     bauLaeuft(true);
     bau.kopf.textContent = 'Der ganze Satz läuft einmal im Probelauf …';
     // Der Gesamtsatz einmal im Probelauf: alle Folien da, keine wirft
-    probeSicher(text, 1).then(function (r) {
+    probeSicher(text, 1, bauCss([gesamtCss])).then(function (r) {
       var fehler = (r.fehler || []).map(String);
       if (!r.ok || !r.befunde || r.befunde.length !== objekte.length || fehler.length) {
         throw new Error('Der ganze Satz läuft nicht: ' + (fehler.join(' · ') ||
           (r.befunde ? r.befunde.length + ' statt ' + objekte.length + ' Folien' : 'baut sich nicht auf')));
       }
-      return HOST.schreiben(text, 'bau', quelltext);
+      // Erst eigen.css, dann folien.js - scheitert die Folie, bleiben ungenutzte Regeln
+      // Mit dem Stand von jetzt: eigen.css kann sich seit dem Laden geaendert haben
+      return (gesamtCss ? cssLaden().then(function (d) {
+        if (!d || typeof d.summe !== 'string') throw new Error('eigen.css lässt sich nicht lesen' + (d && d.fehler ? ': ' + d.fehler : '.'));
+        return HOST.cssAnhaengen(gesamtCss, d.summe);
+      }).then(cssLaden) : Promise.resolve()).then(function () { return HOST.schreiben(text, 'bau', quelltext); });
     }).then(function () {
       quelltext = text;
       folien = FQ.lesen(quelltext);
@@ -6065,7 +6098,8 @@
                     if (z.von) { aus.von = z.von; aus.bis = z.bis; }
                     return aus;
                   }).filter(function (q) { return BAU.quelleTaugt(q.pfad); }).slice(0, 8),
-                  status: f.status === 'weg' ? 'weg' : 'offen', objekt: typeof f.objekt === 'string' ? f.objekt : ''
+                  status: f.status === 'weg' ? 'weg' : 'offen', objekt: typeof f.objekt === 'string' ? f.objekt : '',
+                  css: typeof f.css === 'string' ? f.css : ''
                 });
                 neu.warFertig = f.status === 'fertig' && !!neu.objekt;
                 return neu;
@@ -6084,10 +6118,10 @@
         bau.folien.forEach(function (f) {
           if (!f.warFertig) return;
           delete f.warFertig;
-          var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [] },
+          var p = BAU.foliePruefen({ antwort: '', folie: f.objekt, quellen: [], css: f.css || '' },
                                    { helfer: ort.helfer, bilder: ort.bilder, bauteile: ort.bauteile,
                                      gliederung: { folien: [] }, nr: 0 });
-          if (!p.fehler && p.objekt === f.objekt) {
+          if (!p.fehler && p.objekt === f.objekt && p.css === (f.css || '').trim()) {
             f.status = 'fertig';
             f.befund = 'aus dem Zwischenstand - Bild neu erzeugen';
             f.befundArt = 'warn';
