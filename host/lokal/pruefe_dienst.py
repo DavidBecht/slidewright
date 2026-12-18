@@ -486,9 +486,9 @@ def main():
                 pruefe("anhaengen mit falscher Basis: 409",
                        d.ruf("/api/css", daten=".dienst-neu { gap: 1px; }",
                              kopf={"X-Basis": "0" * 64})[0], 409)
-                code, roh = d.ruf("/api/css", daten=".buehnenbild { gap: 1px; }", kopf=css_kopf)
-                pruefe("eine bestehende Klasse aendern: abgelehnt, mit Grund",
-                       code == 200 and json.loads(roh)["ok"] is False and "neue Klasse" in roh, True)
+                code, roh = d.ruf("/api/css", daten="p { gap: 1px; }", kopf=css_kopf)
+                pruefe("ein Element als Selektor: abgelehnt, mit Grund",
+                       code == 200 and json.loads(roh)["ok"] is False and "nur Klassen" in roh, True)
                 code, roh = d.ruf("/api/css", daten=".dienst-neu { position: absolute; top: 3px; }", kopf=css_kopf)
                 pruefe("Pixelposition: abgelehnt", json.loads(roh)["ok"], False)
                 pruefe("... und eigen.css unveraendert",
@@ -508,10 +508,14 @@ def main():
                        d.ruf("/api/css", daten=".dienst-zwei { gap: 1px; }", kopf=css_kopf)[0], 409)
                 code, roh = d.ruf("/api/css", daten=".dienst-neu { gap: 2px; }",
                                   kopf={"X-Basis": json.loads(d.ruf("/api/css")[1])["summe"]})
-                pruefe("dieselbe Klasse ein zweites Mal: jetzt bekannt, abgelehnt", json.loads(roh)["ok"], False)
+                nachher2 = io.open(eigen, encoding="utf-8", newline="").read()
+                pruefe("dieselbe Klasse ein zweites Mal: die Regel wird ersetzt, nicht verdoppelt (seit 18.12.)",
+                       (json.loads(roh)["ok"], nachher2.count(".dienst-neu"), nachher2.endswith(".dienst-neu { gap: 2px; }\n")),
+                       (True, 1, True))
                 # Zuruecknehmbar wie jeder Stand (sicherheits-pruefer, M2)
                 stand = [e for e in json.loads(d.ruf("/api/verlauf")[1])["verlauf"] if e["art"] == "css"]
-                pruefe("der Stand von eigen.css steht im Verlauf", len(stand), 1)
+                pruefe("beide Staende von eigen.css stehen im Verlauf", len(stand), 2)
+                stand.sort(key=lambda e: e["marke"])          # der aelteste: vor dem ersten Schreiben
                 unterschied = json.loads(d.ruf("/api/verlauf", extra={"marke": stand[0]["marke"]})[1])
                 pruefe("... mit Unterschied zum Jetzt",
                        (unterschied.get("art"), any(z.startswith("+.dienst-neu") for z in unterschied["unterschied"])),
@@ -520,7 +524,7 @@ def main():
                 pruefe("... und laesst sich zuruecknehmen", (code, io.open(eigen, encoding="utf-8", newline="").read()
                                                              if os.path.isfile(eigen) else ""), (200, eigen_vorher or ""))
                 pruefe("... das Zuruecknehmen hat selbst einen Stand", len([
-                    e for e in json.loads(roh)["verlauf"] if e["art"] == "css"]), 2)
+                    e for e in json.loads(roh)["verlauf"] if e["art"] == "css"]), 3)
                 for marke in ("20260101-000000-000-css", "../x-css", "20261128-120000-000-hand"):
                     pruefe("Marke %s: nicht als eigen.css" % marke,
                            d.ruf("/api/verlauf", daten=json.dumps({"marke": marke}))[0] == 400 or
