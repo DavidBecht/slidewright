@@ -221,7 +221,8 @@ def eigene_vorlagen():
                  "document.getElementById('vorlagenfeld').open = true;"
                  "document.getElementById('vorlagenname').value = 'Schule Blau';"
                  "document.getElementById('b-vorlage-neu').click()")
-            b.warte("document.getElementById('vortragname') && document.getElementById('vortragname').textContent === 'Schule Blau'", 30)
+            b.warte("document.getElementById('vortragname') && document.getElementById('vortragname').textContent === 'Schule Blau' && "
+                    "document.querySelectorAll('#folienliste li').length === 7", 30)
             v = os.path.join(ordner, "Schule Blau")
             pruefe("angelegt und im Projekt Vorlagen offen, mit sieben Musterfolien",
                    b.js("document.getElementById('projektname').textContent") == "Vorlagen" and

@@ -39,6 +39,9 @@
   ein Fenster. Slidewright schaltet ihn für die eigenen Aufrufe ab und fragt
   Antigravity nur noch, wenn du diesen Weg benutzt oder *Verbindung zum Modell*
   öffnest.
+- **„Löschen?“ an einer Folie bleibt stehen,** auch wenn die Vorschau gerade
+  neu lädt. Vorher verschwand die Rückfrage manchmal, und man musste ein drittes
+  Mal klicken.
 - **Ein neuer Vortrag beginnt immer mit einer Titelfolie.** Slidewright setzt
   sie jetzt selbst aus Titel und Untertitel — dunkel und mittig, ohne Anfrage an
   das Modell. Vorher war die erste Folie oft weiß und sah aus wie jede andere.

@@ -40,6 +40,8 @@ German: [CHANGELOG.md](CHANGELOG.md).
   installed, its updater briefly opened a window every time the sign-in state
   was checked. Slidewright now turns it off for its own calls and only asks
   Antigravity when you use it or open *Connection to the model*.
+- **“Delete?” on a slide stays,** even while the preview is reloading. Before, the
+  question sometimes disappeared and you had to click a third time.
 - **A new talk always starts with a title slide.** Slidewright now sets it
   itself from the title and subtitle – dark and centred, without a request to
   the model. Before, the first slide was often white and looked like any other.
