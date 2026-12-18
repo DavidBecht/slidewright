@@ -1145,6 +1145,27 @@
       "    inhalt: '<p>a</p>'\n  });\n  folien.push({\n    titel: 'Zwei',\n    inhalt: '<p class=\"karte\">b</p>'\n  });\n" +
       "  window.FOLIEN = folien;\n})();\n";
     var lage = { quelltext: quelle, folieNr: 0, wunsch: 'x', helfer: [], bilder: [], cssKlassen: ['karte'] };
+    // Das Aussehen aendern (Scheibe 3): eigener Teil der Antwort
+    var tl = Object.assign({}, lage, { thema: '/* t */' });
+    var tw = { werte: [{ name: 'primaer', wert: '#123456' }], regeln: '' };
+    var tn = KI.antwortPruefen({ antwort: 'Gruen.', art: 'nichts', folie: '', css: '', weitere: [], thema: tw }, tl);
+    pruefe('nur das Aussehen: ein Vorschlag, folien.js bleibt', tn.aendert && tn.art === 'thema' && tn.neuText === quelle &&
+           tn.diff.length === 0 && tn.erwartet === 2 && tn.thema.werte.length === 1, JSON.stringify(tn).slice(0, 200));
+    var tb = KI.antwortPruefen({ antwort: 'Beides.', art: 'aendern', folie: "{ titel: 'Neu' }", css: '', weitere: [], thema: tw }, tl);
+    pruefe('... zusammen mit einer Folie', tb.art === 'aendern' && !!tb.thema && tb.neuText.indexOf("titel: 'Neu'") > 0, tb.fehler);
+    pruefe('... ohne thema.css im Vortrag: abgelehnt mit Satz',
+           /keine Gestaltungsvorlage/.test(KI.antwortPruefen({ antwort: '', art: 'nichts', folie: '', thema: tw }, lage).fehler));
+    [undefined, null, 'x', {}, { werte: [], regeln: '  ' }, { werte: 'x', regeln: 3 }].forEach(function (x) {
+      pruefe('... leer oder Unsinn (' + JSON.stringify(x) + '): keine Aenderung',
+             !KI.antwortPruefen({ antwort: 'a', art: 'nichts', folie: '', thema: x }, tl).aendert);
+    });
+    pruefe('... eine kaputte Folie bleibt abgelehnt',
+           !!KI.antwortPruefen({ antwort: '', art: 'aendern', folie: '[1]', css: '', thema: tw }, tl).fehler);
+    var ta = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [], thema: ':root { --x: 1 }' });
+    pruefe('Anfrage: die Vorlage als Material, mit Regel und eigenem Teil', ta.nachricht.indexOf('<thema-' + ta.kennung + '>\n:root') > 0 &&
+           /<thema-K> ist die Gestaltungsvorlage/.test(ta.system) && ta.teile.some(function (t) { return t.was === 'Gestaltungsvorlage'; }));
+    var to = KI.anfrageBauen({ quelltext: quelle, folieNr: 0, wunsch: 'w', anleitung: '', helfer: [], bilder: [], thema: '' });
+    pruefe('... ohne Vorlage nicht', to.nachricht.indexOf('<thema-') < 0 && !/ist die Gestaltungsvorlage/.test(to.system));
     var neu = "{\n    titel: 'Eins',\n    inhalt: '<div class=\"eins-raster\"><p>a</p></div>'\n  }";
     var g = KI.antwortPruefen({ antwort: 'ok', art: 'aendern', folie: neu,
                                 css: '.eins-raster { display: grid; gap: 12px; }' }, lage);
@@ -1384,8 +1405,8 @@
     var k1 = KI.anfrageBauen(o).kennung, k2 = KI.anfrageBauen(o).kennung;
     pruefe('ohne Vorgabe ist die Kennung je Anfrage neu', k1 && k2 && k1 !== k2, k1 + ' ' + k2);
     o.kennung = 'kk';
-    pruefe('Schema ist strikt, mit art (6c), css und weitere', a.schema.additionalProperties === false &&
-           a.schema.required.join() === 'antwort,art,folie,css,weitere' &&
+    pruefe('Schema ist strikt, mit art (6c), css, thema und weitere', a.schema.additionalProperties === false &&
+           a.schema.required.join() === 'antwort,art,folie,css,thema,weitere' &&
            a.schema.properties.art.enum.join() === 'aendern,einfuegen,loeschen,nichts');
     pruefe('der Prompt nennt die Arten', /`einfuegen` \(eine neue/.test(a.system) && /`loeschen` \(diese Folie/.test(a.system));
 

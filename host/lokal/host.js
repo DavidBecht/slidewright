@@ -124,6 +124,34 @@
       });
     },
 
+    /** Die Gestaltungsvorlage des Vortrags (thema.css): {text, summe} -
+        text "" ohne Vorlage. */
+    thema: function () {
+      return api('thema').then(alsJson).then(function (d) {
+        if (d.fehler) throw new Error(d.fehler);
+        return d;
+      });
+    },
+
+    /** Eine Aenderung {werte, regeln} nur rechnen lassen: {ok, fehler} oder
+        {ok, alt, text, schwach, summe}. Geschrieben wird nichts. */
+    themaRechnen: function (a) {
+      return api('thema', '', {
+        method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ werte: a.werte, regeln: a.regeln, nur: true })
+      }).then(alsJson);
+    },
+
+    /** Dieselbe Aenderung schreiben, auf dem Stand mit dieser Pruefsumme. */
+    themaAendern: function (a, summe) {
+      return api('thema', '', {
+        method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Basis': summe || '' },
+        body: JSON.stringify({ werte: a.werte, regeln: a.regeln })
+      }).then(alsJson).then(function (d) {
+        if (!d.ok) throw new Error((d.fehler || ['Nicht geändert.']).join(' '));
+      });
+    },
+
     /* ------------------------------------------------------ Verlauf */
 
     /** Die Schnappschuesse, neueste zuerst. */
@@ -439,13 +467,13 @@
         im Gehaeuse laufen - in einem eigenen Chrome ohne Netz, nicht in
         der Werkstatt. Liefert {ok, befunde, fehler, bild (data:-PNG)}.
         folie ist einsbasiert. */
-    probe: function (text, folie, css) {
-      // Mit css (die ganze eigen.css der Probe) als JSON, sonst wie bisher
-      var mitCss = typeof css === 'string';
+    probe: function (text, folie, css, thema) {
+      // Mit css bzw. thema (die ganze eigen.css, thema.css der Probe) als JSON, sonst wie bisher
+      var mitCss = typeof css === 'string' || typeof thema === 'string';
       return api('probe', '', {
         method: 'POST',
         headers: { 'Content-Type': mitCss ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8' },
-        body: mitCss ? JSON.stringify({ folien: text, css: css }) : text
+        body: mitCss ? JSON.stringify({ folien: text, css: css, thema: thema }) : text
       }).then(alsJson).then(function (d) {
         return api('probelauf', '&probe=' + encodeURIComponent(d.probe) +
                    '&folie=' + encodeURIComponent(folie)).then(alsJson);

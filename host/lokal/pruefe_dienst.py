@@ -208,6 +208,9 @@ def main():
         with urllib.request.urlopen(d.basis + "/werkstatt/ui/themaschau.html?thema=tafel", timeout=10) as a:
             csp = " ".join(a.headers.get_all("Content-Security-Policy") or [])
         pruefe("die Vorschau einer Gestaltungsvorlage: nur von der Werkstatt einzubetten", "frame-ancestors 'self'" in csp, True)
+        pruefe("... und sie laedt nichts aus dem Netz",
+               ("default-src 'none'" in csp, "connect-src 'none'" in csp, "sandbox allow-scripts" in csp, "https:" in csp),
+               (True, True, True, False))
         pruefe("... ihre Dateien kommen", [d.roh("/werkstatt/themen/" + n)[0] for n in
                                             ("slidewright.css", "tafel.css", "skript.css", "muster.de.js", "muster.en.js")], [200] * 5)
         # Die Betrachter (30. November 2026): gerahmt ohne Herkunft, nichts

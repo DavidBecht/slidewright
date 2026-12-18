@@ -137,6 +137,16 @@ AUSPROBIEREN = {
                                  "css": {"type": "string",
                                          "description": "Neue Klassen fuer eigen.css, wie im Feld css der "
                                                         "Antwort - leer, wenn keine"},
+                                 "thema": {"type": "object",
+                                           "description": "Aenderung der Gestaltungsvorlage, wie im Feld thema "
+                                                          "der Antwort - weglassen, wenn keine",
+                                           "properties": {
+                                               "werte": {"type": "array", "items": {
+                                                   "type": "object",
+                                                   "properties": {"name": {"type": "string"},
+                                                                  "wert": {"type": "string"}},
+                                                   "required": ["name", "wert"]}},
+                                               "regeln": {"type": "string"}}},
                                  "weitere": {"type": "array", "maxItems": 8,
                                              "description": "Weitere Folien, wie im Feld weitere der Antwort",
                                              "items": {"type": "object",

@@ -142,6 +142,123 @@ def doppelklick():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def eigene_vorlagen():
+    """Eigene Gestaltungsvorlagen (Scheibe 3): anlegen, waehlen, aendern - und
+    was mit einer kaputten oder fremden geschieht."""
+    print("== Eigene Gestaltungsvorlagen (18. Dezember 2026)")
+    tmp = tempfile.mkdtemp(prefix="slidewright-ev-")
+    heim = os.path.join(tmp, "heim")
+    projekt = os.path.join(tmp, "arbeit", "Kurs")
+    os.makedirs(heim)
+    os.makedirs(projekt)
+    ordner = os.path.join(heim, "Slidewright", "Vorlagen")
+    waehler = os.path.join(tmp, "waehler.txt")
+    io.open(waehler, "w", encoding="utf-8").write(projekt)
+    dienst, adresse = starten(tmp, waehler)
+    basis = adresse.split("/werkstatt/")[0]
+    token = urllib.parse.parse_qs(urllib.parse.urlparse(adresse).query)["t"][0]
+
+    def ruf(daten):
+        return json.loads(urllib.request.urlopen(urllib.request.Request(
+            basis + "/api/projekt?t=%s&vortrag=" % token, data=json.dumps(daten).encode(),
+            headers={"Content-Type": "application/json", "Origin": basis})).read())
+
+    def lesen(*teile):
+        return io.open(os.path.join(*teile), encoding="utf-8", newline="").read()
+    try:
+        with Browser() as b:
+            b.oeffnen(adresse)
+            b.warte("document.readyState === 'complete' && window.HOST", 60)
+            b.js("document.getElementById('b-start-oeffnen').click()")
+            b.warte("document.getElementById('startprojektname').textContent === 'Kurs'", 20)
+            b.js("document.getElementById('b-start-vortrag').click()")
+            b.warte("document.querySelectorAll('#themenwahl input').length === 3", 10)
+            pruefe("bis dahin gibt es keinen Ordner fuer Vorlagen", not os.path.exists(os.path.join(heim, "Slidewright")))
+            b.js("document.querySelector('#themenwahl input[value=skript]').click();"
+                 "document.getElementById('vorlagenfeld').open = true;"
+                 "document.getElementById('vorlagenname').value = 'Schule Blau';"
+                 "document.getElementById('b-vorlage-neu').click()")
+            b.warte("document.getElementById('vortragname') && document.getElementById('vortragname').textContent === 'Schule Blau'", 30)
+            v = os.path.join(ordner, "Schule Blau")
+            pruefe("angelegt und im Projekt Vorlagen offen, mit sieben Musterfolien",
+                   b.js("document.getElementById('projektname').textContent") == "Vorlagen" and
+                   b.js("document.querySelectorAll('#folienliste li').length") == 7 and
+                   "slidewright:thema 1 skript" in lesen(v, "thema.css"))
+            pruefe("... der Chat aendert dort, er baut nicht neu", b.js("document.getElementById('b-chat').textContent") == "Senden")
+            # Aendern wie der Chat es schreibt, dazu eine Klasse in eigen.css
+            css = lesen(v, "thema.css").replace("--primaer: #1d4d68", "--primaer: #0b5394")
+            io.open(os.path.join(v, "thema.css"), "w", encoding="utf-8", newline="").write(css)
+            io.open(os.path.join(v, "eigen.css"), "a", encoding="utf-8", newline="").write("\n.schul-raster { gap: 9px; }\n")
+            # Daneben: eine kaputte, eine mit nachladendem CSS, ein Ordner ohne Vorlage
+            for name, t, e in (("Kaputt", css.replace("--lead:", "--laed:"), ""), ("Laedt", css, ".a { background: \\\\75rl(https://x.example/a.png) }")):
+                shutil.copytree(v, os.path.join(ordner, name))
+                io.open(os.path.join(ordner, name, "thema.css"), "w", encoding="utf-8", newline="").write(t)
+                io.open(os.path.join(ordner, name, "eigen.css"), "w", encoding="utf-8", newline="").write(e)
+            os.makedirs(os.path.join(ordner, "Leer"))
+            b.js("document.getElementById('b-vortrag-neu').click()")
+            b.warte("document.querySelectorAll('#themenwahl input').length === 6", 10)
+            karten = b.js("Array.prototype.map.call(document.querySelectorAll('.themakarte'), function (k) {"
+                          " return [k.querySelector('b').textContent, k.querySelector('input').disabled, !!k.querySelector('iframe').src]; })")
+            pruefe("die Auswahl: die eigene waehlbar, die kaputten gesperrt und ohne Vorschau",
+                   karten[3:] == [["Kaputt", True, False], ["Laedt", True, False], ["Schule Blau", False, True]], karten)
+            pruefe("... mit Grund", "lead" in b.js("document.querySelectorAll('.themakarte')[3].textContent") and
+                   "lädt etwas nach" in b.js("document.querySelectorAll('.themakarte')[4].textContent"))
+            b.js("window.__da = 0; window.addEventListener('message', function (e) {"
+                 " if (e.data && e.data.sw === 'stand' && e.source === document.querySelectorAll('.themakarte iframe')[5].contentWindow)"
+                 " window.__da = e.data.folie; }); document.getElementById('b-thema-weiter').click()")
+            b.warte("window.__da === 2", 20)
+            pruefe("die Vorschau der eigenen laeuft und blaettert mit", True)
+            # ... und zeigt ihre Farben - gefragt im Rahmen selbst (vorher kam das
+            # CSS nie an, und sie sah aus wie die mitgelieferte erste)
+            farben = []
+            for z in b.ruf("Target.getTargets")["targetInfos"]:
+                if z.get("type") == "iframe" and "themaschau.html" in z.get("url", ""):
+                    s = b.ruf("Target.attachToTarget", targetId=z["targetId"], flatten=True)["sessionId"]
+                    farben.append(b.ruf("Runtime.evaluate", _sitzung=s, expression="H.F.primaer",
+                                        returnByValue=True)["result"].get("value"))
+                    b.ruf("Target.detachFromTarget", sessionId=s)
+            pruefe("... in ihren eigenen Farben", sorted(farben) == ["#0b5394", "#1d4d68", "#4b3fd4", "#86cdf5"], farben)
+            b.ruhe(0.8)
+            b.bild(os.path.join(tempfile.gettempdir(), "slidewright-eigene-vorlagen.png"))
+            # Ein Vortrag damit, zurueck im Kurs
+            b.js("document.getElementById('b-vortrag-zu').click()")
+            ruf({"tun": "oeffnen", "pfad": projekt})
+            r = ruf({"tun": "vortrag_neu", "rel": "vortraege/Test", "titel": "Test", "thema": "eigen:Schule Blau"})
+            o = os.path.join(projekt, "vortraege", "Test")
+            pruefe("ein Vortrag mit der eigenen Vorlage: Kopien von thema.css, eigen.css und Mustern",
+                   "adresse" in r and lesen(o, "thema.css") == css and "schul-raster" in lesen(o, "eigen.css") and
+                   lesen(o, ".slidewright", "muster.js") == lesen(v, "folien.js"), r)
+            pruefe("... und eine Titelfolie, nicht die Muster", "slidewright:leer" in lesen(o, "folien.js"))
+            t = json.loads(urllib.request.urlopen(basis + "/api/themen?t=%s&vortrag=" % token).read())
+            pruefe("... beim naechsten Mal vorgewaehlt", t["gewaehlt"] == "eigen:Schule Blau", t["gewaehlt"])
+            for daten, was in (({"tun": "vortrag_neu", "rel": "x", "thema": "eigen:../Vorlagen/Schule Blau"}, "Pfad als Name"),
+                               ({"tun": "vortrag_neu", "rel": "x", "thema": "eigen:Kaputt"}, "kaputte Vorlage"),
+                               ({"tun": "vortrag_neu", "rel": "x", "thema": "eigen:Leer"}, "kein Vortrag"),
+                               ({"tun": "vorlage_neu", "name": "Schule Blau", "thema": "tafel"}, "gibt es schon"),
+                               ({"tun": "vorlage_neu", "name": "../raus", "thema": "tafel"}, "Pfad als neuer Name"),
+                               ({"tun": "vorlage_neu", "name": "", "thema": "tafel"}, "ohne Namen"),
+                               ({"tun": "vorlage_neu", "name": "Neu", "thema": None}, "ohne Ausgangsvorlage"),
+                               ({"tun": "vorlage_oeffnen", "name": "../../arbeit"}, "fremder Ordner")):
+                pruefe("abgelehnt: " + was, bool(ruf(daten).get("fehler")))
+            pruefe("... und nichts davon angelegt", not os.path.exists(os.path.join(projekt, "x")) and
+                   sorted(os.listdir(ordner)) == ["Kaputt", "Laedt", "Leer", "Schule Blau"] and
+                   sorted(os.listdir(os.path.dirname(ordner))) == ["Vorlagen"])
+            r = ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau"})
+            pruefe("aendern oeffnet sie wieder", "adresse" in r, r)
+            # Liegt dort etwas, dem nie vertraut wurde: erst fragen (N5)
+            ruf({"tun": "oeffnen", "pfad": projekt})
+            ruf({"tun": "vergessen", "pfad": os.path.realpath(ordner)})
+            r = ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau"})
+            pruefe("nicht vertraut: eine Rueckfrage, die sagt, was der Klick bedeutet",
+                   "Code der Vorlagen" in r.get("rueckfrage", "") and "adresse" not in r, r)
+            pruefe("... bestaetigt: offen", "adresse" in ruf({"tun": "vorlage_oeffnen", "name": "Schule Blau", "bestaetigt": True}))
+            pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
+    finally:
+        dienst.kill()
+        dienst.wait()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="slidewright-pjo-")
     heim = os.path.join(tmp, "heim")
@@ -637,6 +754,7 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
 
     doppelklick()
+    eigene_vorlagen()
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0

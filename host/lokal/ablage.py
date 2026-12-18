@@ -57,6 +57,10 @@ ERLAUBT = (
     # 2026, Regel 4: benannte Klassen sind Vokabular) - nur ueber
     # werkstatt._css_anhaengen, gepruefte Anhaenge (css_regeln.py)
     re.compile(r"^eigen\.css$"),
+    # Die Gestaltungsvorlage des Vortrags - geaendert nur ueber
+    # werkstatt._thema_aendern, gepruefte Werte und Regeln (thema.anwenden)
+    re.compile(r"^thema\.css$"),
+    re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-thema\.css$"),
     re.compile(r"^\.slidewright/chat\.json$"),
     re.compile(r"^\.slidewright/quellen\.json$"),
     re.compile(r"^\.slidewright/verlauf/[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]{1,20}\.js$"),
@@ -244,11 +248,11 @@ def _kein_verweis_bis(basis, ziel):
                                % os.path.relpath(p, basis).replace(os.sep, "/"))
 
 
-def _ablage_pruefen(ablage):
+def _ablage_pruefen(ablage, projekt=None):
     """Die Ablage liegt im Projekt, ohne Verweis dazwischen, und ist ein Vortrag."""
     if not isinstance(ablage, str) or not ablage or "\x00" in ablage:
         raise AblageFehler("Keine Ablage.")
-    grenze = _grenze(ablage)
+    grenze = (os.path.abspath(projekt) if projekt else _grenze(ablage))
     voll = os.path.abspath(ablage)
     # Beides: der Schreibweise nach (sonst laesst sich nicht jeder Teil auf
     # Verweise pruefen) und aufgeloest (8.3-Namen, Gross/Klein)
@@ -373,11 +377,12 @@ def dokument_passt(ablage, ressourcen=None):
     return None
 
 
-def dokument_schreiben(ablage, ressourcen=None):
+def dokument_schreiben(ablage, ressourcen=None, projekt=None):
     """Schreibt <Ordner>.slidewright: Format und Mindestfassung (die eigene
     kern-fassung, nie abwaerts). Ueberschrieben wird nur eine Datei, die
-    selbst ein Slidewright-Dokument ist. Liefert den Namen."""
-    ablage = _ablage_pruefen(ablage)
+    selbst ein Slidewright-Dokument ist. Liefert den Namen. projekt: das
+    Projekt, in dem die Ablage liegen muss - ohne Angabe das offene."""
+    ablage = _ablage_pruefen(ablage, projekt)
     name = dokument_name(ablage)
     try:
         alt = _roh_lesen(ablage, name, DOKUMENT_MAX)
@@ -1263,6 +1268,53 @@ def muster_lesen(ablage):
     return _datei_lesen(os.path.join(ablage, *MUSTER.split("/")), ablage, MUSTER_GROESSE)
 
 
+def vorlagen_ordner():
+    """Wo die eigenen Gestaltungsvorlagen liegen: sichtbar im Benutzerordner,
+    nie neben dem Schluessel (Nutzer, 18. Dezember 2026). Liegt dort das
+    Programm selbst (ein dorthin ausgepacktes Zip), ein eigener Ordner daneben
+    - ein Update ersetzte sonst die Vorlagen mit."""
+    heim = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    ordner = os.path.join(heim, "Slidewright", "Vorlagen")
+    if gesperrt(ordner) or any(_unterhalb(s, os.path.dirname(ordner)) for s in _sperren):
+        ordner = os.path.join(heim, "Slidewright-Vorlagen")
+    return ordner
+
+
+def vorlagen_ordner_anlegen():
+    ordner = vorlagen_ordner()
+    os.makedirs(ordner, exist_ok=True)
+    return ordner
+
+
+def vorlagen_namen():
+    """Die eigenen Vorlagen: Vortragsordner mit thema.css, direkt darin."""
+    ordner = vorlagen_ordner()
+    try:
+        namen = sorted(os.listdir(ordner), key=str.lower)[:200]
+    except OSError:
+        return []
+    aus = []
+    for n in namen:
+        o = os.path.join(ordner, n)
+        # Erst lstat, dann oeffnen: Ein Verweis auf \\\\host\\share baute sonst beim
+        # blossen Auflisten eine Verbindung auf (sicherheits-pruefer, N7)
+        if not name_taugt(n) or ist_verweis(o) or \
+                any(ist_verweis(os.path.join(o, d)) for d in ("index.html", "folien.js", "thema.css")):
+            continue
+        if ist_vortrag(o) and os.path.isfile(os.path.join(o, "thema.css")):
+            aus.append(n)
+    return aus[:30]
+
+
+def vorlage_lesen(name, datei, hoechstens):
+    """thema.css, eigen.css oder folien.js einer eigenen Vorlage. Der Name muss
+    genau so in der Liste stehen - er wird nie als Pfad genommen."""
+    if name not in vorlagen_namen() or datei not in ("thema.css", "eigen.css", "folien.js"):
+        raise AblageFehler("Diese Vorlage gibt es nicht.")
+    ordner = os.path.join(vorlagen_ordner(), name)
+    return _datei_lesen(os.path.join(ordner, datei), ordner, hoechstens)
+
+
 def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None, thema=None):
     """Legt projekt/rel als neuen Vortrag an: Dateien der Vorlage, eine
     Kopie von kern/, index.html laedt kern/ statt ../kern/.
@@ -1271,7 +1323,9 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None, thema=None):
     (leere_folien) - den Rest baut der Chat (Nutzer, 27. November 2026).
 
     Mit thema: {"css": …, "muster": …} - die Gestaltungsvorlage (thema.py),
-    als Kopie in den Vortrag (Nutzer, 18. Dezember 2026).
+    als Kopie in den Vortrag (Nutzer, 18. Dezember 2026). Dazu wahlweise
+    "eigen" (die eigen.css einer eigenen Vorlage) und "folien": Dann entsteht
+    selbst eine Vorlage, mit den Musterfolien als Folien.
 
     rel ist relativ zum Projekt, mit / getrennt (etwa "vortraege/pipelining").
     Fehlende Zwischenordner entstehen mit, das Ziel darf es nicht geben. Liefert den
@@ -1344,12 +1398,20 @@ def neuer_vortrag(rel, ressourcen, projekt_ordner=None, titel=None, thema=None):
             os.mkdir(os.path.join(ziel, ".slidewright"))
             with open(os.path.join(ziel, *MUSTER.split("/")), "w", encoding="utf-8", newline="") as f:
                 f.write(thema["muster"])
+            if thema.get("eigen"):
+                with open(os.path.join(ziel, "eigen.css"), "w", encoding="utf-8", newline="") as f:
+                    f.write(thema["eigen"])
         with open(index, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         if titel is not None:
             with open(os.path.join(ziel, "folien.js"), "w", encoding="utf-8", newline="") as f:
                 f.write(leere_folien(titel))
-        dokument_schreiben(ziel, ressourcen)
+        elif thema is not None and thema.get("folien"):
+            with open(os.path.join(ziel, "folien.js"), "w", encoding="utf-8", newline="") as f:
+                f.write(thema["folien"])
+        # Geprueft gegen das Projekt, in dem er entsteht - eine Vorlage
+        # entsteht, waehrend noch ein anderes offen ist
+        dokument_schreiben(ziel, ressourcen, basis)
     except BaseException:
         _wegraeumen(neu_angelegt[0] if neu_angelegt else ziel)
         raise

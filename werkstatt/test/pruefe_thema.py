@@ -111,6 +111,86 @@ def ohne_browser(projekt):
         except TH.ThemaFehler:
             pruefe("Name %r abgelehnt" % (n,), True)
 
+    print("== Aendern (Scheibe 3)")
+    w1 = lambda n, w: [{"name": n, "wert": w}]
+    neu, f = TH.anwenden(gut, w1("primaer", "#aaddff") + w1("--knopf-radius", "20px"), "")
+    pruefe("zwei Werte: genau diese zwei Zeilen anders", f == [] and
+           [(a, b) for a, b in zip(gut.split("\n"), neu.split("\n")) if a != b] ==
+           [("  --primaer: #86cdf5;", "  --primaer: #aaddff;"), ("  --knopf-radius: 6px;", "  --knopf-radius: 20px;")], f)
+    neu, f = TH.anwenden(TH.css("slidewright"), w1("nacht-karte", "#222044"), "")
+    pruefe("ein Wert, der noch fehlt, kommt dazu", f == [] and TH.werte(neu)["nacht-karte"] == "#222044"
+           and TH.werte(neu)["code-reg"] == "#8fd4ff" and TH.form_pruefen(neu) == [], f)
+    neu, f = TH.anwenden(gut, [], ".titelfolie .lead { margin-top: 10px; }")
+    pruefe("derselbe Selektor ersetzt, nichts doppelt", f == [] and neu.count(".titelfolie .lead") == 1 and "margin-top: 10px" in neu
+           and "margin-top: 36px" not in neu, f)
+    neu, f = TH.anwenden(gut, [], ":where(.folie) button { padding: 12px 24px; color: var(--knopf-tinte); }")
+    pruefe("ein Selektor, der schon dasteht (Knoepfe), geht", f == [] and "padding: 12px 24px" in neu, f)
+    neu, f = TH.anwenden(gut, [], ".folie h1 { letter-spacing: 0; }\n.karte { padding: 10px; }")
+    pruefe("neue Regeln aus Klassen und Ueberschrift", f == [] and neu.endswith("{ padding: 10px; }\n"), f)
+    for schrift in ("Georgia, serif", '"Segoe UI", Arial, sans-serif', "monospace"):
+        pruefe("Schrift %s" % schrift, TH.anwenden(gut, w1("serifenlos", schrift), "")[1] == [])
+    for radius, ok in (("0px", True), ("40px", True), ("41px", False), ("-1px", False), ("5", False), ("1em", False)):
+        pruefe("Radius %s: %s" % (radius, "ja" if ok else "nein"), (TH.anwenden(gut, w1("radius", radius), "")[1] == []) == ok)
+    for was, werte, regeln in (
+            ("unbekannter Name", w1("farbe", "#000000"), ""), ("thema selbst", w1("thema", "0"), ""),
+            ("Name mit Klammer", w1("a} b", "#000000"), ""), ("kurze Farbe", w1("gut", "#abc"), ""),
+            ("Ausbruch im Wert", w1("gut", "#000000; } body { x: y"), ""), ("Ausbruch in der Schrift", w1("fest", 'x"; } a { b: c, serif'), ""),
+            ("url in der Schrift", w1("fest", "url(x), serif"), ""), ("Schrift ohne allgemeine am Ende", w1("fest", "Comic"), ""),
+            ("zweimal derselbe", w1("gut", "#000000") * 2, ""), ("kein Objekt", ["x"], ""), ("Zahl als Wert", [{"name": "gut", "wert": 7}], ""),
+            ("werte keine Liste", "x", ""), ("regeln kein Text", [], 3), ("leer", [], "  "), ("zu viele", w1("gut", "#000000") * 61, ""),
+            (":root in regeln", [], ":root { --papier: red; }"), ("Element allein", [], "body { margin: 0; }"),
+            ("Stern", [], "* { margin: 0; }"), ("id", [], "#buehne { margin: 0; }"), ("url", [], ".a { background: url(x); }"),
+            ("position", [], ".a { position: fixed; }"), ("top", [], ".a { top: 0; }"), ("eigene Farbe", [], ".a { color: #ff0000; }"),
+            ("@media", [], "@media print { .a { margin: 0; } }"), ("!important", [], ".a { margin: 0 !important; }"),
+            ("Kommentar", [], ".a { margin: 0; } /* x */"), ("</style>", [], ".a { margin: 0; }</style>"),
+            ("Bidi", [], ".a { margin: 0; }" + chr(0x202E)), ("unlesbar", w1("tinte", "#1d2521"), ""), ("zu lang", [], ".a { margin: 0; }" * 2000)):
+        neu, f = TH.anwenden(gut, werte, regeln)
+        pruefe("abgelehnt mit Satz: " + was, neu is None and len(f) >= 1 and all(isinstance(x, str) and x for x in f), f)
+    pruefe("schwach, aber lesbar: geht, mit Hinweis", TH.anwenden(gut, w1("leise", "#5b625c"), "")[1] == []
+           and TH.zu_schwach(TH.anwenden(gut, w1("leise", "#5b625c"), "")[0]) != [])
+    print("== Was der sicherheits-pruefer fand (Scheibe 3)")
+    adr = '"http://127.0.0.1:9/x.png"'
+    for was, dazu in (("Escape in url", ".a { background: \\75rl(%s) }" % adr), ("Escape in image-set", ".a { background: \\69mage-set(%s 1x) }" % adr),
+                      ("Escape in @import", "@\\69mport %s;" % adr),
+                      ("Kommentar in einer Zeichenkette", '.a{content:"/*"} .b{background:url(%s)} .c{content:"*/"}' % adr),
+                      ("url nach einer offenen Zeichenkette", '.a{content:"\n" /*\n} .b{background:url(x)} /* */'),
+                      ("URL gross", ".a { background: URL (x) }"), ("src()", ".a { background: src(x) }")):
+        pruefe("laedt nach: " + was, TH.form_pruefen(gut + dazu) != [] and bool(TH.LAEDT.search(dazu)), TH.form_pruefen(gut + dazu))
+    for was, dazu in ((":ROOT", ":ROOT { color: red; }"), (":root in einer Liste", ":root, .q { color: red; }"),
+                      ("Wert in einer anderen Regel", ".folie { --papier: #000000; }"), ("Wert in html", "html { --papier : #000000; }")):
+        pruefe("zweite Stelle fuer Werte: " + was, TH.form_pruefen(gut + dazu) != [])
+    nurtext = "/* slidewright:thema 1 x */\n.z::after { content: \":root { --thema: 1; }\"; }"
+    pruefe(":root nur in einer Zeichenkette: ein Satz, kein Absturz",
+           TH.form_pruefen(nurtext) != [] and TH.anwenden(nurtext, w1("gut", "#000000"), "")[0] is None)
+    kom = gut.replace("  --primaer: #86cdf5;", "  /* frueher:\n  --primaer: #111111;\n  */\n  --primaer: #86cdf5;")
+    neu, f = TH.anwenden(kom, w1("primaer", "#aaddff"), "")
+    pruefe("ein Wert im Kommentar bleibt, der echte aendert sich", f == [] and "--primaer: #111111;" in neu and
+           TH.werte(neu)["primaer"] == "#aaddff", f)
+    ohne = re.sub(r";\s*\}", "\n}", gut, count=1)
+    letzter = list(TH.werte(ohne))[-1]
+    for n, wert in ((letzter, "#ffffff"), ("schatten", "none"), ("nacht-karte", "#333333")):
+        neu, f = TH.anwenden(ohne, w1(n, wert), "")
+        pruefe("letzter Wert ohne Semikolon, gesetzt wird --%s" % n, f == [] and TH.werte(neu)[n] == wert and
+               len(TH.werte(neu)) == len(TH.werte(gut)), f)
+    ohne_karte = re.sub(r"  --nacht-karte:[^;]*;\n", "", ohne)
+    neu, f = TH.anwenden(ohne_karte, w1("nacht-karte", "#333333"), "")
+    pruefe("... und ein fehlender kommt richtig dazu", f == [] and TH.werte(neu)["nacht-karte"] == "#333333" and
+           TH.werte(neu)[letzter] == TH.werte(gut)[letzter], f)
+    pruefe("auch Laengen und Schriften haben eine Form", TH.form_pruefen(gut.replace("--radius: 6px", "--radius: 9in")) != []
+           and TH.form_pruefen(gut.replace("--schatten: none", "--schatten: 0 0 9999px 9999px #000000")) != [])
+    import time
+    for was, fn in (("ein Selektor aus 190 Klassen", lambda: TH.anwenden(gut, [], ".a" * 190 + "! { margin: 0; }")),
+                    ("80 solche Regeln", lambda: TH.anwenden(gut, [], (".a" * 110 + "~ { margin: 0; } ") * 80)),
+                    ("13 000 offene Kommentare", lambda: TH.form_pruefen((gut + "/* " * 13000)[:TH.GROESSE])),
+                    ("240 KB offene Kommentare im Selektor", lambda: TH.CSS._selektor("/* " * 80000)),
+                    ("40 000 Anfuehrungszeichen", lambda: TH.CSS.ohne_kommentare('"\n' * 40000))):
+        t0 = time.perf_counter()
+        fn()
+        pruefe("schnell: " + was, time.perf_counter() - t0 < 1.5, "%.1f s" % (time.perf_counter() - t0))
+    t0 = time.perf_counter()
+    TH.anwenden(gut, w1("fest", "a, " * 99), "." + "a" * 399 + "{}" + (".a .b" * 80 + " { margin: 0 } ") * 40)
+    pruefe("praeparierte Eingaben bleiben schnell", time.perf_counter() - t0 < 2)
+
     print("== Musterfolien")
     de, en = TH.muster("de"), TH.muster("en")
     klassen = lambda t: re.findall(r"class=\"([^\"]*)\"|klasse: '([^']*)'", t)

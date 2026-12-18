@@ -14,6 +14,15 @@ German: [CHANGELOG.md](CHANGELOG.md).
   of the components follow the look. The talk gets a copy (`thema.css`), and
   the model sees the sample slides when building. Existing talks stay as they
   are.
+- **Change the look in the chat.** “Make the look greener”, “rounder buttons”:
+  in a talk with a look, the chat can now also change its colours, fonts, title
+  slide, buttons and sliders, for all slides at once. The card shows the
+  difference, the test run measures every slide, and weak contrast is named.
+  You can undo it in the history.
+- **Your own looks.** In *New talk*, *Create your own look* makes a copy of the
+  selected look. It opens with seven sample slides in the project *Vorlagen* (in
+  your user folder under `Slidewright\Vorlagen`), where you edit it like a
+  talk. Afterwards you can choose it for every new talk.
 - **Several steps in one answer.** The chat can now change slides, insert new
   ones (also at the very start) and delete slides in one answer, mixed, up to
   16 steps – for example “change this slide and add a title slide after it”.
