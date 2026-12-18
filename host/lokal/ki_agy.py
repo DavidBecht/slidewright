@@ -111,6 +111,12 @@ def _neues_heim():
 def _umgebung(heim):
     u = {k: v for k, v in os.environ.items() if not k.upper().startswith(WEG_PRAEFIXE)}
     u.update(USERPROFILE=heim, HOME=heim)
+    # Kein Updater bei unseren Aufrufen: agy startet ihn bei jedem Lauf im
+    # Hintergrund, und sein "agy --version" oeffnete ein sichtbares
+    # Terminalfenster (Nutzer, 18. Dezember 2026). Nur fuer diesen Prozess -
+    # das agy des Nutzers aktualisiert sich weiter, wenn er es selbst benutzt.
+    # Gemessen an 1.5.27: "true" wirkt, "1" nicht
+    u["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
     laufwerk, rest = os.path.splitdrive(heim)
     if laufwerk:
         u.update(HOMEDRIVE=laufwerk, HOMEPATH=rest)
@@ -269,24 +275,11 @@ def anmeldestand(frisch=False):
     return s
 
 
-_holt = threading.Lock()
-
-
-def anmeldestand_bald():
-    """Fuer die Uebersicht aller Wege: nie warten. `agy usage` fragt bei
-    Google nach (etwa 3 s) - das darf /api/ki nicht aufhalten, solange agy
-    nicht der gewaehlte Weg ist. Ohne Zwischenstand: einmal im Hintergrund
-    holen und sagen, dass er noch kommt (pruefe)."""
-    if _zwischen["stand"] and time.time() - _zwischen["zeit"] < ZWISCHEN_DAUER:
-        return dict(_zwischen["stand"], laeuft=anmeldung_laeuft())
-
-    def holen():
-        if _holt.acquire(blocking=False):
-            try:
-                anmeldestand(frisch=True)
-            finally:
-                _holt.release()
-    threading.Thread(target=holen, daemon=True).start()
+def anmeldestand_bekannt():
+    """Fuer die Uebersicht aller Wege, solange agy nicht der gewaehlte ist: was
+    zuletzt bekannt war - gefragt wird hier nie. `agy usage` ist eine Anfrage an
+    Google und dauert 3 s; beim Start braucht sie niemand (Nutzer, 18. Dezember
+    2026). Gefragt wird, wenn das Blatt „Verbindung zum Modell“ aufgeht."""
     alt = _zwischen["stand"]
     if alt:
         return dict(alt, laeuft=anmeldung_laeuft())

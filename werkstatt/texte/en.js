@@ -316,6 +316,7 @@ TEXTE_SETZEN('en', {
  "w.js.vb.agy.rahmen": "{p} % of the weekly limit left.",
  "w.js.vb.agy.konsole": "Opens the Antigravity CLI in a console window: sign in there in the browser, then close the window. To sign out, type /logout in agy itself.",
  "w.js.vb.agy.laeuft": "The Antigravity CLI is open in a console window – sign in there in the browser, then close the window.",
+ "w.js.vb.agy.fragt": "Checking the sign-in state …",
  "w.js.vb.agy.fehlt": "The Antigravity CLI (agy) is not installed on this computer.",
  "w.js.ki.agy.nicht": "The Antigravity CLI is not signed in.",
  "w.js.ki.agy.jetzt": "The model now runs via the Antigravity CLI and your Google account.",

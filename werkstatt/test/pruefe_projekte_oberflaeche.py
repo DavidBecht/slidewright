@@ -142,6 +142,49 @@ def doppelklick():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def agy_erst_im_blatt():
+    """Antigravity wird beim Start nicht gefragt, erst im Blatt „Verbindung zum
+    Modell“ (18. Dezember 2026: sein Updater oeffnete dabei ein Terminalfenster).
+    Die Antworten des Dienstes zu /api/ki und /api/agy sind hier erdacht - ein
+    echtes agy auf diesem Rechner wird nie gestartet."""
+    print("== Antigravity: gefragt wird erst im Blatt")
+    tmp = tempfile.mkdtemp(prefix="slidewright-ag-")
+    os.makedirs(os.path.join(tmp, "heim"))
+    dienst, adresse = starten(tmp, os.path.join(tmp, "waehler.txt"))
+    try:
+        with Browser() as b:
+            b.ruf("Page.enable")
+            b.ruf("Page.addScriptToEvaluateOnNewDocument", source="""(function () {
+              var echt = window.fetch, stand = { angemeldet: false, pruefe: true };
+              window.__agy = 0; window.__ki = 0;
+              function json(o) { return Promise.resolve(new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } })); }
+              window.fetch = function (u, e) {
+                var pfad = new URL(String(u && u.url || u), location.href).pathname;
+                if (pfad === '/api/ki') { window.__ki++; return json({ weg: 'api', paket: true, schluessel: true, modell: 'm',
+                  wege: [{ weg: 'api', name: 'A' }, { weg: 'agy', name: 'G' }], agy: stand }); }
+                if (pfad === '/api/agy') { window.__agy++; stand = { angemeldet: true, art: 'Google-Konto', rahmen: 70 }; return json(stand); }
+                return echt.apply(this, arguments);
+              };
+            })();""")
+            # In der echten Huelle: Befehle nimmt die Werkstatt nur von ihr
+            b.oeffnen(adresse.replace("/index.html", "/huelle.html"))
+            w = "document.querySelector('#reiterrahmen iframe').contentWindow"
+            b.warte("document.querySelector('#reiterrahmen iframe') && %s.HOST && %s.__ki > 0 && "
+                    "%s.document.getElementById('b-agy').textContent === 'Antigravity'" % (w, w, w), 60)
+            # Frueher fragte ein Zeitgeber nach 0,5 s von selbst. Dieser hier ist
+            # spaeter gestellt und laenger - laeuft er ab, waere jener gelaufen
+            b.js("new Promise(function (f) { %s.setTimeout(f, 600); })" % w)
+            pruefe("nach dem Start: nicht gefragt, und kein „abgemeldet“ behauptet", b.js(w + ".__agy") == 0, b.js(w + ".__agy"))
+            b.js("document.getElementById('ki-stand').click()")
+            b.warte("/70 %/.test(" + w + ".document.getElementById('verbindungsliste').textContent)", 10)
+            pruefe("das Blatt fragt genau einmal und zeigt den Stand", b.js(w + ".__agy") == 1, b.js(w + ".__agy"))
+            pruefe("keine Ausnahme in der Werkstatt", not b.ausnahmen, b.ausnahmen)
+    finally:
+        dienst.kill()
+        dienst.wait()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def eigene_vorlagen():
     """Eigene Gestaltungsvorlagen (Scheibe 3): anlegen, waehlen, aendern - und
     was mit einer kaputten oder fremden geschieht."""
@@ -755,6 +798,7 @@ def main():
 
     doppelklick()
     eigene_vorlagen()
+    agy_erst_im_blatt()
     print("")
     print("ERGEBNIS: " + ("alle Pruefungen bestanden" if not fehler else "%d fehlgeschlagen" % fehler))
     return 1 if fehler else 0

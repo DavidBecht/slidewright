@@ -34,6 +34,11 @@
 
 ### Geändert
 
+- **Keine aufblitzenden Terminalfenster mehr beim Start.** War die Antigravity
+  CLI installiert, öffnete ihr Updater bei jeder Abfrage des Anmeldestands kurz
+  ein Fenster. Slidewright schaltet ihn für die eigenen Aufrufe ab und fragt
+  Antigravity nur noch, wenn du diesen Weg benutzt oder *Verbindung zum Modell*
+  öffnest.
 - **Ein neuer Vortrag beginnt immer mit einer Titelfolie.** Slidewright setzt
   sie jetzt selbst aus Titel und Untertitel — dunkel und mittig, ohne Anfrage an
   das Modell. Vorher war die erste Folie oft weiß und sah aus wie jede andere.

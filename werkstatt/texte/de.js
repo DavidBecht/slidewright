@@ -318,6 +318,7 @@ TEXTE_SETZEN('de', {
  "w.js.vb.agy.rahmen": "Wochenrahmen {p} % übrig.",
  "w.js.vb.agy.konsole": "Öffnet die Antigravity CLI in einem Konsolenfenster: dort im Browser anmelden, danach das Fenster schließen. Abmelden geht in agy selbst mit /logout.",
  "w.js.vb.agy.laeuft": "Die Antigravity CLI ist in einem Konsolenfenster offen — dort im Browser anmelden und das Fenster danach schließen.",
+ "w.js.vb.agy.fragt": "Anmeldestand wird abgefragt …",
  "w.js.vb.agy.fehlt": "Die Antigravity CLI (agy) ist auf diesem Rechner nicht installiert.",
  "w.js.ki.agy.nicht": "Die Antigravity CLI ist nicht angemeldet.",
  "w.js.ki.agy.jetzt": "Das Modell geht jetzt über die Antigravity CLI und dein Google-Konto.",

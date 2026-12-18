@@ -2199,7 +2199,6 @@
               (kiStand.wege || []).some(function (w) { return w.weg === 'codex'; }));
   }
 
-  var agyNachgefragt = false;
 
   /** Die Antigravity CLI (Google-Konto, seit 0.18.0) - wie Codex. */
   function kannAgy() {
@@ -2239,10 +2238,9 @@
     }
     if (mitAgy) {
       var g = kiStand.agy || {};
-      // Der Stand von agy kommt fuer die Uebersicht erst im Hintergrund (pruefe):
-      // einmal gezielt nachfragen
-      if (g.pruefe && !agyNachgefragt) { agyNachgefragt = true; setTimeout(function () { cliNachfragen('agy'); }, 500); }
-      ag.textContent = 'Antigravity' + (g.laeuft ? ' · ' + T('w.js.vb.laeuft') : g.angemeldet ? ' ✓' : ' · ' + T('w.js.vb.agy.ab'));
+      // pruefe: noch nie gefragt - das geschieht erst im Blatt (verbindungsfeld),
+      // nicht beim Start. Bis dahin nichts behaupten
+      ag.textContent = 'Antigravity' + (g.pruefe && !g.laeuft ? '' : g.laeuft ? ' · ' + T('w.js.vb.laeuft') : g.angemeldet ? ' ✓' : ' · ' + T('w.js.vb.agy.ab'));
       ag.classList.toggle('fehlt', !g.angemeldet && weg === 'agy');
       ag.title = weg === 'agy' ? T('w.kopf.agy.title.an') : T('w.kopf.agy.title');
     }
@@ -2463,6 +2461,7 @@
               ? T('w.js.vb.angemeldet', { art: ' (' + T('w.js.vb.agy.konto') + ')' }) +
                 (g.rahmen != null ? ' ' + T('w.js.vb.agy.rahmen', { p: g.rahmen }) : '')
             : g.laeuft ? T('w.js.vb.agy.laeuft')
+            : g.pruefe ? T('w.js.vb.agy.fragt')
             : T('w.js.vb.nichtangemeldet'), !!g.angemeldet, weg === 'agy', kng, false, T('w.js.vb.agy.vorbehalt'));
     } else {
       zeile('Antigravity CLI', T('w.js.vb.agy.unter'), T('w.js.vb.agy.fehlt'), false, false, [], true);
@@ -2491,6 +2490,7 @@
     E('verbindungsfeld').hidden = !auf;
     if (!auf) return;
     verbindungenZeichnen();
+    if (kannAgy()) cliNachfragen('agy');
     if (HOST.desktopStand) { desktopAnzeigen(); desktopNachfragen(); }
     var erster = E('verbindungsliste').querySelector('button:not([disabled])') || E('b-verbindung-zu');
     erster.focus();

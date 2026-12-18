@@ -328,14 +328,20 @@ def main():
                sorted(a), ["ablauf", "angemeldet", "art", "frei_ab", "laeuft", "lesbar", "rahmen"], a)
         KY._zwischen["stand"] = None
         t0 = time.monotonic()
-        b = KY.anmeldestand_bald()
-        pruefe("Uebersicht ohne Zwischenstand: wartet nicht, sagt 'kommt noch'",
-               (b["pruefe"], b["angemeldet"], time.monotonic() - t0 < 0.5), (True, False, True), b)
-        ende = time.time() + 15
-        while not KY._zwischen["stand"] and time.time() < ende:
-            time.sleep(0.1)
-        b = KY.anmeldestand_bald()
-        pruefe("... danach aus dem Zwischenspeicher, angemeldet", (b.get("pruefe"), b["angemeldet"]), (None, True), b)
+        gerufen, echt = [], KY._kurz
+        KY._kurz = lambda befehl, *a, **k: gerufen.append(befehl) or echt(befehl, *a, **k)
+        b = KY.anmeldestand_bekannt()
+        pruefe("Uebersicht, noch nie gefragt: sagt es, startet agy nicht",
+               (b["pruefe"], b["angemeldet"], gerufen, time.monotonic() - t0 < 0.5), (True, False, [], True), b)
+        KY.anmeldestand()
+        KY._zwischen["zeit"] = 0                  # laengst veraltet - auch dann nicht von selbst fragen
+        gerufen.clear()
+        b = KY.anmeldestand_bekannt()
+        pruefe("... danach, was zuletzt bekannt war, ohne neue Frage", (b.get("pruefe"), b["angemeldet"], gerufen),
+               (None, True, []), b)
+        KY._kurz = echt
+        pruefe("kein Updater bei unseren Aufrufen (sein Terminalfenster war zu sehen)",
+               KY._umgebung("C:/x").get("AGY_CLI_DISABLE_AUTO_UPDATE"), "true")
         try:
             KY.abmelden()
             pruefe("abmelden: es gibt keinen Befehl - Satz", False)

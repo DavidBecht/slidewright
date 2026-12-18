@@ -36,6 +36,10 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 ### Changed
 
+- **No more flashing terminal windows at startup.** With the Antigravity CLI
+  installed, its updater briefly opened a window every time the sign-in state
+  was checked. Slidewright now turns it off for its own calls and only asks
+  Antigravity when you use it or open *Connection to the model*.
 - **A new talk always starts with a title slide.** Slidewright now sets it
   itself from the title and subtitle – dark and centred, without a request to
   the model. Before, the first slide was often white and looked like any other.

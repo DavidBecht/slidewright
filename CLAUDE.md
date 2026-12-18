@@ -538,8 +538,14 @@ Gemessen an agy 1.5.27, kostenloses Google-Konto (Wochenrahmen):
   (Wegwerf-Heim, alle Verbote). **Abmelden** nur in agy selbst (`/logout`);
   die Werkstatt löscht keine Zugangsdaten eines fremden Programms. Der Stand
   kommt aus `agy usage` (angemeldet, Wochenrahmen in %, frei ab) — ein Aufruf
-  bei Google, etwa 3 s, deshalb 60 s zwischengespeichert und für die
-  Übersicht aller Wege nie abgewartet (`anmeldestand_bald`).
+  bei Google, etwa 3 s, deshalb 60 s zwischengespeichert. Die Übersicht
+  aller Wege (jeder Start) fragt agy **nie**, sie zeigt nur, was bekannt ist
+  (`anmeldestand_bekannt`); gefragt wird, wenn agy gewählt ist oder das Blatt
+  *Verbindung zum Modell* aufgeht. Jeder Aufruf läuft mit
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true` (`1` wirkt nicht, gemessen): Der Updater
+  von agy öffnete sonst jedes Mal kurz ein Terminalfenster — unser
+  `CREATE_NO_WINDOW` gilt nur für das direkt gestartete Programm (Nutzer,
+  18. Dezember 2026).
 - **Die Hook-Sperre steht** (Nutzer, 9. Dezember 2026 erst „ohne hook,
   notiere das aber für später“, am 10. „mach den rest noch der fehlt“).
   `search_web`, Unteragenten und `schedule` erfasst keine Rechteregel. In
