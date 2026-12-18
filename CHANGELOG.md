@@ -19,6 +19,10 @@
 
 - Genannte Folien und die Nachbarfolien gehen ganz an das Modell, ohne
   Zeichengrenze.
+- **Neuer Ordner im Projektbaum.** Oben und an jedem Ordner gibt es einen
+  eigenen Knopf, der nur einen leeren Ordner anlegt. Das „+“ für einen neuen
+  Vortrag hat jetzt ein eigenes Zeichen — vorher legte es einen Vortrag an, wo
+  man einen Ordner erwartete.
 
 ## 0.19.0 — 12. Dezember 2026
 

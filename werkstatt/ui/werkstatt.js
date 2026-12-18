@@ -135,7 +135,11 @@
     weg: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
     links: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
     rechts: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
-    zettel: '<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'
+    zettel: '<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+    // Neuer Ordner und neuer Vortrag im Baum - zwei Dinge, zwei Zeichen
+    // (Nutzer, 18. Dezember 2026: das „+“ legte einen Vortrag an, wo ein Ordner gemeint war)
+    ordnerneu: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v6M9 13.5h6"/>',
+    vortragneu: '<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M12 16v3.5M8.5 19.5h7M12 7.8v5.4M9.3 10.5h5.4"/>'
   };
 
   function symbol(name) {
@@ -4994,8 +4998,13 @@
             (baumDaten[r] || !baumOffen[r] ? Promise.resolve() : baumLaden(r)).then(baumZeichnen);
           });
         } else if (!e.verweis) {
-          var plus = zeile.appendChild(el('button', 'baktion'));
-          plus.insertAdjacentHTML('beforeend', symbol('plus'));
+          var neuOrdner = zeile.appendChild(el('button', 'baktion bordner'));
+          neuOrdner.insertAdjacentHTML('beforeend', symbol('ordnerneu'));
+          neuOrdner.title = T('w.js.baum.ordner_hier', { ordner: r });
+          neuOrdner.setAttribute('aria-label', neuOrdner.title);
+          neuOrdner.addEventListener('click', function (ev) { ev.stopPropagation(); baumWahl = r; ordnerfeld(true); });
+          var plus = zeile.appendChild(el('button', 'baktion bvortrag'));
+          plus.insertAdjacentHTML('beforeend', symbol('vortragneu'));
           plus.title = 'Neuer Vortrag in „' + r + '“';
           plus.setAttribute('aria-label', plus.title);
           plus.addEventListener('click', function (ev) { ev.stopPropagation(); baumWahl = r; vortragfeld(true, r); });
@@ -5285,7 +5294,13 @@
       if (r.fehler) { melden(r.fehler, 'schlecht'); return; }
       ordnerfeld(false);
       melden('Ordner „' + r.ordner + '“ angelegt.', 'gut');
-      if (typeof baumNeu === 'function') baumNeu();
+      if (typeof baumNeu === 'function') {
+        // Den Weg zum neuen Ordner aufklappen, damit man ihn sieht
+        var teile = String(r.ordner).split('/');
+        for (var i = 1; i < teile.length; i++) baumOffen[teile.slice(0, i).join('/')] = true;
+        baumMerken();
+        baumNeu();
+      }
     }).catch(function (e) { melden('Nicht angelegt: ' + (e.message || e), 'schlecht'); });
   }
 
@@ -5353,6 +5368,7 @@
     vortragfeld(true, baumWahl !== null ? baumWahl : 'vortraege');
   });
   E('b-baum-neu').addEventListener('click', baumNeu);
+  E('b-baum-ordner').addEventListener('click', function () { ordnerfeld(true); });
   E('b-projekt-oeffnen').addEventListener('click', function () {
     projektwahl(false);
     projektTun({ tun: 'oeffnen' });

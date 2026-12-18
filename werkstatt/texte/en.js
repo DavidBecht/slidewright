@@ -33,6 +33,8 @@ TEXTE_SETZEN('en', {
  "w.b-vortrag-neu.aria-label": "New talk",
  "w.b-baum-klapp.title": "Expand or collapse the project tree",
  "w.b-baum-klapp": "Project",
+ "w.b-baum-ordner.title": "New folder in the selected folder",
+ "w.b-baum-ordner.aria-label": "New folder",
  "w.b-baum-vortrag.title": "New talk in the selected folder",
  "w.b-baum-vortrag.aria-label": "New talk",
  "w.b-baum-neu.title": "Reload files",
@@ -336,6 +338,7 @@ TEXTE_SETZEN('en', {
   "mehr": "{n} sources marked – the model reads them first for this talk."
  },
  "w.js.baum.hinweis": "Mark a file with ◎: the model reads it first for this talk. It may read the rest of the project too.",
+ "w.js.baum.ordner_hier": "New folder in “{ordner}”",
  "w.js.baum.weg": "Move to the recycle bin",
  "w.js.baum.weg.datei": "Move “{name}” to the recycle bin?",
  "w.js.baum.weg.ordner": {

@@ -22,6 +22,9 @@ German: [CHANGELOG.md](CHANGELOG.md).
 
 - Named slides and neighbouring slides go to the model in full, without a
   character limit.
+- **New folder in the project tree.** At the top and on every folder there is
+  a button that only creates an empty folder. The “+” for a new talk now has
+  its own icon – before, it created a talk where you expected a folder.
 
 ## 0.19.0 — 12 December 2026
 
